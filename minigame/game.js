@@ -10,7 +10,9 @@
   try {
     console.log('[boot] hosts qg=' + (typeof qg)
       + ' qa=' + (typeof qa)
+      + ' ks=' + (typeof ks)
       + ' wx=' + (typeof wx)
+      + ' tt=' + (typeof tt)
       + ' GameGlobal=' + (typeof GameGlobal)
       + ' require=' + (typeof require));
   } catch (e1) {}
@@ -46,6 +48,9 @@
   }
 })();
 
+// 快手包才有这个文件。必须早于 runtime：工具若只注入 wx 兼容层，会误判成华为。
+try { require('./kuaishou-pack-stamp.js'); } catch (e) { /* 非快手包没有 */ }
+
 // 最早加载：宿主识别 + 原生 API 绑定（须在 share-bootstrap / bundle 之前）
 var _runtime = null;
 try {
@@ -72,6 +77,8 @@ function _hostApi() {
   var api = _runtime && _runtime.getNativePlatformApi && _runtime.getNativePlatformApi();
   if (api) return api;
   return (typeof tap !== 'undefined' && tap)
+    || (typeof ks !== 'undefined' && ks)
+    || (typeof kwaigame !== 'undefined' && kwaigame)
     || (typeof qg !== 'undefined' && qg)
     || (typeof qa !== 'undefined' && qa)
     || (typeof wx !== 'undefined' && wx)
@@ -421,26 +428,98 @@ try { require('./share-bootstrap.js'); } catch (e) {
   console.error('[game.js] share-bootstrap 失败:', e);
 }
 
-// 抖音平台必接能力：侧边栏复访 + 添加到桌面（须在 bundle 加载前注册/探测）。
-// 微信没有这两项，不要对 wx 调 checkScene / addShortcut。
+// 侧边栏复访 + 添加到桌面。抖音、快手都要；微信没有这两项，不要对 wx 调。
+// onShow 首次回调可能早于 bundle，必须在这里就接住启动参数。
 (function () {
-  if (!_runtime || _runtime.detectMinigamePlatform() !== 'douyin') return;
-  var P = _runtime.getNativePlatformApi();
+  if (!_runtime || typeof _runtime.detectMinigamePlatform !== 'function') return;
+  var _plat = _runtime.detectMinigamePlatform();
+  if (_plat !== 'douyin' && _plat !== 'kuaishou') return;
+  var P = _runtime.getNativePlatformApi && _runtime.getNativePlatformApi();
+  if (!P) P = _hostApi();
   if (typeof GameGlobal !== 'undefined') {
     GameGlobal.__launchInfo = {};
     GameGlobal.__sidebarSupported = false;
     GameGlobal.__desktopShortcutSupported = false;
     GameGlobal.__desktopShortcutStatus = null;
   }
-  if (P && typeof P.onShow === 'function') {
+  if (!P) return;
+
+  function _markSidebarLaunch(info) {
+    if (_plat !== 'kuaishou' || !info || typeof GameGlobal === 'undefined') return;
+    var from = info.from || '';
+    var scene = info.scene || '';
+    if (from === 'sidebar_new' || scene === 'sidebar_new' || scene === 'sidebar_miniprogram') {
+      GameGlobal.__sidebarSupported = true;
+    }
+  }
+
+  function _noteShortcutStatus(res) {
+    if (typeof GameGlobal === 'undefined') return;
+    if (res && typeof res.installed === 'boolean') {
+      GameGlobal.__desktopShortcutStatus = { exist: !!res.installed, needUpdate: false };
+      return;
+    }
+    GameGlobal.__desktopShortcutStatus = res && res.status ? res.status : null;
+  }
+
+  function _noteFromShortcut(api) {
+    if (_plat !== 'kuaishou' || typeof GameGlobal === 'undefined') return;
+    var host = api || (typeof ks !== 'undefined' ? ks : P);
+    try {
+      if (host && typeof host.isLaunchFromShortcut === 'function' && host.isLaunchFromShortcut()) {
+        GameGlobal.__launchFromShortcut = true;
+        GameGlobal.__desktopShortcutSupported = true;
+        GameGlobal.__desktopShortcutStatus = { exist: true, needUpdate: false };
+      }
+    } catch (e) {}
+  }
+
+  if (typeof P.onShow === 'function') {
     P.onShow(function (res) {
       console.log('[Sidebar] onShow:', JSON.stringify(res));
-      if (typeof GameGlobal !== 'undefined') {
-        GameGlobal.__launchInfo = res || {};
+      if (typeof GameGlobal !== 'undefined') GameGlobal.__launchInfo = res || {};
+      _markSidebarLaunch(res);
+      _noteFromShortcut(P);
+      if (_plat === 'kuaishou' && typeof GameGlobal !== 'undefined' && GameGlobal.__desktopAddRequested && GameGlobal.__desktopLeftApp) {
+        GameGlobal.__desktopShortcutStatus = { exist: true, needUpdate: false };
+        GameGlobal.__desktopLeftApp = false;
       }
     });
   }
-  if (P && typeof P.checkScene === 'function') {
+  if (typeof P.onHide === 'function') {
+    P.onHide(function () {
+      if (_plat === 'kuaishou' && typeof GameGlobal !== 'undefined' && GameGlobal.__desktopAddRequested) {
+        GameGlobal.__desktopLeftApp = true;
+      }
+    });
+  }
+  try {
+    var _launch = typeof P.getLaunchOptionsSync === 'function' ? P.getLaunchOptionsSync() : null;
+    if (_launch && typeof GameGlobal !== 'undefined') GameGlobal.__launchInfo = _launch;
+    _markSidebarLaunch(_launch);
+    _noteFromShortcut(P);
+  } catch (e) {}
+
+  if (_plat === 'kuaishou') {
+    // 预览包上 checkSliderBarIsAvailable 常回 available:false。入口照常展示，跳转失败再告诉玩家。
+    if (typeof GameGlobal !== 'undefined') GameGlobal.__sidebarSupported = true;
+    var _sliderHost = typeof ks !== 'undefined' ? ks : P;
+    var _sliderCheck = _sliderHost && (
+      _sliderHost.checkSliderBarIsAvailable || _sliderHost.checkSliderBarIsAvaliable
+    );
+    if (typeof _sliderCheck === 'function') {
+      _sliderCheck.call(_sliderHost, {
+        success: function (res) {
+          var ok = !!(res && (res.available === true || res.available === 1 || res.isExist));
+          console.log('[Sidebar] checkSliderBar available=' + ok, res);
+          if (ok && typeof GameGlobal !== 'undefined') GameGlobal.__sidebarSupported = true;
+        },
+        fail: function (err) {
+          console.warn('[Sidebar] checkSliderBar fail', err && (err.msg || err.errMsg || err));
+        },
+      });
+    }
+  } else if (typeof P.checkScene === 'function') {
     P.checkScene({
       scene: 'sidebar',
       success: function (res) {
@@ -454,20 +533,19 @@ try { require('./share-bootstrap.js'); } catch (e) {
       },
     });
   }
-  if (P && typeof P.addShortcut === 'function') {
+
+  if (_plat === 'kuaishou' || (P && typeof P.addShortcut === 'function')) {
     if (typeof GameGlobal !== 'undefined') GameGlobal.__desktopShortcutSupported = true;
     console.log('[DesktopShortcut] addShortcut supported');
   }
   if (P && typeof P.checkShortcut === 'function') {
     P.checkShortcut({
       success: function (res) {
-        if (typeof GameGlobal !== 'undefined') {
-          GameGlobal.__desktopShortcutStatus = res && res.status ? res.status : null;
-        }
+        _noteShortcutStatus(res);
         console.log('[DesktopShortcut] checkShortcut', JSON.stringify(GameGlobal.__desktopShortcutStatus));
       },
       fail: function (err) {
-        console.warn('[DesktopShortcut] checkShortcut fail', err && err.errMsg);
+        console.warn('[DesktopShortcut] checkShortcut fail', err && (err.errMsg || err.msg));
       },
     });
   }
@@ -509,7 +587,7 @@ if (typeof Intl === 'undefined') {
 }
 
 _diag('boot tap=' + (typeof tap) + ' wx=' + (typeof wx) + ' tt=' + (typeof tt)
-  + ' qg=' + (typeof qg) + ' qa=' + (typeof qa)
+  + ' ks=' + (typeof ks) + ' qg=' + (typeof qg) + ' qa=' + (typeof qa)
   + ' plat=' + (_runtime && _runtime.detectMinigamePlatform ? _runtime.detectMinigamePlatform() : '?'));
 try { require('./tap-pack-stamp.js'); } catch (e) { /* 非 Tap 包没有 */ }
 try { require('./huawei-pack-stamp.js'); } catch (e) { /* 非华为包没有 */ }

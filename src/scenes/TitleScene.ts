@@ -377,7 +377,7 @@ export class TitleScene implements Scene {
   }
 
   private _buildLeftRail(h: number): void {
-    const showWelfare = Platform.isDouyin;
+    const showWelfare = Platform.isDouyin || Platform.isKuaishou;
     const top = TitleScene.chapterNavY() + 64;
     const bottomLimit = h - TitleScene.BOTTOM_RESERVE - 24;
     const railH = homeLeftRailHeight(

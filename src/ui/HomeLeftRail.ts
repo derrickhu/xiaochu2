@@ -3,7 +3,7 @@
  *
  * 上组 = 排行 / 签到 / 日常 / 商店 / 设置；秘境与通天塔已抬到底栏
  * 分隔线
- * 下组 = 平台福利（侧边栏 / 桌面，抖音必接）
+ * 下组 = 平台福利（侧边栏 / 桌面，抖音、快手必接）
  */
 import * as PIXI from 'pixi.js';
 import { TextureCache } from '@/core/TextureCache';
@@ -132,7 +132,7 @@ export function buildHomeLeftRail(
     x: number;
     y: number;
     items?: readonly HomeRailItem[];
-    /** 是否展示分隔线 + 侧边栏/桌面（仅抖音） */
+    /** 是否展示分隔线 + 侧边栏/桌面（抖音、快手） */
     showWelfare?: boolean;
   },
 ): PIXI.Container {

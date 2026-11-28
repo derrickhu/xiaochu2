@@ -1,7 +1,7 @@
 /**
- * 抖音侧边栏复访引导弹窗（平台必接）
+ * 侧边栏复访引导弹窗（抖音、快手必接）
  *
- * 引导用户 tt.navigateToScene({ scene: 'sidebar' })，从侧边栏返回后可领每日奖励。
+ * 引导用户 navigateToScene({ scene: 'sidebar' })，从侧边栏返回后可领每日奖励。
  */
 import * as PIXI from 'pixi.js';
 import { Game } from '@/core/Game';
@@ -31,8 +31,8 @@ export class SidebarPanel extends PIXI.Container {
   }
 
   open(): void {
-    // 开发者工具可预览 UI；真机仅抖音侧边栏场景
-    if ((!Platform.isDouyin && !Platform.isDevtools) || (this._isOpen && this.visible)) return;
+    const hostOk = Platform.isDouyin || Platform.isKuaishou || Platform.isDevtools;
+    if (!hostOk || (this._isOpen && this.visible)) return;
     TweenManager.cancelTarget(this);
     this._isOpen = true;
     this.visible = true;
@@ -147,7 +147,8 @@ export class SidebarPanel extends PIXI.Container {
     }
 
     if (claimed) {
-      this._body.text = '今日奖励已领取，明天再来吧~\n\n每天从抖音首页侧边栏进入游戏，\n即可领取灵玉奖励。';
+      const host = Platform.isKuaishou ? '快手' : '抖音';
+      this._body.text = `今日奖励已领取，明天再来吧~\n\n每天从${host}首页侧边栏进入游戏，\n即可领取灵玉奖励。`;
       return;
     }
 
@@ -161,8 +162,17 @@ export class SidebarPanel extends PIXI.Container {
       width: 260,
       height: 52,
       variant: 'primary',
+      syncGesture: true,
       onTap: () => {
-        SidebarService.navigateToSidebar();
+        SidebarService.navigateToSidebar({
+          onFail: (msg) => {
+            if (msg.includes('-20041')) {
+              Platform.showToast('今天打开侧边栏的次数到了，明天再来', 'none');
+              return;
+            }
+            Platform.showToast('暂时无法打开侧边栏，请稍后再试', 'none');
+          },
+        });
         this.close();
       },
     });

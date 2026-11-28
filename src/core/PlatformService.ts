@@ -5,8 +5,9 @@
  * 都必须走 Platform，禁止在业务里写 typeof wx / typeof tt。
  *
  * 宿主识别：抖音注入 tt（可同时存在 wx 兼容层）；Tap 注入 tap；
+ * 快手注入 ks（早期是 kwaigame）。工具可能再把 ks 挂成 wx，必须先认快手，不能只看 wx。
  * 华为快游戏注入 qg（快应用残留才是 qa；运行时也可能再塞 wx 兼容层）——必须先认华为，不能只看 wx。
- * Tap / 华为包由 VITE_PLATFORM 编译锁定，运行时即使误注入 wx 也不会当成微信。
+ * Tap / 华为 / 快手包由 VITE_PLATFORM 编译锁定，运行时即使误注入 wx 也不会当成微信。
  */
 
 import { waitMs } from '@/utils/hostTimeout';
@@ -20,11 +21,14 @@ declare const tt: any;
 declare const tap: any;
 declare const qa: any;
 declare const qg: any;
+declare const ks: any;
+declare const kwaigame: any;
+declare const KSGameGlobal: any;
 declare const __wxConfig: any;
 declare const GameGlobal: any;
 
-export type PlatformName = 'wechat' | 'douyin' | 'taptap' | 'huawei' | 'unknown';
-export type BackendPlatformCode = 'wx' | 'dy' | 'tap' | 'hw' | 'anon';
+export type PlatformName = 'wechat' | 'douyin' | 'taptap' | 'huawei' | 'kuaishou' | 'unknown';
+export type BackendPlatformCode = 'wx' | 'dy' | 'tap' | 'hw' | 'ks' | 'anon';
 
 /** 华为快游戏原生是 qg；快应用才是 qa；转换层可能只剩 wx 壳 */
 export function isHuaweiQuickGameHost(): boolean {
@@ -45,21 +49,41 @@ function resolveHuaweiApi(): any {
   return typeof wx !== 'undefined' ? wx : null;
 }
 
+/** 快手原生是 ks；早期包是 kwaigame。KSGameGlobal 是官方推荐的环境判断。 */
+export function isKuaishouMiniGameHost(): boolean {
+  if (typeof ks !== 'undefined') return true;
+  if (typeof kwaigame !== 'undefined') return true;
+  if (typeof KSGameGlobal !== 'undefined') return true;
+  try {
+    if (typeof GameGlobal !== 'undefined' && GameGlobal.__XIAOCHU2_KS_PACK) return true;
+  } catch { /* */ }
+  return false;
+}
+
+function resolveKuaishouApi(): any {
+  if (typeof ks !== 'undefined') return ks;
+  if (typeof kwaigame !== 'undefined') return kwaigame;
+  return typeof wx !== 'undefined' ? wx : null;
+}
+
 /** 检测当前小游戏宿主（单一真源，与 minigame/runtime.js 逻辑一致） */
 export function detectMinigamePlatform(): PlatformName {
   if (import.meta.env.VITE_PLATFORM === 'taptap') return 'taptap';
   if (import.meta.env.VITE_PLATFORM === 'huawei') return 'huawei';
+  if (import.meta.env.VITE_PLATFORM === 'kuaishou') return 'kuaishou';
   if (typeof tt !== 'undefined') return 'douyin';
   if (typeof tap !== 'undefined') return 'taptap';
+  if (isKuaishouMiniGameHost()) return 'kuaishou';
   if (isHuaweiQuickGameHost()) return 'huawei';
   if (typeof wx !== 'undefined') return 'wechat';
   return 'unknown';
 }
 
-/** 指定宿主的原生 API：抖音 tt / Tap tap / 华为 qa（或转换层 wx） / 微信 wx */
+/** 指定宿主的原生 API：抖音 tt / Tap tap / 快手 ks / 华为 qg（或转换层 wx） / 微信 wx */
 export function getNativePlatformApi(platform: PlatformName = detectMinigamePlatform()): any {
   if (platform === 'douyin') return typeof tt !== 'undefined' ? tt : null;
   if (platform === 'taptap') return typeof tap !== 'undefined' ? tap : null;
+  if (platform === 'kuaishou') return resolveKuaishouApi();
   if (platform === 'huawei') return resolveHuaweiApi();
   if (platform === 'wechat') return typeof wx !== 'undefined' ? wx : null;
   return null;
@@ -89,6 +113,7 @@ export function toBackendPlatformCode(name: PlatformName): BackendPlatformCode {
   if (name === 'wechat') return 'wx';
   if (name === 'taptap') return 'tap';
   if (name === 'huawei') return 'hw';
+  if (name === 'kuaishou') return 'ks';
   return 'anon';
 }
 
@@ -111,6 +136,7 @@ class PlatformServiceClass {
     const apiName = this.name === 'douyin' ? 'tt'
       : this.name === 'wechat' ? 'wx'
       : this.name === 'taptap' ? 'tap'
+      : this.name === 'kuaishou' ? (typeof ks !== 'undefined' ? 'ks' : typeof kwaigame !== 'undefined' ? 'kwaigame' : 'wx')
       : this.name === 'huawei' ? (typeof qg !== 'undefined' ? 'qg' : typeof qa !== 'undefined' ? 'qa' : 'wx')
       : 'none';
     console.log(`[Platform] 当前平台: ${this.name}, api=${apiName}`);
@@ -137,6 +163,10 @@ class PlatformServiceClass {
     return this.name === 'huawei';
   }
 
+  get isKuaishou(): boolean {
+    return this.name === 'kuaishou';
+  }
+
   /**
    * Tap / 华为快游戏：宿主 createCanvas 会和 document.createElement 互相重入。
    * 禁止再走 PIXI.Application，量字 canvas 也必须用假画布。
@@ -145,7 +175,7 @@ class PlatformServiceClass {
     return this.name === 'taptap' || this.name === 'huawei';
   }
 
-  /** 后端 login 接口 platform 字段（wx / dy / tap / hw / anon） */
+  /** 后端 login 接口 platform 字段（wx / dy / tap / hw / ks / anon） */
   get backendPlatformCode(): BackendPlatformCode {
     return toBackendPlatformCode(this.name);
   }
@@ -876,9 +906,9 @@ class PlatformServiceClass {
         return;
       }
 
-      // Tap 真机没有开发桩：空广告位 / 创建失败一律不发奖，避免白给。
+      // Tap / 快手真机没有开发桩：空广告位 / 创建失败一律不发奖，避免白给。
       // 抖音 / 微信本地联调仍走下面的 mock，行为不变。
-      if (this.isTaptap && !adUnitId) {
+      if ((this.isTaptap || this.isKuaishou) && !adUnitId) {
         this.showToast('广告位未配置');
         resolve(false);
         return;
@@ -902,7 +932,7 @@ class PlatformServiceClass {
       } catch (_) { /* fall through mock */ }
 
       if (!ad) {
-        if (this.isTaptap) {
+        if (this.isTaptap || this.isKuaishou) {
           this.showToast('暂无广告');
           resolve(false);
           return;
@@ -969,9 +999,11 @@ class PlatformServiceClass {
   /**
    * 微信基础库 2.1.0 以前，看完激励视频关闭时不传 res，中途关闭才带 isEnded:false。
    * 抖音始终带 isEnded，空回调不当作看完。
+   * 快手有时不带 isEnded，只有明确 false 才算中途关掉。
    */
   private _rewardedEnded(res: { isEnded?: boolean } | null | undefined): boolean {
     if (this.isWechat && res == null) return true;
+    if (this.isKuaishou) return res?.isEnded !== false;
     return !!res?.isEnded;
   }
 
@@ -1077,6 +1109,11 @@ class PlatformServiceClass {
 
   showShareMenu(opts?: { withShareTicket?: boolean; menus?: string[] }): void {
     try {
+      // menus / withShareTicket 是微信参数。快手传入会被判成非法入参。
+      if (this.name === 'kuaishou') {
+        this._api?.showShareMenu?.({});
+        return;
+      }
       this._api?.showShareMenu?.({
         withShareTicket: opts?.withShareTicket ?? true,
         menus: opts?.menus ?? ['shareAppMessage', 'shareTimeline'],
@@ -1114,6 +1151,16 @@ class PlatformServiceClass {
     try {
       this._api?.onHide?.(handler);
     } catch (_) {}
+  }
+
+  /** 快手：这次是否从手机桌面快捷方式打开。iOS 加桌面没有成功回调，只能靠这个判断。 */
+  isLaunchFromShortcut(): boolean {
+    try {
+      if (typeof this._api?.isLaunchFromShortcut === 'function') {
+        return !!this._api.isLaunchFromShortcut();
+      }
+    } catch { /* */ }
+    return false;
   }
 
   // ═══════════════ 抖音侧边栏复访 ═══════════════
@@ -1161,7 +1208,16 @@ class PlatformServiceClass {
   }): void {
     try {
       if (this._api?.checkShortcut) {
-        this._api.checkShortcut(opts);
+        this._api.checkShortcut({
+          success: (res: { status?: { exist?: boolean; needUpdate?: boolean }; installed?: boolean }) => {
+            const status = res?.status
+              ?? (typeof res?.installed === 'boolean'
+                ? { exist: res.installed, needUpdate: false }
+                : undefined);
+            opts.success?.({ ...res, status });
+          },
+          fail: opts.fail,
+        });
       } else {
         opts.fail?.({ errMsg: 'checkShortcut not supported' });
       }

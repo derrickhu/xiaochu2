@@ -1,5 +1,5 @@
 /**
- * 抖音「添加到桌面」引导弹窗（广告投放小游戏必接）
+ * 「添加到桌面」引导弹窗（抖音、快手必接）
  */
 import * as PIXI from 'pixi.js';
 import { Game } from '@/core/Game';
@@ -24,6 +24,13 @@ export class DesktopShortcutPanel extends PIXI.Container {
     this._buildShell();
     EventBus.on('desktop-shortcut:open', () => this.open());
     EventBus.on('desktop-shortcut:close', () => this.close());
+    Platform.onShow(() => {
+      if (!this._isOpen || !Platform.isKuaishou) return;
+      DesktopShortcutService.captureLaunch();
+      DesktopShortcutService.refreshStatus(() => {
+        if (this._isOpen) this._refresh();
+      });
+    });
   }
 
   open(): void {
@@ -120,14 +127,17 @@ export class DesktopShortcutPanel extends PIXI.Container {
     this._actionSlot.removeChildren();
 
     const st = DesktopShortcutService.status;
-    if (st?.exist && !st.needUpdate) {
+    const added = (st?.exist && !st.needUpdate)
+      || (Platform.isKuaishou && DesktopShortcutService.alreadyAdded);
+    if (added) {
       this._body.text = '桌面快捷方式已添加。\n\n下次可直接从手机桌面图标进入游戏。';
       return;
     }
 
+    const hostHint = Platform.isKuaishou ? '快手' : '抖音';
     this._body.text = DesktopShortcutService.isAvailable
       ? '将「灵宠消消塔」添加到手机桌面，\n下次可从桌面图标快速进入游戏。'
-      : '将「灵宠消消塔」添加到手机桌面，\n下次可从桌面图标快速进入游戏。\n\n（当前为预览环境，真机抖音可添加）';
+      : `将「灵宠消消塔」添加到手机桌面，\n下次可从桌面图标快速进入游戏。\n\n（当前为预览环境，真机${hostHint}可添加）`;
     const btn = makeButton({
       label: DesktopShortcutService.isAvailable ? '立即添加' : '预览·知道了',
       width: 260,

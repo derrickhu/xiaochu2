@@ -8,6 +8,7 @@ function getPlatformScope(platform) {
   if (p === 'dy' || p === 'tt' || p === 'douyin') return 'tt';
   if (p === 'tap' || p === 'taptap') return 'tap';
   if (p === 'hw' || p === 'huawei') return 'hw';
+  if (p === 'ks' || p === 'kuaishou') return 'ks';
   return null;
 }
 
@@ -20,7 +21,7 @@ function getGameKey() {
   return v;
 }
 
-/** 存档 / 集合 / JWT gk：微信 petTower，抖音 _tt，Tap _tap，华为 _hw */
+/** 存档 / 集合 / JWT gk：微信 petTower，抖音 _tt，Tap _tap，华为 _hw，快手 _ks */
 function getScopedGameKey(platform) {
   const base = getGameKey();
   const scope = getPlatformScope(platform);

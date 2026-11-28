@@ -89,7 +89,8 @@ function pixiUnsafeEvalPlugin(): Plugin {
 const vitePlatform = process.env.VITE_PLATFORM || '';
 const isTap = vitePlatform === 'taptap';
 const isHuawei = vitePlatform === 'huawei';
-const BUNDLE_DIR = isTap ? '.bundle-taptap' : isHuawei ? '.bundle-huawei' : '.bundle';
+const isKuaishou = vitePlatform === 'kuaishou';
+const BUNDLE_DIR = isTap ? '.bundle-taptap' : isHuawei ? '.bundle-huawei' : isKuaishou ? '.bundle-kuaishou' : '.bundle';
 
 /**
  * 只在 `vite build --watch` 里组装。一次性 build 由 npm script 在 organize 之后跑 CLI，
@@ -103,7 +104,7 @@ function assemblePlatformsPlugin(): Plugin {
   let queue: Promise<void> = Promise.resolve();
 
   const target = () => (
-    isTap ? 'taptap' : isHuawei ? 'huawei' : (process.env.XIAOCHU2_PLATFORM ?? 'all')
+    isTap ? 'taptap' : isHuawei ? 'huawei' : isKuaishou ? 'kuaishou' : (process.env.XIAOCHU2_PLATFORM ?? 'all')
   );
 
   const enqueue = (reason: string) => {

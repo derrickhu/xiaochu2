@@ -9,7 +9,7 @@ const {
   getPlatformCredential,
 } = require('./config');
 
-const SUPPORTED_PLATFORMS = new Set(['wx', 'dy', 'tap', 'hw', 'anon']);
+const SUPPORTED_PLATFORMS = new Set(['wx', 'dy', 'tap', 'hw', 'ks', 'anon']);
 const DEVICE_ID_PLATFORMS = new Set(['hw', 'anon']);
 
 function getJwtSecret() {
@@ -36,6 +36,8 @@ async function handleLogin(req) {
   } else if (platform === 'tap') {
     const tapSession = await tapCode2Session(body.code);
     platformUid = tapSession.openid;
+  } else if (platform === 'ks') {
+    platformUid = await ksCode2Openid(body.code);
   } else if (platform === 'hw') {
     const playerId = String(body.playerId || '').trim();
     const anonId = String(body.anonId || '').trim();
@@ -131,6 +133,22 @@ async function ttCode2Openid(code) {
     throw httpError(401, 'TT_LOGIN_FAIL', `dy code2session 失败: ${JSON.stringify(data || {})}`);
   }
   return data.data.openid;
+}
+
+async function ksCode2Openid(code) {
+  const appid = getPlatformCredential('ks', 'APPID');
+  const secret = getPlatformCredential('ks', 'SECRET');
+  if (!appid || !secret) {
+    throw httpError(500, 'NO_KS_CFG', `${gameKeyUpper()}_KS_APPID/${gameKeyUpper()}_KS_SECRET 未配置`);
+  }
+  if (!code) throw httpError(400, 'NO_CODE', 'ks code 缺失');
+  const url = `https://open.kuaishou.com/game/minigame/jscode2session?app_id=${encodeURIComponent(appid)}&app_secret=${encodeURIComponent(secret)}&js_code=${encodeURIComponent(code)}&grant_type=authorization_code`;
+  const data = await httpGetJson(url);
+  const openId = data && (data.open_id || data.openId);
+  if (!openId) {
+    throw httpError(401, 'KS_LOGIN_FAIL', `ks code2session 失败: ${JSON.stringify(data || {})}`);
+  }
+  return openId;
 }
 
 async function tapCode2Session(code) {

@@ -220,10 +220,13 @@ class BackendServiceClass {
     displayName?: string;
   }> {
     const platform = Platform.backendPlatformCode;
-    if (platform === 'wx' || platform === 'dy' || platform === 'tap') {
+    if (platform === 'wx' || platform === 'dy' || platform === 'tap' || platform === 'ks') {
       const code = await Platform.loginCode();
       if (!code) {
-        const errCode = platform === 'wx' ? 'NO_WX_CODE' : platform === 'dy' ? 'NO_TT_CODE' : 'NO_TAP_CODE';
+        const errCode = platform === 'wx' ? 'NO_WX_CODE'
+          : platform === 'dy' ? 'NO_TT_CODE'
+            : platform === 'tap' ? 'NO_TAP_CODE'
+              : 'NO_KS_CODE';
         throw new BackendError(0, errCode, `${platform} login did not return code`);
       }
       return { platform, code };

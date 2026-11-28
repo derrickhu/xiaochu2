@@ -23,6 +23,7 @@ npm run build          # 组装 build/wechat/ 与 build/douyin/
 npm run build:douyin   # 只出抖音
 npm run build:taptap   # Tap 扫码包
 npm run build:huawei   # 华为快游戏，打开 build/huawei/
+npm run build:kuaishou # 快手小游戏，打开 build/kuaishou/
 npm test
 npm run dev
 npm run typecheck

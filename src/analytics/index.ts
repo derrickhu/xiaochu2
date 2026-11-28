@@ -258,6 +258,7 @@ function mapPlatform(): PlatformName {
   if (Platform.name === 'wechat') return 'wechat';
   if (Platform.name === 'taptap') return 'taptap';
   if (Platform.name === 'huawei') return 'huawei';
+  if (Platform.name === 'kuaishou') return 'kuaishou';
   return Platform.isMinigame ? 'unknown' : 'h5';
 }
 

@@ -1,0 +1,13 @@
+{
+  "description": "灵宠消消塔 · 快手。用快手小游戏开发者工具打开 build/kuaishou/。appid 填开放平台的 ks 开头那串；工具里改过的 appid 会在下次组装时沿用。",
+  "appid": "ks715509394616067233",
+  "projectname": "灵宠消消塔",
+  "compileType": "game",
+  "setting": {
+    "urlCheck": false,
+    "es6": true,
+    "postcss": false,
+    "minified": true,
+    "newFeature": true
+  }
+}

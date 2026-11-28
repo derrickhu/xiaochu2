@@ -22,13 +22,18 @@ describe('gameKeyScope 渠道隔离', () => {
     expect(getScopedGameKey('douyin')).toBe('petTower_tt');
     expect(getScopedGameKey('taptap')).toBe('petTower_tap');
     expect(getScopedGameKey('huawei')).toBe('petTower_hw');
+    expect(getScopedGameKey('kuaishou')).toBe('petTower_ks');
     expect(scopedStorageKey('save_v2', 'huawei')).toBe('petTower_hw_save_v2');
+    expect(scopedStorageKey('save_v2', 'kuaishou')).toBe('petTower_ks_save_v2');
   });
 
   it('后端 platform 码映射到同一套命名空间', () => {
     expect(getPlatformScope('huawei')).toBe('hw');
     expect(getPlatformScopeFromBackend('hw')).toBe('hw');
     expect(getScopedGameKeyFromBackend('hw')).toBe('petTower_hw');
+    expect(getPlatformScope('kuaishou')).toBe('ks');
+    expect(getPlatformScopeFromBackend('ks')).toBe('ks');
+    expect(getScopedGameKeyFromBackend('ks')).toBe('petTower_ks');
     expect(getScopedGameKeyFromBackend('wx')).toBe('petTower');
     expect(getScopedGameKeyFromBackend('anon')).toBe('petTower');
   });
@@ -38,6 +43,7 @@ describe('gameKeyScope 渠道隔离', () => {
     expect(toBackendPlatformCode('douyin')).toBe('dy');
     expect(toBackendPlatformCode('taptap')).toBe('tap');
     expect(toBackendPlatformCode('huawei')).toBe('hw');
+    expect(toBackendPlatformCode('kuaishou')).toBe('ks');
     expect(toBackendPlatformCode('unknown')).toBe('anon');
   });
 
@@ -47,5 +53,7 @@ describe('gameKeyScope 渠道隔离', () => {
     expect(cloudConfig.getCollectionName('playerData', 'hw')).toBe(`${cloudConfig.getScopedGameKey('hw')}_playerData`);
     expect(cloudConfig.getCollectionName('playerData', 'wx')).toBe(`${cloudConfig.getScopedGameKey('wx')}_playerData`);
     expect(cloudConfig.getCollectionName('playerData', 'hw')).not.toBe(cloudConfig.getCollectionName('playerData', 'wx'));
+    expect(cloudConfig.getPlatformScope('ks')).toBe('ks');
+    expect(cloudConfig.getCollectionName('playerData', 'ks')).toBe('petTower_ks_playerData');
   });
 });

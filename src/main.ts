@@ -43,6 +43,7 @@ import { GMPanel } from '@/ui/GMPanel';
 import { GMEntryButton } from '@/ui/GMEntryButton';
 import { SidebarPanel } from '@/ui/SidebarPanel';
 import { DesktopShortcutPanel } from '@/ui/DesktopShortcutPanel';
+import { DesktopShortcutService } from '@/core/DesktopShortcutService';
 import { CheckinPanel } from '@/ui/CheckinPanel';
 import { DailyQuestPanel } from '@/ui/DailyQuestPanel';
 import { CurrencySourcePanel } from '@/ui/CurrencySourcePanel';
@@ -277,9 +278,17 @@ async function main(): Promise<void> {
       OverlayManager.container.addChild(new GMPanel());
       OverlayManager.container.addChild(new GMEntryButton());
     }
-    if (Platform.isDouyin) {
+    if (Platform.isDouyin || Platform.isKuaishou) {
       OverlayManager.container.addChild(new DesktopShortcutPanel());
       OverlayManager.container.addChild(new SidebarPanel());
+      if (Platform.isKuaishou) {
+        const refreshDesktop = (): void => {
+          DesktopShortcutService.captureLaunch();
+          DesktopShortcutService.refreshStatus();
+        };
+        refreshDesktop();
+        Platform.onShow(() => refreshDesktop());
+      }
     }
   } catch (e) {
     bootStep('overlays.fail:' + describeError(e));

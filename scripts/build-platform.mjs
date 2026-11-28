@@ -3,7 +3,7 @@
  *
  * 业界对齐：Cocos / Unity / Laya / code_1 —— 源一份，build/<端> 是生成物（普通文件树）。
  *
- *   CLI：node scripts/build-platform.mjs [wechat|douyin|taptap|huawei|all] [--full]
+ *   CLI：node scripts/build-platform.mjs [wechat|douyin|taptap|huawei|kuaishou|all] [--full]
  *   仅 `vite build --watch` 会在插件里组装；一次性 `vite build` 不组装，
  *   留给后面的 organize + 本脚本，避免先拷未整理的树再整树删。
  *
@@ -29,9 +29,14 @@ export const BUILD_DIR = path.join(rootDir, 'build');
 export const BUNDLE_DIR = path.join(rootDir, '.bundle');
 export const BUNDLE_TAPTAP_DIR = path.join(rootDir, '.bundle-taptap');
 export const BUNDLE_HUAWEI_DIR = path.join(rootDir, '.bundle-huawei');
+export const BUNDLE_KUAISHOU_DIR = path.join(rootDir, '.bundle-kuaishou');
 
-export const PLATFORMS = ['wechat', 'douyin', 'taptap', 'huawei'];
+export const PLATFORMS = ['wechat', 'douyin', 'taptap', 'huawei', 'kuaishou'];
 export const WX_TT_PLATFORMS = ['wechat', 'douyin'];
+
+/** 快手：主包 ≤ 6MB，全部代码包 ≤ 30MB（按未压缩文件大小卡，留不出压缩红利）。 */
+const KUAISHOU_MAIN_LIMIT = 6 * 1024 * 1024;
+const KUAISHOU_TOTAL_LIMIT = 30 * 1024 * 1024;
 
 const KEEP = new Set(['project.private.config.json']);
 const SKIP_FROM_CONTENT = new Set([
@@ -133,7 +138,39 @@ function assertCdnNotPacked(platform, config, out) {
 function bundleDirOf(platform) {
   if (platform === 'taptap') return BUNDLE_TAPTAP_DIR;
   if (platform === 'huawei') return BUNDLE_HUAWEI_DIR;
+  if (platform === 'kuaishou') return BUNDLE_KUAISHOU_DIR;
   return BUNDLE_DIR;
+}
+
+function dirBytes(dir) {
+  if (!fs.existsSync(dir)) return 0;
+  let total = 0;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name.startsWith('.')) continue;
+    const child = path.join(dir, entry.name);
+    if (entry.isDirectory()) total += dirBytes(child);
+    else total += fs.statSync(child).size;
+  }
+  return total;
+}
+
+function formatMb(bytes) {
+  return `${(bytes / 1024 / 1024).toFixed(2)}MB`;
+}
+
+function assertKuaishouPackageSize(out) {
+  const total = dirBytes(out);
+  const sub = dirBytes(path.join(out, 'subpackages'));
+  const main = total - sub;
+  console.log(
+    `[build-platform] kuaishou 包体 主包 ${formatMb(main)} / 6MB，总包 ${formatMb(total)} / 30MB`,
+  );
+  if (main > KUAISHOU_MAIN_LIMIT) {
+    fail(`快手主包 ${formatMb(main)} 超过 6MB。CDN 目录必须留在包外。`);
+  }
+  if (total > KUAISHOU_TOTAL_LIMIT) {
+    fail(`快手总包 ${formatMb(total)} 超过 30MB。`);
+  }
 }
 
 function cleanStale(dir) {
@@ -224,7 +261,13 @@ export function assemble(platform, { quiet = false, bundleDir, full = false } = 
   if (full || !contentLooksCopied(out)) {
     cleanStale(out);
   }
-  mirrorDir(CONTENT_DIR, out, { skip: SKIP_FROM_CONTENT, stats });
+  // 快手开发者工具不认微信的 packOptions.ignore。CDN 大图若进包，主包会远超 6MB。
+  const cdnDirs = platform === 'kuaishou' ? loadCdnDirs() : [];
+  mirrorDir(CONTENT_DIR, out, {
+    skip: SKIP_FROM_CONTENT,
+    skipRel: cdnDirs.length ? new Set(cdnDirs) : undefined,
+    stats,
+  });
   const leftoverBundle = path.join(CONTENT_DIR, 'game-bundle.js');
   if (fs.existsSync(leftoverBundle)) {
     fs.rmSync(leftoverBundle);
@@ -263,11 +306,44 @@ export function assemble(platform, { quiet = false, bundleDir, full = false } = 
       fail('华为 CDN 场景图嵌入失败');
     }
   }
+  if (platform === 'kuaishou') {
+    const stamp = path.join(out, 'kuaishou-pack-stamp.js');
+    const stampSrc = [
+      '(function () {',
+      '  var g = (typeof GameGlobal !== "undefined" && GameGlobal)',
+      '    || (typeof globalThis !== "undefined" && globalThis);',
+      '  if (!g) return;',
+      '  g.__XIAOCHU2_KS_PACK = "1";',
+      '  try { if (typeof GameGlobal === "undefined") GameGlobal = g; } catch (e) {}',
+      '})();',
+      '',
+    ].join('\n');
+    if (!fs.existsSync(stamp) || fs.readFileSync(stamp, 'utf8') !== stampSrc) {
+      fs.writeFileSync(stamp, stampSrc);
+    }
+  }
+  const docExt = new Set(['.doc', '.docx', '.pdf', '.md', '.txt']);
+  const platformSkip = new Set(['project.config.json']);
+  if (platform === 'kuaishou') {
+    platformSkip.add('store');
+    platformSkip.add('beian');
+  }
   mirrorDir(platformSrc, out, {
-    skip: new Set(['project.config.json']),
+    skip: platformSkip,
+    skipExt: platform === 'kuaishou' ? docExt : undefined,
     prune: false,
     stats,
   });
+  if (platform === 'kuaishou' && fs.existsSync(out)) {
+    for (const name of fs.readdirSync(out)) {
+      if (!docExt.has(path.extname(name).toLowerCase())) continue;
+      fs.rmSync(path.join(out, name), { force: true });
+    }
+    for (const name of ['store', 'beian']) {
+      const extra = path.join(out, name);
+      if (fs.existsSync(extra)) fs.rmSync(extra, { recursive: true, force: true });
+    }
+  }
   if (platform === 'huawei') {
     if (!fs.existsSync(path.join(out, 'manifest.json'))) {
       fail('build/huawei/ 缺少 manifest.json');
@@ -298,6 +374,13 @@ export function assemble(platform, { quiet = false, bundleDir, full = false } = 
   }
   pokeSimulator(out, stats);
   assertCdnNotPacked(platform, config, out);
+  if (platform === 'kuaishou') {
+    if (!fs.existsSync(path.join(out, 'game.json'))) fail('build/kuaishou/ 缺少 game.json');
+    if (!fs.existsSync(path.join(out, 'kuaishou-pack-stamp.js'))) {
+      fail('build/kuaishou/ 缺少 kuaishou-pack-stamp.js');
+    }
+    assertKuaishouPackageSize(out);
+  }
 
   if (!quiet) {
     const size = (fs.statSync(bundle).size / 1024).toFixed(0);
