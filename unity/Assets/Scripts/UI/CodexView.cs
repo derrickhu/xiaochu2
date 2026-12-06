@@ -402,34 +402,33 @@ namespace PetTower.UI
             var orb = UiKit.CreateSpriteImage("Orb", crt, AssetLoader.OrbImagePath(pet.Element), preserveAspect: true);
             UiKit.AnchorTopRight((RectTransform)orb.transform, 24f, 24f, 50f, 50f);
 
-            // 中上立绘头像（v2.9.0 已全部清洗为零裁边透明 RGBA32，不再挂 Stencil Mask，大幅削减 DrawCall 与重建耗时；底部紧贴卡框暗区底沿）
-            const float avSize = 224f;
-            const float avTop = 24f;
-            var av = UiKit.CreateSpriteImage("Av", crt, AssetLoader.PetAvatarPath(pet.Id, star, skin), preserveAspect: true);
+            // 中上全画幅无圆框全身立绘（统一走 PetShowcasePath 零底色方块，自由舒展于宝石光束中）
+            const float avSize = 212f;
+            const float avTop = 26f;
+            var av = UiKit.CreateSpriteImage("Av", crt, AssetLoader.PetShowcasePath(pet.Id, star, skin), preserveAspect: true);
             UiKit.AnchorTop((RectTransform)av.transform, avTop, avSize, avSize);
 
             // 左上品质角标（variant: codex，紧贴卡框左上角）
             var rb = UiKit.CreateRarityBadge(crt, pet.Rarity, 68f);
             UiKit.AnchorTopLeft(rb, 10f, 10f, rb.sizeDelta.x, rb.sizeDelta.y);
 
-            // 等级叠在头像左下角深墨青玉描金胶囊中
-            float avLeft = (cardW - avSize) * 0.5f;
-            var lvBg = UiKit.CreatePill("LvPill", crt, UiTheme.Hex(0x0D1F27, 0.90f), UiTheme.ChampagneGold, 1.5f);
-            var lvBgRt = UiKit.AnchorTopLeft((RectTransform)lvBg.transform, avLeft + 2f, avTop + avSize - 36f, 102f, 32f);
-            var lvTxt = UiKit.CreateText("Lv", lvBgRt, $"Lv.{lv}", 22, UiTheme.PlaqueGoldText, TextAnchor.MiddleCenter, false, true);
+            // 等级叠在立绘左下角深墨青玉描金胶囊中（稳居分界线之上）
+            var lvBg = UiKit.CreatePill("LvPill", crt, UiTheme.Hex(0x0A1820, 0.90f), UiTheme.ChampagneGold, 1.5f);
+            var lvBgRt = UiKit.AnchorTopLeft((RectTransform)lvBg.transform, 16f, 208f, 96f, 30f);
+            var lvTxt = UiKit.CreateText("Lv", lvBgRt, $"Lv.{lv}", 21, UiTheme.PlaqueGoldText, TextAnchor.MiddleCenter, false, true);
             UiKit.Stretch((RectTransform)lvTxt.transform, 4, 0, 4, 0);
 
-            // 信息带：名字 → 深色定位胶囊 → 5 颗 Q 版星（整体上提，底部留呼吸感）
+            // 下半深邃天鹅绒名牌带：暖白鎏金名 → 定位胶囊 → 5 颗高亮星（CR > 13）
             string dispName = pet.Name != null && pet.Name.Length > 5 ? pet.Name.Substring(0, 5) + "…" : (pet.Name ?? pet.Id);
-            var nm = UiKit.CreateText("Name", crt, dispName, 32, UiTheme.CardNameText, TextAnchor.MiddleCenter, false, true);
-            UiKit.AnchorBottom((RectTransform)nm.transform, 118f, cardW - 28f, 40f);
-            UiKit.AddOutline(nm, UiTheme.CardNameStroke, 2.2f);
+            var nm = UiKit.CreateText("Name", crt, dispName, 31, UiTheme.Hex(0xFFFBF0), TextAnchor.MiddleCenter, true, false);
+            UiKit.AnchorBottom((RectTransform)nm.transform, 114f, cardW - 24f, 38f);
+            UiKit.AddOutline(nm, UiTheme.Hex(0x060A12, 0.96f), 2.2f);
 
-            var roleBadge = UiKit.CreateRoleBadge(crt, pet.Role, height: 38f, fontSize: 21);
-            UiKit.AnchorBottom(roleBadge, 74f, roleBadge.sizeDelta.x, roleBadge.sizeDelta.y);
+            var roleBadge = UiKit.CreateRoleBadge(crt, pet.Role, height: 34f, fontSize: 21);
+            UiKit.AnchorBottom(roleBadge, 70f, roleBadge.sizeDelta.x, roleBadge.sizeDelta.y);
 
-            var stars = UiKit.CreateStarRow(crt, star, 5, starSize: 28f, gap: 6f);
-            UiKit.AnchorBottom(stars, 30f, stars.sizeDelta.x, stars.sizeDelta.y);
+            var stars = UiKit.CreateStarRow(crt, star, 5, starSize: 28f, gap: 6f, darkBg: true);
+            UiKit.AnchorBottom(stars, 28f, stars.sizeDelta.x, stars.sizeDelta.y);
 
             string capId = pet.Id;
             UiKit.AttachScrollSafeClick(card.gameObject, () =>
@@ -450,17 +449,17 @@ namespace PetTower.UI
             bool affordable)
         {
             var card = UiKit.CreateSpriteImage($"Pet_{pet.Id}", parent, AssetLoader.RarityCardPath(pet.Rarity), preserveAspect: false, raycast: true);
-            card.color = new Color(0.69f, 0.69f, 0.69f, 0.92f);
+            card.color = new Color(0.56f, 0.60f, 0.66f, 0.96f);
             var crt = (RectTransform)card.transform;
 
             var orb = UiKit.CreateSpriteImage("Orb", crt, AssetLoader.OrbImagePath(pet.Element), preserveAspect: true);
-            orb.color = new Color(1f, 1f, 1f, 0.45f);
+            orb.color = new Color(1f, 1f, 1f, 0.50f);
             UiKit.AnchorTopRight((RectTransform)orb.transform, 24f, 24f, 50f, 50f);
 
-            float avSize = isRecruit ? 194f : 216f;
-            const float avTop = 24f;
-            var av = UiKit.CreateSpriteImage("Av", crt, AssetLoader.PetBaseAvatarPath(pet.Id, 1), preserveAspect: true);
-            av.color = new Color(0.07f, 0.075f, 0.09f, 0.85f);
+            float avSize = isRecruit ? 196f : 210f;
+            const float avTop = 26f;
+            var av = UiKit.CreateSpriteImage("Av", crt, AssetLoader.PetShowcasePath(pet.Id, 1, null), preserveAspect: true);
+            av.color = new Color(0.06f, 0.08f, 0.12f, 0.88f);
             UiKit.AnchorTop((RectTransform)av.transform, avTop, avSize, avSize);
 
             var rb = UiKit.CreateRarityBadge(crt, pet.Rarity, 68f);
@@ -469,33 +468,34 @@ namespace PetTower.UI
             if (isRecruit)
             {
                 string dispName = pet.Name != null && pet.Name.Length > 5 ? pet.Name.Substring(0, 5) + "…" : (pet.Name ?? pet.Id);
-                var nm = UiKit.CreateText("Name", crt, dispName, 31, UiTheme.TextMain, TextAnchor.MiddleCenter, false, true);
-                UiKit.AnchorBottom((RectTransform)nm.transform, 134f, cardW - 28f, 38f);
+                var nm = UiKit.CreateText("Name", crt, dispName, 29, UiTheme.Hex(0xFFF3D4), TextAnchor.MiddleCenter, true, false);
+                UiKit.AnchorBottom((RectTransform)nm.transform, 122f, cardW - 24f, 36f);
+                UiKit.AddOutline(nm, UiTheme.Hex(0x060A12, 0.94f), 2.0f);
 
-                var roleBadge = UiKit.CreateRoleBadge(crt, pet.Role, height: 36f, fontSize: 20, alpha: 0.85f);
-                UiKit.AnchorBottom(roleBadge, 90f, roleBadge.sizeDelta.x, roleBadge.sizeDelta.y);
+                var roleBadge = UiKit.CreateRoleBadge(crt, pet.Role, height: 32f, fontSize: 20, alpha: 0.92f);
+                UiKit.AnchorBottom(roleBadge, 82f, roleBadge.sizeDelta.x, roleBadge.sizeDelta.y);
 
-                // 卡底招募价格胶囊（对齐 codexCards.ts）
+                // 卡底统一琉璃招募胶囊
                 const float barH = 54f;
                 var bar = UiKit.CreatePill("RecruitPill", crt,
-                    affordable ? UiTheme.Recruit : UiTheme.PanelBgAlt,
-                    affordable ? UiTheme.Hex(0x7345AD) : UiTheme.PanelBorderSoft, 2.4f);
-                var brt = UiKit.AnchorBottom((RectTransform)bar.transform, 22f, cardW - 36f, barH);
-                var bl = UiKit.CreateText("L", brt, $"招募 {recruitPrice}", 27,
-                    affordable ? Color.white : UiTheme.TextDisabled, TextAnchor.MiddleCenter, false, true);
+                    affordable ? UiTheme.Recruit : UiTheme.Hex(0x283444, 0.96f),
+                    affordable ? UiTheme.Hex(0xD8A8FF) : UiTheme.Hex(0x6E829C, 0.75f), 2.0f);
+                var brt = UiKit.AnchorBottom((RectTransform)bar.transform, 18f, cardW - 36f, barH);
+                var bl = UiKit.CreateText("L", brt, $"招募 {recruitPrice}", 25,
+                    affordable ? Color.white : UiTheme.Hex(0xDCE8F4), TextAnchor.MiddleCenter, false, true);
                 UiKit.Stretch((RectTransform)bl.transform);
                 if (affordable) UiKit.AddOutline(bl, UiTheme.Hex(0x3E1E6A), 1.6f);
             }
             else
             {
-                var lockLbl = UiKit.CreateText("Locked", crt, "未获得", 33, UiTheme.TextSub, TextAnchor.MiddleCenter, false, true);
-                UiKit.AnchorBottom((RectTransform)lockLbl.transform, 118f, cardW - 28f, 40f);
+                var lockLbl = UiKit.CreateText("Locked", crt, "未获得", 30, UiTheme.Hex(0xC2D4DC), TextAnchor.MiddleCenter, false, true);
+                UiKit.AnchorBottom((RectTransform)lockLbl.transform, 114f, cardW - 24f, 38f);
 
-                var roleBadge = UiKit.CreateRoleBadge(crt, pet.Role, height: 38f, fontSize: 21, alpha: 0.78f);
-                UiKit.AnchorBottom(roleBadge, 74f, roleBadge.sizeDelta.x, roleBadge.sizeDelta.y);
+                var roleBadge = UiKit.CreateRoleBadge(crt, pet.Role, height: 34f, fontSize: 21, alpha: 0.85f);
+                UiKit.AnchorBottom(roleBadge, 70f, roleBadge.sizeDelta.x, roleBadge.sizeDelta.y);
 
-                var stars = UiKit.CreateStarRow(crt, 0, 5, starSize: 28f, gap: 6f);
-                UiKit.AnchorBottom(stars, 30f, stars.sizeDelta.x, stars.sizeDelta.y);
+                var stars = UiKit.CreateStarRow(crt, 0, 5, starSize: 28f, gap: 6f, darkBg: true);
+                UiKit.AnchorBottom(stars, 28f, stars.sizeDelta.x, stars.sizeDelta.y);
             }
 
             var capPet = pet;

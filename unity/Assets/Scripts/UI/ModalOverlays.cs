@@ -1730,20 +1730,27 @@ namespace PetTower.UI
                 var gcrt = UiKit.AnchorTop((RectTransform)grandCard.transform, 366f, 848f, 286f);
                 UiKit.AddShadow(grandCard, new Color(0.10f, 0.08f, 0.04f, 0.16f), 0f, -4f);
 
-                // 左侧玄玉描金立绘展台（246×246，完整呈现无裁切全身立绘）
-                var stageBox = UiKit.CreateRoundedPanel("PetStageBox", gcrt, UiTheme.Hex(0x12262E), UiTheme.ChampagneGold, 20, 2.5f);
+                // 左侧品质阶层宝石光韵展台（246×246，无圆框体积漫射光 + 接地影 + 无裁切全身立绘，与图鉴/十连统一视觉语言）
+                Color stageJewelBg = pet.Rarity >= 4 ? UiTheme.Hex(0x301706)
+                    : (pet.Rarity == 3 ? UiTheme.Hex(0x230D3D)
+                    : (pet.Rarity == 2 ? UiTheme.Hex(0x0B2145) : UiTheme.Hex(0x0D2C22)));
+                var stageBox = UiKit.CreateRoundedPanel("PetStageBox", gcrt, stageJewelBg, Color.Lerp(rarCol, UiTheme.ChampagneGold, 0.40f), 20, 2.5f);
                 var sbrt = UiKit.AnchorTopLeft((RectTransform)stageBox.transform, 20f, 20f, 246f, 246f);
 
-                var stageAura = UiKit.CreateImage("PetStageAura", sbrt, new Color(rarCol.r, rarCol.g, rarCol.b, 0.38f));
+                var stageAura = UiKit.CreateImage("PetStageAura", sbrt, new Color(rarCol.r, rarCol.g, rarCol.b, 0.56f));
                 stageAura.sprite = UiSprites.SoftRadialAura();
-                UiKit.Stretch((RectTransform)stageAura.transform, 4, 4, 4, 4);
+                UiKit.Stretch((RectTransform)stageAura.transform, 2, 2, 2, 2);
+
+                var stageShadow = UiKit.CreateImage("PetStageShadow", sbrt, new Color(0.03f, 0.02f, 0.05f, 0.52f));
+                stageShadow.sprite = UiSprites.GroundShadowOval();
+                UiKit.AnchorBottom((RectTransform)stageShadow.transform, 14f, 152f, 24f);
 
                 var fullBody = UiKit.CreateSpriteImage(
                     "PetFullBody",
                     sbrt,
                     AssetLoader.PetShowcasePath(pet.Id, 1, pd.EquippedSkinOf(pet.Id)),
                     preserveAspect: true);
-                UiKit.Stretch((RectTransform)fullBody.transform, 10, 10, 10, 10);
+                UiKit.Stretch((RectTransform)fullBody.transform, 10, 12, 10, 10);
 
                 var rb = UiKit.CreateRarityBadge(sbrt, pet.Rarity, 52f);
                 UiKit.AnchorTopLeft(rb, 8f, 8f, rb.sizeDelta.x, rb.sizeDelta.y);

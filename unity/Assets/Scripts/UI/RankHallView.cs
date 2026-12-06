@@ -1149,7 +1149,7 @@ namespace PetTower.UI
                 int star = (e.TeamStars != null && i < e.TeamStars.Count && e.TeamStars[i] > 0) ? e.TeamStars[i] : 1;
                 int rarity = def?.Rarity ?? 1;
 
-                var cell = UiKit.CreateRoundedPanel($"LineupPet_{i}", prt, UiTheme.Hex(0x162E36), UiTheme.RarityColor(rarity), 18, 2.8f);
+                var cell = UiKit.CreateSpriteImage($"LineupPet_{i}", prt, AssetLoader.RarityCardPath(rarity), preserveAspect: false, raycast: false);
                 var crt = UiKit.AnchorTop((RectTransform)cell.transform, 412f, cardW, cardH, left0 + i * (cardW + gap));
 
                 // 顶部队长/品质色带

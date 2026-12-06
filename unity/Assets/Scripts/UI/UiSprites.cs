@@ -222,7 +222,7 @@ namespace PetTower.UI
             Pill(UiTheme.RankRowBg, UiTheme.PanelBorder, 2.2f);
         }
 
-        /// <summary>底栏选中暖金双环柔光晕（1:1 复刻 BottomNav.ts halo）。</summary>
+        /// <summary>纯柔光体积漫射晕（彻底移除生硬细线圆框，全游主角/奖励/舞台共用无圆环仙气背光）。</summary>
         public static Sprite SoftGoldHalo()
         {
             if (_softHalo != null) return _softHalo;
@@ -235,8 +235,8 @@ namespace PetTower.UI
             };
             float half = size * 0.5f;
             var pixels = new Color[size * size];
-            Color glowCol = UiTheme.Hex(0xF5D78A);
-            Color ringCol = UiTheme.Hex(0xE8A33D);
+            Color coreCol = UiTheme.Hex(0xFFF6DC);
+            Color midCol = UiTheme.Hex(0xF5D488);
 
             for (int y = 0; y < size; y++)
             {
@@ -244,27 +244,18 @@ namespace PetTower.UI
                 {
                     float dx = (x + 0.5f - half) / half;
                     float dy = (y + 0.5f - half) / half;
-                    float d = Mathf.Sqrt(dx * dx + dy * dy);
-                    if (d >= 1f)
+                    float d2 = dx * dx + dy * dy;
+                    if (d2 >= 1f)
                     {
                         pixels[y * size + x] = Color.clear;
                         continue;
                     }
-                    float soft = Mathf.Pow(1f - d, 1.55f) * 0.48f;
-                    Color c = new Color(glowCol.r, glowCol.g, glowCol.b, soft);
-
-                    // 金色光环（r ≈ 0.76）
-                    float ringDist = Mathf.Abs(d - 0.76f);
-                    float ringMask = Mathf.Clamp01(1f - ringDist / 0.045f) * 0.92f;
-                    if (ringMask > 0.001f)
-                    {
-                        float outA = Mathf.Clamp01(c.a + ringMask * (1f - c.a));
-                        c = new Color(
-                            Mathf.Lerp(c.r, ringCol.r, ringMask),
-                            Mathf.Lerp(c.g, ringCol.g, ringMask),
-                            Mathf.Lerp(c.b, ringCol.b, ringMask),
-                            outA);
-                    }
+                    float d = Mathf.Sqrt(d2);
+                    // 纯净多阶高斯羽化漫射光：中心轻盈通透，边缘自然融于场景，零圆环线条！
+                    float gauss = Mathf.Exp(-d2 * 3.8f) * Mathf.Clamp01((1f - d) * 2.4f);
+                    float a = Mathf.Clamp01(gauss * 0.72f);
+                    Color c = Color.Lerp(coreCol, midCol, Mathf.Clamp01(d * 1.25f));
+                    c.a = a;
                     pixels[y * size + x] = c;
                 }
             }

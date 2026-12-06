@@ -2206,13 +2206,32 @@ namespace PetTower.UI
             string skin = pd.EffectiveSkinOf(p.Id);
             var verdict = TeamDecisionHelper.EvaluateCounter(p.Element, ResolveCurrentWaveEnemy()?.Element, db);
 
+            // 品质差异化宝石暗底 + 无圆框体积柔光（100% 统一十连/图鉴/碎片坊市四阶色系，UR 耀金 / SSR 紫霞 / SR 蔚蓝 / R 翠玉）
+            Color tierBg = p.Rarity >= 4 ? UiTheme.Hex(0x2E1606, 0.96f)
+                : (p.Rarity == 3 ? UiTheme.Hex(0x220D3B, 0.96f)
+                : (p.Rarity == 2 ? UiTheme.Hex(0x0B2042, 0.96f) : UiTheme.Hex(0x0D2920, 0.96f)));
+            Color tierRim = p.Rarity >= 4 ? UiTheme.Hex(0xFFA824, 0.92f)
+                : (p.Rarity == 3 ? UiTheme.Hex(0xC274FF, 0.90f)
+                : (p.Rarity == 2 ? UiTheme.Hex(0x4EA8FF, 0.88f) : UiTheme.Hex(0x4AC880, 0.84f)));
+            Color tierGlow = p.Rarity >= 4 ? UiTheme.Hex(0xFFD85E, 0.58f)
+                : (p.Rarity == 3 ? UiTheme.Hex(0xDF96FF, 0.56f)
+                : (p.Rarity == 2 ? UiTheme.Hex(0x74CCFF, 0.52f) : UiTheme.Hex(0x64EA9E, 0.44f)));
+
             var cell = UiKit.CreateRoundedPanel($"Cand_{p.Id}", contentRt,
-                new Color(UiTheme.ObsidianCard.r, UiTheme.ObsidianCard.g, UiTheme.ObsidianCard.b, 0.92f),
-                verdict.IsCounter ? UiTheme.Hex(0x5AEAC0, 0.85f) : new Color(UiTheme.ChampagneGold.r, UiTheme.ChampagneGold.g, UiTheme.ChampagneGold.b, 0.62f),
-                18, 2.4f, raycast: true);
+                tierBg,
+                verdict.IsCounter ? UiTheme.Hex(0x5AEAC0, 0.95f) : tierRim,
+                18, 2.6f, raycast: true);
             var crt = UiKit.AnchorTopLeft((RectTransform)cell.transform, cx, cy, cellW, cellH);
 
-            var av = UiKit.CreateSpriteImage("Av", crt, AssetLoader.PetAvatarPath(p.Id, star, skin), preserveAspect: true);
+            var glow = UiKit.CreateImage("TierGlow", crt, tierGlow);
+            glow.sprite = UiSprites.SoftRadialAura();
+            UiKit.AnchorCenter((RectTransform)glow.transform, 0f, 10f, 180f, 162f);
+
+            var footShadow = UiKit.CreateImage("FootShadow", crt, new Color(0.02f, 0.02f, 0.04f, 0.48f), raycast: false);
+            footShadow.sprite = UiSprites.GroundShadowOval();
+            UiKit.AnchorBottom((RectTransform)footShadow.transform, 46f, 96f, 16f);
+
+            var av = UiKit.CreateSpriteImage("Av", crt, AssetLoader.PetShowcasePath(p.Id, star, skin), preserveAspect: true);
             UiKit.AnchorCenter((RectTransform)av.transform, 0f, 6f, 144f, 144f);
 
             // 左上：属性珠 + 紧凑深色定位胶囊

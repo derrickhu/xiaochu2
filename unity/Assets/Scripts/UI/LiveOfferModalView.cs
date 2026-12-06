@@ -94,12 +94,19 @@ namespace PetTower.UI
             var stRim = UiKit.CreateRoundedPanel("StageRim", stageClip, Color.clear, UiTheme.Hex(0xF0C060, 0.85f), 20, 2.2f);
             UiKit.Stretch((RectTransform)stRim.transform);
 
-            var halo = UiKit.CreateImage("Halo", stageClip, new Color(1f, 0.84f, 0.40f, 0.46f));
-            halo.sprite = UiSprites.SoftGoldHalo();
-            UiKit.AnchorCenter((RectTransform)halo.transform, 0f, 18f, 420f, 420f);
+            Color stageHaloCol = meta.Theme == SkinThemeKind.Moon ? new Color(0.60f, 0.90f, 1f, 0.34f)
+                : (meta.Theme == SkinThemeKind.Jade ? new Color(0.58f, 0.96f, 0.82f, 0.34f) : new Color(1f, 0.82f, 0.44f, 0.36f));
+            var halo = UiKit.CreateImage("Halo", stageClip, stageHaloCol);
+            halo.sprite = UiSprites.SoftRadialAura();
+            UiKit.AnchorCenter((RectTransform)halo.transform, 0f, 22f, 540f, 380f);
 
-            var dais = UiKit.CreateSpriteImage("Dais", stageClip, $"images/ui/shop/shop_dais_{meta.ThemeKey}.png", preserveAspect: true);
-            UiKit.AnchorBottom((RectTransform)dais.transform, 92f, 456f, 96f);
+            var floorPool = UiKit.CreateImage("FloorPool", stageClip, new Color(stageHaloCol.r, stageHaloCol.g, stageHaloCol.b, 0.28f));
+            floorPool.sprite = UiSprites.SoftRadialAura();
+            UiKit.AnchorBottom((RectTransform)floorPool.transform, 112f, 380f, 48f);
+
+            var shadow = UiKit.CreateImage("HeroShadow", stageClip, new Color(0.03f, 0.02f, 0.05f, 0.56f));
+            shadow.sprite = UiSprites.GroundShadowOval();
+            UiKit.AnchorBottom((RectTransform)shadow.transform, 120f, 232f, 36f);
 
             // 超大绝对居中灵宠换装全身立绘！
             var hero = UiKit.CreateSpriteImage("HeroSkin", stageClip, !string.IsNullOrEmpty(sk.BodyPath) ? sk.BodyPath : sk.PortraitPath, preserveAspect: true);
@@ -310,9 +317,13 @@ namespace PetTower.UI
 
             BuildTag(stClip, "value", "克制破局 4折", 16f, 16f, 188f, 44f);
 
-            var halo = UiKit.CreateImage("Halo", stClip, new Color(0.54f, 0.86f, 1f, 0.42f));
-            halo.sprite = UiSprites.SoftGoldHalo();
-            UiKit.AnchorCenter((RectTransform)halo.transform, 0f, 24f, 340f, 340f);
+            var halo = UiKit.CreateImage("Halo", stClip, new Color(0.56f, 0.88f, 1f, 0.36f));
+            halo.sprite = UiSprites.SoftRadialAura();
+            UiKit.AnchorCenter((RectTransform)halo.transform, 0f, 26f, 460f, 320f);
+
+            var shadow = UiKit.CreateImage("PetShadow", stClip, new Color(0.04f, 0.08f, 0.16f, 0.48f));
+            shadow.sprite = UiSprites.GroundShadowOval();
+            UiKit.AnchorBottom((RectTransform)shadow.transform, 64f, 196f, 30f);
 
             var petImg = UiKit.CreateSpriteImage("CounterPet", stClip, recArtPath, preserveAspect: true);
             UiKit.AnchorBottom((RectTransform)petImg.transform, 68f, 296f, 296f);
@@ -407,6 +418,14 @@ namespace PetTower.UI
             UiKit.Stretch((RectTransform)cdTxt.transform);
             UiKit.AttachCountdown(cdTxt, () => ShopLiveOpsService.VaultOfferRemainingMs(pd, ShopLiveOpsService.NowMs(), startIfPending: false), prefix: "剩余 ", endText: "已结束");
 
+            var chestHalo = UiKit.CreateImage("VaultHalo", stClip, new Color(1f, 0.86f, 0.48f, 0.36f));
+            chestHalo.sprite = UiSprites.SoftRadialAura();
+            UiKit.AnchorCenter((RectTransform)chestHalo.transform, 0f, 18f, 440f, 300f);
+
+            var chestShadow = UiKit.CreateImage("VaultShadow", stClip, new Color(0.03f, 0.02f, 0.04f, 0.56f));
+            chestShadow.sprite = UiSprites.GroundShadowOval();
+            UiKit.AnchorCenter((RectTransform)chestShadow.transform, 0f, -86f, 210f, 34f);
+
             var chestIc = UiKit.CreateSpriteImage("VaultChest", stClip, "subpackages/pkg-scene/images/ui/icon/quest_chest.png", preserveAspect: true);
             UiKit.AnchorCenter((RectTransform)chestIc.transform, 0f, 18f, 244f, 244f);
 
@@ -468,8 +487,8 @@ namespace PetTower.UI
             {
                 var box = UiKit.CreateRoundedPanel($"Gift_{i}", row, UiTheme.Hex(0x0D1622, 0.86f), UiTheme.Hex(0xE0B45A, 0.78f), 20, 2.0f);
                 var brt = UiKit.AnchorTopLeft((RectTransform)box.transform, i * (w + gap), 0f, w, 240f);
-                var halo = UiKit.CreateImage("Halo", brt, new Color(1f, 0.90f, 0.62f, 0.25f));
-                halo.sprite = UiSprites.SoftGoldHalo();
+                var halo = UiKit.CreateImage("Halo", brt, new Color(1f, 0.90f, 0.62f, 0.28f));
+                halo.sprite = UiSprites.SoftRadialAura();
                 UiKit.AnchorTop((RectTransform)halo.transform, 16f, 150f, 150f);
                 var ic = UiKit.CreateSpriteImage("Ic", brt, items[i].ic, preserveAspect: true);
                 UiKit.AnchorTop((RectTransform)ic.transform, 32f, 118f, 118f);
