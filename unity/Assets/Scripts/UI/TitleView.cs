@@ -73,11 +73,12 @@ namespace PetTower.UI
             float topSafe = PortraitViewport.TopSafeInsetDesign;
             ChromeWidgets.BuildHomeTopBar(_chromeRoot, _router);
 
-            float plaqueTop = 112f + topSafe;
+            float plaqueTop = 114f + topSafe;
             BuildChapterHeader(_chromeRoot, plaqueTop);
+            ChromeWidgets.BuildChapterRewardDock(_chromeRoot, _currentChapter, _router, topY: plaqueTop + 94f);
 
-            ChromeWidgets.BuildHomeLeftRail(_chromeRoot, plaqueTop + 108f, _router);
-            ChromeWidgets.BuildChapterRewardDock(_chromeRoot, _currentChapter, _router);
+            ChromeWidgets.BuildHomeLeftRail(_chromeRoot, plaqueTop + 146f, _router);
+            BuildPrimaryStartCta(_chromeRoot);
             ChromeWidgets.BuildBottomNav(_chromeRoot, BottomTab.Home, _router);
 
             // 4. 选关弹窗层
@@ -118,15 +119,67 @@ namespace PetTower.UI
         private RectTransform _homeStartTargetRt;
         private HomeStartGuideHandle _homeStartGuide;
 
+        private void BuildPrimaryStartCta(Transform parent)
+        {
+            var db = BalanceDatabase.Instance;
+            var pd = PlayerData.Instance;
+            var stages = db.GetStagesOfChapter(_currentChapter);
+            if (stages == null || stages.Count == 0) return;
+
+            StageDef nextUncleared = null;
+            for (int i = 0; i < stages.Count; i++)
+            {
+                if (pd.IsUnlocked(stages[i]) && pd.StarsOf(stages[i].Id) <= 0)
+                {
+                    nextUncleared = stages[i];
+                    break;
+                }
+            }
+
+            bool hasNextChapter = _currentChapter < db.Chapters.Count && pd.IsChapterUnlocked(_currentChapter + 1);
+            if (nextUncleared != null)
+            {
+                int cost = StaminaService.StageStaminaCost(nextUncleared, false, false, db);
+                string sub = $"{nextUncleared.Chapter}-{nextUncleared.Index} {nextUncleared.Name}";
+                var target = nextUncleared;
+                ChromeWidgets.BuildHomeStartCta(parent, "开始挑战", sub, cost, isAdvanceChapter: false, onTap: () =>
+                {
+                    _homeStartGuide?.Complete();
+                    _dialogEliteMode = false;
+                    OpenStageDialog(target);
+                });
+            }
+            else if (hasNextChapter)
+            {
+                string nextChName = db.GetChapterName(_currentChapter + 1);
+                ChromeWidgets.BuildHomeStartCta(parent, $"前往第 {_currentChapter + 1} 章 ›", nextChName, 0, isAdvanceChapter: true, onTap: () =>
+                {
+                    ChangeChapter(+1);
+                });
+            }
+            else
+            {
+                var boss = stages[stages.Count - 1];
+                int cost = StaminaService.StageStaminaCost(boss, false, false, db);
+                string sub = $"{boss.Chapter}-{boss.Index} {boss.Name}";
+                ChromeWidgets.BuildHomeStartCta(parent, "挑战首领", sub, cost, isAdvanceChapter: false, onTap: () =>
+                {
+                    _homeStartGuide?.Complete();
+                    _dialogEliteMode = false;
+                    OpenStageDialog(boss);
+                });
+            }
+        }
+
         private void BuildChapterHeader(Transform parent, float topY)
         {
             var db = BalanceDatabase.Instance;
             var pd = PlayerData.Instance;
             string name = db.GetChapterName(_currentChapter);
 
-            const float plaqueW = 540f;
-            const float plaqueH = 102f;
-            var plaque = UiKit.CreateNamePlaque("ChapterPlaque", parent, name, plate: "scene", width: plaqueW, height: plaqueH, fontSize: 38);
+            const float plaqueW = 524f;
+            const float plaqueH = 90f;
+            var plaque = UiKit.CreateNamePlaque("ChapterPlaque", parent, name, plate: "scene", width: plaqueW, height: plaqueH, fontSize: 36);
             UiKit.AnchorTop(plaque, topY, plaqueW, plaqueH);
             _chapterPlaqueRt = plaque;
             _gmTapMounted = false;
@@ -135,9 +188,9 @@ namespace PetTower.UI
             bool hasPrev = _currentChapter > 1;
             bool hasNext = _currentChapter < db.Chapters.Count && pd.IsChapterUnlocked(_currentChapter + 1);
 
-            float arrowX = plaqueW * 0.5f + 50f;
-            MountChapterArrow(parent, "PrevChapter", "images/ui/icon/nav_arrow_left.png", -arrowX, topY + 14f, hasPrev, () => ChangeChapter(-1));
-            MountChapterArrow(parent, "NextChapter", "images/ui/icon/nav_arrow_right.png", arrowX, topY + 14f, hasNext, () => ChangeChapter(1));
+            float arrowX = plaqueW * 0.5f + 46f;
+            MountChapterArrow(parent, "PrevChapter", "images/ui/icon/nav_arrow_left.png", -arrowX, topY + 3f, hasPrev, () => ChangeChapter(-1));
+            MountChapterArrow(parent, "NextChapter", "images/ui/icon/nav_arrow_right.png", arrowX, topY + 3f, hasNext, () => ChangeChapter(1));
         }
 
         private void TryMountGmHotspot()
@@ -166,10 +219,10 @@ namespace PetTower.UI
         private static void MountChapterArrow(Transform parent, string name, string iconPath, float xOff, float topY, bool enabled, Action onTap)
         {
             var hit = UiKit.CreateImage(name, parent, new Color(0, 0, 0, 0), raycast: true);
-            var rt = UiKit.AnchorTop((RectTransform)hit.transform, topY - 12f, 94f, 94f, xOff);
+            var rt = UiKit.AnchorTop((RectTransform)hit.transform, topY, 84f, 84f, xOff);
             var ic = UiKit.CreateSpriteImage("Icon", rt, iconPath, preserveAspect: true);
             ic.color = enabled ? Color.white : new Color(1f, 1f, 1f, 0.45f);
-            UiKit.AnchorCenter((RectTransform)ic.transform, 0f, 0f, 76f, 76f);
+            UiKit.AnchorCenter((RectTransform)ic.transform, 0f, 0f, 74f, 74f);
 
             var btn = hit.gameObject.AddComponent<Button>();
             btn.targetGraphic = hit;
@@ -230,9 +283,10 @@ namespace PetTower.UI
                 : PortraitViewport.DesignH;
             float coverH = Mathf.Max(actualH, PortraitViewport.DesignW * (16f / 9f));
             float coverW = coverH * (9f / 16f);
-            float topLimitY = actualH * 0.5f - (PortraitViewport.TopSafeInsetDesign + 240f);
-            float botLimitY = -actualH * 0.5f + (ChromeWidgets.EffectiveBottomNavReserve + 202f);
+            float topLimitY = actualH * 0.5f - (PortraitViewport.TopSafeInsetDesign + 278f);
+            float botLimitY = -actualH * 0.5f + (ChromeWidgets.EffectiveBottomNavReserve + 186f);
 
+            string activeStageId = null;
             for (int i = 0; i < stages.Count; i++)
             {
                 var stage = stages[i];
@@ -243,14 +297,18 @@ namespace PetTower.UI
                 bool isActive = stage.Id == highlightId;
                 bool showElite = !stage.IsBoss && unlocked && stage.Type == "normal" && stars >= eliteUnlockStars;
 
-                float px = Mathf.Clamp((pt.X - 0.5f) * coverW, -400f, 430f);
+                float px = Mathf.Clamp((pt.X - 0.5f) * coverW, -328f, 328f);
                 float py = Mathf.Clamp((0.5f - pt.Y) * coverH, botLimitY, topLimitY);
                 var nodePos = new Vector2(px, py);
                 allNodeCenters.Add(nodePos);
-                if (isActive && unlocked && stars == 0) activeNodeCenter = nodePos;
+                if (isActive && unlocked && stars == 0)
+                {
+                    activeNodeCenter = nodePos;
+                    activeStageId = stage.Id;
+                }
 
-                float nodeW = showElite ? 108f : 98f;
-                float nodeH = showElite ? 94f : 82f;
+                float nodeW = !unlocked && !stage.IsBoss ? 78f : (showElite ? 108f : 98f);
+                float nodeH = !unlocked && !stage.IsBoss ? 66f : (showElite ? 94f : 82f);
 
                 var nodeWrap = new GameObject($"Stage_{stage.Id}", typeof(RectTransform), typeof(Image));
                 nodeWrap.transform.SetParent(_mapNodesRoot, false);
@@ -276,11 +334,19 @@ namespace PetTower.UI
                     });
                 }
 
+                // 当前主推关底层叠加暖金体积柔光，视线一眼聚焦！
+                if (isActive && unlocked && stars == 0)
+                {
+                    var activeGlow = UiKit.CreateImage("ActiveGlow", wrt, new Color(1f, 0.84f, 0.36f, 0.52f));
+                    activeGlow.sprite = UiSprites.SoftRadialAura();
+                    UiKit.AnchorCenter((RectTransform)activeGlow.transform, 0f, 10f, 168f, 134f);
+                }
+
                 Sprite pedestalSp = showElite
                     ? AssetLoader.LoadHorizontalSliceSync("images/ui/map/elite_nodes_sheet.png", 4, Mathf.Clamp(eliteStars, 0, 3))
                     : AssetLoader.LoadHorizontalSliceSync("images/ui/map/nodes_sheet.png", 3, !unlocked ? 2 : (stars > 0 ? 0 : (isActive ? 1 : 0)));
 
-                var stone = UiKit.CreateImage("Pedestal", wrt, Color.white);
+                var stone = UiKit.CreateImage("Pedestal", wrt, !unlocked && !stage.IsBoss ? new Color(1f, 1f, 1f, 0.88f) : Color.white);
                 if (pedestalSp != null)
                 {
                     stone.sprite = pedestalSp;
@@ -306,7 +372,8 @@ namespace PetTower.UI
                     var lockImg = UiKit.CreateImage("Lock", wrt, Color.white);
                     lockImg.sprite = UiSprites.PadlockIcon();
                     lockImg.preserveAspect = true;
-                    UiKit.AnchorCenter((RectTransform)lockImg.transform, 0f, 18f, 36f, 36f);
+                    float lockSz = stage.IsBoss ? 34f : 28f;
+                    UiKit.AnchorCenter((RectTransform)lockImg.transform, 0f, 16f, lockSz, lockSz);
                 }
 
                 if (stars > 0)
@@ -319,57 +386,68 @@ namespace PetTower.UI
                 if (isActive && unlocked && stars == 0)
                 {
                     var newPill = UiKit.CreateRoundedPanel("NewBadge", wrt, UiTheme.Hex(0xE8554D), Color.clear, 8, 0f);
-                    var nrt = UiKit.AnchorCenter((RectTransform)newPill.transform, 40f, 50f, 56f, 26f);
+                    var nrt = UiKit.AnchorCenter((RectTransform)newPill.transform, 42f, 50f, 56f, 26f);
                     var nt = UiKit.CreateText("T", nrt, "New", 17, Color.white, TextAnchor.MiddleCenter, false, true);
                     UiKit.Stretch((RectTransform)nt.transform);
                 }
 
-                string labelText = unlocked ? $"{stage.Index}. {stage.Name}" : "未解锁";
-                var nameTxt = UiKit.CreateText(
-                    "StageLabel",
-                    wrt,
-                    labelText,
-                    23,
-                    unlocked ? UiTheme.Hex(0xFFFDF6) : UiTheme.Hex(0xDCE8E6),
-                    TextAnchor.UpperCenter,
-                    false,
-                    true);
-                UiKit.AnchorCenter((RectTransform)nameTxt.transform, 0f, -44f, 218f, 34f);
-                UiKit.AddOutline(nameTxt, UiTheme.Hex(0x0B1A20, 0.94f), 2.4f);
+                // 中景地图减噪：已解锁关显示清晰关名；山顶未解锁 Boss 关挂「首领」金红微徽标；普通未解锁关不堆砌重复「未解锁」大字！
+                if (unlocked)
+                {
+                    var nameTxt = UiKit.CreateText(
+                        "StageLabel",
+                        wrt,
+                        $"{stage.Index}. {stage.Name}",
+                        23,
+                        UiTheme.Hex(0xFFFDF6),
+                        TextAnchor.UpperCenter,
+                        false,
+                        true);
+                    UiKit.AnchorCenter((RectTransform)nameTxt.transform, 0f, -44f, 218f, 34f);
+                    UiKit.AddOutline(nameTxt, UiTheme.Hex(0x0B1A20, 0.94f), 2.4f);
+                }
+                else if (stage.IsBoss)
+                {
+                    var bossPill = UiKit.CreatePill("BossTag", wrt, UiTheme.Hex(0x5E1816, 0.92f), UiTheme.Gold, 1.6f);
+                    var bprt = UiKit.AnchorCenter((RectTransform)bossPill.transform, 0f, -38f, 94f, 28f);
+                    var bt = UiKit.CreateText("T", bprt, "★ 首领", 18, UiTheme.Hex(0xFFE9A0), TextAnchor.MiddleCenter, false, true);
+                    UiKit.Stretch((RectTransform)bt.transform);
+                }
             }
 
             if (activeNodeCenter.HasValue)
             {
-                BuildPlayerMarker(activeNodeCenter.Value, allNodeCenters);
+                bool showSpeech = !pd.IsTutorialDone("homeStart") || activeStageId == "1-1";
+                BuildPlayerMarker(activeNodeCenter.Value, allNodeCenters, showSpeech);
             }
         }
 
-        private void BuildPlayerMarker(Vector2 targetPos, List<Vector2> allNodeCenters)
+        private void BuildPlayerMarker(Vector2 targetPos, List<Vector2> allNodeCenters, bool showSpeech)
         {
             var pd = PlayerData.Instance;
             string leaderId = pd.LeaderId;
 
-            // 自动避让相邻关卡节点与文字标签（评估右/左/右下/左下 4 组候选位，确保「从这里出发!」气泡与所有 StageLabel 零碰撞）
+            // 自动避让相邻关卡节点与文字标签（评估右/左/右下/左下 4 组候选位，确保队长与气泡零碰撞）
             var candidates = new Vector2[]
             {
-                new Vector2(Mathf.Clamp(targetPos.x + 92f, -340f, 410f), targetPos.y + 44f),
-                new Vector2(Mathf.Clamp(targetPos.x - 106f, -340f, 410f), targetPos.y + 44f),
-                new Vector2(Mathf.Clamp(targetPos.x - 112f, -340f, 410f), targetPos.y + 6f),
-                new Vector2(Mathf.Clamp(targetPos.x + 104f, -340f, 410f), targetPos.y + 6f),
+                new Vector2(Mathf.Clamp(targetPos.x + 92f, -290f, 290f), targetPos.y + 42f),
+                new Vector2(Mathf.Clamp(targetPos.x - 102f, -290f, 290f), targetPos.y + 42f),
+                new Vector2(Mathf.Clamp(targetPos.x - 106f, -290f, 290f), targetPos.y + 8f),
+                new Vector2(Mathf.Clamp(targetPos.x + 98f, -290f, 290f), targetPos.y + 8f),
             };
             Vector2 best = candidates[0];
             float bestScore = float.NegativeInfinity;
             for (int c = 0; c < candidates.Length; c++)
             {
                 var cand = candidates[c];
-                // 气泡在 marker 顶部（h=138, top 42 => center y = cand.y + 48, halfW=84, halfH=21）
-                Rect bRect = new Rect(cand.x - 90f, cand.y + 24f, 180f, 50f);
+                Rect bRect = showSpeech
+                    ? new Rect(cand.x - 90f, cand.y + 24f, 180f, 50f)
+                    : new Rect(cand.x - 48f, cand.y - 52f, 96f, 96f);
                 float minClearance = 999f;
                 bool overlapsAny = false;
                 for (int i = 0; i < allNodeCenters.Count; i++)
                 {
                     var n = allNodeCenters[i];
-                    // 每个节点的 StageLabel 位于 (n.x, n.y - 44), 宽 218 高 36；节点主体 (n.x, n.y), 宽 108 高 94
                     Rect lblRect = new Rect(n.x - 112f, n.y - 64f, 224f, 40f);
                     if (bRect.Overlaps(lblRect))
                     {
@@ -380,15 +458,13 @@ namespace PetTower.UI
                     float dy = Mathf.Max(0f, Mathf.Max(lblRect.yMin - bRect.yMax, bRect.yMin - lblRect.yMax));
                     float dist = Mathf.Sqrt(dx * dx + dy * dy);
                     if (dist < minClearance) minClearance = dist;
-                    // 若非当前目标节点，也避让其它节点本体
                     if ((n - targetPos).sqrMagnitude > 4f)
                     {
                         Rect nodeRect = new Rect(n.x - 56f, n.y - 48f, 112f, 96f);
                         if (bRect.Overlaps(nodeRect)) { overlapsAny = true; break; }
                     }
                 }
-                // 避免过于靠近左侧功能栏（x < -330）
-                float railPenalty = cand.x < -310f ? 200f : 0f;
+                float railPenalty = Mathf.Abs(cand.x) > 290f ? 200f : 0f;
                 float score = (overlapsAny ? -1000f : minClearance) - railPenalty - c * 4f;
                 if (score > bestScore)
                 {
@@ -402,31 +478,39 @@ namespace PetTower.UI
             var marker = UiKit.CreateRect("PlayerMarker", _mapNodesRoot);
             UiKit.AnchorCenter(marker, mx, my, 176f, 138f);
 
-            // 深墨青玉鎏金气泡 + 向下三角尾尖
-            var bubble = UiKit.CreateRoundedPanel("SpeechBubble", marker, UiTheme.Hex(0x10242C, 0.96f), UiTheme.ChampagneGold, 14, 2.4f);
-            var brt = UiKit.AnchorTop((RectTransform)bubble.transform, 0f, 168f, 42f);
-            var tip = UiKit.CreateText("Tip", brt, "从这里出发!", 21, UiTheme.Hex(0xFFF7DE), TextAnchor.MiddleCenter, false, true);
-            UiKit.Stretch((RectTransform)tip.transform, 8, 2, 8, 2);
+            if (showSpeech)
+            {
+                // 仅首关新手期显示深墨青玉鎏金气泡，中后期保持仙山中景通透干净
+                var bubble = UiKit.CreateRoundedPanel("SpeechBubble", marker, UiTheme.Hex(0x10242C, 0.96f), UiTheme.ChampagneGold, 14, 2.4f);
+                var brt = UiKit.AnchorTop((RectTransform)bubble.transform, 0f, 168f, 42f);
+                var tip = UiKit.CreateText("Tip", brt, "从这里出发!", 21, UiTheme.Hex(0xFFF7DE), TextAnchor.MiddleCenter, false, true);
+                UiKit.Stretch((RectTransform)tip.transform, 8, 2, 8, 2);
 
-            var tailBorder = UiKit.CreateImage("TailBorder", marker, UiTheme.ChampagneGold);
-            tailBorder.sprite = UiKit.WhiteSprite;
-            var tbrt = UiKit.AnchorTop((RectTransform)tailBorder.transform, 35f, 18f, 18f);
-            tbrt.localEulerAngles = new Vector3(0f, 0f, 45f);
+                var tailBorder = UiKit.CreateImage("TailBorder", marker, UiTheme.ChampagneGold);
+                tailBorder.sprite = UiKit.WhiteSprite;
+                var tbrt = UiKit.AnchorTop((RectTransform)tailBorder.transform, 35f, 18f, 18f);
+                tbrt.localEulerAngles = new Vector3(0f, 0f, 45f);
 
-            var tail = UiKit.CreateImage("Tail", marker, UiTheme.Hex(0x10242C));
-            tail.sprite = UiKit.WhiteSprite;
-            var trt = UiKit.AnchorTop((RectTransform)tail.transform, 34f, 13f, 13f);
-            trt.localEulerAngles = new Vector3(0f, 0f, 45f);
+                var tail = UiKit.CreateImage("Tail", marker, UiTheme.Hex(0x10242C));
+                tail.sprite = UiKit.WhiteSprite;
+                var trt = UiKit.AnchorTop((RectTransform)tail.transform, 34f, 13f, 13f);
+                trt.localEulerAngles = new Vector3(0f, 0f, 45f);
+            }
 
-            // 放大队长灵宠标（74×74 + 柔和金玉光晕，清晰活泼不显小气）
+            // 透明全身队长灵宠 + 柔和体积背光 + 接地阴影（彻底无方框无圆框）
             if (!string.IsNullOrEmpty(leaderId))
             {
-                var halo = UiKit.CreateImage("LeaderHalo", marker, new Color(0.95f, 0.84f, 0.50f, 0.48f));
+                float petY = showSpeech ? -24f : -6f;
+                var halo = UiKit.CreateImage("LeaderHalo", marker, new Color(0.95f, 0.84f, 0.50f, 0.44f));
                 halo.sprite = UiSprites.SoftRadialAura();
-                UiKit.AnchorCenter((RectTransform)halo.transform, 0f, -24f, 96f, 96f);
+                UiKit.AnchorCenter((RectTransform)halo.transform, 0f, petY, 114f, 102f);
 
-                var av = UiKit.CreateSpriteImage("LeaderAvatar", marker, AssetLoader.PetAvatarPath(leaderId, pd.PetStar(leaderId), pd.EquippedSkinOf(leaderId)), preserveAspect: true);
-                UiKit.AnchorCenter((RectTransform)av.transform, 0f, -24f, 74f, 74f);
+                var sh = UiKit.CreateImage("LeaderShadow", marker, new Color(0.03f, 0.04f, 0.05f, 0.46f));
+                sh.sprite = UiSprites.GroundShadowOval();
+                UiKit.AnchorCenter((RectTransform)sh.transform, 0f, petY - 38f, 64f, 18f);
+
+                var av = UiKit.CreateSpriteImage("LeaderAvatar", marker, AssetLoader.PetShowcasePath(leaderId, pd.PetStar(leaderId), pd.EffectiveSkinOf(leaderId)), preserveAspect: true);
+                UiKit.AnchorCenter((RectTransform)av.transform, 0f, petY, 92f, 92f);
             }
         }
 
