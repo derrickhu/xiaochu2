@@ -1,0 +1,855 @@
+{
+  "petStatVectors": [
+    {
+      "petId": "pet_001",
+      "level": 1,
+      "star": 1,
+      "atk": 40,
+      "hp": 210,
+      "rcv": 25,
+      "expToNext": 45
+    },
+    {
+      "petId": "pet_001",
+      "level": 15,
+      "star": 2,
+      "atk": 71,
+      "hp": 373,
+      "rcv": 44,
+      "expToNext": 160
+    },
+    {
+      "petId": "pet_001",
+      "level": 35,
+      "star": 3,
+      "atk": 149,
+      "hp": 782,
+      "rcv": 93,
+      "expToNext": 984
+    },
+    {
+      "petId": "pet_001",
+      "level": 60,
+      "star": 4,
+      "atk": 366,
+      "hp": 1921,
+      "rcv": 228,
+      "expToNext": 9520
+    },
+    {
+      "petId": "pet_001",
+      "level": 90,
+      "star": 5,
+      "atk": 1035,
+      "hp": 5435,
+      "rcv": 647,
+      "expToNext": 144900
+    },
+    {
+      "petId": "pet_003",
+      "level": 1,
+      "star": 1,
+      "atk": 53,
+      "hp": 185,
+      "rcv": 11,
+      "expToNext": 45
+    },
+    {
+      "petId": "pet_003",
+      "level": 15,
+      "star": 2,
+      "atk": 98,
+      "hp": 324,
+      "rcv": 19,
+      "expToNext": 160
+    },
+    {
+      "petId": "pet_003",
+      "level": 35,
+      "star": 3,
+      "atk": 218,
+      "hp": 666,
+      "rcv": 38,
+      "expToNext": 984
+    },
+    {
+      "petId": "pet_003",
+      "level": 60,
+      "star": 4,
+      "atk": 579,
+      "hp": 1595,
+      "rcv": 89,
+      "expToNext": 9520
+    },
+    {
+      "petId": "pet_003",
+      "level": 90,
+      "star": 5,
+      "atk": 1800,
+      "hp": 4371,
+      "rcv": 237,
+      "expToNext": 144900
+    },
+    {
+      "petId": "pet_005",
+      "level": 1,
+      "star": 1,
+      "atk": 40,
+      "hp": 210,
+      "rcv": 25,
+      "expToNext": 45
+    },
+    {
+      "petId": "pet_005",
+      "level": 15,
+      "star": 2,
+      "atk": 71,
+      "hp": 373,
+      "rcv": 44,
+      "expToNext": 160
+    },
+    {
+      "petId": "pet_005",
+      "level": 35,
+      "star": 3,
+      "atk": 149,
+      "hp": 782,
+      "rcv": 93,
+      "expToNext": 984
+    },
+    {
+      "petId": "pet_005",
+      "level": 60,
+      "star": 4,
+      "atk": 366,
+      "hp": 1921,
+      "rcv": 228,
+      "expToNext": 9520
+    },
+    {
+      "petId": "pet_005",
+      "level": 90,
+      "star": 5,
+      "atk": 1035,
+      "hp": 5435,
+      "rcv": 647,
+      "expToNext": 144900
+    },
+    {
+      "petId": "pet_007",
+      "level": 1,
+      "star": 1,
+      "atk": 53,
+      "hp": 185,
+      "rcv": 11,
+      "expToNext": 45
+    },
+    {
+      "petId": "pet_007",
+      "level": 15,
+      "star": 2,
+      "atk": 98,
+      "hp": 324,
+      "rcv": 19,
+      "expToNext": 160
+    },
+    {
+      "petId": "pet_007",
+      "level": 35,
+      "star": 3,
+      "atk": 218,
+      "hp": 666,
+      "rcv": 38,
+      "expToNext": 984
+    },
+    {
+      "petId": "pet_007",
+      "level": 60,
+      "star": 4,
+      "atk": 579,
+      "hp": 1595,
+      "rcv": 89,
+      "expToNext": 9520
+    },
+    {
+      "petId": "pet_007",
+      "level": 90,
+      "star": 5,
+      "atk": 1800,
+      "hp": 4371,
+      "rcv": 237,
+      "expToNext": 144900
+    },
+    {
+      "petId": "pet_009",
+      "level": 1,
+      "star": 1,
+      "atk": 37,
+      "hp": 290,
+      "rcv": 19,
+      "expToNext": 45
+    },
+    {
+      "petId": "pet_009",
+      "level": 15,
+      "star": 2,
+      "atk": 64,
+      "hp": 544,
+      "rcv": 33,
+      "expToNext": 160
+    },
+    {
+      "petId": "pet_009",
+      "level": 35,
+      "star": 3,
+      "atk": 133,
+      "hp": 1236,
+      "rcv": 68,
+      "expToNext": 984
+    },
+    {
+      "petId": "pet_009",
+      "level": 60,
+      "star": 4,
+      "atk": 319,
+      "hp": 3364,
+      "rcv": 163,
+      "expToNext": 9520
+    },
+    {
+      "petId": "pet_009",
+      "level": 90,
+      "star": 5,
+      "atk": 874,
+      "hp": 10787,
+      "rcv": 449,
+      "expToNext": 144900
+    },
+    {
+      "petId": "pet_017",
+      "level": 1,
+      "star": 1,
+      "atk": 63,
+      "hp": 222,
+      "rcv": 13,
+      "expToNext": 45
+    },
+    {
+      "petId": "pet_017",
+      "level": 15,
+      "star": 2,
+      "atk": 117,
+      "hp": 389,
+      "rcv": 22,
+      "expToNext": 160
+    },
+    {
+      "petId": "pet_017",
+      "level": 35,
+      "star": 3,
+      "atk": 262,
+      "hp": 800,
+      "rcv": 45,
+      "expToNext": 984
+    },
+    {
+      "petId": "pet_017",
+      "level": 60,
+      "star": 4,
+      "atk": 695,
+      "hp": 1914,
+      "rcv": 107,
+      "expToNext": 9520
+    },
+    {
+      "petId": "pet_017",
+      "level": 90,
+      "star": 5,
+      "atk": 2161,
+      "hp": 5246,
+      "rcv": 284,
+      "expToNext": 144900
+    },
+    {
+      "petId": "pet_025",
+      "level": 1,
+      "star": 1,
+      "atk": 58,
+      "hp": 304,
+      "rcv": 36,
+      "expToNext": 45
+    },
+    {
+      "petId": "pet_025",
+      "level": 15,
+      "star": 2,
+      "atk": 103,
+      "hp": 541,
+      "rcv": 64,
+      "expToNext": 160
+    },
+    {
+      "petId": "pet_025",
+      "level": 35,
+      "star": 3,
+      "atk": 216,
+      "hp": 1135,
+      "rcv": 135,
+      "expToNext": 984
+    },
+    {
+      "petId": "pet_025",
+      "level": 60,
+      "star": 4,
+      "atk": 530,
+      "hp": 2786,
+      "rcv": 331,
+      "expToNext": 9520
+    },
+    {
+      "petId": "pet_025",
+      "level": 90,
+      "star": 5,
+      "atk": 1501,
+      "hp": 7880,
+      "rcv": 938,
+      "expToNext": 144900
+    },
+    {
+      "petId": "pet_100",
+      "level": 1,
+      "star": 1,
+      "atk": 70,
+      "hp": 367,
+      "rcv": 43,
+      "expToNext": 45
+    },
+    {
+      "petId": "pet_100",
+      "level": 15,
+      "star": 2,
+      "atk": 124,
+      "hp": 653,
+      "rcv": 77,
+      "expToNext": 160
+    },
+    {
+      "petId": "pet_100",
+      "level": 35,
+      "star": 3,
+      "atk": 260,
+      "hp": 1369,
+      "rcv": 163,
+      "expToNext": 984
+    },
+    {
+      "petId": "pet_100",
+      "level": 60,
+      "star": 4,
+      "atk": 640,
+      "hp": 3363,
+      "rcv": 400,
+      "expToNext": 9520
+    },
+    {
+      "petId": "pet_100",
+      "level": 90,
+      "star": 5,
+      "atk": 1811,
+      "hp": 9511,
+      "rcv": 1132,
+      "expToNext": 144900
+    }
+  ],
+  "teamVectors": [
+    {
+      "label": "starter_lv10_s2",
+      "members": [
+        {
+          "petId": "pet_001",
+          "level": 10,
+          "star": 2
+        },
+        {
+          "petId": "pet_003",
+          "level": 10,
+          "star": 2
+        },
+        {
+          "petId": "pet_005",
+          "level": 10,
+          "star": 2
+        },
+        {
+          "petId": "pet_007",
+          "level": 10,
+          "star": 2
+        },
+        {
+          "petId": "pet_009",
+          "level": 10,
+          "star": 2
+        }
+      ],
+      "teamMaxHp": 2288,
+      "teamAtk": 349,
+      "teamRcv": 137,
+      "leaderComboBonus": 0.015,
+      "perMemberAtk": [
+        62,
+        84,
+        62,
+        84,
+        57
+      ],
+      "perMemberHp": [
+        326,
+        285,
+        326,
+        285,
+        466
+      ],
+      "perMemberRcv": [
+        38,
+        16,
+        38,
+        16,
+        29
+      ],
+      "effects": {
+        "damageReduction": 0.06,
+        "healBonus": 0,
+        "teamDamageMult": 1.26,
+        "startShieldPct": 0,
+        "regenPct": 0
+      }
+    },
+    {
+      "label": "mixed_mid",
+      "members": [
+        {
+          "petId": "pet_001",
+          "level": 25,
+          "star": 2
+        },
+        {
+          "petId": "pet_002",
+          "level": 30,
+          "star": 3
+        },
+        {
+          "petId": "pet_004",
+          "level": 35,
+          "star": 4
+        },
+        {
+          "petId": "pet_016",
+          "level": 40,
+          "star": 2
+        },
+        {
+          "petId": "pet_025",
+          "level": 45,
+          "star": 3
+        }
+      ],
+      "teamMaxHp": 6288,
+      "teamAtk": 1185,
+      "teamRcv": 683,
+      "leaderComboBonus": 0.015,
+      "perMemberAtk": [
+        93,
+        328,
+        181,
+        300,
+        283
+      ],
+      "perMemberHp": [
+        565,
+        1185,
+        1172,
+        1041,
+        1725
+      ],
+      "perMemberRcv": [
+        65,
+        66,
+        297,
+        57,
+        198
+      ],
+      "effects": {
+        "damageReduction": 0,
+        "healBonus": 0.264,
+        "teamDamageMult": 1.7355,
+        "startShieldPct": 0,
+        "regenPct": 0.044
+      }
+    }
+  ],
+  "comboVectors": [
+    {
+      "combo": 1,
+      "mult": 1,
+      "multWithBonus": 1,
+      "skillFactor": 0.8
+    },
+    {
+      "combo": 2,
+      "mult": 1.13,
+      "multWithBonus": 1.1585,
+      "skillFactor": 0.8
+    },
+    {
+      "combo": 3,
+      "mult": 1.26,
+      "multWithBonus": 1.317,
+      "skillFactor": 0.8289473684210527
+    },
+    {
+      "combo": 5,
+      "mult": 1.52,
+      "multWithBonus": 1.634,
+      "skillFactor": 1
+    },
+    {
+      "combo": 6,
+      "mult": 1.65,
+      "multWithBonus": 1.7925,
+      "skillFactor": 1.0855263157894737
+    },
+    {
+      "combo": 7,
+      "mult": 1.75,
+      "multWithBonus": 1.921,
+      "skillFactor": 1.1513157894736843
+    },
+    {
+      "combo": 10,
+      "mult": 2.05,
+      "multWithBonus": 2.3065,
+      "skillFactor": 1.3486842105263157
+    },
+    {
+      "combo": 11,
+      "mult": 2.1,
+      "multWithBonus": 2.385,
+      "skillFactor": 1.381578947368421
+    },
+    {
+      "combo": 15,
+      "mult": 2.3,
+      "multWithBonus": 2.699,
+      "skillFactor": 1.45
+    }
+  ],
+  "damageVectors": [
+    {
+      "input": {
+        "atk": 120,
+        "matchCount": 3,
+        "combo": 1,
+        "attackerElement": "metal",
+        "defenderElement": "wood",
+        "defenderDef": 50,
+        "isCrit": false,
+        "critDamage": 0,
+        "buffMult": 1,
+        "comboBonus": 0
+      },
+      "expectedDamage": 180,
+      "matchMult": 1,
+      "elementMult": 1.75,
+      "skillElementMult": 1.8,
+      "defReduction": 0.14285714285714285
+    },
+    {
+      "input": {
+        "atk": 260,
+        "matchCount": 4,
+        "combo": 5,
+        "attackerElement": "water",
+        "defenderElement": "fire",
+        "defenderDef": 180,
+        "isCrit": true,
+        "critDamage": 0.45,
+        "buffMult": 1.35,
+        "comboBonus": 0.02
+      },
+      "expectedDamage": 1497,
+      "matchMult": 1.25,
+      "elementMult": 1.75,
+      "skillElementMult": 1.8,
+      "defReduction": 0.375
+    },
+    {
+      "input": {
+        "atk": 450,
+        "matchCount": 5,
+        "combo": 9,
+        "attackerElement": "wood",
+        "defenderElement": "metal",
+        "defenderDef": 420,
+        "isCrit": false,
+        "critDamage": 0,
+        "buffMult": 1.2,
+        "comboBonus": 0
+      },
+      "expectedDamage": 210,
+      "matchMult": 1.5,
+      "elementMult": 0.32,
+      "skillElementMult": 0.2,
+      "defReduction": 0.5833333333333334
+    }
+  ],
+  "healVectors": [
+    {
+      "teamRcvTotal": 150,
+      "heartCount": 3,
+      "combo": 2,
+      "healBonus": 0,
+      "expectedHeal": 305
+    },
+    {
+      "teamRcvTotal": 420,
+      "heartCount": 5,
+      "combo": 6,
+      "healBonus": 0.35,
+      "expectedHeal": 2806
+    }
+  ],
+  "stageVectors": [
+    {
+      "stageId": "stage_1_1",
+      "chapter": 1,
+      "type": "normal",
+      "starTurnLimit": 10,
+      "thresholds": {
+        "star2": 10,
+        "star3": 5
+      },
+      "starsAt3Turns": 3,
+      "starsAtLimit": 2,
+      "starsOverLimit": 1,
+      "wave0Stats": {
+        "hp": 284,
+        "atk": 131,
+        "def": 12
+      },
+      "lastWaveStats": {
+        "hp": 284,
+        "atk": 131,
+        "def": 12
+      },
+      "coins3Star": 38,
+      "drops3Star": {
+        "exp": 152,
+        "shards": [],
+        "universal": 0
+      }
+    },
+    {
+      "stageId": "stage_1_8",
+      "chapter": 1,
+      "type": "boss",
+      "starTurnLimit": 30,
+      "thresholds": {
+        "star2": 30,
+        "star3": 15
+      },
+      "starsAt3Turns": 3,
+      "starsAtLimit": 2,
+      "starsOverLimit": 1,
+      "wave0Stats": {
+        "hp": 755,
+        "atk": 198,
+        "def": 32
+      },
+      "lastWaveStats": {
+        "hp": 1322,
+        "atk": 254,
+        "def": 65
+      },
+      "coins3Star": 76,
+      "drops3Star": {
+        "exp": 588,
+        "shards": [],
+        "universal": 6
+      }
+    },
+    {
+      "stageId": "stage_2_8",
+      "chapter": 2,
+      "type": "boss",
+      "starTurnLimit": 30,
+      "thresholds": {
+        "star2": 30,
+        "star3": 15
+      },
+      "starsAt3Turns": 3,
+      "starsAtLimit": 2,
+      "starsOverLimit": 1,
+      "wave0Stats": {
+        "hp": 3301,
+        "atk": 307,
+        "def": 45
+      },
+      "lastWaveStats": {
+        "hp": 5777,
+        "atk": 393,
+        "def": 90
+      },
+      "coins3Star": 86,
+      "drops3Star": {
+        "exp": 709,
+        "shards": [],
+        "universal": 6
+      }
+    },
+    {
+      "stageId": "stage_4_8",
+      "chapter": 4,
+      "type": "boss",
+      "starTurnLimit": 30,
+      "thresholds": {
+        "star2": 30,
+        "star3": 15
+      },
+      "starsAt3Turns": 3,
+      "starsAtLimit": 2,
+      "starsOverLimit": 1,
+      "wave0Stats": {
+        "hp": 4857,
+        "atk": 2125,
+        "def": 57
+      },
+      "lastWaveStats": {
+        "hp": 8501,
+        "atk": 2719,
+        "def": 126
+      },
+      "coins3Star": 107,
+      "drops3Star": {
+        "exp": 1030,
+        "shards": [],
+        "universal": 6
+      }
+    },
+    {
+      "stageId": "stage_8_8",
+      "chapter": 8,
+      "type": "boss",
+      "starTurnLimit": 30,
+      "thresholds": {
+        "star2": 30,
+        "star3": 15
+      },
+      "starsAt3Turns": 3,
+      "starsAtLimit": 2,
+      "starsOverLimit": 1,
+      "wave0Stats": {
+        "hp": 18256,
+        "atk": 2904,
+        "def": 239
+      },
+      "lastWaveStats": {
+        "hp": 31949,
+        "atk": 3721,
+        "def": 454
+      },
+      "coins3Star": 169,
+      "drops3Star": {
+        "exp": 2650,
+        "shards": [],
+        "universal": 6
+      }
+    },
+    {
+      "stageId": "stage_16_8",
+      "chapter": 16,
+      "type": "boss",
+      "starTurnLimit": 30,
+      "thresholds": {
+        "star2": 30,
+        "star3": 15
+      },
+      "starsAt3Turns": 3,
+      "starsAtLimit": 2,
+      "starsOverLimit": 1,
+      "wave0Stats": {
+        "hp": 86915,
+        "atk": 11934,
+        "def": 998
+      },
+      "lastWaveStats": {
+        "hp": 152102,
+        "atk": 15255,
+        "def": 1896
+      },
+      "coins3Star": 420,
+      "drops3Star": {
+        "exp": 14253,
+        "shards": [],
+        "universal": 6
+      }
+    }
+  ],
+  "economyVectors": {
+    "recruitPrices": [
+      {
+        "count": 0,
+        "price": 100
+      },
+      {
+        "count": 1,
+        "price": 135
+      },
+      {
+        "count": 5,
+        "price": 448
+      },
+      {
+        "count": 10,
+        "price": 2010
+      },
+      {
+        "count": 20,
+        "price": 5000
+      }
+    ],
+    "starUpCosts": [
+      {
+        "star": 1,
+        "cost": 25
+      },
+      {
+        "star": 2,
+        "cost": 65
+      },
+      {
+        "star": 3,
+        "cost": 120
+      },
+      {
+        "star": 4,
+        "cost": 300
+      },
+      {
+        "star": 5,
+        "cost": null
+      }
+    ],
+    "expectedCrit": [
+      {
+        "critRate": 0.15,
+        "critDamage": 0.3,
+        "expected": 1.12
+      },
+      {
+        "critRate": 0.5,
+        "critDamage": 0,
+        "expected": 1.25
+      }
+    ]
+  }
+}

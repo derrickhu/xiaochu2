@@ -1,0 +1,1466 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using PetTower.Core;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace PetTower.UI.Battle
+{
+    public struct TurnPetDamageSummary
+    {
+        public float SlotX750;
+        public float SlotY750;
+        public string Element;
+        public int Damage;
+        public bool IsCrit;
+    }
+
+    /// <summary>
+    /// 1:1 复刻 src/scenes/battle/BattleFx.ts + damageFloatStyle.ts + ScreenShake.ts：
+    /// - 震屏（强震不被弱震打断，线性衰减）+ 全屏闪光层
+    /// - 物理粒子池（重力、阻力、发射角/散射角、加法混合）
+    /// - 玩家五行属性刃（fx_*_blade.png + 贝塞尔弧线 + 尾焰条 + 残影 + 枪口闪 + fx_*_impact.png 命中爆发 + 暴击 2 帧停顿 & 星芒）
+    /// - 敌人敌对能量矛（fx_enemy_bolt.png + fx_enemy_impact.png）+ 怪物施法法阵（fx_summon_circle.png）+ 封珠连线光束
+    /// - 帧驱动伤害飘字（五行配色 + 暴击近白高亮与横向抖动 + 「克」标 + 回合总伤害分档大字 + 槽位累计伤害 + 英雄受击/回血/中毒持久飘字 + 技能横幅）
+    /// </summary>
+    public sealed class BattleFxController
+    {
+        private sealed class ParticleItem
+        {
+            public RectTransform Rt;
+            public Image Img;
+            public Vector2 Pos;
+            public Vector2 Vel;
+            public float Gravity;
+            public float Drag;
+            public float Life;
+            public float MaxLife;
+            public float BaseAlpha;
+            public Color Color;
+        }
+
+        private struct DmgMotionPreset
+        {
+            public float StartScale;
+            public float PeakScale;
+            public float SettleScale;
+            public float PopFrames;
+            public float SettleFrames;
+            public float StartYOffset;
+            public float RiseFrames;
+            public float RiseDist;
+            public float ReturnFrames;
+            public float ReturnTo;
+            public float ReboundFrames;
+            public float ReboundTo;
+            public float HoldFrames;
+            public float DriftFrames;
+            public float DriftDist;
+            public float LifeFrames;
+            public float FadeStart;
+            public float ShakeDur;
+            public float ShakeAmp;
+            public float JitterFrames;
+            public float JitterAmp;
+        }
+
+        private sealed class DmgFloatItem
+        {
+            public Text Txt;
+            public CanvasGroup Cg;
+            public RectTransform Rt;
+            public float BaseX750;
+            public float BaseY750;
+            public float HalfW750;
+            public float HalfH750;
+            public float BaseScale;
+            public DmgMotionPreset Motion;
+            public float DelayFrames;
+            public float T;
+            public bool IsCrit;
+            public bool PersistUntilDone;
+            public bool IsTurnTotal;
+            public Color BaseColor;
+        }
+
+        private void ComputeMotionExcursions750(DmgMotionPreset motion, bool isCrit, out float maxMotionScale, out float maxRise750, out float maxDrop750, out float maxShakeX750)
+        {
+            float s2 = BattleLayoutMetrics.LogicW / 375f;
+            maxMotionScale = Mathf.Max(1f, Mathf.Max(motion.StartScale, Mathf.Max(motion.PeakScale, motion.SettleScale)));
+            float rise = Mathf.Max(0f, motion.RiseDist) * s2;
+            float drift = Mathf.Max(0f, motion.DriftDist) * s2;
+            float retUp = Mathf.Max(0f, motion.ReturnTo) * s2;
+            float rebUp = Mathf.Max(0f, motion.ReboundTo) * s2;
+            float startUp = Mathf.Max(0f, -motion.StartYOffset) * s2;
+            maxRise750 = Mathf.Max(startUp, Mathf.Max(rise, Mathf.Max(retUp, rebUp)) + drift);
+
+            float startDown = Mathf.Max(0f, motion.StartYOffset) * s2;
+            float retDown = Mathf.Max(0f, -motion.ReturnTo) * s2;
+            float rebDown = Mathf.Max(0f, -motion.ReboundTo) * s2;
+            maxDrop750 = Mathf.Max(startDown, Mathf.Max(retDown, rebDown));
+
+            maxShakeX750 = 0f;
+            if (isCrit && motion.ShakeDur > 0f) maxShakeX750 += Mathf.Abs(motion.ShakeAmp) * s2;
+            if (motion.JitterFrames > 0f) maxShakeX750 += Mathf.Abs(motion.JitterAmp) * s2;
+        }
+
+        private static readonly Dictionary<string, Sprite> SculptedCache = new Dictionary<string, Sprite>();
+
+        private static Sprite LoadSculptedSprite(string name)
+        {
+            if (SculptedCache.TryGetValue(name, out var sp) && sp != null) return sp;
+            sp = AssetLoader.LoadSpriteSync($"images/fx/dmg_num/{name}.png");
+            if (sp != null) SculptedCache[name] = sp;
+            return sp;
+        }
+
+        private static string ElementDmgStyle(string element)
+        {
+            switch (element)
+            {
+                case "metal": return "metal";
+                case "wood": return "wood";
+                case "water": return "water";
+                case "fire": return "fire";
+                case "earth": return "earth";
+                default: return "metal";
+            }
+        }
+
+        private readonly BattleLayoutMetrics _L;
+        private readonly MonoBehaviour _host;
+
+        private RectTransform _shakeTarget;
+        private Vector2 _shakeBasePos;
+        private float _shakeTimeLeft;
+        private float _shakeDuration;
+        private float _shakeIntensity750;
+
+        private RectTransform _fxLayerRt;
+        private RectTransform _floatLayerRt;
+        private Image _flashOverlayImg;
+        private float _flashTimeLeft;
+        private float _flashDuration;
+        private Color _flashColor;
+        private float _flashMaxAlpha;
+
+        private readonly List<ParticleItem> _particles = new List<ParticleItem>();
+        private readonly List<DmgFloatItem> _floats = new List<DmgFloatItem>();
+
+        public BattleFxController(BattleLayoutMetrics layout, MonoBehaviour host)
+        {
+            _L = layout;
+            _host = host;
+        }
+
+        public void Build(Transform parent, RectTransform shakeTarget)
+        {
+            _shakeTarget = shakeTarget;
+            _shakeBasePos = shakeTarget != null ? shakeTarget.anchoredPosition : Vector2.zero;
+
+            _fxLayerRt = UiKit.CreateRect("BattleFxLayer", parent);
+            UiKit.Stretch(_fxLayerRt);
+
+            _floatLayerRt = UiKit.CreateRect("BattleFloatLayer", parent);
+            UiKit.Stretch(_floatLayerRt);
+
+            _flashOverlayImg = UiKit.CreateImage("BattleFlashOverlay", parent, new Color(1, 1, 1, 0));
+            UiKit.Stretch((RectTransform)_flashOverlayImg.transform);
+            _flashOverlayImg.gameObject.SetActive(false);
+        }
+
+        public void Update(float dt)
+        {
+            UpdateShake(dt);
+            UpdateFlash(dt);
+            UpdateParticles(dt);
+            UpdateFloats(dt);
+        }
+
+        public void ClearTransient()
+        {
+            for (int i = _floats.Count - 1; i >= 0; i--)
+            {
+                if (_floats[i].PersistUntilDone) continue;
+                if (_floats[i].Rt != null) UnityEngine.Object.Destroy(_floats[i].Rt.gameObject);
+                _floats.RemoveAt(i);
+            }
+            for (int i = _particles.Count - 1; i >= 0; i--)
+            {
+                if (_particles[i].Rt != null) UnityEngine.Object.Destroy(_particles[i].Rt.gameObject);
+                _particles.RemoveAt(i);
+            }
+            _flashTimeLeft = 0f;
+            if (_flashOverlayImg != null) _flashOverlayImg.gameObject.SetActive(false);
+            ResetShake();
+        }
+
+        public bool HasActiveNonPersistentFloats()
+        {
+            for (int i = 0; i < _floats.Count; i++)
+                if (!_floats[i].PersistUntilDone) return true;
+            return false;
+        }
+
+        // ════════════ 震屏 & 闪屏 ════════════
+
+        public void ShakeLight() => Shake(5f, 0.12f);
+        public void ShakeMedium() => Shake(11f, 0.22f);
+        public void ShakeHeavy() => Shake(20f, 0.32f);
+
+        public void Shake(float intensity750, float duration)
+        {
+            if (_shakeTimeLeft > 0f && _shakeDuration > 0f && _shakeIntensity750 * (_shakeTimeLeft / _shakeDuration) > intensity750)
+                return;
+            _shakeIntensity750 = intensity750;
+            _shakeDuration = Mathf.Max(0.02f, duration);
+            _shakeTimeLeft = _shakeDuration;
+        }
+
+        private void ResetShake()
+        {
+            _shakeTimeLeft = 0f;
+            if (_shakeTarget != null) _shakeTarget.anchoredPosition = _shakeBasePos;
+        }
+
+        private void UpdateShake(float dt)
+        {
+            if (_shakeTimeLeft <= 0f || _shakeTarget == null) return;
+            _shakeTimeLeft -= dt;
+            if (_shakeTimeLeft <= 0f)
+            {
+                _shakeTimeLeft = 0f;
+                _shakeTarget.anchoredPosition = _shakeBasePos;
+                return;
+            }
+            float amp = _L.Px(_shakeIntensity750 * (_shakeTimeLeft / _shakeDuration));
+            _shakeTarget.anchoredPosition = _shakeBasePos + new Vector2(
+                UnityEngine.Random.Range(-amp, amp),
+                UnityEngine.Random.Range(-amp, amp));
+        }
+
+        public void Flash(Color color, float duration, float alpha)
+        {
+            if (_flashOverlayImg == null) return;
+            _flashColor = color;
+            _flashMaxAlpha = Mathf.Clamp01(alpha);
+            _flashDuration = Mathf.Max(0.04f, duration);
+            _flashTimeLeft = _flashDuration;
+            _flashOverlayImg.color = new Color(color.r, color.g, color.b, _flashMaxAlpha);
+            _flashOverlayImg.gameObject.SetActive(true);
+        }
+
+        private void UpdateFlash(float dt)
+        {
+            if (_flashTimeLeft <= 0f || _flashOverlayImg == null) return;
+            _flashTimeLeft -= dt;
+            if (_flashTimeLeft <= 0f)
+            {
+                _flashOverlayImg.gameObject.SetActive(false);
+                return;
+            }
+            float a = _flashMaxAlpha * (_flashTimeLeft / _flashDuration);
+            _flashOverlayImg.color = new Color(_flashColor.r, _flashColor.g, _flashColor.b, a);
+        }
+
+        // ════════════ 粒子发射 ════════════
+
+        public void Burst(
+            float x750, float y750, Color color,
+            int count = 10, float speed = 260f, float size = 13f, float life = 0.4f,
+            float gravity = 280f, bool additive = true, float? angleRad = null, float spread = 6.283f, float drag = 0.94f)
+        {
+            if (_fxLayerRt == null) return;
+            var sp = MoteSprite();
+            var addMat = additive ? BattleMaterials.Additive : null;
+            float szPx = _L.Px(size);
+            Vector2 startPos = _L.Pos(x750, y750);
+
+            for (int i = 0; i < count; i++)
+            {
+                if (_particles.Count > 140) break;
+                var img = UiKit.CreateImage("P", _fxLayerRt, color);
+                img.sprite = sp;
+                img.preserveAspect = true;
+                if (addMat != null) img.material = addMat;
+                var rt = (RectTransform)img.transform;
+                rt.anchorMin = rt.anchorMax = new Vector2(0f, 1f);
+                rt.pivot = new Vector2(0.5f, 0.5f);
+                rt.anchoredPosition = startPos;
+                rt.sizeDelta = new Vector2(szPx, szPx);
+
+                float ang = angleRad.HasValue
+                    ? angleRad.Value + UnityEngine.Random.Range(-spread * 0.5f, spread * 0.5f)
+                    : UnityEngine.Random.Range(0f, Mathf.PI * 2f);
+                float spd = _L.Px(speed * UnityEngine.Random.Range(0.45f, 1.3f));
+                // 注意：Pixi 中 ang 是 Y 向下角度，Unity anchoredPosition Y 向上，所以 vy 取反
+                Vector2 vel = new Vector2(Mathf.Cos(ang) * spd, -Mathf.Sin(ang) * spd);
+                float l = life * UnityEngine.Random.Range(0.75f, 1.2f);
+                _particles.Add(new ParticleItem
+                {
+                    Rt = rt,
+                    Img = img,
+                    Pos = startPos,
+                    Vel = vel,
+                    Gravity = _L.Px(gravity),
+                    Drag = drag,
+                    Life = l,
+                    MaxLife = l,
+                    BaseAlpha = 0.92f,
+                    Color = color,
+                });
+            }
+        }
+
+        private void UpdateParticles(float dt)
+        {
+            float frames = dt * 60f;
+            for (int i = _particles.Count - 1; i >= 0; i--)
+            {
+                var p = _particles[i];
+                p.Life -= dt;
+                if (p.Life <= 0f || p.Rt == null)
+                {
+                    if (p.Rt != null) UnityEngine.Object.Destroy(p.Rt.gameObject);
+                    _particles.RemoveAt(i);
+                    continue;
+                }
+                p.Vel *= Mathf.Pow(p.Drag, frames);
+                p.Vel.y -= p.Gravity * dt; // 正重力向下
+                p.Pos += p.Vel * dt;
+                p.Rt.anchoredPosition = p.Pos;
+                float u = Mathf.Clamp01(p.Life / p.MaxLife);
+                var c = p.Color;
+                c.a = p.BaseAlpha * u;
+                p.Img.color = c;
+                p.Rt.localScale = Vector3.one * (0.35f + 0.65f * u);
+            }
+        }
+
+        private static Sprite MoteSprite()
+        {
+            return AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/battle_skill_ready_mote.png")
+                ?? AssetLoader.LoadSpriteSync("subpackages/pkg-fx/images/ui/fx/p_spark.png")
+                ?? UiSprites.Circle(Color.white, Color.clear, 0f, 32);
+        }
+
+        // ════════════ 玩家五行属性刃弹道（1:1 对齐 fireElementBladeVolley） ════════════
+
+        public IEnumerator FireElementBladeVolleyRoutine(
+            float fromX750, float fromY750, float toX750, float toY750,
+            string element, int lane = 0, string weight = "basic", bool crit = false)
+        {
+            if (_fxLayerRt == null) yield break;
+            Color color = BattleLayoutMetrics.FxElementColor(element);
+            var bladeSp = AssetLoader.LoadSpriteSync(AssetLoader.ElementBladePath(element))
+                ?? AssetLoader.LoadSpriteSync(AssetLoader.OrbImagePath(element));
+            var impactSp = AssetLoader.LoadSpriteSync(AssetLoader.ElementImpactPath(element));
+            var addMat = BattleMaterials.Additive;
+
+            float wScale = weight == "skill" ? 1.14f : (weight == "heavy" ? 1.06f : 0.96f);
+            float scale = wScale * (crit ? 1.08f : 1f);
+            float flyDur = BattleLayoutMetrics.AnimProjectile * (crit ? 0.92f : 1f);
+            float bladeW750 = 128f * scale * 1.38f;
+            float bladeH750 = 76f * scale * 0.82f;
+
+            // 法线微弧（lane 错开左右）
+            float vx = toX750 - fromX750;
+            float vy = toY750 - fromY750;
+            float len = Mathf.Max(1f, Mathf.Sqrt(vx * vx + vy * vy));
+            float nx = -vy / len;
+            float ny = vx / len;
+            float curve = 44f + (Mathf.Abs(lane) % 3) * 8f;
+            float sign = lane % 2 == 0 ? 1f : -1f;
+            float midX750 = (fromX750 + toX750) * 0.5f + nx * curve * sign;
+            float midY750 = (fromY750 + toY750) * 0.5f + ny * curve * sign;
+
+            SpawnMuzzle(fromX750, fromY750, color, weight == "skill" ? 1.25f : 1f);
+
+            var glowImg = UiKit.CreateImage("BladeGlow", _fxLayerRt, new Color(color.r, color.g, color.b, 0.72f));
+            glowImg.sprite = bladeSp;
+            if (addMat != null) glowImg.material = addMat;
+            var glowRt = (RectTransform)glowImg.transform;
+            _L.SetCenter(glowRt, fromX750, fromY750, bladeW750 * 1.4f, bladeH750 * 1.22f);
+
+            var coreImg = UiKit.CreateImage("BladeCore", _fxLayerRt, Color.white);
+            coreImg.sprite = bladeSp;
+            if (addMat != null) coreImg.material = addMat;
+            var coreRt = (RectTransform)coreImg.transform;
+            _L.SetCenter(coreRt, fromX750, fromY750, bladeW750, bladeH750);
+
+            float elapsed = 0f;
+            int frame = 0;
+            float hitAngle = Mathf.Atan2(vy, vx);
+            int trailN = weight == "skill" ? 4 : (weight == "heavy" || crit ? 3 : 2);
+
+            while (elapsed < flyDur && coreRt != null)
+            {
+                elapsed += Time.deltaTime;
+                float t = BattleEasings.BladeFlight(Mathf.Clamp01(elapsed / flyDur));
+                float u = 1f - t;
+                float x = u * u * fromX750 + 2f * u * t * midX750 + t * t * toX750;
+                float y = u * u * fromY750 + 2f * u * t * midY750 + t * t * toY750;
+                float dx = 2f * u * (midX750 - fromX750) + 2f * t * (toX750 - midX750);
+                float dy = 2f * u * (midY750 - fromY750) + 2f * t * (toY750 - midY750);
+                hitAngle = Mathf.Atan2(dy, dx);
+                float degUnity = -hitAngle * Mathf.Rad2Deg;
+
+                float stretch = t < 0.66f ? 1f : 1f + ((t - 0.66f) / 0.34f) * 0.32f;
+                float curW = _L.Px(bladeW750 * stretch);
+                float curH = _L.Px(bladeH750 * (1f - (stretch - 1f) * 0.4f));
+
+                Vector2 pos = _L.Pos(x, y);
+                coreRt.anchoredPosition = pos;
+                coreRt.localEulerAngles = new Vector3(0, 0, degUnity);
+                coreRt.sizeDelta = new Vector2(curW, curH);
+
+                glowRt.anchoredPosition = pos;
+                glowRt.localEulerAngles = new Vector3(0, 0, degUnity);
+                glowRt.sizeDelta = new Vector2(curW * 1.4f, curH * 1.22f);
+
+                if (++frame % 2 == 0)
+                {
+                    Burst(x, y, color, count: trailN, speed: 32f, size: weight == "skill" ? 13f : 10f,
+                        life: 0.14f, gravity: 0f, additive: true, angleRad: hitAngle + Mathf.PI, spread: 0.45f, drag: 0.88f);
+                    SpawnBladeGhost(bladeSp, pos, degUnity, curW * 1.12f, curH * 0.78f, color, 0.36f, 0.15f);
+                }
+                yield return null;
+            }
+
+            if (glowRt != null) UnityEngine.Object.Destroy(glowRt.gameObject);
+            if (coreRt != null) UnityEngine.Object.Destroy(coreRt.gameObject);
+
+            float wMul = (weight == "skill" ? 1.38f : weight == "heavy" ? 1.22f : 1f) * (crit ? 1.12f : 1f);
+            SpawnElementImpact(toX750, toY750, color, impactSp, hitAngle, wMul, crit);
+            if (crit) yield return new WaitForSeconds(2f / 60f); // 暴击 2 帧停顿
+        }
+
+        private void SpawnElementImpact(float x750, float y750, Color color, Sprite impactSp, float incomingAngle, float wMul, bool crit)
+        {
+            Burst(x750, y750, color, count: crit ? 13 : 9, speed: 280f, size: 12f, life: 0.28f,
+                gravity: 90f, additive: true, angleRad: incomingAngle, spread: 1.35f, drag: 0.90f);
+            SpawnImpactFlash(x750, y750, wMul);
+            SpawnImpactRing(x750, y750, color, wMul);
+            if (crit) SpawnCritStar(x750, y750, incomingAngle);
+
+            if (impactSp == null) return;
+            var addMat = BattleMaterials.Additive;
+            float deg = -incomingAngle * Mathf.Rad2Deg;
+            float baseSz = 160f * wMul;
+
+            var halo = UiKit.CreateImage("ImpHalo", _fxLayerRt, new Color(color.r, color.g, color.b, 0.7f));
+            halo.sprite = impactSp;
+            if (addMat != null) halo.material = addMat;
+            var hrt = (RectTransform)halo.transform;
+            _L.SetCenter(hrt, x750, y750, baseSz * 1.35f, baseSz * 1.35f);
+            hrt.localEulerAngles = new Vector3(0, 0, deg);
+            _host.StartCoroutine(FadeExpandAndDestroy(halo, hrt, 1f, 1.15f, BattleLayoutMetrics.AnimBladeImpact));
+
+            var core = UiKit.CreateImage("ImpCore", _fxLayerRt, color);
+            core.sprite = impactSp;
+            if (addMat != null) core.material = addMat;
+            var crt = (RectTransform)core.transform;
+            _L.SetCenter(crt, x750, y750, baseSz, baseSz);
+            crt.localEulerAngles = new Vector3(0, 0, deg);
+            _host.StartCoroutine(FadeExpandAndDestroy(core, crt, 1f, 1.18f, BattleLayoutMetrics.AnimBladeImpact));
+        }
+
+        // ════════════ 敌人敌对能量矛弹道（1:1 对齐 fireEnemyBolt） ════════════
+
+        public IEnumerator FireEnemyBoltRoutine(float fromX750, float fromY750, float toX750, float toY750, bool heavy, float flyDur)
+        {
+            if (_fxLayerRt == null) yield break;
+            Color color = BattleLayoutMetrics.FxEnemyHostile;
+            var boltSp = AssetLoader.LoadSpriteSync("subpackages/pkg-fx/images/ui/fx/fx_enemy_bolt.png") ?? MoteSprite();
+            var impSp = AssetLoader.LoadSpriteSync("subpackages/pkg-fx/images/ui/fx/fx_enemy_impact.png");
+            var addMat = BattleMaterials.Additive;
+
+            float vx = toX750 - fromX750;
+            float vy = toY750 - fromY750;
+            float len = Mathf.Max(1f, Mathf.Sqrt(vx * vx + vy * vy));
+            float side = (heavy ? 1f : -1f) * 22f;
+            float midX750 = (fromX750 + toX750) * 0.5f + (-vy / len) * side;
+            float midY750 = (fromY750 + toY750) * 0.5f + (vx / len) * side;
+
+            float scale = heavy ? 1.32f : 1.12f;
+            float boltW750 = 112f * scale;
+            float boltH750 = 176f * scale;
+
+            SpawnMuzzle(fromX750, fromY750, color, heavy ? 1.25f : 1f);
+
+            var glow = UiKit.CreateImage("EnemyBoltGlow", _fxLayerRt, new Color(color.r, color.g, color.b, 0.78f));
+            glow.sprite = boltSp;
+            if (addMat != null) glow.material = addMat;
+            var grt = (RectTransform)glow.transform;
+            _L.SetCenter(grt, fromX750, fromY750, boltW750 * 1.48f, boltH750 * 1.28f);
+
+            var bolt = UiKit.CreateImage("EnemyBolt", _fxLayerRt, Color.white);
+            bolt.sprite = boltSp;
+            if (addMat != null) bolt.material = addMat;
+            var brt = (RectTransform)bolt.transform;
+            _L.SetCenter(brt, fromX750, fromY750, boltW750, boltH750);
+
+            float elapsed = 0f;
+            int frame = 0;
+            float hitAngle = Mathf.Atan2(vy, vx);
+            while (elapsed < flyDur && brt != null)
+            {
+                elapsed += Time.deltaTime;
+                float t = BattleEasings.BladeFlight(Mathf.Clamp01(elapsed / flyDur));
+                float u = 1f - t;
+                float x = u * u * fromX750 + 2f * u * t * midX750 + t * t * toX750;
+                float y = u * u * fromY750 + 2f * u * t * midY750 + t * t * toY750;
+                float dx = 2f * u * (midX750 - fromX750) + 2f * t * (toX750 - midX750);
+                float dy = 2f * u * (midY750 - fromY750) + 2f * t * (toY750 - midY750);
+                hitAngle = Mathf.Atan2(dy, dx);
+                float degUnity = -(hitAngle - Mathf.PI * 0.5f) * Mathf.Rad2Deg;
+
+                float stretch = t < 0.66f ? 1f : 1f + ((t - 0.66f) / 0.34f) * 0.28f;
+                float curW = _L.Px(boltW750 * (1f - (stretch - 1f) * 0.25f));
+                float curH = _L.Px(boltH750 * stretch);
+
+                Vector2 pos = _L.Pos(x, y);
+                brt.anchoredPosition = pos;
+                brt.localEulerAngles = new Vector3(0, 0, degUnity);
+                brt.sizeDelta = new Vector2(curW, curH);
+
+                grt.anchoredPosition = pos;
+                grt.localEulerAngles = new Vector3(0, 0, degUnity);
+                grt.sizeDelta = new Vector2(curW * 1.48f, curH * 1.28f);
+
+                if (++frame % 2 == 0)
+                {
+                    Burst(x, y, color, count: heavy ? 3 : 2, speed: 36f, size: heavy ? 18f : 14f,
+                        life: 0.16f, gravity: 0f, additive: true, angleRad: hitAngle + Mathf.PI, spread: 0.4f, drag: 0.86f);
+                }
+                if (frame % 3 == 0)
+                {
+                    SpawnBladeGhost(boltSp, pos, degUnity, curW * 1.1f, curH * 0.9f, color, 0.36f, 0.16f);
+                }
+                yield return null;
+            }
+
+            if (grt != null) UnityEngine.Object.Destroy(grt.gameObject);
+            if (brt != null) UnityEngine.Object.Destroy(brt.gameObject);
+
+            float wMul = heavy ? 1.25f : 1f;
+            Burst(toX750, toY750, color, heavy ? 12 : 8, 260f, 13f, 0.3f, 70f, true, hitAngle, 1.2f, 0.90f);
+            SpawnImpactFlash(toX750, toY750, wMul);
+            SpawnImpactRing(toX750, toY750, color, wMul);
+            if (impSp != null)
+            {
+                var imp = UiKit.CreateImage("EnemyImp", _fxLayerRt, Color.white);
+                imp.sprite = impSp;
+                if (addMat != null) imp.material = addMat;
+                var irt = (RectTransform)imp.transform;
+                _L.SetCenter(irt, toX750, toY750, 170f * wMul, 170f * wMul);
+                irt.localEulerAngles = new Vector3(0, 0, -(hitAngle - Mathf.PI * 0.5f) * Mathf.Rad2Deg);
+                _host.StartCoroutine(FadeExpandAndDestroy(imp, irt, 1.05f, 1.55f, 0.28f));
+            }
+        }
+
+        // ════════════ 辅助特效：枪口闪 / 冲击环 / 治疗光环 / 受击粒子 / 怪物施法 / 封珠光束 / 技能横幅 ════════════
+
+        private void SpawnMuzzle(float x750, float y750, Color color, float mul)
+        {
+            var flareSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/combo/combo_flare.png") ?? MoteSprite();
+            var core = UiKit.CreateImage("Muzzle", _fxLayerRt, new Color(color.r, color.g, color.b, 0.95f));
+            core.sprite = flareSp;
+            if (BattleMaterials.Additive != null) core.material = BattleMaterials.Additive;
+            var crt = (RectTransform)core.transform;
+            _L.SetCenter(crt, x750, y750, 28f * mul, 28f * mul);
+            _host.StartCoroutine(FadeExpandAndDestroy(core, crt, 1f, 1.7f, 0.12f));
+            SpawnImpactRing(x750, y750, color, mul * 0.55f);
+            Burst(x750, y750, color, count: mul > 1.1f ? 6 : 4, speed: 90f, size: 10f, life: 0.16f, gravity: 0f, additive: true, drag: 0.84f);
+        }
+
+        private void SpawnImpactFlash(float x750, float y750, float wMul)
+        {
+            var sp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/combo/combo_flare.png") ?? MoteSprite();
+            var img = UiKit.CreateImage("ImpFlash", _fxLayerRt, new Color(1, 1, 1, 0.95f));
+            img.sprite = sp;
+            if (BattleMaterials.Additive != null) img.material = BattleMaterials.Additive;
+            var rt = (RectTransform)img.transform;
+            _L.SetCenter(rt, x750, y750, 42f * wMul, 42f * wMul);
+            _host.StartCoroutine(FadeExpandAndDestroy(img, rt, 1f, 1.8f, 0.09f));
+        }
+
+        public void SpawnImpactRing(float x750, float y750, Color color, float wMul)
+        {
+            var img = UiKit.CreateImage("ImpRing", _fxLayerRt, new Color(color.r, color.g, color.b, 0.72f));
+            img.sprite = BattleMaterials.ThinRingSprite();
+            if (BattleMaterials.Additive != null) img.material = BattleMaterials.Additive;
+            var rt = (RectTransform)img.transform;
+            _L.SetCenter(rt, x750, y750, 24f * wMul, 24f * wMul);
+            _host.StartCoroutine(FadeExpandAndDestroy(img, rt, 1f, 4.4f, 0.18f));
+        }
+
+        private void SpawnCritStar(float x750, float y750, float angle)
+        {
+            var sp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/combo/combo_star_flare.png") ?? MoteSprite();
+            var img = UiKit.CreateImage("CritStar", _fxLayerRt, UiTheme.Hex(0xFFF2C8, 0.95f));
+            img.sprite = sp;
+            if (BattleMaterials.Additive != null) img.material = BattleMaterials.Additive;
+            var rt = (RectTransform)img.transform;
+            _L.SetCenter(rt, x750, y750, 72f, 40f);
+            rt.localEulerAngles = new Vector3(0, 0, -angle * Mathf.Rad2Deg);
+            _host.StartCoroutine(FadeExpandAndDestroy(img, rt, 1f, 1.55f, 0.16f));
+        }
+
+        private void SpawnBladeGhost(Sprite sp, Vector2 pos, float degUnity, float wPx, float hPx, Color col, float alpha, float dur)
+        {
+            var img = UiKit.CreateImage("Ghost", _fxLayerRt, new Color(col.r, col.g, col.b, alpha));
+            img.sprite = sp;
+            if (BattleMaterials.Additive != null) img.material = BattleMaterials.Additive;
+            var rt = (RectTransform)img.transform;
+            rt.anchorMin = rt.anchorMax = new Vector2(0f, 1f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = pos;
+            rt.sizeDelta = new Vector2(wPx, hPx);
+            rt.localEulerAngles = new Vector3(0, 0, degUnity);
+            _host.StartCoroutine(FadeExpandAndDestroy(img, rt, 1f, 1.15f, dur));
+        }
+
+        public void SpawnAuraRing(float x750, float y750, Color color)
+        {
+            SpawnImpactRing(x750, y750, color, 1.7f);
+            Burst(x750, y750, color, count: 10, speed: 220f, size: 12f, life: 0.45f, gravity: -160f, additive: true);
+        }
+
+        public void SpawnHeroHitImpact(float x750, float y750, string element, bool heavy)
+        {
+            Color elCol = BattleLayoutMetrics.FxElementColor(element);
+            Color impCol = heavy ? UiTheme.Hex(0xFF1744) : BattleLayoutMetrics.FxEnemyHostile;
+            Burst(x750, y750, elCol, heavy ? 12 : 8, heavy ? 320f : 240f, heavy ? 14f : 11f, 0.36f, 200f, true);
+            Burst(x750, y750, impCol, heavy ? 8 : 5, 200f, heavy ? 12f : 9f, 0.30f, 180f, true);
+        }
+
+        public void SpawnHeroShieldImpact(float x750, float y750)
+        {
+            Burst(x750, y750, UiTheme.Hex(0x8FD4FF), 12, 230f, 12f, 0.34f, 120f, true);
+            SpawnImpactRing(x750, y750, UiTheme.Hex(0xB3E5FC), 1.45f);
+        }
+
+        /// <summary>
+        /// 血条专属翠玉加血特效：沿血条增长段向上升腾 4× 精雕翡翠「+」圣光十字与柔绿光点，
+        /// 让玩家第一眼直接看见血条上的生命值在真实上涨（绝不在宠物区散乱堆莲花）。
+        /// </summary>
+        public void SpawnHpBarHealBurst(float xStart750, float xEnd750, float barCenterY750, int healedAmount, bool isHero = true)
+        {
+            if (_fxLayerRt == null) return;
+            float lo = Mathf.Min(xStart750, xEnd750);
+            float hi = Mathf.Max(xStart750, xEnd750);
+            float midX = (lo + hi) * 0.5f;
+            float span = Mathf.Max(76f, hi - lo);
+
+            var plusSp = AssetLoader.LoadSpriteSync("images/fx/status/fx_status_heal_plus.png");
+            int count = isHero ? 10 : 7;
+            for (int i = 0; i < count; i++)
+            {
+                float frac = count > 1 ? (float)i / (count - 1) : 0.5f;
+                float px = Mathf.Clamp(
+                    Mathf.Lerp(midX - span * 0.52f, midX + span * 0.52f, frac) + UnityEngine.Random.Range(-14f, 14f),
+                    36f, BattleLayoutMetrics.LogicW - 36f);
+                float py = barCenterY750 + UnityEngine.Random.Range(-8f, 10f);
+                float sz = UnityEngine.Random.Range(isHero ? 20f : 17f, isHero ? 34f : 28f);
+                float rise = UnityEngine.Random.Range(46f, 88f);
+                float delay = i * 0.032f;
+                float dur = UnityEngine.Random.Range(0.56f, 0.78f);
+                _host.StartCoroutine(RiseHealPlusRoutine(plusSp, px, py, sz, rise, delay, dur));
+            }
+
+            // 沿血条散射柔和翠绿星尘向上飘浮
+            Burst(midX, barCenterY750, UiTheme.Hex(0x6EFFB0), isHero ? 14 : 9, 170f, 11f, 0.55f, gravity: -240f, additive: true);
+            Burst(hi, barCenterY750, UiTheme.Hex(0xC8FFE0), isHero ? 8 : 5, 140f, 9f, 0.45f, gravity: -200f, additive: true);
+
+            if (healedAmount > 0)
+            {
+                if (isHero)
+                {
+                    float numX = Mathf.Clamp(hi - 12f, 150f, BattleLayoutMetrics.LogicW - 150f);
+                    SpawnHeroHealFloat(healedAmount, numX, barCenterY750 - 30f);
+                }
+                else
+                {
+                    SpawnFloat($"+{healedAmount}", midX, barCenterY750 + 30f, UiTheme.Hex(0x7CFFAD), 1.18f);
+                }
+            }
+        }
+
+        private IEnumerator RiseHealPlusRoutine(Sprite plusSp, float startX750, float startY750, float size750, float rise750, float delay, float dur)
+        {
+            if (delay > 0.001f) yield return new WaitForSeconds(delay);
+            if (_fxLayerRt == null) yield break;
+
+            var img = UiKit.CreateImage("HealPlusMote", _fxLayerRt, Color.white);
+            img.sprite = plusSp != null ? plusSp : UiSprites.Circle(UiTheme.Hex(0x6EFFB0), Color.white, 1.5f, 32);
+            img.preserveAspect = true;
+            var rt = (RectTransform)img.transform;
+            _L.SetCenter(rt, startX750, startY750, size750, size750);
+
+            float swayAmp = UnityEngine.Random.Range(6f, 14f) * (UnityEngine.Random.value < 0.5f ? -1f : 1f);
+            float t = 0f;
+            while (t < dur && rt != null)
+            {
+                t += Time.deltaTime;
+                float u = Mathf.Clamp01(t / dur);
+                float easeY = 1f - (1f - u) * (1f - u);
+                float x = startX750 + Mathf.Sin(u * Mathf.PI * 1.6f) * swayAmp;
+                float y = startY750 - easeY * rise750;
+                rt.anchoredPosition = _L.Pos(x, y);
+                float sc = u < 0.22f
+                    ? Mathf.Lerp(0.35f, 1.16f, BattleEasings.OutBack(u / 0.22f))
+                    : Mathf.Lerp(1.16f, 0.72f, (u - 0.22f) / 0.78f);
+                rt.localScale = Vector3.one * sc;
+                float a = u < 0.14f ? (u / 0.14f) : (u > 0.62f ? 1f - (u - 0.62f) / 0.38f : 1f);
+                img.color = new Color(1f, 1f, 1f, Mathf.Clamp01(a));
+                yield return null;
+            }
+            if (rt != null) UnityEngine.Object.Destroy(rt.gameObject);
+        }
+
+        public IEnumerator PlayEnemySkillCastRoutine(float x750, float y750, string name, Color color)
+        {
+            // 脚下法阵（fx_summon_circle.png）
+            var cirSp = AssetLoader.LoadSpriteSync("subpackages/pkg-fx/images/ui/fx/fx_summon_circle.png") ?? BattleMaterials.ThinRingSprite();
+            var cir = UiKit.CreateImage("EnemyCastCircle", _fxLayerRt, new Color(color.r, color.g, color.b, 0.75f));
+            cir.sprite = cirSp;
+            if (BattleMaterials.Additive != null) cir.material = BattleMaterials.Additive;
+            var crt = (RectTransform)cir.transform;
+            _L.SetCenter(crt, x750, y750 + 70f, 210f, 210f);
+            _host.StartCoroutine(FadeExpandAndDestroy(cir, crt, 0.45f, 1.05f, 0.50f, rotateDeg: 40f));
+
+            SpawnMuzzle(x750, y750, color, 1.25f);
+            Burst(x750, y750, color, 10, 160f, 12f, 0.36f, -80f, true);
+
+            // 深紫描金技能名匾
+            string label = string.IsNullOrEmpty(name) ? "技能" : name;
+            var plate = UiKit.CreateRoundedPanel("EnemySkillPlaque", _floatLayerRt,
+                UiTheme.Hex(0x1C1224, 0.92f), color, 14, 3f, false, false);
+            var prt = (RectTransform)plate.transform;
+            var txt = UiKit.CreateText("T", prt, label, _L.FontPx(26f), UiTheme.Hex(0xF6EFE4), TextAnchor.MiddleCenter, bold: true);
+            txt.horizontalOverflow = HorizontalWrapMode.Overflow;
+            UiKit.AddOutline(txt, UiTheme.Hex(0x1A1020), 1.8f);
+            float w750 = Mathf.Clamp(txt.preferredWidth / _L.Scale + 44f, 120f, BattleLayoutMetrics.LogicW - 48f);
+            _L.SetCenter(prt, x750, y750 - 88f, w750, 52f);
+            UiKit.Stretch((RectTransform)txt.transform);
+
+            var cg = prt.gameObject.AddComponent<CanvasGroup>();
+            float t = 0f;
+            while (t < 0.12f && prt != null)
+            {
+                t += Time.deltaTime;
+                float u = t / 0.12f;
+                cg.alpha = u;
+                prt.localScale = Vector3.one * Mathf.LerpUnclamped(0.82f, 1f, BattleEasings.OutBack(u));
+                yield return null;
+            }
+            yield return new WaitForSeconds(0.22f);
+            Vector2 startP = prt != null ? prt.anchoredPosition : Vector2.zero;
+            t = 0f;
+            while (t < 0.16f && prt != null)
+            {
+                t += Time.deltaTime;
+                float u = BattleEasings.InQuad(t / 0.16f);
+                cg.alpha = 1f - u;
+                prt.anchoredPosition = startP + new Vector2(0f, _L.Px(18f * u));
+                yield return null;
+            }
+            if (prt != null) UnityEngine.Object.Destroy(prt.gameObject);
+        }
+
+        public void PlayEnemySealBeams(float fromX750, float fromY750, IReadOnlyList<Vector2> targets750)
+        {
+            if (_fxLayerRt == null || targets750 == null) return;
+            Color beamCol = UiTheme.Hex(0xE8C36A, 0.88f);
+            Vector2 fromP = _L.Pos(fromX750, fromY750);
+            for (int i = 0; i < targets750.Count; i++)
+            {
+                Vector2 to750 = targets750[i];
+                Vector2 toP = _L.Pos(to750.x, to750.y);
+                Vector2 delta = toP - fromP;
+                float dist = delta.magnitude;
+                float angDeg = Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg;
+
+                var line = UiKit.CreateImage("SealBeam", _fxLayerRt, beamCol);
+                if (BattleMaterials.Additive != null) line.material = BattleMaterials.Additive;
+                var lrt = (RectTransform)line.transform;
+                lrt.anchorMin = lrt.anchorMax = new Vector2(0f, 1f);
+                lrt.pivot = new Vector2(0f, 0.5f);
+                lrt.anchoredPosition = fromP;
+                lrt.sizeDelta = new Vector2(dist, _L.Px(3.6f));
+                lrt.localEulerAngles = new Vector3(0, 0, angDeg);
+                _host.StartCoroutine(FadeExpandAndDestroy(line, lrt, 1f, 1f, 0.28f));
+
+                Burst(to750.x, to750.y, beamCol, 5, 90f, 11f, 0.22f, 0f, true);
+            }
+        }
+
+        public IEnumerator ShowSkillBannerRoutine(string skillName, Color color)
+        {
+            if (_floatLayerRt == null) yield break;
+            var txt = UiKit.CreateText("SkillBanner", _floatLayerRt, skillName, _L.FontPx(58f),
+                color, TextAnchor.MiddleCenter, useTitleFont: true, bold: true);
+            txt.horizontalOverflow = HorizontalWrapMode.Overflow;
+            var rt = (RectTransform)txt.transform;
+            _L.SetCenter(rt, BattleLayoutMetrics.LogicW * 0.5f, _L.LogicH * 0.42f, 680f, 110f);
+            UiKit.AddOutline(txt, UiTheme.Hex(0x1A1126), 3.4f);
+
+            var cg = rt.gameObject.AddComponent<CanvasGroup>();
+            float popDur = BattleLayoutMetrics.AnimComboPop;
+            float t = 0f;
+            while (t < popDur && rt != null)
+            {
+                t += Time.deltaTime;
+                float u = Mathf.Clamp01(t / popDur);
+                cg.alpha = u;
+                rt.localScale = Vector3.one * Mathf.LerpUnclamped(1.8f, 1f, BattleEasings.OutBack(u));
+                yield return null;
+            }
+            yield return new WaitForSeconds(BattleLayoutMetrics.AnimSkillBanner * 0.52f);
+            Vector2 startPos = rt != null ? rt.anchoredPosition : Vector2.zero;
+            float fadeDur = BattleLayoutMetrics.AnimSkillBanner * 0.30f;
+            t = 0f;
+            while (t < fadeDur && rt != null)
+            {
+                t += Time.deltaTime;
+                float u = BattleEasings.OutQuad(t / fadeDur);
+                cg.alpha = 1f - u;
+                rt.anchoredPosition = startPos + new Vector2(0f, _L.Px(40f * u));
+                yield return null;
+            }
+            if (rt != null) UnityEngine.Object.Destroy(rt.gameObject);
+        }
+
+        private static IEnumerator FadeExpandAndDestroy(Image img, RectTransform rt, float fromScale, float toScale, float dur, float rotateDeg = 0f)
+        {
+            float t = 0f;
+            float baseA = img.color.a;
+            float startZ = rt.localEulerAngles.z;
+            while (t < dur && img != null && rt != null)
+            {
+                t += Time.deltaTime;
+                float u = Mathf.Clamp01(t / dur);
+                float sc = Mathf.Lerp(fromScale, toScale, BattleEasings.OutQuad(u));
+                rt.localScale = Vector3.one * sc;
+                if (Mathf.Abs(rotateDeg) > 0.1f) rt.localEulerAngles = new Vector3(0, 0, startZ + rotateDeg * u);
+                var c = img.color;
+                c.a = baseA * (1f - u * u);
+                img.color = c;
+                yield return null;
+            }
+            if (rt != null) UnityEngine.Object.Destroy(rt.gameObject);
+        }
+
+        // ════════════ 帧驱动伤害飘字（1:1 对齐 damageFloatStyle.ts + BattleFx.ts） ════════════
+
+        public void SpawnEnemyHitDamage(
+            float enemyX750, float enemyY750, string element, int damage,
+            bool isCrit, int counter, int orderIdx, int hitCount, bool minor = false, bool skill = false, int combo = 1)
+        {
+            if (damage <= 0) return;
+            float S2 = BattleLayoutMetrics.LogicW / 375f;
+            int cols = Mathf.Min(3, Mathf.Max(1, hitCount));
+            int col = orderIdx % cols;
+            int row = orderIdx / cols;
+            // 右侧敌人区（EnemyCenterX=618）多列伤害略向战场中轴收拢，避免扎堆挤压右屏边
+            float centerBias = enemyX750 > BattleLayoutMetrics.LogicW * 0.68f ? -30f : 0f;
+            float colStep = (cols >= 3 ? 38f : 44f) * S2;
+            float x750 = enemyX750 + centerBias + (col - (cols - 1) * 0.5f) * colStep;
+            float y750 = enemyY750 - 24f * S2 - row * 38f * S2;
+
+            var (elFill, elStroke) = BattleLayoutMetrics.DamageFloatColorForElement(element);
+            bool bigCrit = isCrit && !minor;
+            float comboSurge = minor ? 1f : Mathf.Lerp(1f, 1.24f, Mathf.Clamp01((combo - 2) / 8f));
+            Color fill = bigCrit ? UiTheme.Hex(0xFFFDF0) : elFill;
+            Color stroke = elStroke;
+            float font750 = (minor ? 14f : (bigCrit ? 36f : 27f)) * S2 * (minor ? 1f : 1.14f) * comboSurge;
+            float baseScale = (skill ? (minor ? 1.04f : 1.28f) : 1.10f) * comboSurge;
+            var motion = minor ? MotionMinor : (bigCrit || combo >= 6 ? MotionEnemyHitCrit : MotionEnemyHitMain);
+            float delayFrames = minor ? orderIdx * 3f : Mathf.Max(0, orderIdx) * 2.5f;
+
+            string numStr = damage.ToString("N0");
+            string style = bigCrit ? "crit" : ElementDmgStyle(element);
+            if (bigCrit) numStr += "!";
+            float digitH750 = (minor ? 34f : (bigCrit ? 90f : 66f)) * Mathf.Lerp(1f, 1.14f, Mathf.Clamp01((combo - 3) / 7f));
+            float rowW750 = PushSculptedNumber(style, numStr, x750, y750, digitH750, baseScale, motion, delayFrames, bigCrit || combo >= 6, persist: false,
+                out Vector2 placedNumPos, out float placedScale);
+            if (rowW750 <= 0f)
+            {
+                var txt = PushFloat(numStr, x750, y750, font750, fill, stroke,
+                    counter == 1 && !minor ? 3.5f : 2.8f, baseScale, motion, delayFrames, bigCrit || combo >= 6, persist: false,
+                    out placedNumPos, out placedScale);
+                rowW750 = txt != null ? (txt.preferredWidth / Mathf.Max(0.1f, _L.Scale)) : 104f;
+            }
+
+            if (!minor && (bigCrit || combo >= 4 || skill))
+            {
+                SpawnUpperStageDamageBurst(placedNumPos, bigCrit ? UiTheme.Hex(0xFFD84A) : elFill, bigCrit || combo >= 7);
+            }
+
+            if (!minor && (counter == 1 || bigCrit))
+            {
+                string badgeName = (bigCrit && counter == 1) ? "badge_crit_counter" : (counter == 1 ? "badge_counter" : "badge_crit");
+                float badgeH = bigCrit ? 44f : 38f;
+                // 暴击/克制徽章优雅冠顶于伤害数字正上方微偏右，并独立过四边屏幕夹紧，绝不甩出右边界
+                float badgeX = placedNumPos.x + Mathf.Min(rowW750 * placedScale * 0.22f, 44f);
+                float badgeY = placedNumPos.y - digitH750 * placedScale * 0.56f - badgeH * 0.26f;
+                PushSculptedBadge(badgeName, badgeX, badgeY, badgeH, placedScale, motion, delayFrames, false, persist: false);
+            }
+            if (bigCrit || combo >= 7) ShakeLight();
+        }
+
+        public void ShowTurnTotalDamage(
+            int total, int combo, int hitCount, float x750, float y750, int enemyMaxHp,
+            IReadOnlyList<TurnPetDamageSummary> petSummaries)
+        {
+            if (total <= 0) return;
+            ClearTurnTotalAndTransientFloats();
+
+            int tier = 0; // 0=normal, 1=mid, 2=high, 3=mega
+            if (total >= enemyMaxHp * 0.35f || combo >= 9) tier = 3;
+            else if (total >= enemyMaxHp * 0.18f || combo >= 6 || hitCount >= 4) tier = 2;
+            else if (hitCount >= 2 || combo >= 3 || total >= enemyMaxHp * 0.08f) tier = 1;
+
+            float[] sizeMuls = { 1.08f, 1.24f, 1.40f, 1.56f };
+            float[] tierPops = { 1.08f, 1.18f, 1.28f, 1.38f };
+            Color[] fills = { UiTheme.Hex(0xFFE878), UiTheme.Hex(0xFFC44D), UiTheme.Hex(0xFF7A45), UiTheme.Hex(0xFFF6D6) };
+            Color[] strokes = { UiTheme.Hex(0x4A2606), UiTheme.Hex(0x521F06), UiTheme.Hex(0x4D0A10), UiTheme.Hex(0x8C1036) };
+
+            float S2 = BattleLayoutMetrics.LogicW / 375f;
+            float baseScale = tierPops[tier];
+            float numH750 = 76f * sizeMuls[tier];
+
+            if (tier == 3) ShakeHeavy();
+            else if (tier == 2) ShakeMedium();
+            else if (tier == 1) ShakeLight();
+
+            Vector2 placedTotalPos;
+            float placedTotalScale;
+            if (PushSculptedNumber(tier >= 2 ? "crit" : "total", total.ToString("N0"), x750, y750, numH750, baseScale, MotionTurnTotal, 0f, tier >= 1, persist: true,
+                    out placedTotalPos, out placedTotalScale, isTurnTotal: true) <= 0f)
+            {
+                PushFloat(total.ToString("N0"), x750, y750, 36f * S2 * sizeMuls[tier], fills[tier], strokes[tier], 3.8f,
+                    baseScale, MotionTurnTotal, 0f, tier >= 1, persist: true, out placedTotalPos, out placedTotalScale, isTurnTotal: true);
+            }
+
+            // 上板区总伤害爆发星芒 + 双层冲击环 + 飞溅金屑（连击越高越炸裂！）
+            SpawnTurnTotalExplosion(placedTotalPos, tier);
+
+            float tightY = placedTotalPos.y - (numH750 * placedTotalScale * 0.48f + 24f);
+            float captionY = Mathf.Max(_L.HeaderY + BattleLayoutMetrics.StageBannerH * 0.5f + 22f, tightY);
+            if (!PushSculptedBadge("badge_total", placedTotalPos.x, captionY, 46f * Mathf.Lerp(1f, 1.22f, tier / 3f), placedTotalScale, MotionTurnTotal, 0f, false, persist: true, isTurnTotal: true))
+            {
+                PushFloat("总伤害", placedTotalPos.x, captionY, 17f * S2, UiTheme.Hex(0xFFF2C8), strokes[tier], 2.5f,
+                    placedTotalScale, MotionTurnTotal, 0f, false, persist: true, out _, out _, isTurnTotal: true);
+            }
+
+            if (petSummaries != null)
+            {
+                for (int i = 0; i < petSummaries.Count; i++)
+                {
+                    var p = petSummaries[i];
+                    if (p.Damage <= 0) continue;
+                    string pStyle = p.IsCrit ? "crit" : ElementDmgStyle(p.Element);
+                    if (PushSculptedNumber(pStyle, p.Damage.ToString("N0"), p.SlotX750, p.SlotY750 - 14f, p.IsCrit ? 54f : 46f, 1.06f, MotionTurnTotal, 0f, p.IsCrit, persist: true, out _, out _, isTurnTotal: true) <= 0f)
+                    {
+                        var (pf, ps) = BattleLayoutMetrics.DamageFloatColorForElement(p.Element);
+                        PushFloat(p.Damage.ToString("N0"), p.SlotX750, p.SlotY750 - 12f,
+                            (p.IsCrit ? 28f : 24f) * S2, p.IsCrit ? UiTheme.Hex(0xFFFDF0) : pf, ps, 2.6f,
+                            1.10f, MotionTurnTotal, 0f, p.IsCrit, persist: true, out _, out _, isTurnTotal: true);
+                    }
+                }
+            }
+        }
+
+        private void SpawnUpperStageDamageBurst(Vector2 pos750, Color tint, bool mega)
+        {
+            if (_fxLayerRt == null) return;
+            var addMat = BattleMaterials.Additive;
+            var ring = UiKit.CreateImage("DmgBurstRing", _fxLayerRt, new Color(tint.r, tint.g, tint.b, mega ? 0.92f : 0.72f));
+            ring.sprite = BattleMaterials.ThinRingSprite();
+            if (addMat != null) ring.material = addMat;
+            var rrt = (RectTransform)ring.transform;
+            float sz = mega ? 176f : 124f;
+            _L.SetCenter(rrt, pos750.x, pos750.y, sz, sz);
+            _host.StartCoroutine(FadeExpandAndDestroy(ring, rrt, 0.25f, mega ? 1.65f : 1.32f, mega ? 0.30f : 0.22f));
+
+            var flareSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/combo/combo_star_flare.png");
+            if (flareSp != null)
+            {
+                var flare = UiKit.CreateImage("DmgBurstStar", _fxLayerRt, new Color(1f, 0.96f, 0.76f, mega ? 0.95f : 0.70f));
+                flare.sprite = flareSp;
+                if (addMat != null) flare.material = addMat;
+                var frt = (RectTransform)flare.transform;
+                float fsz = mega ? 210f : 145f;
+                _L.SetCenter(frt, pos750.x, pos750.y, fsz, fsz);
+                frt.localEulerAngles = new Vector3(0f, 0f, UnityEngine.Random.Range(0f, 45f));
+                _host.StartCoroutine(FadeExpandAndDestroy(flare, frt, 0.32f, mega ? 1.45f : 1.18f, mega ? 0.28f : 0.20f, 38f));
+            }
+            Burst(pos750.x, pos750.y, tint, count: mega ? 12 : 6, speed: mega ? 420f : 310f, size: mega ? 15f : 12f, life: 0.36f);
+        }
+
+        private void SpawnTurnTotalExplosion(Vector2 pos750, int tier)
+        {
+            if (_fxLayerRt == null) return;
+            var addMat = BattleMaterials.Additive;
+            Color auraCol = tier >= 3 ? UiTheme.Hex(0xFF9E38) : (tier == 2 ? UiTheme.Hex(0xFFD248) : UiTheme.Hex(0x76F0C4));
+
+            var raysSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/combo/combo_rays.png");
+            if (raysSp != null)
+            {
+                var rays = UiKit.CreateImage("TotalExplosionRays", _fxLayerRt, new Color(auraCol.r, auraCol.g, auraCol.b, 0.55f + tier * 0.13f));
+                rays.sprite = raysSp;
+                if (addMat != null) rays.material = addMat;
+                var rrt = (RectTransform)rays.transform;
+                float rsz = 230f + tier * 72f;
+                _L.SetCenter(rrt, pos750.x, pos750.y, rsz, rsz);
+                _host.StartCoroutine(FadeExpandAndDestroy(rays, rrt, 0.35f, 1.38f + tier * 0.12f, 0.42f + tier * 0.08f, 65f));
+            }
+
+            var ring = UiKit.CreateImage("TotalExplosionRing", _fxLayerRt, new Color(1f, 0.94f, 0.68f, 0.88f));
+            ring.sprite = BattleMaterials.ThinRingSprite();
+            if (addMat != null) ring.material = addMat;
+            var ringRt = (RectTransform)ring.transform;
+            float ringSz = 168f + tier * 48f;
+            _L.SetCenter(ringRt, pos750.x, pos750.y, ringSz, ringSz);
+            _host.StartCoroutine(FadeExpandAndDestroy(ring, ringRt, 0.22f, 1.85f + tier * 0.16f, 0.34f + tier * 0.04f));
+
+            if (tier >= 2)
+            {
+                var innerRing = UiKit.CreateImage("TotalExplosionRing2", _fxLayerRt, new Color(auraCol.r, auraCol.g, auraCol.b, 0.92f));
+                innerRing.sprite = BattleMaterials.ThinRingSprite();
+                if (addMat != null) innerRing.material = addMat;
+                var irRt = (RectTransform)innerRing.transform;
+                _L.SetCenter(irRt, pos750.x, pos750.y, ringSz * 0.85f, ringSz * 0.85f);
+                _host.StartCoroutine(FadeExpandAndDestroy(innerRing, irRt, 0.18f, 1.48f, 0.28f));
+            }
+            Burst(pos750.x, pos750.y, auraCol, count: 10 + tier * 5, speed: 380f + tier * 60f, size: 14f + tier * 2f, life: 0.44f);
+        }
+
+        public void ShowPetSlotDamageRecap(TurnPetDamageSummary p)
+        {
+            if (p.Damage <= 0) return;
+            string pStyle = p.IsCrit ? "crit" : ElementDmgStyle(p.Element);
+            if (PushSculptedNumber(pStyle, p.Damage.ToString("N0"), p.SlotX750, p.SlotY750 - 12f, 42f, 1.04f, MotionTurnTotal, 0f, p.IsCrit, persist: true, out _, out _, isTurnTotal: true) > 0f)
+                return;
+            float S2 = BattleLayoutMetrics.LogicW / 375f;
+            var (pf, ps) = BattleLayoutMetrics.DamageFloatColorForElement(p.Element);
+            PushFloat(p.Damage.ToString("N0"), p.SlotX750, p.SlotY750 - 10f,
+                22f * S2, pf, ps, 2.4f, 1.08f, MotionTurnTotal, 0f, p.IsCrit, persist: true, out _, out _, isTurnTotal: true);
+        }
+
+        public void SpawnHeroHitFloat(string text, float x750, float y750, bool shield, bool heavy = false)
+        {
+            var motion = shield ? MotionHeroShield : (heavy ? MotionHeroHitHeavy : MotionHeroHit);
+            float baseScale = shield ? 1.05f : (heavy ? 1.24f : 1.10f);
+            if (!shield && !string.IsNullOrEmpty(text) && text.StartsWith("-") && text.Length <= 10)
+            {
+                bool allNum = true;
+                for (int k = 1; k < text.Length; k++)
+                    if (!char.IsDigit(text[k]) && text[k] != ',') { allNum = false; break; }
+                if (allNum && PushSculptedNumber("enemy", text, x750, y750, heavy ? 58f : 48f, baseScale, motion, 0f, heavy, persist: true, out _, out _) > 0f)
+                    return;
+            }
+            float font750 = shield ? 26f : (heavy ? 34f : 30f);
+            Color fill = shield ? UiTheme.Hex(0x8FD4FF) : UiTheme.Hex(0xFF5252);
+            PushFloat(text, x750, y750, font750, fill, UiTheme.Hex(0x101820), heavy ? 2.8f : 2.4f,
+                baseScale, motion, 0f, heavy, persist: true, out _, out _);
+        }
+
+        public void SpawnHeroHealFloat(int amount, float x750, float y750)
+        {
+            if (amount <= 0) return;
+            if (PushSculptedNumber("heal", $"+{amount:N0}", x750, y750, 48f, 1.08f, MotionHeroHeal, 0f, false, persist: true, out _, out _) > 0f)
+                return;
+            PushFloat($"+{amount}", x750, y750, 30f, UiTheme.Hex(0x6FD86A), UiTheme.Hex(0x0A2A1E), 2.4f,
+                1.12f, MotionHeroHeal, 0f, false, persist: true, out _, out _);
+        }
+
+        public void SpawnHeroDotFloat(int amount, float x750, float y750)
+        {
+            if (amount <= 0) return;
+            PushFloat($"毒 -{amount}", x750, y750, 24f, UiTheme.Hex(0xC06CF0), UiTheme.Hex(0x2A1040), 2.0f,
+                0.95f, MotionHeroDot, 0f, false, persist: true, out _, out _);
+        }
+
+        public void SpawnStatusAnnounceFloat(string text, float x750, float y750, Color color)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+            PushFloat(text, x750, y750, 28f, color, UiTheme.Hex(0x101010), 2.4f,
+                1.08f, MotionStatusAnnounce, 0f, false, persist: true, out _, out _);
+        }
+
+        public void SpawnFloat(string text, float x750, float y750, Color color, float scale = 1f)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+            PushFloat(text, x750, y750, 32f, color, Color.black, 2.2f,
+                scale, MotionHeroHeal, 0f, false, persist: false, out _, out _);
+        }
+
+        /// <summary>清空当前场上全部飘字（供实机美学巡检切镜头防前镜残留字叠影）。</summary>
+        public void ClearAllFloats()
+        {
+            for (int i = _floats.Count - 1; i >= 0; i--)
+            {
+                if (_floats[i].Rt != null) UnityEngine.Object.Destroy(_floats[i].Rt.gameObject);
+            }
+            _floats.Clear();
+        }
+
+        private void ClearTurnTotalAndTransientFloats()
+        {
+            for (int i = _floats.Count - 1; i >= 0; i--)
+            {
+                if (_floats[i].IsTurnTotal || !_floats[i].PersistUntilDone)
+                {
+                    if (_floats[i].Rt != null) UnityEngine.Object.Destroy(_floats[i].Rt.gameObject);
+                    _floats.RemoveAt(i);
+                }
+            }
+        }
+
+        /// <summary>生成剑锋鎏金雕刻精灵数字行（四边严格夹紧进屏内，返回逻辑宽度 750）。</summary>
+        private float PushSculptedNumber(
+            string style, string numStr, float x750, float y750, float height750,
+            float baseScale, DmgMotionPreset motion, float delayFrames,
+            bool isCrit, bool persist, out Vector2 placedPos750, out float placedBaseScale, bool isTurnTotal = false)
+        {
+            placedPos750 = new Vector2(x750, y750);
+            placedBaseScale = baseScale;
+            if (_floatLayerRt == null || string.IsNullOrEmpty(numStr)) return 0f;
+            var sprites = new List<Sprite>(numStr.Length);
+            var widths = new List<float>(numStr.Length);
+            float totalW750 = 0f;
+            // 紧凑清晰字距（新雕刻字已去 plump 粗胀与多余白内衬，0.12 重叠恰抵消外光晕留白，数字紧实不粘连）
+            const float overlapRatio = 0.12f;
+
+            for (int i = 0; i < numStr.Length; i++)
+            {
+                char ch = numStr[i];
+                string tag;
+                if (ch >= '0' && ch <= '9') tag = ch.ToString();
+                else if (ch == ',') tag = "comma";
+                else if (ch == '!') tag = "bang";
+                else if (ch == '+') tag = "plus";
+                else if (ch == '-') tag = "minus";
+                else return 0f;
+
+                var sp = LoadSculptedSprite($"dmg_{style}_{tag}");
+                if (sp == null) return 0f;
+                float aspect = sp.rect.height > 1f ? sp.rect.width / sp.rect.height : 0.65f;
+                float gw = height750 * aspect;
+                sprites.Add(sp);
+                widths.Add(gw);
+                totalW750 += (i == 0) ? gw : gw * (1f - overlapRatio);
+            }
+
+            float boxW750 = Mathf.Max(40f, totalW750);
+            ComputeMotionExcursions750(motion, isCrit, out float maxMotionSc, out float maxRise, out float maxDrop, out float maxShakeX);
+            var (clampedPos, safeScale) = BattleLayoutMetrics.ClampFloatBounds750(
+                x750, y750, boxW750, height750, baseScale, maxMotionSc,
+                maxRise, maxDrop, maxShakeX, _L.TopSafe750, _L.LogicH);
+            placedPos750 = clampedPos;
+            placedBaseScale = safeScale;
+
+            var rootRt = UiKit.CreateRect("DmgSculpted", _floatLayerRt);
+            var cg = rootRt.gameObject.AddComponent<CanvasGroup>();
+            _L.SetCenter(rootRt, clampedPos.x, clampedPos.y, boxW750, height750);
+
+            float cursorX = -totalW750 * 0.5f;
+            for (int i = 0; i < sprites.Count; i++)
+            {
+                float gw = widths[i];
+                float cx750 = cursorX + gw * 0.5f;
+                var img = UiKit.CreateImage($"D_{i}", rootRt, Color.white);
+                img.sprite = sprites[i];
+                img.preserveAspect = true;
+                UiKit.AnchorCenter((RectTransform)img.transform, _L.Px(cx750), 0f, _L.Px(gw), _L.Px(height750));
+                cursorX += gw * (1f - overlapRatio);
+            }
+
+            rootRt.localScale = Vector3.one * (safeScale * motion.StartScale);
+            cg.alpha = delayFrames > 0f ? 0f : 1f;
+
+            _floats.Add(new DmgFloatItem
+            {
+                Txt = null,
+                Cg = cg,
+                Rt = rootRt,
+                BaseX750 = clampedPos.x,
+                BaseY750 = clampedPos.y,
+                HalfW750 = boxW750 * 0.5f,
+                HalfH750 = height750 * 0.5f,
+                BaseScale = safeScale,
+                Motion = motion,
+                DelayFrames = delayFrames,
+                T = 0f,
+                IsCrit = isCrit,
+                PersistUntilDone = persist,
+                IsTurnTotal = isTurnTotal,
+                BaseColor = Color.white,
+            });
+            return totalW750;
+        }
+
+        private bool PushSculptedBadge(
+            string badgeName, float x750, float y750, float height750,
+            float baseScale, DmgMotionPreset motion, float delayFrames,
+            bool isCrit, bool persist, bool isTurnTotal = false)
+        {
+            if (_floatLayerRt == null) return false;
+            var sp = LoadSculptedSprite(badgeName);
+            if (sp == null) return false;
+            float aspect = sp.rect.height > 1f ? sp.rect.width / sp.rect.height : 1.5f;
+            float w750 = height750 * aspect;
+
+            ComputeMotionExcursions750(motion, isCrit, out float maxMotionSc, out float maxRise, out float maxDrop, out float maxShakeX);
+            var (clampedPos, safeScale) = BattleLayoutMetrics.ClampFloatBounds750(
+                x750, y750, w750, height750, baseScale, maxMotionSc,
+                maxRise, maxDrop, maxShakeX, _L.TopSafe750, _L.LogicH);
+
+            var img = UiKit.CreateImage($"Badge_{badgeName}", _floatLayerRt, Color.white);
+            img.sprite = sp;
+            img.preserveAspect = true;
+            var rt = (RectTransform)img.transform;
+            var cg = rt.gameObject.AddComponent<CanvasGroup>();
+            _L.SetCenter(rt, clampedPos.x, clampedPos.y, w750, height750);
+            rt.localScale = Vector3.one * (safeScale * motion.StartScale);
+            cg.alpha = delayFrames > 0f ? 0f : 1f;
+
+            _floats.Add(new DmgFloatItem
+            {
+                Txt = null,
+                Cg = cg,
+                Rt = rt,
+                BaseX750 = clampedPos.x,
+                BaseY750 = clampedPos.y,
+                HalfW750 = w750 * 0.5f,
+                HalfH750 = height750 * 0.5f,
+                BaseScale = safeScale,
+                Motion = motion,
+                DelayFrames = delayFrames,
+                T = 0f,
+                IsCrit = isCrit,
+                PersistUntilDone = persist,
+                IsTurnTotal = isTurnTotal,
+                BaseColor = Color.white,
+            });
+            return true;
+        }
+
+        private Text PushFloat(
+            string content, float x750, float y750, float font750, Color fill, Color stroke,
+            float outlinePx, float baseScale, DmgMotionPreset motion, float delayFrames,
+            bool isCrit, bool persist, out Vector2 placedPos750, out float placedBaseScale, bool isTurnTotal = false)
+        {
+            placedPos750 = new Vector2(x750, y750);
+            placedBaseScale = baseScale;
+            if (_floatLayerRt == null) return null;
+            // 状态/招式飘字升级为思源宋特粗（TitleFont）+ 厚墨青外描边，彻底告别瘦细文楷
+            var txt = UiKit.CreateText("DmgFloat", _floatLayerRt, content, _L.FontPx(font750),
+                fill, TextAnchor.MiddleCenter, useTitleFont: true, bold: false);
+            txt.horizontalOverflow = HorizontalWrapMode.Overflow;
+            UiKit.AddOutline(txt, stroke, outlinePx);
+            UiKit.AddShadow(txt, new Color(0f, 0f, 0f, 0.55f), 0f, -2.5f);
+            var rt = (RectTransform)txt.transform;
+
+            float textW750 = Mathf.Max(40f, txt.preferredWidth / Mathf.Max(0.1f, _L.Scale) + 12f);
+            float textH750 = Mathf.Max(font750 * 1.25f, txt.preferredHeight / Mathf.Max(0.1f, _L.Scale));
+            ComputeMotionExcursions750(motion, isCrit, out float maxMotionSc, out float maxRise, out float maxDrop, out float maxShakeX);
+            var (clampedPos, safeScale) = BattleLayoutMetrics.ClampFloatBounds750(
+                x750, y750, textW750, textH750, baseScale, maxMotionSc,
+                maxRise, maxDrop, maxShakeX, _L.TopSafe750, _L.LogicH);
+            placedPos750 = clampedPos;
+            placedBaseScale = safeScale;
+
+            _L.SetCenter(rt, clampedPos.x, clampedPos.y, Mathf.Max(620f, textW750), Mathf.Max(120f, textH750));
+            rt.localScale = Vector3.one * (safeScale * motion.StartScale);
+            if (delayFrames > 0f)
+            {
+                var c = txt.color; c.a = 0f; txt.color = c;
+            }
+            _floats.Add(new DmgFloatItem
+            {
+                Txt = txt,
+                Cg = null,
+                Rt = rt,
+                BaseX750 = clampedPos.x,
+                BaseY750 = clampedPos.y,
+                HalfW750 = textW750 * 0.5f,
+                HalfH750 = textH750 * 0.5f,
+                BaseScale = safeScale,
+                Motion = motion,
+                DelayFrames = delayFrames,
+                T = 0f,
+                IsCrit = isCrit,
+                PersistUntilDone = persist,
+                IsTurnTotal = isTurnTotal,
+                BaseColor = fill,
+            });
+            return txt;
+        }
+
+        private void UpdateFloats(float dt)
+        {
+            float S2 = BattleLayoutMetrics.LogicW / 375f;
+            float df = dt * 60f;
+            for (int i = _floats.Count - 1; i >= 0; i--)
+            {
+                var f = _floats[i];
+                if (f.Rt == null || (f.Txt == null && f.Cg == null))
+                {
+                    _floats.RemoveAt(i);
+                    continue;
+                }
+                if (f.DelayFrames > 0f)
+                {
+                    f.DelayFrames -= df;
+                    if (f.DelayFrames > 0f) continue;
+                    if (f.Txt != null) f.Txt.color = f.BaseColor;
+                    if (f.Cg != null) f.Cg.alpha = 1f;
+                }
+                f.T += df;
+                float t = f.T;
+                var m = f.Motion;
+                float popF = Mathf.Max(1f, m.PopFrames);
+                float settleF = Mathf.Max(popF + 1f, m.SettleFrames);
+                float riseF = Mathf.Max(1f, m.RiseFrames);
+                float lifeF = Mathf.Max(settleF + 1f, m.LifeFrames);
+                float fadeStart = Mathf.Min(lifeF - 1f, Mathf.Max(settleF, m.FadeStart));
+
+                float motionScale;
+                if (t <= popF) motionScale = Mathf.Lerp(m.StartScale, m.PeakScale, BattleEasings.OutCubic(t / popF));
+                else if (t <= settleF) motionScale = Mathf.Lerp(m.PeakScale, m.SettleScale, BattleEasings.OutCubic((t - popF) / (settleF - popF)));
+                else motionScale = m.SettleScale;
+
+                f.Rt.localScale = Vector3.one * (f.BaseScale * motionScale);
+
+                float startYOff = m.StartYOffset * S2;
+                float riseDist = m.RiseDist * S2;
+                float returnTo = m.ReturnTo * S2;
+                float reboundTo = (m.ReboundFrames > 0f ? m.ReboundTo : m.ReturnTo) * S2;
+
+                float yOff = startYOff - BattleEasings.OutCubic(Mathf.Min(1f, t / riseF)) * riseDist;
+                if (m.ReturnFrames > 0f && t > riseF)
+                {
+                    if (m.ReboundFrames > 0f && t > riseF + m.ReturnFrames)
+                    {
+                        float rp = Mathf.Min(1f, (t - riseF - m.ReturnFrames) / m.ReboundFrames);
+                        yOff = Mathf.Lerp(-returnTo, -reboundTo, BattleEasings.OutCubic(rp));
+                    }
+                    else
+                    {
+                        float rp = Mathf.Min(1f, (t - riseF) / m.ReturnFrames);
+                        yOff = Mathf.Lerp(-riseDist, -returnTo, BattleEasings.OutCubic(rp));
+                    }
+                }
+                else if (t > riseF && m.DriftFrames > 0f)
+                {
+                    float dp = Mathf.Min(1f, (t - riseF) / m.DriftFrames);
+                    yOff -= BattleEasings.OutCubic(dp) * m.DriftDist * S2;
+                }
+                if (m.ReturnFrames > 0f && t > riseF + m.ReturnFrames + m.ReboundFrames + m.HoldFrames && m.DriftFrames > 0f)
+                {
+                    float dp = Mathf.Min(1f, (t - riseF - m.ReturnFrames - m.ReboundFrames - m.HoldFrames) / m.DriftFrames);
+                    yOff = -reboundTo - BattleEasings.OutCubic(dp) * m.DriftDist * S2;
+                }
+
+                float shakeX750 = 0f;
+                if (f.IsCrit && m.ShakeDur > 0f && t <= m.ShakeDur)
+                    shakeX750 += Mathf.Sin(t * 3.5f) * m.ShakeAmp * S2 * (1f - t / m.ShakeDur);
+                if (m.JitterFrames > 0f && t <= m.JitterFrames)
+                    shakeX750 += Mathf.Sin(t * 5.2f) * m.JitterAmp * S2 * (1f - t / m.JitterFrames);
+
+                float curScale = f.BaseScale * motionScale;
+                float curHalfW = f.HalfW750 * curScale;
+                float curHalfH = f.HalfH750 * curScale;
+                float minX = Mathf.Min(BattleLayoutMetrics.LogicW * 0.5f, curHalfW + 14f);
+                float maxX = Mathf.Max(BattleLayoutMetrics.LogicW * 0.5f, BattleLayoutMetrics.LogicW - curHalfW - 14f);
+                float minY = _L.TopSafe750 + curHalfH + 14f;
+                float maxY = Mathf.Max(minY, _L.LogicH - curHalfH - 14f);
+                float liveX = Mathf.Clamp(f.BaseX750 + shakeX750, minX, maxX);
+                float liveY = Mathf.Clamp(f.BaseY750 + yOff, minY, maxY);
+                f.Rt.anchoredPosition = _L.Pos(liveX, liveY);
+
+                float alpha = t < fadeStart ? 1f : Mathf.Clamp01(1f - (t - fadeStart) / Mathf.Max(1f, lifeF - fadeStart));
+                if (f.Txt != null)
+                {
+                    var col = f.BaseColor;
+                    col.a = alpha;
+                    f.Txt.color = col;
+                }
+                if (f.Cg != null) f.Cg.alpha = alpha;
+
+                if (t >= lifeF || alpha <= 0.001f)
+                {
+                    UnityEngine.Object.Destroy(f.Rt.gameObject);
+                    _floats.RemoveAt(i);
+                }
+            }
+        }
+
+        // ── v2.8.0 Q萌超爆裂 DMG_MOTION 运动曲线表（60fps 帧数） ──
+        private static readonly DmgMotionPreset MotionEnemyHitMain = new DmgMotionPreset
+        {
+            StartScale = 0.45f, PeakScale = 1.62f, SettleScale = 1.12f, PopFrames = 5, SettleFrames = 16,
+            StartYOffset = 8, RiseFrames = 13, RiseDist = 48, ReturnFrames = 11, ReturnTo = -6,
+            ReboundFrames = 9, ReboundTo = 3, HoldFrames = 16, DriftFrames = 10, DriftDist = 4, LifeFrames = 52, FadeStart = 40,
+        };
+        private static readonly DmgMotionPreset MotionEnemyHitCrit = new DmgMotionPreset
+        {
+            StartScale = 0.42f, PeakScale = 1.94f, SettleScale = 1.20f, PopFrames = 5, SettleFrames = 18,
+            StartYOffset = 10, RiseFrames = 14, RiseDist = 58, ReturnFrames = 11, ReturnTo = -8,
+            ReboundFrames = 10, ReboundTo = 4, HoldFrames = 18, DriftFrames = 11, DriftDist = 5, LifeFrames = 58, FadeStart = 44,
+            ShakeDur = 16, ShakeAmp = 6.5f, JitterFrames = 20, JitterAmp = 4.6f,
+        };
+        private static readonly DmgMotionPreset MotionMinor = new DmgMotionPreset
+        {
+            StartScale = 0.80f, PeakScale = 1.16f, SettleScale = 1.02f, PopFrames = 4, SettleFrames = 8,
+            RiseFrames = 5, RiseDist = 10, ReturnFrames = 7, ReturnTo = 1, HoldFrames = 18, LifeFrames = 42, FadeStart = 32,
+        };
+        private static readonly DmgMotionPreset MotionTurnTotal = new DmgMotionPreset
+        {
+            StartScale = 0.40f, PeakScale = 1.88f, SettleScale = 1.18f, PopFrames = 6, SettleFrames = 17,
+            StartYOffset = 12, RiseFrames = 12, RiseDist = 52, ReturnFrames = 11, ReturnTo = -7,
+            ReboundFrames = 10, ReboundTo = 3.5f, HoldFrames = 82, DriftFrames = 14, DriftDist = 4, LifeFrames = 180, FadeStart = 148,
+            ShakeDur = 16, ShakeAmp = 5.4f, JitterFrames = 20, JitterAmp = 3.6f,
+        };
+        private static readonly DmgMotionPreset MotionHeroHit = new DmgMotionPreset
+        {
+            StartScale = 0.66f, PeakScale = 1.38f, SettleScale = 1.10f, PopFrames = 5, SettleFrames = 14,
+            StartYOffset = 12, RiseFrames = 10, RiseDist = 38, ReturnFrames = 9, ReturnTo = -5,
+            ReboundFrames = 8, ReboundTo = 2, HoldFrames = 54, DriftFrames = 12, DriftDist = 3, LifeFrames = 108, FadeStart = 84,
+        };
+        private static readonly DmgMotionPreset MotionHeroHitHeavy = new DmgMotionPreset
+        {
+            StartScale = 0.70f, PeakScale = 1.52f, SettleScale = 1.14f, PopFrames = 5, SettleFrames = 16,
+            StartYOffset = 14, RiseFrames = 11, RiseDist = 44, ReturnFrames = 10, ReturnTo = -6,
+            ReboundFrames = 9, ReboundTo = 3, HoldFrames = 60, DriftFrames = 14, DriftDist = 4, LifeFrames = 120, FadeStart = 96,
+            ShakeDur = 10, ShakeAmp = 3.5f,
+        };
+        private static readonly DmgMotionPreset MotionHeroShield = new DmgMotionPreset
+        {
+            StartScale = 0.68f, PeakScale = 1.22f, SettleScale = 1.04f, PopFrames = 4, SettleFrames = 12,
+            StartYOffset = 10, RiseFrames = 9, RiseDist = 32, ReturnFrames = 8, ReturnTo = -4,
+            ReboundFrames = 7, ReboundTo = 2, HoldFrames = 42, DriftFrames = 10, DriftDist = 2, LifeFrames = 90, FadeStart = 70,
+        };
+        private static readonly DmgMotionPreset MotionHeroHeal = new DmgMotionPreset
+        {
+            StartScale = 0.68f, PeakScale = 1.32f, SettleScale = 1.08f, PopFrames = 5, SettleFrames = 14,
+            StartYOffset = 10, RiseFrames = 10, RiseDist = 36, ReturnFrames = 9, ReturnTo = -4,
+            ReboundFrames = 8, ReboundTo = 2, HoldFrames = 48, DriftFrames = 12, DriftDist = 3, LifeFrames = 102, FadeStart = 78,
+        };
+        private static readonly DmgMotionPreset MotionHeroDot = new DmgMotionPreset
+        {
+            StartScale = 0.72f, PeakScale = 1.12f, SettleScale = 1.0f, PopFrames = 4, SettleFrames = 10,
+            StartYOffset = 6, RiseFrames = 12, RiseDist = 36, HoldFrames = 56, DriftFrames = 12, DriftDist = 2, LifeFrames = 110, FadeStart = 86,
+        };
+        private static readonly DmgMotionPreset MotionStatusAnnounce = new DmgMotionPreset
+        {
+            StartScale = 0.70f, PeakScale = 1.20f, SettleScale = 1.06f, PopFrames = 5, SettleFrames = 12,
+            StartYOffset = 8, RiseFrames = 10, RiseDist = 28, HoldFrames = 72, DriftFrames = 14, DriftDist = 2, LifeFrames = 130, FadeStart = 100,
+        };
+    }
+}

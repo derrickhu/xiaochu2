@@ -2,7 +2,7 @@ const { httpError } = require('./http');
 const { requireUser } = require('./auth');
 const { getCollection } = require('./db');
 const { getMaxBytes } = require('./config');
-const { upsertFromPayload } = require('./rank');
+const { upsertFromPayload, removeTowerRank } = require('./rank');
 
 function isCollectionNotExistError(error) {
   const msg = String((error && error.message) || error || '');
@@ -22,7 +22,7 @@ function emptyPullResult(userId, platform) {
 }
 
 async function handlePull(req) {
-  const { userId, platform } = requireUser(req);
+  const { userId, platform } = await requireUser(req);
   const col = getCollection(platform);
   let res;
   try {
@@ -58,7 +58,7 @@ async function handlePull(req) {
 }
 
 async function handlePush(req) {
-  const { userId, platform } = requireUser(req);
+  const { userId, platform } = await requireUser(req);
   const body = req.body || {};
   const schemaVersion = Number(body.schemaVersion);
   const updatedAt = Number(body.updatedAt);
@@ -105,6 +105,12 @@ async function handlePush(req) {
     }
   }
   if (existing && !force) {
+    const existingKeys = existing.payload && typeof existing.payload === 'object'
+      ? Object.keys(existing.payload)
+      : [];
+    if (payloadKeys.length === 0 && existingKeys.length > 0) {
+      throw httpError(400, 'EMPTY_PAYLOAD', '拒绝以空 payload 覆盖已有云端存档');
+    }
     const prevUpdatedAt = Number(existing.updatedAt) || 0;
     if (updatedAt < prevUpdatedAt || baseRemoteUpdatedAt < prevUpdatedAt) {
       throw Object.assign(
@@ -125,6 +131,18 @@ async function handlePush(req) {
     }
   }
 
+  const mergedPayload = force
+    ? { ...payload }
+    : {
+        ...(existing && existing.payload && typeof existing.payload === 'object' ? existing.payload : {}),
+        ...payload,
+      };
+  const mergedKeys = Object.keys(mergedPayload);
+  const mergedSize = Buffer.byteLength(JSON.stringify(mergedPayload), 'utf8');
+  if (mergedSize > maxBytes) {
+    throw httpError(413, 'PAYLOAD_TOO_LARGE', `payload 合并后超限: ${mergedSize}B > ${maxBytes}B`);
+  }
+
   const now = Date.now();
   const docData = {
     userId,
@@ -133,25 +151,25 @@ async function handlePush(req) {
     updatedAt,
     baseRemoteUpdatedAt,
     clientFingerprint,
-    payload,
-    payloadKeys,
+    payload: mergedPayload,
+    payloadKeys: mergedKeys,
     lastWriteAt: now,
   };
 
   if (existing && existing._id) {
     await col.doc(existing._id).update(docData);
-    await upsertRankQuietly(userId, platform, payload, body.rankProfile);
-    return { userId, updatedAt, savedAt: now, mode: 'update', sizeBytes: size };
+    await upsertRankQuietly(userId, platform, mergedPayload, body.rankProfile);
+    return { userId, updatedAt, savedAt: now, mode: 'update', sizeBytes: mergedSize };
   }
 
   const addRes = await col.add(docData);
-  await upsertRankQuietly(userId, platform, payload, body.rankProfile);
+  await upsertRankQuietly(userId, platform, mergedPayload, body.rankProfile);
   return {
     userId,
     updatedAt,
     savedAt: now,
     mode: 'insert',
-    sizeBytes: size,
+    sizeBytes: mergedSize,
     _id: addRes && (addRes.id || addRes._id),
   };
 }
@@ -164,7 +182,46 @@ async function upsertRankQuietly(userId, platform, payload, profile) {
   }
 }
 
+async function handleWipe(req) {
+  const { userId, platform } = await requireUser(req);
+  const col = getCollection(platform);
+  let deletedSaveDocs = 0;
+  try {
+    const res = await col.where({ userId }).limit(20).get();
+    const docs = (res && Array.isArray(res.data) && res.data) || [];
+    for (const doc of docs) {
+      if (doc && doc._id) {
+        await col.doc(doc._id).remove();
+        deletedSaveDocs += 1;
+      }
+    }
+  } catch (error) {
+    if (!isCollectionNotExistError(error)) {
+      throw error;
+    }
+  }
+
+  let removedRank = false;
+  try {
+    removedRank = await removeTowerRank(userId, platform);
+  } catch (error) {
+    if (!isCollectionNotExistError(error)) {
+      console.warn('[petTower-api] wipe rank skip', (error && error.message) || error);
+    }
+  }
+
+  return {
+    wiped: true,
+    userId,
+    platform,
+    deletedSaveDocs,
+    removedRank,
+    wipedAt: Date.now(),
+  };
+}
+
 module.exports = {
   handlePull,
   handlePush,
+  handleWipe,
 };

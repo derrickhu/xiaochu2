@@ -35,28 +35,41 @@ FONTS = (
 EXTRA = (
     "灵宠主动技能用途说明知道了当前碎片未拥有已拥有通用碎片"
     "升星时可折算为任意本体折算阶梯持有奖励收集挑战下一关"
-    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
-    "0123456789 ×·◆.%+-/:，。！？、；：（）【】「」…—_℃★☆"
+    "已售罄恭喜通关解锁健康游戏忠告抵制不良拒绝盗版注意自我保护谨防受骗上当"
+    "适度益脑沉迷伤身合理安排时间享受生活著作权人软著登记号"
+    + "".join(chr(c) for c in range(0x20, 0x7F))
+    + "×÷＋－±％‰·◆◇★☆✓✔✕✗▶▸◀◂‹›«»←→↑↓➔−≤≥•○●♛⚠"
+    + "，。！？、；：（）【】「」『』《》—…￥"
 )
 
 
 def collect_chars() -> str:
     chars: set[str] = set(EXTRA)
-    for p in (ROOT / "src").rglob("*"):
-        if p.suffix not in {".ts", ".tsx", ".json"}:
+    scan_roots = [
+        (ROOT / "src", {".ts", ".tsx", ".json"}),
+        (ROOT / "unity" / "Assets" / "Scripts", {".cs"}),
+        (ROOT / "unity" / "Assets" / "Resources" / "Data", {".json"}),
+        (ROOT.parent / "publish_sdk" / "packages" / "sdk-unity" / "Runtime", {".cs"}),
+    ]
+    for base, exts in scan_roots:
+        if not base.exists():
             continue
-        t = p.read_text(encoding="utf-8", errors="ignore")
-        for c in t:
-            o = ord(c)
-            # CJK + 常用全角标点
-            if (
-                0x4E00 <= o <= 0x9FFF
-                or 0x3000 <= o <= 0x303F
-                or 0xFF00 <= o <= 0xFFEF
-            ):
-                chars.add(c)
-        for m in re.finditer(r"name:\s*'([^']+)'", t):
-            chars |= set(m.group(1))
+        for p in base.rglob("*"):
+            if p.suffix not in exts:
+                continue
+            t = p.read_text(encoding="utf-8", errors="ignore")
+            for c in t:
+                o = ord(c)
+                if (
+                    0x20 <= o <= 0x7E
+                    or 0x4E00 <= o <= 0x9FFF
+                    or 0x3000 <= o <= 0x303F
+                    or 0xFF00 <= o <= 0xFFEF
+                    or 0x2000 <= o <= 0x2BFF
+                ):
+                    chars.add(c)
+            for m in re.finditer(r"name:\s*'([^']+)'", t):
+                chars |= set(m.group(1))
     text = "".join(sorted(chars))
     CHARS_FILE.write_text(text, encoding="utf-8")
     return text

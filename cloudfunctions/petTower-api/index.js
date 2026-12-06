@@ -1,6 +1,14 @@
 const { handleLogin } = require('./lib/auth');
-const { handlePull, handlePush } = require('./lib/save');
-const { handleList: handleRankList, handleReport: handleRankReport, handleBackfill } = require('./lib/rank');
+const { handlePull, handlePush, handleWipe } = require('./lib/save');
+const {
+  handleList: handleRankList,
+  handleReport: handleRankReport,
+  handleMultiList,
+  handleMultiSubmit,
+  handleRankLike,
+  handleBackfill,
+} = require('./lib/rank');
+const { handleGameClubSession, handleGameClubSync } = require('./lib/game-club');
 const { respond, parseEvent, preflight } = require('./lib/http');
 const { getGameKey, getScopedGameKey } = require('./lib/config');
 
@@ -8,6 +16,7 @@ const ROUTES = {
   'GET /health': async () => ({
     ok: true,
     gameKey: getGameKey(),
+    publishAuthCompat: true,
     scopedGameKeys: {
       wx: getScopedGameKey('wx'),
       dy: getScopedGameKey('dy'),
@@ -20,6 +29,7 @@ const ROUTES = {
   'POST /health': async () => ({
     ok: true,
     gameKey: getGameKey(),
+    publishAuthCompat: true,
     scopedGameKeys: {
       wx: getScopedGameKey('wx'),
       dy: getScopedGameKey('dy'),
@@ -32,9 +42,16 @@ const ROUTES = {
   'POST /login': handleLogin,
   'POST /save/pull': handlePull,
   'POST /save/push': handlePush,
+  'POST /save/wipe': handleWipe,
   'POST /rank/tower': handleRankList,
   'POST /rank/tower/report': handleRankReport,
   'POST /rank/tower/backfill': handleBackfill,
+  'POST /rank/list': handleMultiList,
+  'POST /rank/submit': handleMultiSubmit,
+  'POST /rank/like': handleRankLike,
+  'POST /rank/backfill': handleBackfill,
+  'POST /gameclub/session': handleGameClubSession,
+  'POST /gameclub/sync': handleGameClubSync,
 };
 
 exports.main = async (event, context) => {

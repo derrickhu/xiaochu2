@@ -7,6 +7,7 @@
 import { EventBus } from '@/core/EventBus';
 import { Platform } from '@/core/PlatformService';
 import { SceneManager } from '@/core/SceneManager';
+import { CloudSyncManager } from '@/managers/CloudSyncManager';
 import { ChapterMapLayoutStore } from '@/game/chapterMapLayoutStore';
 import { PlayerData } from '@/game/PlayerData';
 import { clearTowerRankSync } from '@/game/rankService';
@@ -163,6 +164,28 @@ class GMManagerClass {
     EventBus.emit('home:refresh');
     Platform.showToast('引导已重置，回首页重看', 'success');
     return '已清空引导进度（含解锁通告）';
+  }
+
+  /** 标准化 GM 一键彻底清档（本地存档与缓存全清 + 云端存档与云榜文档删除 + 重回第 1 关新手态） */
+  async wipeAllSave(): Promise<{ ok: boolean; message: string }> {
+    if (!this._runtimeAllowed || !this._enabled) {
+      return { ok: false, message: '当前无 GM 权限' };
+    }
+    clearTowerRankSync();
+    PlayerData.gmWipeSave(false);
+    const remote = await CloudSyncManager.wipeRemoteAndLocal();
+    const ok = !remote.available || remote.success;
+    const message = !remote.available
+      ? '已完成本地彻底清档，已重置为第 1 关新手号'
+      : remote.success
+        ? '已完成本地 + 云端彻底清档，已重置为第 1 关新手号！'
+        : `本地已彻底清档，但云端清除失败（${remote.error || '网络异常'}）`;
+    if (ok) {
+      EventBus.emit('gm:close');
+      SceneManager.switchTo('title', { chapter: 1 });
+    }
+    Platform.showToast(message, ok ? 'success' : 'none');
+    return { ok, message };
   }
 
   /** 解锁路径后直接进编队开战 */
@@ -345,6 +368,13 @@ class GMManagerClass {
           .join(' ');
         return `已重置：${left}`;
       },
+    });
+    this._commands.push({
+      id: 'wipe_save',
+      group: '存档重置',
+      name: '一键清档（本地+云端重置为新手号）',
+      desc: '高危：需二次确认，彻底清空本地与云端全部进度与排行恢复第 1 关新手号',
+      execute: () => '请在弹窗中确认彻底清档',
     });
   }
 

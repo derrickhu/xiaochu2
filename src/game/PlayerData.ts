@@ -711,6 +711,19 @@ class PlayerDataClass {
     this._save();
   }
 
+  /** GM 一键彻底清档（本地清槽重建初始新手档，配合 CloudSyncManager.wipeRemoteAndLocal 同步清远端） */
+  gmWipeSave(markDirty = false): void {
+    PersistService.clearAllLocalForGmWipe([
+      ...DEV_LEGACY_SAVE_KEYS,
+      'xc2.rank.entrySeen',
+      'xc2.rank.towerBest.test',
+      'xc2.rank.towerBest.default',
+    ]);
+    this._data = initialData();
+    this._loaded = true;
+    PersistService.writeRaw(SAVE_KEY, JSON.stringify(this._data), { markDirty });
+  }
+
   /** 切章浏览：只留章、清掉关，避免「已通关→下一关」把浏览中的章抢走 */
   clearHomeStage(): void {
     if (!this._data.homeStageId) return;

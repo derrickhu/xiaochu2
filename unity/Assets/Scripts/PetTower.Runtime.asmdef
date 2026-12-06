@@ -1,0 +1,24 @@
+{
+  "name": "PetTower.Runtime",
+  "rootNamespace": "PetTower",
+  "references": [
+    "UnityEngine.UI",
+    "Wx",
+    "Gp.PublishSdk"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [
+    {
+      "name": "com.qq.weixin.minigame",
+      "expression": "",
+      "define": "WECHAT_WASM_SDK"
+    }
+  ],
+  "noEngineReferences": false
+}

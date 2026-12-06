@@ -1,0 +1,16 @@
+{
+  "name": "Studio.TestHarness.Runtime",
+  "rootNamespace": "Studio.TestHarness",
+  "references": [],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "STUDIO_TEST_HARNESS"
+  ],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

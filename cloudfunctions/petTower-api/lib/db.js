@@ -23,9 +23,19 @@ function getRankCollection(platform) {
   return getDb().collection(getCollectionName('towerRank', platform));
 }
 
+function getMultiRankCollection(platform) {
+  return getDb().collection(getCollectionName('rank', platform));
+}
+
+function getRankLikesCollection(platform) {
+  return getDb().collection(getCollectionName('rankLikes', platform));
+}
+
 module.exports = {
   getApp,
   getDb,
   getCollection,
   getRankCollection,
+  getMultiRankCollection,
+  getRankLikesCollection,
 };

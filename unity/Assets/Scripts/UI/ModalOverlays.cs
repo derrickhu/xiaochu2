@@ -1,0 +1,2038 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using Gp.PublishSdk;
+using PetTower.Backend;
+using PetTower.Core;
+using PetTower.Data;
+using PetTower.Gameplay;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace PetTower.UI
+{
+    /// <summary>
+    /// 全部全局弹层（1:1 复刻 src/ui/SettingsPanel / CheckinPanel / DailyQuestPanel / RankPanel /
+    /// StaminaPanel / CurrencySourcePanel / GMPanel / SidebarPanel / DesktopShortcutPanel）：
+    /// - 内部原位 rebuild（不销毁弹窗壳体、不丢 onClosed 回调、零闪烁）
+    /// - 所有滚动列表统一走 UiKit.CreateVerticalScrollView（100% 可拖动 + 零重叠裁切）
+    /// - CheckinPanel：连签条 + 断签提示 + Day1~6 层次化渲染/已领降明 + Day7 今日光晕与已领态
+    /// - DailyQuestPanel：一键领取置入活跃卡右上角 + 4 宝箱圆形徽章 + 副标题/页脚 + 活跃胶囊 + 2 项奖励预览
+    /// - RankPanel：纯色 #F6E4C4 底板 + 原比例 2-1-3 领奖台（零压扁）+ 未上榜身份条 + 炫耀一下分享 CTA
+    /// - StaminaPanel：richText 大小字号分离 + 无需求时垂直居中
+    /// - CurrencySourcePanel：双行不裁切提示高度
+    /// - GMPanel：深蓝开发者主题 + 可滚列表 + 跳关卡片（章/关步进 + 快跳预设 + 解锁/开战/重置引导）
+    /// - Sidebar / DesktopShortcut：抖音/快手侧边栏复访领奖 & 添加桌面引导
+    /// </summary>
+    public static class ModalOverlays
+    {
+        public static GameObject Show(OverlayKind kind, IAppRouter router, string arg = null, Action onClosed = null)
+        {
+            if (kind == OverlayKind.Gm && !PlatformService.IsGmAllowed) return null;
+
+            var go = new GameObject($"Overlay_{kind}", typeof(RectTransform));
+            go.transform.SetParent(PortraitViewport.OverlayLayer, false);
+            var root = (RectTransform)go.transform;
+            UiKit.Stretch(root);
+
+            Action close = () =>
+            {
+                if (go != null) UnityEngine.Object.Destroy(go);
+                onClosed?.Invoke();
+                router?.RefreshActiveScene();
+            };
+
+            var scrim = UiKit.CreateButton("Scrim", root, "", UiTheme.DarkOverlay, Color.white, 24, close);
+            UiKit.Stretch((RectTransform)scrim.transform);
+
+            var holder = UiKit.CreateRect("ContentHolder", root);
+            UiKit.Stretch(holder);
+
+            int gmJumpChapter = 1;
+            int gmJumpIndex = 1;
+            string gmLastResult = "点上方按钮执行；跳关可快速测后期章节";
+            bool gmLastWarn = false;
+
+            Action rebuild = null;
+            rebuild = () =>
+            {
+                if (holder == null) return;
+                UiKit.ClearChildren(holder);
+                switch (kind)
+                {
+                    case OverlayKind.Checkin:
+                        BuildCheckin(holder, router, close, () =>
+                        {
+                            router?.RefreshActiveScene();
+                            rebuild();
+                        });
+                        break;
+                    case OverlayKind.DailyQuest:
+                        BuildDailyQuest(holder, router, close, () =>
+                        {
+                            router?.RefreshActiveScene();
+                            rebuild();
+                        });
+                        break;
+                    case OverlayKind.Rank:
+                        ChromeWidgets.MarkRankSeen();
+                        BuildRank(holder, router, close);
+                        break;
+                    case OverlayKind.Stamina:
+                        int.TryParse(arg, out int costArg);
+                        BuildStamina(holder, router, costArg, close, () =>
+                        {
+                            router?.RefreshActiveScene();
+                            rebuild();
+                        });
+                        break;
+                    case OverlayKind.CurrencySource:
+                        BuildCurrencySource(holder, router, arg ?? "lingyu", close);
+                        break;
+                    case OverlayKind.Settings:
+                        BuildSettings(holder, router, close, rebuild);
+                        break;
+                    case OverlayKind.Gm:
+                        BuildGm(holder, router, close,
+                            () => gmJumpChapter, c => gmJumpChapter = c,
+                            () => gmJumpIndex, idx => gmJumpIndex = idx,
+                            () => (gmLastResult, gmLastWarn),
+                            (msg, warn) => { gmLastResult = msg; gmLastWarn = warn; },
+                            () =>
+                            {
+                                router?.RefreshActiveScene();
+                                rebuild();
+                            });
+                        break;
+                    case OverlayKind.Sidebar:
+                        BuildSidebar(holder, router, close, () =>
+                        {
+                            router?.RefreshActiveScene();
+                            rebuild();
+                        });
+                        break;
+                    case OverlayKind.DesktopShortcut:
+                        BuildDesktopShortcut(holder, close);
+                        break;
+                    case OverlayKind.GameClub:
+                        GameClubView.BuildModal(holder, root, router, close, () =>
+                        {
+                            router?.RefreshActiveScene();
+                            rebuild();
+                        });
+                        break;
+                    case OverlayKind.ChapterReward:
+                        int chArg = 1;
+                        if (!int.TryParse(arg, out chArg) || chArg < 1) chArg = PlayerData.Instance.LatestUnlockedChapter;
+                        BuildChapterReward(holder, router, chArg, close);
+                        break;
+                }
+            };
+
+            rebuild();
+            return go;
+        }
+
+        private static RectTransform CreateModalShell(
+            RectTransform root,
+            string title,
+            float w,
+            float h,
+            Action onClose,
+            Color? bg = null,
+            Color? border = null,
+            float plaqueTopOffset = -56f)
+        {
+            var card = UiKit.CreateRoundedPanel("Card", root, bg ?? UiTheme.PanelBg, border ?? UiTheme.PanelBorder, 32, 4.5f, raycast: true);
+            var crt = UiKit.AnchorCenter((RectTransform)card.transform, 0f, 0f, w, h);
+            UiKit.AddShadow(card, new Color(0.12f, 0.08f, 0.04f, 0.45f), 0, -10);
+
+            // 标题牌匾左右留足空间，确保右侧金色云纹与右上关闭 × 彻底零碰撞（宽卡上限 680，窄卡 w-210）
+            float pw = Mathf.Clamp(w - 210f, 440f, 680f);
+            var plaque = UiKit.CreateNamePlaque("Title", crt, title, plate: "modal", width: pw, height: 156f, fontSize: 54);
+            UiKit.AnchorTop(plaque, plaqueTopOffset, pw, 156f);
+
+            var closeBtn = UiKit.CreateCloseButton(crt, onClose);
+            UiKit.AnchorTopRight((RectTransform)closeBtn.transform, 10f, 12f, 80f, 80f);
+
+            return crt;
+        }
+
+        // ═══════════ 1. 头像「个人中心」枢纽（名片/微信授权/战绩 + 声音手感 + 云存档/隐私分享 + 5连点诊断/GM） ═══════════
+
+        private static readonly FiveTapTrigger VerTapTrigger = new FiveTapTrigger(5, 3.0f);
+
+        private static void BuildSettings(RectTransform root, IAppRouter router, Action close, Action rebuild)
+        {
+            var pd = PlayerData.Instance;
+            var db = BalanceDatabase.Instance;
+            string playerId = GameManageService.Instance.ResolveNeutralPlayerId();
+            bool isWx = PlatformService.Platform == MinigamePlatform.WeChat;
+            bool hasHostProfile = RankCloudService.HasAuthorizedHostProfile();
+            bool needWxAuth = isWx && !hasHostProfile;
+
+            var crt = CreateModalShell(root, "个人中心", 868f, 1260f, close, plaqueTopOffset: -36f);
+
+            // ── 1. 顶部深青玉鎏金「玩家名片 + 微信授权 + 战绩概览」卡 ──
+            var profileCard = UiKit.CreateRoundedPanel("ProfileHeaderCard", crt,
+                UiTheme.Hex(0x132832, 0.96f), UiTheme.ChampagneGold, 24, 2.6f);
+            var prt = UiKit.AnchorTop((RectTransform)profileCard.transform, 126f, 784f, 274f);
+            var pInner = UiKit.CreateRoundedPanel("InnerRim", prt, Color.clear,
+                new Color(UiTheme.JadeAccent.r, UiTheme.JadeAccent.g, UiTheme.JadeAccent.b, 0.36f), 19, 1.4f);
+            UiKit.Stretch((RectTransform)pInner.transform, 5, 5, 5, 5);
+
+            // 左侧三环描金大头像
+            var ring = UiKit.CreateImage("ProfileAvatarRing", prt, Color.white);
+            ring.sprite = UiSprites.AvatarGoldRing();
+            var ringRt = UiKit.AnchorTopLeft((RectTransform)ring.transform, 24f, 22f, 116f, 116f);
+
+            var maskGo = new GameObject("AvatarMask", typeof(RectTransform), typeof(Image), typeof(Mask));
+            maskGo.transform.SetParent(ringRt, false);
+            var maskImg = maskGo.GetComponent<Image>();
+            maskImg.sprite = UiSprites.Circle(Color.white, Color.clear, 0f, 116);
+            maskGo.GetComponent<Mask>().showMaskGraphic = false;
+            UiKit.Stretch((RectTransform)maskGo.transform, 9, 9, 9, 9);
+
+            var avatar = UiKit.CreateSpriteImage("AvatarImg", maskGo.transform, "images/ui/avatar/player_default.png", preserveAspect: true);
+            UiKit.Stretch((RectTransform)avatar.transform);
+            string cachedAv = RankCloudService.ResolveAvatarUrl();
+            if (!string.IsNullOrEmpty(cachedAv))
+            {
+                AssetLoader.LoadRemoteAvatarAsync(cachedAv, sp =>
+                {
+                    if (sp != null && avatar != null) avatar.sprite = sp;
+                });
+            }
+
+            // 中部：玩家昵称 + 授权态标签 + 玩家 ID
+            string dispName = RankCloudService.ResolveDisplayName();
+            if (dispName.Length > 8) dispName = dispName.Substring(0, 8) + "…";
+            var nickTxt = UiKit.CreateText("Nickname", prt, dispName, 32, UiTheme.Hex(0xFFFBF0), TextAnchor.MiddleLeft, false, true);
+            nickTxt.font = UiTheme.NicknameFont;
+            nickTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
+            UiKit.AnchorTopLeft((RectTransform)nickTxt.transform, 156f, 20f, 350f, 42f);
+
+            string badgeText = hasHostProfile ? "✓ 微信资料已同步" : (isWx ? "未同步微信头像" : "仙灵旅人档案");
+            Color badgeBg = hasHostProfile ? UiTheme.Hex(0x164E3C, 0.96f) : (isWx ? UiTheme.Hex(0x4D3314, 0.96f) : UiTheme.Hex(0x1E3D4A, 0.96f));
+            Color badgeRim = hasHostProfile ? UiTheme.Hex(0x7AE4BC) : (isWx ? UiTheme.Hex(0xF2C264) : UiTheme.Hex(0x88BECA));
+            Color badgeFg = hasHostProfile ? UiTheme.Hex(0xE8FFF6) : (isWx ? UiTheme.Hex(0xFFE9AD) : UiTheme.Hex(0xDCF2F7));
+            var statusPill = UiKit.CreatePill("AuthStatusPill", prt, badgeBg, badgeRim, 1.8f);
+            var sprt = UiKit.AnchorTopLeft((RectTransform)statusPill.transform, 156f, 66f, 212f, 34f);
+            var spTxt = UiKit.CreateText("T", sprt, badgeText, 22, badgeFg, TextAnchor.MiddleCenter, false, true);
+            UiKit.Stretch((RectTransform)spTxt.transform, 8, 2, 8, 2);
+
+            var idLine = UiKit.CreateText("IdLine", prt, $"玩家 ID：{playerId}", 23, UiTheme.Hex(0xD8EAE6), TextAnchor.MiddleLeft, false, true);
+            UiKit.AnchorTopLeft((RectTransform)idLine.transform, 156f, 108f, 360f, 34f);
+
+            // 右侧操作：微信未授权时优先呈现原生授权按钮（内嵌防穿透 OverlayWatcher），同步保留复制 ID
+            if (needWxAuth)
+            {
+                var authBtn = UiKit.CreateActionButton("WxProfileAuthBtn", prt, "同步微信头像", null, 224f, 56f, "success", () =>
+                {
+                    UiKit.ShowToast("请轻点授权以同步微信头像与昵称");
+                }, fontSize: 24);
+                var abrt = UiKit.AnchorTopRight((RectTransform)authBtn.transform, 22f, 20f, 224f, 56f);
+                var binder = authBtn.gameObject.AddComponent<WxProfileButtonBinder>();
+                binder.Bind(abrt, profile =>
+                {
+                    if (profile == null) return;
+                    RankCloudService.SaveHostProfile(profile.Name, profile.AvatarUrl);
+                    _ = RankCloudService.Instance.SubmitAllBoardsIfDirtyAsync(profile.Name, profile.AvatarUrl);
+                    UiKit.ShowToast($"已同步微信资料：{profile.Name}");
+                    router?.RefreshActiveScene();
+                    rebuild();
+                });
+
+                var copyBtn = UiKit.CreateActionButton("CopyIdBtn", prt, "复制 ID", null, 156f, 56f, "gold", () =>
+                {
+                    PlatformService.CopyToClipboard(playerId,
+                        onDone: () => UiKit.ShowToast($"已复制玩家 ID：{playerId}"),
+                        onFail: () => UiKit.ShowToast("复制失败，请稍后重试"));
+                }, fontSize: 23);
+                UiKit.AnchorTopRight((RectTransform)copyBtn.transform, 22f, 86f, 156f, 56f);
+            }
+            else
+            {
+                var copyBtn = UiKit.CreateActionButton("CopyIdBtn", prt, "复制 ID", null, 180f, 62f, "gold", () =>
+                {
+                    PlatformService.CopyToClipboard(playerId,
+                        onDone: () => UiKit.ShowToast($"已复制玩家 ID：{playerId}"),
+                        onFail: () => UiKit.ShowToast("复制失败，请稍后重试"));
+                }, fontSize: 26);
+                UiKit.AnchorTopRight((RectTransform)copyBtn.transform, 22f, 44f, 180f, 62f);
+            }
+
+            // 名片底栏：三枚核心战绩徽卡（阵容战力 / 灵宠图鉴 / 主线总星）
+            int power = pd.CurrentTeamPower();
+            int ownedPets = pd.OwnedPetIds.Count;
+            int totalPets = db.Root.Pets.Count;
+            int totalStars = pd.NormalStagesTotalStars();
+            var statSpecs = new (string title, string val, Color col)[]
+            {
+                ("阵容战力", ChromeWidgets.FormatNum(power), UiTheme.Hex(0xFFE498)),
+                ("灵宠图鉴", $"{ownedPets}/{totalPets}", UiTheme.Hex(0x8EF0CC)),
+                ("主线总星", $"★ {totalStars}", UiTheme.Hex(0xFFF3D4)),
+            };
+            const float statW = 234f;
+            const float statGap = 16f;
+            for (int i = 0; i < statSpecs.Length; i++)
+            {
+                var st = statSpecs[i];
+                var sBox = UiKit.CreateRoundedPanel($"Stat_{i}", prt,
+                    UiTheme.Hex(0x0D1D25, 0.92f), new Color(UiTheme.ChampagneGold.r, UiTheme.ChampagneGold.g, UiTheme.ChampagneGold.b, 0.45f), 16, 1.6f);
+                var srt = UiKit.AnchorTopLeft((RectTransform)sBox.transform, 25f + i * (statW + statGap), 160f, statW, 92f);
+
+                var sTitle = UiKit.CreateText("L", srt, st.title, 22, UiTheme.Hex(0xA4C6CE), TextAnchor.MiddleCenter, false, true);
+                UiKit.AnchorTop((RectTransform)sTitle.transform, 10f, statW - 12f, 30f);
+
+                var sVal = UiKit.CreateText("V", srt, st.val, 29, st.col, TextAnchor.MiddleCenter, false, true);
+                UiKit.AnchorBottom((RectTransform)sVal.transform, 10f, statW - 12f, 40f);
+            }
+
+            // ── 2. 声音与手感设置卡（背景音乐 / 游戏音效 / 触感震动开关） ──
+            var audioCard = UiKit.CreateRoundedPanel("AudioHapticCard", crt, UiTheme.Hex(0xF7F1E3), UiTheme.PanelBorderSoft, 22, 2.2f);
+            var acrt = UiKit.AnchorTop((RectTransform)audioCard.transform, 418f, 784f, 388f);
+
+            var accentBar = UiKit.CreateImage("Accent", acrt, UiTheme.ChampagneGold);
+            UiKit.AnchorTopLeft((RectTransform)accentBar.transform, 24f, 20f, 6f, 26f);
+            var secAudio = UiKit.CreateText("SecAudio", acrt, "声音与手感", 25, UiTheme.TextTitle, TextAnchor.MiddleLeft, false, true);
+            UiKit.AnchorTopLeft((RectTransform)secAudio.transform, 40f, 14f, 240f, 38f);
+
+            var bgmSlider = UiKit.CreateVolumeSlider(
+                "BgmSlider", acrt, "音乐", AudioManager.BgmVolume,
+                v => AudioManager.SetBgmVolume(v), previewSfx: false);
+            UiKit.AnchorTop((RectTransform)bgmSlider.transform.parent, 52f, 720f, 120f);
+
+            var sfxSlider = UiKit.CreateVolumeSlider(
+                "SfxSlider", acrt, "音效", AudioManager.SfxVolume,
+                v => AudioManager.SetSfxVolume(v), previewSfx: true);
+            UiKit.AnchorTop((RectTransform)sfxSlider.transform.parent, 178f, 720f, 120f);
+
+            var divAudio = UiKit.CreateImage("DivAudio", acrt, new Color(UiTheme.PanelBorderSoft.r, UiTheme.PanelBorderSoft.g, UiTheme.PanelBorderSoft.b, 0.55f));
+            UiKit.AnchorTop((RectTransform)divAudio.transform, 306f, 728f, 2f);
+
+            var hapticLbl = UiKit.CreateText("HapticLbl", acrt, "触感震动", 26, UiTheme.TextMain, TextAnchor.MiddleLeft, false, true);
+            UiKit.AnchorTopLeft((RectTransform)hapticLbl.transform, 34f, 326f, 140f, 40f);
+            var hapticHint = UiKit.CreateText("HapticHint", acrt, "消除与技能释放轻震反馈", 22, UiTheme.TextSub, TextAnchor.MiddleLeft, false, false);
+            UiKit.AnchorTopLeft((RectTransform)hapticHint.transform, 176f, 328f, 390f, 36f);
+
+            bool hapticOn = AudioManager.HapticEnabled;
+            var hapticBtn = UiKit.CreateActionButton("HapticToggleBtn", acrt, hapticOn ? "已开启" : "已关闭", null, 162f, 58f,
+                hapticOn ? "success" : "cream", () =>
+                {
+                    bool next = !AudioManager.HapticEnabled;
+                    AudioManager.SetHapticEnabled(next);
+                    if (next) PlatformService.VibrateShort("light");
+                    rebuild();
+                }, fontSize: 24);
+            UiKit.AnchorTopRight((RectTransform)hapticBtn.transform, 28f, 317f, 162f, 58f);
+
+            // ── 3. 云端存档与基础服务卡（云存档立即同步 + 隐私保护授权 + 好友分享） ──
+            var svcCard = UiKit.CreateRoundedPanel("AccountServiceCard", crt, UiTheme.Hex(0xF7F1E3), UiTheme.PanelBorderSoft, 22, 2.2f);
+            var scrt = UiKit.AnchorTop((RectTransform)svcCard.transform, 824f, 784f, 274f);
+
+            var cloudTxt = UiKit.CreateText("CloudInfo", scrt,
+                $"云端存档状态：{CloudSyncManager.Instance.StatusSummary}\n<size=22><color=#7A6852>换机自动同步进度，断网双槽本地保护</color></size>",
+                26, UiTheme.TextMain, TextAnchor.MiddleLeft, false, true);
+            cloudTxt.supportRichText = true;
+            UiKit.AnchorTopLeft((RectTransform)cloudTxt.transform, 28f, 24f, 510f, 94f);
+
+            var syncBtn = UiKit.CreateActionButton("SyncNowBtn", scrt, "立即同步", null, 198f, 70f, "success", async () =>
+            {
+                PlayerData.Instance.Save();
+                await CloudSyncManager.Instance.FlushNowAsync("manual-settings");
+                if (root == null) return;
+                UiKit.ShowToast("已触发云端存档同步");
+                rebuild();
+            }, fontSize: 27);
+            UiKit.AnchorTopRight((RectTransform)syncBtn.transform, 22f, 36f, 198f, 70f);
+
+            var divSvc = UiKit.CreateImage("DivSvc", scrt, new Color(UiTheme.PanelBorderSoft.r, UiTheme.PanelBorderSoft.g, UiTheme.PanelBorderSoft.b, 0.55f));
+            UiKit.AnchorTop((RectTransform)divSvc.transform, 146f, 728f, 2f);
+
+            string privacyLabel = WxPrivacyGate.PrivacyAgreed ? "隐私授权 · 已同意" : "隐私保护授权";
+            var privacyBtn = UiKit.CreateActionButton("PrivacyBtn", scrt, privacyLabel, null, 354f, 76f, "cream", () =>
+            {
+                if (isWx)
+                {
+                    WxPrivacyGate.EnsurePrivacy(GameCoroutineRunner.Instance, interactive: true, agreed =>
+                    {
+                        UiKit.ShowToast(agreed ? "隐私保护指引已确认同意" : "您可随时在个人中心重新授权");
+                        rebuild();
+                    });
+                }
+                else
+                {
+                    UiKit.ShowToast("当前环境已自动完成隐私合规校验");
+                }
+            }, fontSize: 25);
+            UiKit.AnchorBottomLeft((RectTransform)privacyBtn.transform, 26f, 26f, 354f, 76f);
+
+            var shareBtn = UiKit.CreateActionButton("ShareFriendBtn", scrt, "分享给好友", null, 354f, 76f, "gold", () =>
+            {
+                PlatformService.ShareAppMessage("灵宠消消塔2 · 五行转珠收百宠！");
+                if (!PlatformService.IsMinigame) UiKit.ShowToast("已在小游戏端启用好友分享");
+            }, fontSize: 25);
+            UiKit.AnchorBottomRight((RectTransform)shareBtn.transform, 26f, 26f, 354f, 76f);
+
+            // ── 4. 底部合规动态版本号条（3秒5连点弹出中性「账号诊断信息」窗）+ 条件调试工坊 ──
+            bool showGm = PlatformService.IsGmAllowed;
+            float verW = showGm ? 494f : 784f;
+            float verXOff = showGm ? -145f : 0f;
+            string verLabel = AppVersionInfo.FormatFooter("灵宠消消塔2");
+            var verCard = UiKit.CreateRoundedPanel("VersionRow", crt, UiTheme.Hex(0xF2E8D4), UiTheme.PanelBorderSoft, 18, 2f, raycast: true);
+            var vrt = UiKit.AnchorBottom((RectTransform)verCard.transform, 46f, verW, 82f, verXOff);
+            var vTxt = UiKit.CreateText("VerTxt", vrt, verLabel, 25, UiTheme.TextSub, TextAnchor.MiddleCenter, false, true);
+            UiKit.Stretch((RectTransform)vTxt.transform);
+
+            var vBtn = verCard.gameObject.AddComponent<Button>();
+            vBtn.targetGraphic = verCard;
+            vBtn.transition = Selectable.Transition.None;
+            verCard.gameObject.AddComponent<PressScaleFeedback>().PressedScale = 0.98f;
+            vBtn.onClick.AddListener(() =>
+            {
+                if (VerTapTrigger.RecordTap())
+                {
+                    AudioManager.PlaySfx("ui_click", 0.72f);
+                    OpenAccountDiagModal(root, router, close, rebuild);
+                }
+            });
+
+            if (showGm)
+            {
+                var gmBtn = UiKit.CreateActionButton("GmWorkshopBtn", crt, "调试工坊", null, 266f, 82f, "cream", () =>
+                {
+                    close();
+                    router?.OpenOverlay(OverlayKind.Gm);
+                }, fontSize: 28);
+                UiKit.AnchorBottom((RectTransform)gmBtn.transform, 46f, 266f, 82f, 259f);
+            }
+        }
+
+        private static void OpenAccountDiagModal(RectTransform root, IAppRouter router, Action close, Action rebuildSettings)
+        {
+            if (root == null) return;
+            ClaimCodeResult latest = null;
+            bool loading = true;
+
+            void RenderDiag()
+            {
+                if (root == null) return;
+                UiKit.ClearChildren(root);
+                var crt = CreateModalShell(root, "账号诊断信息", 846f, 840f, rebuildSettings, plaqueTopOffset: -36f);
+
+                var gm = GameManageService.Instance;
+                string playerCode = !string.IsNullOrEmpty(latest?.PlayerCode) ? latest.PlayerCode : gm.ResolveNeutralPlayerId();
+                string openId = !string.IsNullOrEmpty(latest?.OpenId) ? latest.OpenId : gm.OpenId;
+                string unionId = !string.IsNullOrEmpty(latest?.UnionId) ? latest.UnionId : gm.UnionId;
+                string claimLine = loading
+                    ? "正在获取临时诊断编号..."
+                    : (latest != null && latest.Ok
+                        ? $"{latest.ClaimCode}（{Math.Max(1, latest.ExpiresInSec / 60)} 分钟内有效）"
+                        : (!string.IsNullOrEmpty(latest?.Error) ? latest.Error : "暂不可用"));
+
+                var box = UiKit.CreateRoundedPanel("DiagCard", crt, UiTheme.Hex(0xF7F1E3), UiTheme.PanelBorderSoft, 22, 2.2f);
+                var brt = UiKit.AnchorTop((RectTransform)box.transform, 148f, 742f, 476f);
+                string info =
+                    $"客户端版本：{AppVersionInfo.DiagnosticSummary} · 游戏标识：{CloudConfig.BaseGameKey}\n\n" +
+                    $"一次性认领码：{claimLine}\n\n" +
+                    $"玩家短码：{playerCode}\n" +
+                    $"OpenID：{(string.IsNullOrEmpty(openId) ? "未绑定" : openId)}\n" +
+                    $"UnionID：{(string.IsNullOrEmpty(unionId) ? "未绑定" : unionId)}\n" +
+                    $"云存档状态：{CloudSyncManager.Instance.StatusSummary}\n" +
+                    $"游戏圈诊断：{GameClubWatcher.LastDiag}";
+                var txt = UiKit.CreateText("DiagTxt", brt, info, 25, UiTheme.TextMain, TextAnchor.UpperLeft, false, true);
+                UiKit.Stretch((RectTransform)txt.transform, 28, 22, 28, 22);
+
+                var copyBtn = UiKit.CreateActionButton("CopyDiagBtn", crt, "复制诊断信息", null, 344f, 88f, "gold", () =>
+                {
+                    string blob = $"{CloudConfig.BaseGameKey}|{playerCode}|{latest?.ClaimCode ?? ""}|{openId}|{unionId}";
+                    PlatformService.CopyToClipboard(blob,
+                        onDone: () => UiKit.ShowToast("已复制账号诊断信息"),
+                        onFail: () => UiKit.ShowToast("复制失败，请稍后重试"));
+                }, fontSize: 28);
+                UiKit.AnchorBottom((RectTransform)copyBtn.transform, 52f, 344f, 88f, -186f);
+
+                var refreshBtn = UiKit.CreateActionButton("RefreshDiagBtn", crt, "刷新服务状态", null, 344f, 88f, "success", async () =>
+                {
+                    await GameManageService.Instance.RefreshAsync(force: true);
+                    if (root == null) return;
+                    UiKit.ShowToast("已刷新账号服务状态");
+                    router?.RefreshActiveScene();
+                    rebuildSettings();
+                }, fontSize: 28);
+                UiKit.AnchorBottom((RectTransform)refreshBtn.transform, 52f, 344f, 88f, 186f);
+            }
+
+            RenderDiag();
+
+            async void FetchAsync()
+            {
+                var res = await GameManageService.Instance.RequestClaimCodeAsync();
+                if (root == null) return;
+                loading = false;
+                latest = res;
+                RenderDiag();
+            }
+            FetchAsync();
+        }
+
+        // ═══════════ 2. 每日签到（1:1 复刻 CheckinPanel.ts） ═══════════
+
+        private static void BuildCheckin(RectTransform root, IAppRouter router, Action close, Action rebuild)
+        {
+            var crt = CreateModalShell(root, "每日签到", 979f, 1086f, close);
+            var db = BalanceDatabase.Instance;
+            var pd = PlayerData.Instance;
+            var days = db.Root.Checkin?.Days;
+            if (days == null) return;
+
+            bool canSign = pd.CanCheckinToday;
+            int activeDay = pd.NextCheckinDayIndex();
+
+            // 连签条（左连签天数 + 右断签提示）
+            var streakBar = UiKit.CreatePill("StreakBar", crt, UiTheme.Hex(0xF7ECDA), UiTheme.PanelBorderSoft, 2.4f);
+            var sbrt = UiKit.AnchorTop((RectTransform)streakBar.transform, 108f, 876f, 64f);
+            var sIc = UiKit.CreateSpriteImage("Ic", sbrt, "images/ui/icon/rail_checkin.png", preserveAspect: true);
+            UiKit.AnchorTopLeft((RectTransform)sIc.transform, 22f, 9f, 46f, 46f);
+            var sLeft = UiKit.CreateText("STxt", sbrt, $"连续签到 {pd.Raw.Checkin.Streak} 天", 28, UiTheme.TextMain, TextAnchor.MiddleLeft, false, true);
+            UiKit.AnchorTopLeft((RectTransform)sLeft.transform, 78f, 4f, 380f, 56f);
+            var sRight = UiKit.CreateText("SRule", sbrt, "断签从第1天重新开始", 21, UiTheme.TextSub, TextAnchor.MiddleRight, false, true);
+            UiKit.AnchorTopRight((RectTransform)sRight.transform, 24f, 4f, 390f, 56f);
+
+            // Day 1~6: 先绘下排(row 1)再绘上排(row 0)，避免今日高亮光晕盖压上排卡片
+            int[] drawOrder = { 3, 4, 5, 0, 1, 2 };
+            for (int k = 0; k < drawOrder.Length; k++)
+            {
+                int i = drawOrder[k];
+                if (i >= days.Count) continue;
+                var d = days[i];
+                int row = i / 3;
+                int col = i % 3;
+                bool isToday = d.Day == activeDay && canSign;
+                bool claimed = d.Day < activeDay || (d.Day == activeDay && !canSign);
+
+                float cx = (col - 1) * 296f;
+                float cy = 196f + row * 240f;
+
+                if (isToday)
+                {
+                    var glow = UiKit.CreateRoundedPanel($"Glow_{d.Day}", crt, new Color(1f, 0.85f, 0.35f, 0.34f), UiTheme.Gold, 24, 4f);
+                    UiKit.AnchorTop((RectTransform)glow.transform, cy - 6f, 286f, 232f, cx);
+                }
+
+                string bgPath = isToday
+                    ? "subpackages/pkg-scene/images/ui/checkin/checkin_card_today.png"
+                    : "subpackages/pkg-scene/images/ui/checkin/checkin_card_normal.png";
+                var cell = UiKit.CreateSpriteImage($"Day_{d.Day}", crt, bgPath, preserveAspect: false);
+                if (claimed) cell.color = new Color(0.84f, 0.82f, 0.78f, 0.86f);
+                var drt = UiKit.AnchorTop((RectTransform)cell.transform, cy, 274f, 220f, cx);
+
+                var dTitle = UiKit.CreateText("DayNum", drt, $"第 {d.Day} 天", 25,
+                    claimed ? UiTheme.TextDisabled : (isToday ? UiTheme.TextTitle : UiTheme.TextMain),
+                    TextAnchor.MiddleCenter, false, true);
+                UiKit.AnchorTop((RectTransform)dTitle.transform, 14f, 240f, 34f);
+
+                if (isToday)
+                {
+                    var tag = UiKit.CreateRoundedPanel("TodayTag", drt, UiTheme.Hex(0xE8554D), Color.clear, 10, 0f);
+                    var trt = UiKit.AnchorTopRight((RectTransform)tag.transform, 12f, 12f, 64f, 28f);
+                    var tt = UiKit.CreateText("T", trt, "今日", 18, Color.white, TextAnchor.MiddleCenter, false, true);
+                    UiKit.Stretch((RectTransform)tt.transform);
+                }
+
+                var ic = UiKit.CreateSpriteImage("Ic", drt, RewardIcon(d.Reward), preserveAspect: true);
+                if (claimed) ic.color = new Color(1f, 1f, 1f, 0.45f);
+                UiKit.AnchorCenter((RectTransform)ic.transform, 0f, 4f, 92f, 92f);
+
+                var rTxt = UiKit.CreateText("Rew", drt, FormatRewardPrimary(d.Reward), 24,
+                    claimed ? UiTheme.TextDisabled : UiTheme.TextMain, TextAnchor.MiddleCenter, false, true);
+                UiKit.AnchorBottom((RectTransform)rTxt.transform, 14f, 246f, 36f);
+
+                if (claimed)
+                {
+                    var stamp = UiKit.CreateClaimedStamp(drt, "已领取", 120f, 44f);
+                    UiKit.AnchorCenter(stamp, 0f, -4f, 120f, 44f);
+                }
+            }
+
+            // Day 7 大奖横幅（完整处理今日光晕 + 已领降明双态）
+            if (days.Count >= 7)
+            {
+                var d7 = days[6];
+                bool isToday7 = activeDay == 7 && canSign;
+                bool claimed7 = !canSign && activeDay == 7;
+
+                if (isToday7)
+                {
+                    var glow7 = UiKit.CreateRoundedPanel("Glow_Day7", crt, new Color(1f, 0.85f, 0.35f, 0.36f), UiTheme.Gold, 24, 4.5f);
+                    UiKit.AnchorTop((RectTransform)glow7.transform, 680f, 882f, 196f);
+                }
+
+                var b7 = UiKit.CreateSpriteImage("Day7", crt, "subpackages/pkg-scene/images/ui/checkin/checkin_banner_day7.png", preserveAspect: false);
+                if (claimed7) b7.color = new Color(0.84f, 0.82f, 0.78f, 0.86f);
+                var b7rt = UiKit.AnchorTop((RectTransform)b7.transform, 686f, 868f, 184f);
+
+                var icLeft = UiKit.CreateSpriteImage("IcTicket", b7rt, "images/ui/icon/currency_ticket.png", preserveAspect: true);
+                if (claimed7) icLeft.color = new Color(1f, 1f, 1f, 0.55f);
+                UiKit.AnchorTopLeft((RectTransform)icLeft.transform, 38f, 32f, 118f, 118f);
+
+                var icRight = UiKit.CreateSpriteImage("IcShard", b7rt, "images/ui/icon/currency_shard.png", preserveAspect: true);
+                if (claimed7) icRight.color = new Color(1f, 1f, 1f, 0.55f);
+                UiKit.AnchorTopRight((RectTransform)icRight.transform, 38f, 32f, 110f, 110f);
+
+                string head7 = isToday7 ? "第 7 天 · 今日大奖" : "第 7 天终极大奖";
+                var t7 = UiKit.CreateText("T7", b7rt, $"{head7}\n{FormatRewardShort(d7.Reward)}", 30,
+                    claimed7 ? UiTheme.TextDisabled : UiTheme.Hex(0x4A2204), TextAnchor.MiddleCenter, true, false);
+                UiKit.Stretch((RectTransform)t7.transform, 174, 18, 174, 18);
+                if (!claimed7) UiKit.AddOutline(t7, UiTheme.Hex(0xFFF8E6, 0.92f), 2.0f);
+
+                if (isToday7)
+                {
+                    var tag7 = UiKit.CreateRoundedPanel("TodayTag7", b7rt, UiTheme.Hex(0xE8554D), Color.clear, 10, 0f);
+                    var t7rt = UiKit.AnchorTopRight((RectTransform)tag7.transform, 16f, 14f, 68f, 30f);
+                    var t7t = UiKit.CreateText("T", t7rt, "今日", 19, Color.white, TextAnchor.MiddleCenter, false, true);
+                    UiKit.Stretch((RectTransform)t7t.transform);
+                }
+
+                if (claimed7)
+                {
+                    var stamp = UiKit.CreateClaimedStamp(b7rt, "已领取", 136f, 48f);
+                    UiKit.AnchorCenter(stamp, 0f, 0f, 136f, 48f);
+                }
+            }
+
+            // 底部居中 CTA（未签→签到，已签→看广告×2，翻倍后→今日已签到）
+            bool doubleReady = pd.CanDoubleCheckinToday;
+            var todayDef = pd.GetCheckinDayDef(activeDay);
+            string ctaTitle = canSign
+                ? $"签到 · 第 {activeDay} 天"
+                : (doubleReady ? $"看广告 · 奖励 ×{db.Root.AdRewardMult}" : "今日已签到");
+            string ctaSub = doubleReady && todayDef != null ? FormatRewardShort(todayDef.Reward) : null;
+            string ctaVariant = (canSign || doubleReady) ? "success" : "cream";
+
+            var ctaBtn = UiKit.CreateActionButton(
+                "CheckinCta", crt, ctaTitle, ctaSub, 548f, 116f, ctaVariant,
+                async () =>
+                {
+                    if (canSign)
+                    {
+                        var got = pd.ClaimCheckin(1);
+                        if (got != null)
+                        {
+                            AudioManager.PlaySfx("reward_get", 0.85f);
+                            PlatformService.VibrateShort("light");
+                            ResourceFlyFx.SpawnFlyToTopBar(RewardIcon(got.Reward), 6);
+                            UiKit.ShowToast($"第 {got.Day} 天签到成功 · {FormatRewardShort(got.Reward)}");
+                            _ = PlatformService.TryRequestSubscribeAsync("checkin");
+                            rebuild();
+                        }
+                    }
+                    else if (doubleReady)
+                    {
+                        var extra = new Dictionary<string, object> { ["day"] = activeDay };
+                        bool ok = await PlatformService.ShowPlacementRewardedAdAsync("checkin_double", extra);
+                        if (root == null) return;
+                        if (!ok) { UiKit.ShowToast("广告未看完，未发放翻倍奖励"); return; }
+                        var got = pd.ClaimCheckinDouble(consumeAdUse: true);
+                        if (got != null)
+                        {
+                            AudioManager.PlaySfx("reward_get", 0.9f);
+                            PlatformService.VibrateShort("medium");
+                            UiKit.ShowToast($"奖励翻倍 · {FormatRewardShort(got.Reward)}");
+                            rebuild();
+                        }
+                    }
+                    else
+                    {
+                        UiKit.ShowToast("今日签到与翻倍奖励都已领取，明天再来吧");
+                    }
+                },
+                enabled: canSign || doubleReady,
+                fontSize: doubleReady ? 34 : 40);
+            UiKit.AnchorBottom((RectTransform)ctaBtn.transform, 44f, 548f, 116f);
+        }
+
+        // ═══════════ 3. 每日任务（1:1 复刻 DailyQuestPanel.ts） ═══════════
+
+        private static void BuildDailyQuest(RectTransform root, IAppRouter router, Action close, Action rebuild)
+        {
+            var crt = CreateModalShell(root, "每日任务", 979f, 1340f, close);
+            var db = BalanceDatabase.Instance;
+            var pd = PlayerData.Instance;
+            var cfg = db.Root.DailyQuests;
+            if (cfg == null) return;
+
+            int act = pd.DailyActivityPoints();
+            int cap = Mathf.Max(1, cfg.ActivityCap);
+            int dispAct = Mathf.Min(act, cap);
+            bool hasClaimable = pd.HasClaimableDailyQuest();
+
+            // 牌匾下方刷新副标题
+            var refreshSub = UiKit.CreateText("RefreshSub", crt, "每日 0 点刷新", 22, UiTheme.TextSub, TextAnchor.MiddleCenter, false, true);
+            UiKit.AnchorTop((RectTransform)refreshSub.transform, 102f, 400f, 32f);
+
+            // 活跃度卡（温润玉瓷柔白，彻底消除纯白过曝 P2）
+            var actCard = UiKit.CreateRoundedPanel("ActCard", crt, UiTheme.Parchment, UiTheme.PanelBorder, 22, 2.4f);
+            var acrt = UiKit.AnchorTop((RectTransform)actCard.transform, 140f, 898f, 200f);
+
+            var actTxt = UiKit.CreateText("ActTxt", acrt, $"今日活跃度  {dispAct} / {cap}", 26, UiTheme.TextTitle, TextAnchor.MiddleLeft, false, true);
+            UiKit.AnchorTopLeft((RectTransform)actTxt.transform, 28f, 18f, 420f, 42f);
+
+            var claimAll = UiKit.CreateActionButton(
+                "ClaimAllBtn", acrt, "一键领取", null, 204f, 60f,
+                hasClaimable ? "success" : "cream",
+                () =>
+                {
+                    if (!hasClaimable) { UiKit.ShowToast("暂无可领取的日常奖励"); return; }
+                    int n = pd.ClaimAllDailyQuests();
+                    if (n > 0)
+                    {
+                        AudioManager.PlaySfx("reward_get", 0.85f);
+                        PlatformService.VibrateShort("light");
+                        ResourceFlyFx.SpawnFlyToTopBar("images/ui/icon/currency_lingyu.png", 6);
+                        UiKit.ShowToast($"已一键领取 {n} 项奖励！");
+                        _ = PlatformService.TryRequestSubscribeAsync("daily_quest");
+                        rebuild();
+                    }
+                },
+                enabled: hasClaimable, fontSize: 26);
+            UiKit.AnchorTopRight((RectTransform)claimAll.transform, 22f, 12f, 204f, 60f);
+
+            const float trackW = 740f;
+            var barBg = UiKit.CreatePill("TrackBg", acrt, UiTheme.TrackBg, UiTheme.PanelBorder, 2f);
+            var bbrt = UiKit.AnchorTop((RectTransform)barBg.transform, 114f, trackW, 24f);
+            var fill = UiKit.CreateFilledImage("TrackFill", bbrt, UiTheme.Hex(0x66B85C), Mathf.Clamp01((float)act / cap));
+            UiKit.Stretch((RectTransform)fill.transform, 3, 3, 3, 3);
+
+            if (cfg.Chests != null)
+            {
+                for (int i = 0; i < cfg.Chests.Count; i++)
+                {
+                    var ch = cfg.Chests[i];
+                    bool claimed = pd.IsQuestClaimed(ch.Id);
+                    bool ready = !claimed && act >= ch.Need;
+                    float frac = Mathf.Clamp01((float)ch.Need / cap);
+                    float cx = -trackW * 0.5f + trackW * frac;
+
+                    string capturedId = ch.Id;
+                    var hit = UiKit.CreateImage($"Chest_{ch.Need}", acrt, new Color(0, 0, 0, 0), raycast: true);
+                    var chrt = UiKit.AnchorTop((RectTransform)hit.transform, 74f, 116f, 118f, cx);
+                    var btn = hit.gameObject.AddComponent<Button>();
+                    btn.targetGraphic = hit;
+                    btn.transition = Selectable.Transition.None;
+                    hit.gameObject.AddComponent<PressScaleFeedback>();
+                    btn.onClick.AddListener(() =>
+                    {
+                        if (claimed) { AudioManager.PlayErrorDenied(); UiKit.ShowToast("该活跃宝箱已领取"); return; }
+                        if (!ready) { AudioManager.PlayErrorDenied(); UiKit.ShowToast($"活跃度达到 {ch.Need} 可领：{FormatRewardShort(ch.Reward)}"); return; }
+                        if (pd.ClaimActivityChest(capturedId))
+                        {
+                            AudioManager.PlayChestOpen();
+                            PlatformService.VibrateShort("light");
+                            UiKit.ShowToast($"开启 {ch.Need} 活跃宝箱：{FormatRewardShort(ch.Reward)}");
+                            rebuild();
+                        }
+                    });
+
+                    if (ready)
+                    {
+                        var halo = UiKit.CreateImage("Halo", chrt, Color.white);
+                        halo.sprite = UiSprites.SoftGoldHalo();
+                        UiKit.AnchorTop((RectTransform)halo.transform, -6f, 96f, 96f);
+                    }
+
+                    // 圆形徽章底环（对齐 DailyQuestPanel.ts 宝箱圆环）
+                    var ring = UiKit.CreateImage("Ring", chrt, Color.white);
+                    ring.sprite = UiSprites.Circle(
+                        claimed ? UiTheme.Hex(0xEAE0CC) : (ready ? UiTheme.Hex(0xFFF3CF) : UiTheme.Hex(0xFAF1DE)),
+                        ready ? UiTheme.Gold : UiTheme.PanelBorder,
+                        ready ? 3.2f : 2.2f, 96);
+                    UiKit.AnchorTop((RectTransform)ring.transform, 4f, 74f, 74f);
+
+                    var ic = UiKit.CreateSpriteImage("ChestIc", ring.transform, "subpackages/pkg-scene/images/ui/icon/quest_chest.png", preserveAspect: true);
+                    ic.color = claimed ? new Color(0.62f, 0.60f, 0.56f, 0.58f) : Color.white;
+                    UiKit.Stretch((RectTransform)ic.transform, 8, 8, 8, 8);
+
+                    var lbl = UiKit.CreateText("L", chrt, claimed ? "✓ 已领" : $"{ch.Need}", 21,
+                        claimed ? UiTheme.TextDisabled : (ready ? UiTheme.TextPositive : UiTheme.TextMain),
+                        TextAnchor.LowerCenter, false, true);
+                    UiKit.AnchorBottom((RectTransform)lbl.transform, 4f, 110f, 30f);
+                }
+            }
+
+            // 任务滚动列表（走 UiKit.CreateVerticalScrollView，100% 可拖动 + 零重叠）
+            var (sr, scrollRt, contentRt) = UiKit.CreateVerticalScrollView(
+                "Scroll", crt, 38f, 66f, 38f, 354f, spacing: 12f, padding: new RectOffset(4, 4, 4, 18));
+
+            if (cfg.Quests != null)
+            {
+                for (int i = 0; i < cfg.Quests.Count; i++)
+                {
+                    var q = cfg.Quests[i];
+                    int prog = pd.QuestProgress(q.Id);
+                    bool claimed = pd.IsQuestClaimed(q.Id);
+                    bool ready = !claimed && prog >= q.Target;
+                    bool canDouble = claimed && pd.CanDoubleQuest(q.Id);
+                    bool dimmed = claimed && !canDouble;
+
+                    var row = UiKit.CreateRoundedPanel(
+                        $"Q_{q.Id}", contentRt,
+                        dimmed ? UiTheme.Hex(0xE2DCC8) : UiTheme.Parchment,
+                        ready ? UiTheme.Gold : UiTheme.PanelBorder,
+                        18, ready ? 3f : 2.2f);
+                    UiKit.SetLayoutHeight(row, 148f);
+                    var rrt = (RectTransform)row.transform;
+
+                    // 左：触发源圆形图标底 + 图标
+                    var iconBg = UiKit.CreateImage("IcBg", rrt, Color.white);
+                    iconBg.sprite = UiSprites.Circle(
+                        dimmed ? UiTheme.Hex(0xE8DEC8) : UiTheme.Hex(0xF6EAD4),
+                        UiTheme.PanelBorderSoft, 2.2f, 96);
+                    UiKit.AnchorTopLeft((RectTransform)iconBg.transform, 18f, 32f, 84f, 84f);
+                    var ic = UiKit.CreateSpriteImage("Ic", iconBg.transform, QuestTriggerIcon(q.Trigger), preserveAspect: true);
+                    if (dimmed) ic.color = new Color(1f, 1f, 1f, 0.48f);
+                    UiKit.Stretch((RectTransform)ic.transform, 12, 12, 12, 12);
+
+                    // 中：标题 + 绿进度条 + 奖励代币 + 活跃胶囊
+                    var titleTxt = UiKit.CreateText("Title", rrt, q.Name, 26,
+                        dimmed ? UiTheme.TextDisabled : UiTheme.TextMain, TextAnchor.MiddleLeft, false, true);
+                    UiKit.AnchorTopLeft((RectTransform)titleTxt.transform, 118f, 14f, 520f, 36f);
+
+                    var qBarBg = UiKit.CreatePill("QBarBg", rrt, UiTheme.TrackBg, Color.clear, 0f);
+                    var qbrt = UiKit.AnchorTopLeft((RectTransform)qBarBg.transform, 118f, 60f, 300f, 18f);
+                    var qFill = UiKit.CreateFilledImage("QFill", qbrt,
+                        dimmed ? UiTheme.Hex(0xA4B89A) : UiTheme.Hex(0x66B85C),
+                        Mathf.Clamp01((float)prog / Math.Max(1, q.Target)));
+                    UiKit.Stretch((RectTransform)qFill.transform, 2, 2, 2, 2);
+
+                    var progTxt = UiKit.CreateText("Prog", rrt, $"{Mathf.Min(prog, q.Target)}/{q.Target}", 21,
+                        dimmed ? UiTheme.TextDisabled : UiTheme.TextSub, TextAnchor.MiddleLeft, false, true);
+                    UiKit.AnchorTopLeft((RectTransform)progTxt.transform, 430f, 52f, 120f, 32f);
+
+                    // 底部奖励行：最多 2 个奖励代币 + 金色 +N活跃 胶囊
+                    float rx = 118f;
+                    var tokens = BuildRewardTokens(q.Reward);
+                    for (int t = 0; t < Mathf.Min(2, tokens.Count); t++)
+                    {
+                        var tok = tokens[t];
+                        var rewIc = UiKit.CreateSpriteImage($"RewIc_{t}", rrt, tok.icon, preserveAspect: true);
+                        if (dimmed) rewIc.color = new Color(1f, 1f, 1f, 0.52f);
+                        UiKit.AnchorBottomLeft((RectTransform)rewIc.transform, rx, 14f, 34f, 34f);
+                        rx += 38f;
+                        var rewTxt = UiKit.CreateText($"RewTxt_{t}", rrt, tok.label, 22,
+                            dimmed ? UiTheme.TextDisabled : UiTheme.TextTitle, TextAnchor.MiddleLeft, false, true);
+                        float tw = Mathf.Clamp(tok.label.Length * 18f + 16f, 64f, 160f);
+                        UiKit.AnchorBottomLeft((RectTransform)rewTxt.transform, rx, 14f, tw, 34f);
+                        rx += tw + 12f;
+                    }
+
+                    var actPill = UiKit.CreatePill("ActPill", rrt,
+                        dimmed ? UiTheme.Hex(0xE6DAC4) : UiTheme.Hex(0xFFF0C6),
+                        dimmed ? UiTheme.PanelBorderSoft : UiTheme.Gold, 1.8f);
+                    var aprt = UiKit.AnchorBottomLeft((RectTransform)actPill.transform, rx, 14f, 126f, 34f);
+                    var apTxt = UiKit.CreateText("T", aprt, $"+{q.Activity}活跃", 19,
+                        dimmed ? UiTheme.TextDisabled : UiTheme.Hex(0x6E3B04), TextAnchor.MiddleCenter, false, true);
+                    UiKit.Stretch((RectTransform)apTxt.transform, 4, 0, 4, 0);
+
+                    // 右：领取 / 广告×2 / 斜盖已领取章 / 前往
+                    string capturedId = q.Id;
+                    string capturedTrigger = q.Trigger;
+                    if (ready)
+                    {
+                        var btn = UiKit.CreateActionButton("ClaimQ", rrt, "领取", null, 178f, 76f, "success", () =>
+                        {
+                            if (pd.ClaimDailyQuest(capturedId, 1))
+                            {
+                                AudioManager.PlaySfx("reward_get", 0.8f);
+                                PlatformService.VibrateShort("light");
+                                ResourceFlyFx.SpawnFlyToTopBar(RewardIcon(q.Reward), 5);
+                                UiKit.ShowToast($"任务完成 · {FormatRewardShort(q.Reward)}");
+                                _ = PlatformService.TryRequestSubscribeAsync("daily_quest");
+                                rebuild();
+                            }
+                        }, fontSize: 30);
+                        UiKit.AnchorTopRight((RectTransform)btn.transform, 18f, 36f, 178f, 76f);
+                    }
+                    else if (canDouble)
+                    {
+                        var dblBtn = UiKit.CreateActionButton("DblQ", rrt, $"广告 ×{db.Root.AdRewardMult}", null, 178f, 76f, "success", async () =>
+                        {
+                            var extra = new Dictionary<string, object> { ["quest"] = capturedId };
+                            bool ok = await PlatformService.ShowPlacementRewardedAdAsync("quest_double", extra);
+                            if (root == null) return;
+                            if (!ok) { UiKit.ShowToast("广告未看完，未发放翻倍奖励"); return; }
+                            if (pd.ClaimDailyQuestDouble(capturedId, consumeAdUse: true))
+                            {
+                                AudioManager.PlaySfx("reward_get", 0.9f);
+                                PlatformService.VibrateShort("medium");
+                                UiKit.ShowToast($"奖励翻倍 · {FormatRewardShort(q.Reward)}");
+                                rebuild();
+                            }
+                        }, fontSize: 28);
+                        UiKit.AnchorTopRight((RectTransform)dblBtn.transform, 18f, 36f, 178f, 76f);
+                    }
+                    else if (claimed)
+                    {
+                        var stamp = UiKit.CreateClaimedStamp(rrt, "已领取", 132f, 48f);
+                        UiKit.AnchorTopRight(stamp, 36f, 50f, 132f, 48f);
+                    }
+                    else
+                    {
+                        var goBtn = UiKit.CreateActionButton("GoQ", rrt, "前往", null, 178f, 76f, "cream", () =>
+                        {
+                            close();
+                            NavigateForQuestTrigger(capturedTrigger, router);
+                        }, fontSize: 30);
+                        UiKit.AnchorTopRight((RectTransform)goBtn.transform, 18f, 36f, 178f, 76f);
+                    }
+                }
+            }
+
+            UiKit.FinalizeScrollLayout(sr, snapToTop: true);
+
+            // 底部提示页脚
+            var footer = UiKit.CreateText("Footer", crt, "完成任务攒活跃，开宝箱领大奖", 22, UiTheme.TextSub, TextAnchor.MiddleCenter, false, true);
+            UiKit.AnchorBottom((RectTransform)footer.transform, 20f, 760f, 34f);
+        }
+
+        private static List<(string icon, string label)> BuildRewardTokens(RewardBundleDef r)
+        {
+            var list = new List<(string, string)>();
+            if (r == null) return list;
+            if (r.Tickets > 0) list.Add(("images/ui/icon/currency_ticket.png", $"×{r.Tickets}"));
+            if (r.Lingyu > 0) list.Add(("images/ui/icon/currency_lingyu.png", $"×{r.Lingyu}"));
+            if (r.Coins > 0) list.Add(("images/ui/icon/currency_coin.png", $"×{r.Coins}"));
+            if (r.Exp > 0) list.Add(("images/ui/icon/currency_exp.png", $"×{r.Exp}"));
+            if (r.Stamina > 0) list.Add(("images/ui/icon/currency_stamina.png", $"×{r.Stamina}"));
+            if (r.Shards > 0) list.Add(("images/ui/icon/currency_shard.png", $"×{r.Shards}"));
+            if (r.Universal > 0) list.Add(("images/ui/icon/currency_shard.png", $"通用×{r.Universal}"));
+            return list;
+        }
+
+        private static string QuestTriggerIcon(string trigger)
+        {
+            switch (trigger)
+            {
+                case "login": return "images/ui/icon/rail_daily.png";
+                case "stageClear": return "images/ui/icon/nav_home.png";
+                case "staminaSpend": return "images/ui/icon/currency_stamina.png";
+                case "comboReach": return "images/ui/icon/stat_atk.png";
+                case "gachaPull": return "images/ui/icon/action_recruit.png";
+                case "realmClear": return "images/ui/icon/nav_realm.png";
+                case "petLevelUp": return "images/ui/icon/nav_pet.png";
+                case "shopBuy": return "images/ui/icon/nav_shop.png";
+                case "towerFloor": return "images/ui/icon/rail_tower.png";
+                default: return "images/ui/icon/rail_daily.png";
+            }
+        }
+
+        private static void NavigateForQuestTrigger(string trigger, IAppRouter router)
+        {
+            if (router == null) return;
+            var pd = PlayerData.Instance;
+            switch (trigger)
+            {
+                case "gachaPull": router.OpenGacha(); break;
+                case "petLevelUp": router.OpenCodex(); break;
+                case "shopBuy": router.OpenShop("shard"); break;
+                case "realmClear":
+                    if (pd.IsFeatureUnlocked("realm")) router.OpenSecretRealm();
+                    else UiKit.ShowToast(pd.FeatureUnlockHint("realm"));
+                    break;
+                case "towerFloor":
+                    if (pd.IsFeatureUnlocked("tower")) router.OpenTower();
+                    else UiKit.ShowToast(pd.FeatureUnlockHint("tower"));
+                    break;
+                default:
+                    router.OpenHome();
+                    break;
+            }
+        }
+
+        // ═══════════ 4. 仙灵荣光榜（旗舰全屏 Style A 四榜大厅：通天塔/主线/战力/图鉴） ═══════════
+
+        private static void BuildRank(RectTransform root, IAppRouter router, Action close)
+        {
+            RankHallView.Open(root, router, close);
+        }
+
+        // ═══════════ 5. 体力不足（1:1 复刻 StaminaPanel.ts） ═══════════
+
+        private static void BuildStamina(RectTransform root, IAppRouter router, int needCost, Action close, Action rebuild)
+        {
+            var pd = PlayerData.Instance;
+            var s = BalanceDatabase.Instance.Root.Economy.Stamina;
+            int cur = pd.Stamina;
+            int max = pd.StaminaCap;
+            int shortfall = Mathf.Max(0, needCost - cur);
+            // 标题与真实状态一致：不足时显示「体力不足」，够开战/日常查看时显示「体力恢复」
+            string modalTitle = shortfall > 0 ? "体力不足" : "体力恢复";
+            var crt = CreateModalShell(root, modalTitle, 806f, 760f, close);
+            float ratio = max > 0 ? Mathf.Clamp01((float)cur / max) : 0f;
+
+            // 仙桃图标 + 当前(58px) / 上限(38px 弱化) + 差额提示（无需求时垂直居中）
+            var icon = UiKit.CreateSpriteImage("StamIc", crt, "images/ui/icon/currency_stamina.png", preserveAspect: true);
+            UiKit.AnchorTop((RectTransform)icon.transform, 134f, 104f, 104f, -126f);
+
+            var stockTxt = UiKit.CreateText(
+                "Stock", crt,
+                $"{cur}<size=38><color=#7A6A52> / {max}</color></size>",
+                58, UiTheme.TextMain, TextAnchor.MiddleLeft, true, false);
+            stockTxt.supportRichText = true;
+            UiKit.AnchorTop((RectTransform)stockTxt.transform, needCost > 0 ? 132f : 152f, 340f, 68f, 108f);
+
+            if (needCost > 0)
+            {
+                var needTxt = UiKit.CreateText("Need", crt, shortfall > 0 ? $"本关还需 {shortfall} 点" : "体力已够开战", 24,
+                    shortfall > 0 ? UiTheme.Hex(0xC45A2A) : UiTheme.Hex(0x3D9A5C), TextAnchor.MiddleLeft, false, true);
+                UiKit.AnchorTop((RectTransform)needTxt.transform, 202f, 340f, 36f, 108f);
+            }
+
+            // 雕花进度条（progress_frame.png）
+            var bar = UiKit.CreateFramedProgressBar("StamBar", crt, 668f, 52f, ratio,
+                shortfall > 0 ? UiTheme.Gold : UiTheme.Hex(0x5CBF4A), out _);
+            UiKit.AnchorTop(bar, 258f, 668f, 52f);
+
+            // 三行恢复信息卡（恢复节奏 / 下一点 / 全部回满）
+            var infoCard = UiKit.CreateRoundedPanel("InfoCard", crt, UiTheme.Hex(0xFFF8EC), UiTheme.PanelBorderSoft, 22, 2.4f);
+            var icrt = UiKit.AnchorTop((RectTransform)infoCard.transform, 336f, 702f, 168f);
+
+            int mins = Mathf.RoundToInt(s.RegenSeconds / 60f);
+            string[] labels = { "恢复节奏", "下一点", "全部回满" };
+            string[] vals =
+            {
+                $"每 {mins} 分钟 +1",
+                cur >= max ? "已满" : FormatCountdownMs(pd.MsToNextStamina),
+                cur >= max ? "—" : $"约 {FormatCountdownMs(pd.MsToFullStamina)}",
+            };
+            for (int i = 0; i < 3; i++)
+            {
+                float ry = 22f + i * 44f;
+                var l = UiKit.CreateText($"L_{i}", icrt, labels[i], 25, UiTheme.TextSub, TextAnchor.MiddleLeft, false, true);
+                UiKit.AnchorTopLeft((RectTransform)l.transform, 34f, ry, 240f, 36f);
+                Color vc = (i == 1 && cur >= max) ? UiTheme.Hex(0x3D9A5C) : (i == 1 ? UiTheme.TextTitle : UiTheme.TextMain);
+                var v = UiKit.CreateText($"V_{i}", icrt, vals[i], 25, vc, TextAnchor.MiddleRight, false, true);
+                UiKit.AnchorTopRight((RectTransform)v.transform, 34f, ry, 340f, 36f);
+            }
+
+            // 底部双行绿钮 CTA
+            int adLeft = pd.AdRemainingToday("stamina_refill");
+            var adBtn = UiKit.CreateActionButton(
+                "AdStam", crt,
+                adLeft > 0 ? $"看广告 +{s.AdRefill} 体力" : "今日次数已用完",
+                adLeft > 0 ? $"今日剩 {adLeft} 次" : "等待恢复或明天再来",
+                576f, 120f, adLeft > 0 ? "success" : "cream",
+                async () =>
+                {
+                    if (adLeft <= 0) { UiKit.ShowToast("今日看广告补体次数已用完，等待恢复或明天再来"); return; }
+                    var extra = new Dictionary<string, object> { ["cost"] = needCost };
+                    bool ok = await PlatformService.ShowPlacementRewardedAdAsync("stamina_refill", extra);
+                    if (root == null) return;
+                    if (!ok) { UiKit.ShowToast("广告未看完"); return; }
+                    if (!pd.ConsumeAdUsage("stamina_refill")) { UiKit.ShowToast("今日补体次数已用完"); return; }
+                    pd.AddStamina(s.AdRefill);
+                    AudioManager.PlaySfx("reward_get", 0.85f);
+                    UiKit.ShowToast($"体力 +{s.AdRefill}");
+                    if (needCost > 0 && pd.HasStamina(needCost)) close();
+                    else rebuild();
+                },
+                enabled: adLeft > 0, fontSize: 36);
+            UiKit.AnchorBottom((RectTransform)adBtn.transform, 48f, 576f, 120f);
+        }
+
+        // ═══════════ 6. 货币/体力获取途径（1:1 复刻 CurrencySourcePanel.ts） ═══════════
+
+        private static void BuildCurrencySource(RectTransform root, IAppRouter router, string kind, Action close)
+        {
+            var sCfg = BalanceDatabase.Instance.Root.Economy.Stamina;
+            string title = kind == "stamina" ? "体力获取" : (kind == "coin" ? "灵宠币获取" : "灵玉获取");
+            var sources = new List<(string title, string hint, string icon, string btnLabel, bool isSuccess, Action go)>();
+
+            if (kind == "stamina")
+            {
+                int mins = Mathf.RoundToInt(sCfg.RegenSeconds / 60f);
+                sources.Add(("看广告回体", $"每次恢复 {sCfg.AdRefill} 点，有每日次数", "images/ui/icon/currency_stamina.png", "回体", true, () => { close(); router.OpenOverlay(OverlayKind.Stamina, "0"); }));
+                sources.Add(("自然恢复", $"每 {mins} 分钟恢复 1 点，满瓶即停", "images/ui/icon/currency_stamina.png", null, false, null));
+                sources.Add(("每日签到", "签到常附带体力补给", "images/ui/icon/rail_checkin.png", "前往", false, () => { close(); router.OpenOverlay(OverlayKind.Checkin); }));
+                sources.Add(("每日任务", "部分任务与活跃宝箱会给体力", "images/ui/icon/rail_daily.png", "前往", false, () => { close(); router.OpenOverlay(OverlayKind.DailyQuest); }));
+            }
+            else if (kind == "coin")
+            {
+                sources.Add(("主线闯关", "每关通关都掉灵宠币，主力来源", "images/ui/icon/nav_home.png", "前往", false, () => { close(); router.OpenHome(); }));
+                sources.Add(("每日任务", "日常与活跃宝箱会发灵宠币", "images/ui/icon/rail_daily.png", "前往", false, () => { close(); router.OpenOverlay(OverlayKind.DailyQuest); }));
+                sources.Add(("每日签到", "连续签到发放灵宠币", "images/ui/icon/rail_checkin.png", "前往", false, () => { close(); router.OpenOverlay(OverlayKind.Checkin); }));
+                sources.Add(("秘境探索", "通关额外掉落灵宠币", "images/ui/icon/nav_realm.png", "前往", false, () => { close(); if (PlayerData.Instance.IsFeatureUnlocked("realm")) router.OpenSecretRealm(); else UiKit.ShowToast(PlayerData.Instance.FeatureUnlockHint("realm")); }));
+                sources.Add(("通天塔", "爬塔得印记，商店印记页可兑灵宠币", "images/ui/icon/rail_tower.png", "前往", false, () => { close(); if (PlayerData.Instance.IsFeatureUnlocked("tower")) router.OpenTower(); else UiKit.ShowToast(PlayerData.Instance.FeatureUnlockHint("tower")); }));
+            }
+            else
+            {
+                sources.Add(("主线闯关", "关卡首通得灵玉，Boss 关更多", "images/ui/icon/nav_home.png", "前往", false, () => { close(); router.OpenHome(); }));
+                sources.Add(("每日任务", "完成日常可领灵玉，活跃度宝箱也有", "images/ui/icon/rail_daily.png", "前往", false, () => { close(); router.OpenOverlay(OverlayKind.DailyQuest); }));
+                sources.Add(("每日签到", "连续签到发放灵玉与十连券", "images/ui/icon/rail_checkin.png", "前往", false, () => { close(); router.OpenOverlay(OverlayKind.Checkin); }));
+                sources.Add(("灵宠图鉴", "收集灵宠可领图鉴灵玉奖励", "images/ui/icon/nav_pet.png", "前往", false, () => { close(); router.OpenCodex(); }));
+                sources.Add(("秘境探索", "通关额外掉落灵玉，难度越高越多", "images/ui/icon/nav_realm.png", "前往", false, () => { close(); if (PlayerData.Instance.IsFeatureUnlocked("realm")) router.OpenSecretRealm(); else UiKit.ShowToast(PlayerData.Instance.FeatureUnlockHint("realm")); }));
+                sources.Add(("通天塔", "里程碑给灵玉，印记也可在商店兑换", "images/ui/icon/rail_tower.png", "前往", false, () => { close(); if (PlayerData.Instance.IsFeatureUnlocked("tower")) router.OpenTower(); else UiKit.ShowToast(PlayerData.Instance.FeatureUnlockHint("tower")); }));
+            }
+
+            const float rowH = 122f;
+            const float rowGap = 12f;
+            float panelH = 148f + sources.Count * (rowH + rowGap) + 32f;
+            var crt = CreateModalShell(root, title, 864f, panelH, close);
+
+            for (int i = 0; i < sources.Count; i++)
+            {
+                var src = sources[i];
+                var row = UiKit.CreateRoundedPanel($"Src_{i}", crt, UiTheme.Hex(0xF7F3E9), UiTheme.PanelBorderSoft, 18, 2.2f);
+                var rrt = UiKit.AnchorTop((RectTransform)row.transform, 134f + i * (rowH + rowGap), 792f, rowH);
+
+                var ic = UiKit.CreateSpriteImage("Ic", rrt, src.icon, preserveAspect: true);
+                UiKit.AnchorTopLeft((RectTransform)ic.transform, 20f, 27f, 68f, 68f);
+
+                var t = UiKit.CreateText("T", rrt, src.title, 28, UiTheme.TextMain, TextAnchor.MiddleLeft, true, false);
+                UiKit.AnchorTopLeft((RectTransform)t.transform, 106f, 14f, 470f, 38f);
+                var h = UiKit.CreateText("H", rrt, src.hint, 21, UiTheme.TextSub, TextAnchor.UpperLeft, false, true);
+                UiKit.AnchorTopLeft((RectTransform)h.transform, 106f, 56f, 480f, 56f);
+
+                if (src.go != null)
+                {
+                    var btn = UiKit.CreateActionButton("Go", rrt, src.btnLabel ?? "前往", null, 158f, 68f, src.isSuccess ? "success" : "cream", src.go, fontSize: 28);
+                    UiKit.AnchorTopRight((RectTransform)btn.transform, 18f, 27f, 158f, 68f);
+                }
+                else
+                {
+                    var auto = UiKit.CreateText("Auto", rrt, "自动", 24, UiTheme.TextSub, TextAnchor.MiddleCenter, false, true);
+                    UiKit.AnchorTopRight((RectTransform)auto.transform, 18f, 37f, 158f, 46f);
+                }
+            }
+        }
+
+        // ═══════════ 7. GM 调试面板（1:1 复刻 GMPanel.ts 深蓝滚动版 + 跳关测试卡） ═══════════
+
+        private static void BuildGm(
+            RectTransform root,
+            IAppRouter router,
+            Action close,
+            Func<int> getChapter, Action<int> setChapter,
+            Func<int> getIndex, Action<int> setIndex,
+            Func<(string text, bool warn)> getResult, Action<string, bool> setResult,
+            Action rebuild)
+        {
+            Color bg = UiTheme.Hex(0x1A1D33);
+            Color stroke = UiTheme.Hex(0x3D4D73);
+            Color titleCol = UiTheme.Hex(0xE8ECF4);
+            Color mutedCol = UiTheme.Hex(0x7A8699);
+            Color groupCol = UiTheme.Hex(0x9AACBF);
+            Color btnFill = UiTheme.Hex(0x2A314F);
+            Color btnStroke = UiTheme.Hex(0x455078);
+            Color accent = UiTheme.Hex(0x5EB8D4);
+            Color accentFill = UiTheme.Hex(0x2A4A5C);
+            Color okCol = UiTheme.Hex(0x6BC9A6);
+            Color okFill = UiTheme.Hex(0x24483C);
+            Color warnCol = UiTheme.Hex(0xFFB347);
+            Color chipFill = UiTheme.Hex(0x343C5C);
+
+            var card = UiKit.CreateRoundedPanel("GmCard", root, bg, stroke, 26, 3f, raycast: true);
+            var crt = UiKit.AnchorCenter((RectTransform)card.transform, 0f, 0f, 960f, 1460f);
+
+            var title = UiKit.CreateText("Title", crt, "GM 调试", 38, titleCol, TextAnchor.MiddleLeft, true, false);
+            UiKit.AnchorTopLeft((RectTransform)title.transform, 28f, 20f, 320f, 52f);
+
+            var closeBtn = UiKit.CreateButton("CloseGm", crt, "关闭", new Color(0, 0, 0, 0), accent, 30, close, addLabelOutline: false);
+            UiKit.AnchorTopRight((RectTransform)closeBtn.transform, 24f, 18f, 120f, 56f);
+
+            var sub = UiKit.CreateText("Sub", crt, $"授权来源：{GameManageService.Instance.GmSourceSummary} · 真机默认关闭", 22, mutedCol, TextAnchor.MiddleLeft, false, true);
+            UiKit.AnchorTopLeft((RectTransform)sub.transform, 28f, 76f, 880f, 34f);
+
+            var (sr, scrollRt, contentRt) = UiKit.CreateVerticalScrollView(
+                "GmScroll", crt, 24f, 92f, 24f, 122f, spacing: 14f, padding: new RectOffset(6, 6, 6, 20));
+
+            var pd = PlayerData.Instance;
+            var db = BalanceDatabase.Instance;
+            int maxChapters = Mathf.Max(1, db.Chapters.Count);
+
+            // ── 跳关测试卡片 ──
+            var jumpCard = UiKit.CreateRoundedPanel("JumpCard", contentRt, UiTheme.Hex(0x222742), btnStroke, 18, 2.2f);
+            UiKit.SetLayoutHeight(jumpCard, 430f);
+            var jrt = (RectTransform)jumpCard.transform;
+
+            var jTitle = UiKit.CreateText("JTitle", jrt, "跳关测试", 28, titleCol, TextAnchor.MiddleLeft, true, false);
+            UiKit.AnchorTopLeft((RectTransform)jTitle.transform, 20f, 14f, 280f, 38f);
+
+            int curCh = Mathf.Clamp(getChapter(), 1, maxChapters);
+            int curIdx = Mathf.Clamp(getIndex(), 1, 8);
+            string targetStageId = $"{curCh}-{curIdx}";
+            var targetStage = db.GetStage(targetStageId);
+            string stageTitle = targetStage != null ? $"{targetStageId} {targetStage.Name}" : targetStageId;
+            var jTarget = UiKit.CreateText("JTarget", jrt, $"目标关卡：{stageTitle}", 23, accent, TextAnchor.MiddleLeft, false, true);
+            UiKit.AnchorTopLeft((RectTransform)jTarget.transform, 20f, 56f, 840f, 34f);
+
+            // 章 / 关步进器
+            BuildGmStepper(jrt, 20f, 102f, 412f, $"第 {curCh} 章", chipFill, titleCol,
+                () => { setChapter(curCh > 1 ? curCh - 1 : maxChapters); rebuild(); },
+                () => { setChapter(curCh < maxChapters ? curCh + 1 : 1); rebuild(); });
+            BuildGmStepper(jrt, 452f, 102f, 412f, $"第 {curIdx} 关", chipFill, titleCol,
+                () => { setIndex(curIdx > 1 ? curIdx - 1 : 8); rebuild(); },
+                () => { setIndex(curIdx < 8 ? curIdx + 1 : 1); rebuild(); });
+
+            // 快跳预设 [1, 4, 8, 12, 16]
+            int[] presets = { 1, 4, 8, 12, 16 };
+            float chipW = (844f - 10f * 4f) / 5f;
+            for (int p = 0; p < presets.Length; p++)
+            {
+                int pch = Mathf.Min(presets[p], maxChapters);
+                bool activePreset = curCh == pch;
+                var pb = UiKit.CreateButton($"Pre_{pch}", jrt, $"第{pch}章",
+                    activePreset ? UiTheme.Hex(0x3D6A80) : chipFill,
+                    titleCol, 22, () =>
+                    {
+                        setChapter(pch);
+                        setIndex(1);
+                        pd.GmUnlockToStage(pch, 1);
+                        setResult($"已解锁到第 {pch}-1 关", false);
+                        rebuild();
+                    }, cornerRadius: 12, addLabelOutline: false);
+                UiKit.AnchorTopLeft((RectTransform)pb.transform, 20f + p * (chipW + 10f), 174f, chipW, 56f);
+            }
+
+            // 解锁到此关 / 进入此关开战 / 重置引导
+            var unlockBtn = UiKit.CreateButton("UnlockToBtn", jrt, "解锁到此关", accentFill, accent, 25, () =>
+            {
+                pd.GmUnlockToStage(curCh, curIdx);
+                setResult($"已解锁到 {stageTitle}", false);
+                rebuild();
+            }, cornerRadius: 14, addLabelOutline: false);
+            UiKit.AnchorTopLeft((RectTransform)unlockBtn.transform, 20f, 246f, 412f, 68f);
+
+            var enterBtn = UiKit.CreateButton("EnterStageBtn", jrt, "进入此关开战", okFill, okCol, 25, () =>
+            {
+                pd.GmUnlockToStage(curCh, curIdx);
+                close();
+                router.OpenTeam(targetStageId);
+            }, cornerRadius: 14, addLabelOutline: false);
+            UiKit.AnchorTopLeft((RectTransform)enterBtn.transform, 452f, 246f, 412f, 68f);
+
+            var resetTutBtn = UiKit.CreateButton("ResetTutBtn", jrt, "重置引导", chipFill, titleCol, 24, () =>
+            {
+                pd.GmResetTutorials();
+                setResult("已重置全部新手引导标记", false);
+                rebuild();
+            }, cornerRadius: 14, addLabelOutline: false);
+            UiKit.AnchorTopLeft((RectTransform)resetTutBtn.transform, 20f, 330f, 412f, 64f);
+
+            var jumpHomeBtn = UiKit.CreateButton("JumpHomeBtn", jrt, "切主线看本章", chipFill, accent, 24, () =>
+            {
+                pd.GmUnlockToStage(curCh, curIdx);
+                close();
+                router.OpenHome(curCh);
+            }, cornerRadius: 14, addLabelOutline: false);
+            UiKit.AnchorTopLeft((RectTransform)jumpHomeBtn.transform, 452f, 330f, 412f, 64f);
+
+            // ── 分组命令按钮 ──
+            var groups = new (string name, (string title, string desc, Action fn, bool closeAfter)[] cmds)[]
+            {
+                ("资源补给", new (string, string, Action, bool)[]
+                {
+                    ("发放测试大礼包", "+5000 灵宠币 · +3000 灵玉 · +5万经验 · +10 十连券 · +500 印记 · +200 体力", () =>
+                    {
+                        pd.GmGrantResources(5000, 3000, 50000, 150, 10, 500, 200);
+                        setResult("测试大礼包已到账！", false);
+                    }, false),
+                    ("补满体力 + 1000 灵玉", "快速测试开战与抽卡流程", () =>
+                    {
+                        pd.GmGrantResources(0, 1000, 0, 0, 0, 0, 100);
+                        setResult("已发放 100 体力 + 1000 灵玉", false);
+                    }, false),
+                }),
+                ("进度与图鉴", new (string, string, Action, bool)[]
+                {
+                    ("三星通关第 1 章", "解锁五行秘境、通天塔与精英模式", () =>
+                    {
+                        pd.GmUnlockAllChaptersUpTo(2);
+                        setResult("已三星通关第 1 章，全玩法解锁！", false);
+                    }, false),
+                    ("解锁全部 16 章地图", "主线全部关卡三星通关", () =>
+                    {
+                        pd.GmUnlockAllChaptersUpTo(maxChapters + 1);
+                        setResult($"已解锁全部 {maxChapters} 章地图！", false);
+                    }, false),
+                    ("解锁全部 100 只灵宠", "全图鉴收录（Lv.10 ★2 + 30 碎片）", () =>
+                    {
+                        pd.GmUnlockAllPets();
+                        setResult("全部 100 只灵宠已收录！", false);
+                    }, false),
+                }),
+                ("存档重置", new (string, string, Action, bool)[]
+                {
+                    ("一键清档（本地+云端重置为新手号）", "高危：需二次确认，彻底清空本地双槽、云端存档与排行记录", () =>
+                    {
+                        if (!PlatformService.IsGmAllowed || !GameManageService.Instance.HasPermission("wipe"))
+                        {
+                            setResult("当前 GM 角色缺少 wipe 清档权限", true);
+                            UiKit.ShowToast("当前角色无清档权限");
+                            rebuild();
+                            return;
+                        }
+                        ShowGmWipeConfirmModal(root, router, close, rebuild, setResult);
+                    }, false),
+                }),
+            };
+
+            for (int g = 0; g < groups.Length; g++)
+            {
+                var grp = groups[g];
+                var gLbl = UiKit.CreateText($"Grp_{g}", contentRt, grp.name, 24, groupCol, TextAnchor.MiddleLeft, true, false);
+                UiKit.SetLayoutHeight(gLbl, 38f);
+
+                for (int c = 0; c < grp.cmds.Length; c++)
+                {
+                    var cmd = grp.cmds[c];
+                    var row = UiKit.CreateRoundedPanel($"Cmd_{g}_{c}", contentRt, btnFill, btnStroke, 14, 2f, raycast: true);
+                    UiKit.SetLayoutHeight(row, 96f);
+                    var rrt = (RectTransform)row.transform;
+
+                    var ct = UiKit.CreateText("T", rrt, cmd.title, 26, titleCol, TextAnchor.MiddleLeft, true, false);
+                    UiKit.AnchorTopLeft((RectTransform)ct.transform, 20f, 12f, 840f, 36f);
+                    var cd = UiKit.CreateText("D", rrt, cmd.desc, 20, UiTheme.Hex(0x8A93A8), TextAnchor.MiddleLeft, false, true);
+                    UiKit.AnchorBottomLeft((RectTransform)cd.transform, 20f, 12f, 840f, 34f);
+
+                    var captured = cmd;
+                    UiKit.AttachScrollSafeClick(row.gameObject, () =>
+                    {
+                        captured.fn();
+                        if (captured.closeAfter) close();
+                        else rebuild();
+                    }, pressScale: true);
+                }
+            }
+
+            UiKit.FinalizeScrollLayout(sr, snapToTop: true);
+
+            // 底部执行结果反馈栏
+            var (resText, resWarn) = getResult();
+            var footer = UiKit.CreateText("GmResult", crt, resText, 23, resWarn ? warnCol : okCol, TextAnchor.MiddleLeft, false, true);
+            UiKit.AnchorBottomLeft((RectTransform)footer.transform, 28f, 22f, 904f, 52f);
+        }
+
+        private static void BuildGmStepper(
+            RectTransform parent, float x, float y, float w, string label,
+            Color fill, Color txtCol, Action onMinus, Action onPlus)
+        {
+            var box = UiKit.CreateRoundedPanel($"Step_{label}", parent, fill, UiTheme.Hex(0x455078), 14, 1.8f);
+            var brt = UiKit.AnchorTopLeft((RectTransform)box.transform, x, y, w, 68f);
+
+            var minus = UiKit.CreateButton("Minus", brt, "−", UiTheme.Hex(0x2A314F), txtCol, 34, onMinus, cornerRadius: 12, addLabelOutline: false);
+            UiKit.AnchorTopLeft((RectTransform)minus.transform, 6f, 5f, 78f, 58f);
+
+            var lbl = UiKit.CreateText("Lbl", brt, label, 25, txtCol, TextAnchor.MiddleCenter, true, false);
+            UiKit.Stretch((RectTransform)lbl.transform, 88, 4, 88, 4);
+
+            var plus = UiKit.CreateButton("Plus", brt, "+", UiTheme.Hex(0x2A314F), txtCol, 34, onPlus, cornerRadius: 12, addLabelOutline: false);
+            UiKit.AnchorTopRight((RectTransform)plus.transform, 6f, 5f, 78f, 58f);
+        }
+
+        private static void ShowGmWipeConfirmModal(
+            RectTransform root,
+            IAppRouter router,
+            Action closeGm,
+            Action rebuildGm,
+            Action<string, bool> setResult)
+        {
+            if (root == null) return;
+            var modal = new GameObject("GmWipeConfirm", typeof(RectTransform));
+            modal.transform.SetParent(root, false);
+            var mrt = (RectTransform)modal.transform;
+            UiKit.Stretch(mrt);
+
+            bool busy = false;
+            var scrim = UiKit.CreateButton("Scrim", mrt, "", new Color(0.03f, 0.04f, 0.08f, 0.72f), Color.white, 24, () =>
+            {
+                if (!busy && modal != null) UnityEngine.Object.Destroy(modal);
+            });
+            UiKit.Stretch((RectTransform)scrim.transform);
+
+            var card = UiKit.CreateRoundedPanel("ConfirmCard", mrt, UiTheme.Hex(0x1A1D33), UiTheme.Hex(0xD9534F), 24, 3f, raycast: true);
+            var crt = UiKit.AnchorCenter((RectTransform)card.transform, 0f, 0f, 800f, 470f);
+
+            var title = UiKit.CreateText("Title", crt, GameManageClient.StandardWipeConfirmTitle, 38, UiTheme.Hex(0xFFE0B2), TextAnchor.MiddleCenter, true, false);
+            UiKit.AnchorTop((RectTransform)title.transform, 34f, 720f, 52f);
+
+            var body = UiKit.CreateText("Body", crt, GameManageClient.StandardWipeConfirmBody, 25, UiTheme.Hex(0xDCE4F2), TextAnchor.MiddleCenter, false, true);
+            UiKit.AnchorTop((RectTransform)body.transform, 108f, 710f, 190f);
+
+            Button cancelBtn = null;
+            Button confirmBtn = null;
+
+            cancelBtn = UiKit.CreateButton("Cancel", crt, "取消", UiTheme.Hex(0x343C5C), UiTheme.Hex(0xE8ECF4), 28, () =>
+            {
+                if (!busy && modal != null) UnityEngine.Object.Destroy(modal);
+            }, cornerRadius: 16, addLabelOutline: false);
+            UiKit.AnchorBottom((RectTransform)cancelBtn.transform, 36f, 320f, 88f, -180f);
+
+            confirmBtn = UiKit.CreateButton("ConfirmWipe", crt, "确认彻底清档", UiTheme.Hex(0xB83834), Color.white, 28, async () =>
+            {
+                if (busy) return;
+                busy = true;
+                if (cancelBtn != null) cancelBtn.interactable = false;
+                if (confirmBtn != null)
+                {
+                    confirmBtn.interactable = false;
+                    var lbl = confirmBtn.GetComponentInChildren<Text>();
+                    if (lbl != null) lbl.text = "清档中...";
+                }
+
+                var res = await PlayerData.Instance.GmWipeSaveAsync();
+                if (modal != null) UnityEngine.Object.Destroy(modal);
+                if (root == null) return;
+
+                if (res.Ok)
+                {
+                    UiKit.ShowToast(res.Message);
+                    closeGm?.Invoke();
+                    router?.OpenHome(1);
+                }
+                else
+                {
+                    setResult?.Invoke(res.Message, true);
+                    UiKit.ShowToast(res.Message);
+                    rebuildGm?.Invoke();
+                }
+            }, cornerRadius: 16, addLabelOutline: false);
+            UiKit.AnchorBottom((RectTransform)confirmBtn.transform, 36f, 340f, 88f, 180f);
+        }
+
+        // ═══════════ 8. 侧边栏复访奖励（1:1 复刻 SidebarPanel.ts 合规逻辑 + 30 灵玉） ═══════════
+
+        private static void BuildSidebar(RectTransform root, IAppRouter router, Action close, Action rebuild)
+        {
+            var crt = CreateModalShell(root, "侧边栏复访奖励", 840f, 560f, close, plaqueTopOffset: -42f);
+            var pd = PlayerData.Instance;
+            int reward = pd.SidebarLingyuReward;
+            bool claimed = pd.SidebarRewardClaimedToday;
+            bool fromSidebar = PlatformService.IsLaunchedFromSidebar();
+            bool canClaim = fromSidebar && !claimed;
+            string host = PlatformService.Platform == MinigamePlatform.Kuaishou ? "快手" : "抖音";
+
+            string bodyStr;
+            if (canClaim)
+            {
+                bodyStr = $"你从侧边栏进入了游戏！\n\n每日复访奖励：灵玉 +{reward}";
+            }
+            else if (claimed)
+            {
+                bodyStr = $"今日奖励已领取，明天再来吧~\n\n每天从{host}首页侧边栏进入游戏，\n即可领取灵玉 +{reward}。";
+            }
+            else
+            {
+                bodyStr = $"1. 点击下方按钮前往{host}首页侧边栏\n2. 在侧边栏找到本游戏并进入\n3. 返回后即可领取灵玉 +{reward}";
+            }
+
+            var body = UiKit.CreateText("Body", crt, bodyStr, 27, UiTheme.TextMain, TextAnchor.MiddleLeft, false, true);
+            UiKit.AnchorTop((RectTransform)body.transform, 144f, 680f, 210f);
+
+            if (canClaim)
+            {
+                var btn = UiKit.CreateActionButton("SidebarCta", crt, "领取奖励", null, 420f, 102f, "success", () =>
+                {
+                    if (pd.ClaimSidebarReward())
+                    {
+                        AudioManager.PlaySfx("reward_get", 0.85f);
+                        PlatformService.VibrateShort("light");
+                        UiKit.ShowToast($"灵玉 +{reward}");
+                        rebuild();
+                    }
+                }, fontSize: 34);
+                UiKit.AnchorBottom((RectTransform)btn.transform, 48f, 420f, 102f);
+            }
+            else if (!claimed)
+            {
+                var goBtn = UiKit.CreateActionButton("SidebarGo", crt, "去首页侧边栏", null, 440f, 102f, "gold", () =>
+                {
+                    PlatformService.NavigateToSidebar(
+                        onOk: () => close(),
+                        onFail: msg =>
+                        {
+                            if (!string.IsNullOrEmpty(msg) && msg.Contains("-20041"))
+                                UiKit.ShowToast("今天打开侧边栏的次数到了，明天再来");
+                            else
+                                UiKit.ShowToast("暂时无法打开侧边栏，请稍后再试");
+                            close();
+                        });
+                }, fontSize: 34);
+                UiKit.AnchorBottom((RectTransform)goBtn.transform, 48f, 440f, 102f);
+            }
+        }
+
+        // ═══════════ 9. 添加到桌面引导（1:1 复刻 DesktopShortcutPanel.ts） ═══════════
+
+        private static void BuildDesktopShortcut(RectTransform root, Action close)
+        {
+            var crt = CreateModalShell(root, "添加到桌面", 840f, 510f, close, plaqueTopOffset: -42f);
+            string host = PlatformService.Platform == MinigamePlatform.Kuaishou ? "快手" : "抖音";
+            bool added = PlatformService.IsDesktopShortcutAdded();
+            bool available = PlatformService.IsDesktopShortcutAvailable();
+
+            string bodyStr = added
+                ? "桌面快捷方式已添加。\n\n下次可直接从手机桌面图标进入游戏。"
+                : (available
+                    ? "将「灵宠消消塔」添加到手机桌面，\n下次可从桌面图标快速进入游戏。"
+                    : $"将「灵宠消消塔」添加到手机桌面，\n下次可从桌面图标快速进入游戏。\n\n（当前为预览环境，真机{host}可添加）");
+
+            var body = UiKit.CreateText("Body", crt, bodyStr, 27, UiTheme.TextMain, TextAnchor.MiddleCenter, false, true);
+            UiKit.AnchorTop((RectTransform)body.transform, 146f, 700f, 186f);
+
+            if (!added)
+            {
+                var btn = UiKit.CreateActionButton(
+                    "DesktopCta", crt,
+                    available ? "立即添加" : "预览 · 知道了",
+                    null, 420f, 98f, "success",
+                    () =>
+                    {
+                        if (!available) { close(); return; }
+                        PlatformService.AddDesktopShortcut(
+                            onOk: () =>
+                            {
+                                UiKit.ShowToast("已添加到桌面");
+                                close();
+                            },
+                            onFail: msg =>
+                            {
+                                UiKit.ShowToast(!string.IsNullOrEmpty(msg) && msg.Contains("cancel") ? "已取消" : "添加失败，请稍后重试");
+                                close();
+                            });
+                    },
+                    fontSize: 32);
+                UiKit.AnchorBottom((RectTransform)btn.transform, 46f, 420f, 98f);
+            }
+        }
+
+        // ═══════════ 10. 章节通关宝箱总览弹窗（Style A 青玉鎏金 · 宝箱内容全景 + 逐项已获得标识） ═══════════
+
+        private static void BuildChapterReward(RectTransform root, IAppRouter router, int chapter, Action close)
+        {
+            var db = BalanceDatabase.Instance;
+            var pd = PlayerData.Instance;
+            var stages = db.GetStagesOfChapter(chapter);
+            string petId = db.GetChapterRewardPet(chapter);
+            var pet = db.GetPet(petId);
+            string chapterName = db.GetChapterName(chapter);
+
+            int totalStages = stages.Count;
+            int cleared = 0;
+            int earnedStars = 0;
+            int maxStars = totalStages * 3;
+            int totalLingyu = 0;
+            int earnedLingyu = 0;
+            int totalCoins = 0;
+            int earnedCoins = 0;
+            int totalExp = 0;
+            int earnedExp = 0;
+            bool bossCleared = false;
+            StageDef bossStage = null;
+            StageDef nextTargetStage = null;
+
+            for (int i = 0; i < totalStages; i++)
+            {
+                var st = stages[i];
+                int stStars = pd.StarsOf(st.Id);
+                bool stCleared = stStars > 0;
+                if (stCleared)
+                {
+                    cleared++;
+                    earnedStars += stStars;
+                }
+                else if (nextTargetStage == null && pd.IsUnlocked(st))
+                {
+                    nextTargetStage = st;
+                }
+
+                if (st.IsBoss || i == totalStages - 1)
+                {
+                    bossStage = st;
+                    if (stCleared) bossCleared = true;
+                }
+
+                int stLingyu = st.IsBoss
+                    ? db.Root.Economy.Milestone.BossFirstClearLingyu
+                    : db.Root.Economy.Milestone.FirstClearLingyu;
+                int stCoins3 = Formulas.StageCoinReward(st.EffectiveChapter, 3, st.Type, db);
+                int stExp3 = Formulas.StageDrops(st.DropTableId, st.EffectiveChapter, 3, st.Type, db).Exp;
+                totalLingyu += stLingyu;
+                totalCoins += stCoins3;
+                totalExp += stExp3;
+                if (stCleared)
+                {
+                    earnedLingyu += stLingyu;
+                    earnedCoins += Formulas.StageCoinReward(st.EffectiveChapter, stStars, st.Type, db);
+                    earnedExp += Formulas.StageDrops(st.DropTableId, st.EffectiveChapter, stStars, st.Type, db).Exp;
+                }
+            }
+
+            bool allCleared = totalStages > 0 && cleared >= totalStages;
+            bool petOwned = pet != null && (pd.IsOwned(pet.Id) || bossCleared);
+            float ratio = totalStages > 0 ? Mathf.Clamp01((float)cleared / totalStages) : 0f;
+
+            var crt = CreateModalShell(
+                root,
+                $"第{chapter}章 · 通关宝箱",
+                920f,
+                1210f,
+                close,
+                bg: UiTheme.PanelBg,
+                border: UiTheme.ChampagneGold,
+                plaqueTopOffset: -52f);
+
+            var innerHairline = UiKit.CreateRoundedPanel("InnerRim", crt, Color.clear,
+                new Color(UiTheme.ChampagneGold.r, UiTheme.ChampagneGold.g, UiTheme.ChampagneGold.b, 0.34f), 26, 1.5f);
+            UiKit.Stretch((RectTransform)innerHairline.transform, 10, 10, 10, 10);
+
+            // ── 1. 顶部玄玉宝箱总览横幅（宝箱主视觉 + 全章通关进度 + 8 关里程碑珠串） ──
+            var banner = UiKit.CreateRoundedPanel(
+                "ChestBanner",
+                crt,
+                UiTheme.ObsidianBg,
+                allCleared ? UiTheme.JadeAccent : UiTheme.ChampagneGold,
+                24,
+                2.8f);
+            var brt = UiKit.AnchorTop((RectTransform)banner.transform, 114f, 848f, 198f);
+            UiKit.AddShadow(banner, new Color(0.03f, 0.08f, 0.11f, 0.36f), 0f, -5f);
+
+            // 左侧鎏金宝箱光环 + 宝箱插画
+            var chestHalo = UiKit.CreateImage("BannerChestHalo", brt,
+                allCleared ? new Color(0.32f, 0.88f, 0.70f, 0.45f) : new Color(0.96f, 0.80f, 0.42f, 0.56f));
+            chestHalo.sprite = UiSprites.SoftGoldHalo();
+            UiKit.AnchorTopLeft((RectTransform)chestHalo.transform, 8f, 10f, 178f, 178f);
+
+            var chestIllu = UiKit.CreateSpriteImage("BannerChestArt", brt, "subpackages/pkg-scene/images/ui/icon/quest_chest.png", preserveAspect: true);
+            UiKit.AnchorTopLeft((RectTransform)chestIllu.transform, 24f, 26f, 144f, 144f);
+
+            // 右侧章名 + 状态印章 + 星级说明 + 进度条 + 8 关里程碑珠串
+            string bannerTitle = !string.IsNullOrEmpty(chapterName) && chapterName.StartsWith("第", StringComparison.Ordinal)
+                ? chapterName
+                : $"第{chapter}章 · {chapterName}";
+            var chTitle = UiKit.CreateText("ChTitle", brt, bannerTitle, 32, UiTheme.PlaqueGoldText, TextAnchor.MiddleLeft, false, true);
+            UiKit.AnchorTopLeft((RectTransform)chTitle.transform, 190f, 18f, 420f, 40f);
+
+            var stPill = UiKit.CreatePill(
+                "StatusPill",
+                brt,
+                allCleared ? UiTheme.Hex(0x1B6D57, 0.98f) : UiTheme.Hex(0x0B1E24, 0.96f),
+                allCleared ? UiTheme.Hex(0x96F2D6) : UiTheme.ChampagneGold,
+                2.0f);
+            var sprt = UiKit.AnchorTopRight((RectTransform)stPill.transform, 22f, 18f, 206f, 40f);
+            var stTxt = UiKit.CreateText("ST", sprt,
+                allCleared ? "✓ 已全部获得" : $"通关 {cleared}/{totalStages} 关",
+                21,
+                allCleared ? UiTheme.Hex(0xFFFDF6) : UiTheme.PlaqueGoldText,
+                TextAnchor.MiddleCenter, false, true);
+            UiKit.Stretch((RectTransform)stTxt.transform, 6, 0, 6, 0);
+
+            var subLine = UiKit.CreateText("SubLine", brt,
+                $"通关本章关卡逐步解锁宝箱珍宝  ·  累计星级 {earnedStars}/{maxStars} ★",
+                21, UiTheme.Hex(0xC6DDD8), TextAnchor.MiddleLeft, false, true);
+            UiKit.AnchorTopLeft((RectTransform)subLine.transform, 190f, 64f, 636f, 30f);
+
+            const float progW = 630f;
+            var track = UiKit.CreatePill("ChestProgTrack", brt, UiTheme.Hex(0x071318, 0.96f), UiTheme.Hex(0x3D6A68, 0.78f), 1.4f);
+            var trt = UiKit.AnchorTopLeft((RectTransform)track.transform, 190f, 102f, progW, 18f);
+            if (ratio > 0.005f)
+            {
+                float fw = Mathf.Max(18f, progW * ratio);
+                var fill = UiKit.CreatePill("ChestProgFill", trt, allCleared ? UiTheme.ChampagneGold : UiTheme.Hex(0x3EC9A7), Color.clear, 0f);
+                var frt = (RectTransform)fill.transform;
+                frt.anchorMin = frt.anchorMax = new Vector2(0f, 0.5f);
+                frt.pivot = new Vector2(0f, 0.5f);
+                frt.anchoredPosition = Vector2.zero;
+                frt.sizeDelta = new Vector2(fw, 18f);
+            }
+
+            // 8 关里程碑进度珠串（一目了然看到哪一关已通关、哪一关是下一目标、第 8 关为首领大奖）
+            if (totalStages > 0)
+            {
+                const float trackStartX = 196f;
+                const float trackSpan = 616f;
+                float stepX = totalStages > 1 ? trackSpan / (totalStages - 1) : 0f;
+                var line = UiKit.CreateImage("BeadLine", brt, UiTheme.Hex(0x31545B, 0.85f));
+                UiKit.AnchorTopLeft((RectTransform)line.transform, trackStartX + 16f, 154f, trackSpan - 16f, 4f);
+
+                for (int i = 0; i < totalStages; i++)
+                {
+                    var st = stages[i];
+                    bool stCleared = pd.StarsOf(st.Id) > 0;
+                    bool isNext = nextTargetStage != null && nextTargetStage.Id == st.Id;
+                    bool isBoss = st.IsBoss || i == totalStages - 1;
+                    float sz = isBoss ? 40f : 34f;
+                    float bx = trackStartX + i * stepX - sz * 0.5f + 12f;
+                    float by = 156f - sz * 0.5f;
+
+                    Color bFill = stCleared ? UiTheme.Hex(0x24856B)
+                        : (isNext ? UiTheme.Hex(0xD8A23D)
+                        : (isBoss ? UiTheme.Hex(0x3D2618) : UiTheme.Hex(0x152B34)));
+                    Color bRim = stCleared ? UiTheme.Hex(0x98F2D6)
+                        : (isNext ? UiTheme.Hex(0xFFF2C2)
+                        : (isBoss ? UiTheme.ChampagneGold : UiTheme.Hex(0x496D74)));
+                    Color bTxtCol = stCleared ? UiTheme.Hex(0xFFFDF6)
+                        : (isNext ? UiTheme.Hex(0x2A1804)
+                        : (isBoss ? UiTheme.PlaqueGoldText : UiTheme.Hex(0xA6C0C4)));
+
+                    var bead = UiKit.CreateImage($"StageBead_{i + 1}", brt, Color.white);
+                    bead.sprite = UiSprites.Circle(bFill, bRim, isBoss || isNext ? 2.6f : 1.8f, 48);
+                    var beadRt = UiKit.AnchorTopLeft((RectTransform)bead.transform, bx, by, sz, sz);
+                    string bLbl = stCleared ? "✓" : (isBoss ? "首" : (i + 1).ToString());
+                    var bt = UiKit.CreateText("L", beadRt, bLbl, isBoss ? 19 : 18, bTxtCol, TextAnchor.MiddleCenter, false, true);
+                    UiKit.Stretch((RectTransform)bt.transform);
+                }
+            }
+
+            // ── 2. 宝箱镇箱大奖：本章首领灵宠（全身无裁切立绘 + 已获得印章 + 可选灵宠图鉴入口） ──
+            var grandHead = UiKit.CreateText("GrandHead", crt, "◆ 宝箱镇箱大奖 · 本章首领灵宠", 25, UiTheme.TextTitle, TextAnchor.MiddleLeft, false, true);
+            UiKit.AnchorTopLeft((RectTransform)grandHead.transform, 40f, 326f, 480f, 34f);
+
+            string bossTargetNote = bossStage != null
+                ? $"通关第 {chapter}-{bossStage.Index} 关首领收服"
+                : $"通关第 {chapter} 章首领收服";
+            var grandNote = UiKit.CreateText("GrandNote", crt, bossTargetNote, 21, UiTheme.TextSub, TextAnchor.MiddleRight, false, true);
+            UiKit.AnchorTopRight((RectTransform)grandNote.transform, 40f, 328f, 340f, 30f);
+
+            if (pet != null)
+            {
+                Color rarCol = UiTheme.RarityColor(pet.Rarity);
+                var grandCard = UiKit.CreateRoundedPanel(
+                    "GrandPetCard",
+                    crt,
+                    petOwned ? UiTheme.Hex(0xE8F3EC) : UiTheme.Hex(0xFAF6EB),
+                    petOwned ? UiTheme.Success : Color.Lerp(rarCol, UiTheme.ChampagneGold, 0.35f),
+                    22,
+                    3.0f);
+                var gcrt = UiKit.AnchorTop((RectTransform)grandCard.transform, 366f, 848f, 286f);
+                UiKit.AddShadow(grandCard, new Color(0.10f, 0.08f, 0.04f, 0.16f), 0f, -4f);
+
+                // 左侧玄玉描金立绘展台（246×246，完整呈现无裁切全身立绘）
+                var stageBox = UiKit.CreateRoundedPanel("PetStageBox", gcrt, UiTheme.Hex(0x12262E), UiTheme.ChampagneGold, 20, 2.5f);
+                var sbrt = UiKit.AnchorTopLeft((RectTransform)stageBox.transform, 20f, 20f, 246f, 246f);
+
+                var stageAura = UiKit.CreateImage("PetStageAura", sbrt, new Color(rarCol.r, rarCol.g, rarCol.b, 0.38f));
+                stageAura.sprite = UiSprites.SoftRadialAura();
+                UiKit.Stretch((RectTransform)stageAura.transform, 4, 4, 4, 4);
+
+                var fullBody = UiKit.CreateSpriteImage(
+                    "PetFullBody",
+                    sbrt,
+                    AssetLoader.PetShowcasePath(pet.Id, 1, pd.EquippedSkinOf(pet.Id)),
+                    preserveAspect: true);
+                UiKit.Stretch((RectTransform)fullBody.transform, 10, 10, 10, 10);
+
+                var rb = UiKit.CreateRarityBadge(sbrt, pet.Rarity, 52f);
+                UiKit.AnchorTopLeft(rb, 8f, 8f, rb.sizeDelta.x, rb.sizeDelta.y);
+
+                var elOrb = UiKit.CreateSpriteImage("ElOrb", sbrt, AssetLoader.OrbImagePath(pet.Element), preserveAspect: true);
+                UiKit.AnchorTopRight((RectTransform)elOrb.transform, 10f, 10f, 42f, 42f);
+
+                // 右侧灵宠信息 + 专属技能 + 已获得/未获得明确状态 + 可选图鉴查看按钮
+                var petNameTxt = UiKit.CreateText("PetName", gcrt, pet.Name, 36, UiTheme.TextMain, TextAnchor.MiddleLeft, false, true);
+                UiKit.AnchorTopLeft((RectTransform)petNameTxt.transform, 286f, 22f, 240f, 44f);
+
+                var roleBadge = UiKit.CreateRoleBadge(gcrt, pet.Role, height: 34f, fontSize: 19);
+                UiKit.AnchorTopLeft(roleBadge, 286f + Mathf.Min(210f, (pet.Name?.Length ?? 3) * 38f + 12f), 27f, roleBadge.sizeDelta.x, roleBadge.sizeDelta.y);
+
+                // 右上角高辨识度获得状态徽章
+                var petStatusPill = UiKit.CreatePill(
+                    "PetObtainedPill",
+                    gcrt,
+                    petOwned ? UiTheme.Hex(0x1E7D5A) : UiTheme.Hex(0xFFF1CF),
+                    petOwned ? UiTheme.Hex(0x8FEBC8) : UiTheme.Gold,
+                    2.2f);
+                var psrt = UiKit.AnchorTopRight((RectTransform)petStatusPill.transform, 20f, 22f, 152f, 42f);
+                var psTxt = UiKit.CreateText("PST", psrt,
+                    petOwned ? "✓ 已获得" : "首领通关送",
+                    21,
+                    petOwned ? UiTheme.Hex(0xFFFDF6) : UiTheme.Hex(0x7B4C08),
+                    TextAnchor.MiddleCenter, false, true);
+                UiKit.Stretch((RectTransform)psTxt.transform, 6, 0, 6, 0);
+
+                // 专属技能简介（来自真实 BalanceDatabase）
+                var skill = db.GetSkill(pet.SkillId);
+                string skillHead = skill != null ? $"专属绝技 · {skill.Name}" : $"属性 · {BalanceDatabase.ElementName(pet.Element)}系灵宠";
+                var skTitle = UiKit.CreateText("SkillHead", gcrt, skillHead, 24, UiTheme.TextTitle, TextAnchor.MiddleLeft, false, true);
+                UiKit.AnchorTopLeft((RectTransform)skTitle.transform, 286f, 78f, 540f, 32f);
+
+                string skillDesc = skill != null && !string.IsNullOrEmpty(skill.Desc)
+                    ? skill.Desc
+                    : "随队出战可提供强力五行压制与羁绊加成。";
+                if (skillDesc.Length > 48) skillDesc = skillDesc.Substring(0, 47) + "…";
+                var skDesc = UiKit.CreateText("SkillDesc", gcrt, skillDesc, 21, UiTheme.TextSub, TextAnchor.UpperLeft, false, true);
+                UiKit.AnchorTopLeft((RectTransform)skDesc.transform, 286f, 114f, 540f, 60f);
+
+                // 获取状态说明行
+                string obtainHint = bossCleared
+                    ? "✓ 已击败本章首领并收入图鉴，再次通关可得灵宠养成资源"
+                    : (petOwned
+                        ? "✓ 图鉴已收录！通关本章首领可额外转化为专属碎片"
+                        : $"击败第 {chapter}-{bossStage?.Index ?? totalStages} 关首领「{bossStage?.Name ?? "章节首领"}」即可直接收服");
+                var hintTxt = UiKit.CreateText("ObtainHint", gcrt, obtainHint, 20,
+                    petOwned ? UiTheme.TextPositive : UiTheme.Hex(0x8D5A14), TextAnchor.MiddleLeft, false, true);
+                UiKit.AnchorTopLeft((RectTransform)hintTxt.transform, 286f, 172f, 540f, 32f);
+
+                // 底部左侧属性胶囊 + 右侧「查看灵宠图鉴 ›」可选副按钮（高 58px 达标触控热区，绝不强跳）
+                var elPill = UiKit.CreatePill("ElPill", gcrt, UiTheme.Hex(0xEFE8D6), UiTheme.PanelBorder, 1.6f);
+                var eprt = UiKit.AnchorBottomLeft((RectTransform)elPill.transform, 286f, 20f, 224f, 48f);
+                var epTxt = UiKit.CreateText("ET", eprt,
+                    $"{UiTheme.RarityCode(pet.Rarity)} · {BalanceDatabase.ElementName(pet.Element)}系灵宠",
+                    21, UiTheme.TextMain, TextAnchor.MiddleCenter, false, true);
+                UiKit.Stretch((RectTransform)epTxt.transform, 6, 0, 6, 0);
+
+                string capturedPetId = pet.Id;
+                bool previewOnly = !pd.IsOwned(pet.Id);
+                var detailBtn = UiKit.CreateActionButton(
+                    "InspectPetBtn",
+                    gcrt,
+                    "查看灵宠图鉴 ›",
+                    null,
+                    236f,
+                    58f,
+                    "cream",
+                    () =>
+                    {
+                        close();
+                        router?.OpenPetDetail(capturedPetId, () => router.OpenHome(chapter), preview: previewOnly);
+                    },
+                    fontSize: 22);
+                UiKit.AnchorBottomRight((RectTransform)detailBtn.transform, 20f, 15f, 236f, 58f);
+            }
+
+            // ── 3. 宝箱内置资源清单（全章真实数值累计 + 逐项已获得/已领进度标识） ──
+            var resHead = UiKit.CreateText("ResHead", crt, "◆ 宝箱内置资源清单（全章累计可得）", 25, UiTheme.TextTitle, TextAnchor.MiddleLeft, false, true);
+            UiKit.AnchorTopLeft((RectTransform)resHead.transform, 40f, 672f, 520f, 34f);
+
+            var resNote = UiKit.CreateText("ResNote", crt, "按各关三星通关累计统计", 20, UiTheme.TextSub, TextAnchor.MiddleRight, false, true);
+            UiKit.AnchorTopRight((RectTransform)resNote.transform, 40f, 674f, 300f, 30f);
+
+            var resourceTiles = new (string name, string icon, string amountStr, string statusStr, bool fullDone, bool partialDone)[]
+            {
+                (
+                    "首通灵玉",
+                    "images/ui/icon/currency_lingyu.png",
+                    $"×{totalLingyu:N0}",
+                    allCleared ? "✓ 已获得" : (earnedLingyu > 0 ? $"已领 {earnedLingyu}/{totalLingyu}" : "首通获得"),
+                    allCleared,
+                    earnedLingyu > 0 && !allCleared
+                ),
+                (
+                    "灵宠币",
+                    "images/ui/icon/currency_coin.png",
+                    $"×{totalCoins:N0}",
+                    allCleared ? "✓ 已获得" : (earnedCoins > 0 ? $"已领 {cleared}/{totalStages}关" : "通关获得"),
+                    allCleared,
+                    earnedCoins > 0 && !allCleared
+                ),
+                (
+                    "灵宠经验",
+                    "images/ui/icon/currency_exp.png",
+                    $"×{totalExp:N0}",
+                    allCleared ? "✓ 已获得" : (earnedExp > 0 ? $"已领 {cleared}/{totalStages}关" : "通关获得"),
+                    allCleared,
+                    earnedExp > 0 && !allCleared
+                ),
+            };
+
+            const float tileW = 268f;
+            const float tileH = 266f;
+            const float tileGap = 22f;
+            float tileStartX = (920f - (3 * tileW + 2 * tileGap)) * 0.5f;
+
+            for (int i = 0; i < resourceTiles.Length; i++)
+            {
+                var t = resourceTiles[i];
+                float tx = tileStartX + i * (tileW + tileGap);
+                var tile = UiKit.CreateRoundedPanel(
+                    $"ChestTile_{i}",
+                    crt,
+                    t.fullDone ? UiTheme.Hex(0xE8F3EC) : UiTheme.Hex(0xFAF6EB),
+                    t.fullDone ? UiTheme.Hex(0x3CA684) : UiTheme.PanelBorder,
+                    20,
+                    2.6f);
+                var tileRt = UiKit.AnchorTopLeft((RectTransform)tile.transform, tx, 714f, tileW, tileH);
+                UiKit.AddShadow(tile, new Color(0.10f, 0.08f, 0.04f, 0.14f), 0f, -4f);
+
+                // 顶部居中图标圆盘
+                var medBg = UiKit.CreateImage("MedBg", tileRt, Color.white);
+                medBg.sprite = UiSprites.Circle(
+                    t.fullDone ? UiTheme.Hex(0xD4ECE0) : UiTheme.Hex(0xF3EAD6),
+                    t.fullDone ? UiTheme.Hex(0x3CA684) : UiTheme.ChampagneGold,
+                    2.4f, 108);
+                var mRt = UiKit.AnchorTop((RectTransform)medBg.transform, 18f, 98f, 98f);
+
+                var ic = UiKit.CreateSpriteImage("Icon", mRt, t.icon, preserveAspect: true);
+                UiKit.Stretch((RectTransform)ic.transform, 14, 14, 14, 14);
+
+                // 右上角已获得翠玉勾章
+                if (t.fullDone)
+                {
+                    var checkDot = UiKit.CreateImage("DoneDot", tileRt, Color.white);
+                    checkDot.sprite = UiSprites.Circle(UiTheme.Hex(0x1E7D5A), UiTheme.Hex(0x98F2D6), 2.2f, 44);
+                    var cdrt = UiKit.AnchorTopRight((RectTransform)checkDot.transform, 12f, 12f, 36f, 36f);
+                    var cdTxt = UiKit.CreateText("C", cdrt, "✓", 22, UiTheme.Hex(0xFFFDF6), TextAnchor.MiddleCenter, false, true);
+                    UiKit.Stretch((RectTransform)cdTxt.transform);
+                }
+
+                // 资源名称 + 醒目数值
+                var nm = UiKit.CreateText("Name", tileRt, t.name, 23, UiTheme.TextMain, TextAnchor.MiddleCenter, false, true);
+                UiKit.AnchorTop((RectTransform)nm.transform, 124f, tileW - 24f, 30f);
+
+                var val = UiKit.CreateText("Val", tileRt, t.amountStr, 31,
+                    t.fullDone ? UiTheme.TextPositive : UiTheme.Hex(0x9A6212), TextAnchor.MiddleCenter, false, true);
+                UiKit.AnchorTop((RectTransform)val.transform, 156f, tileW - 20f, 40f);
+
+                // 底部明确获取状态胶囊（✓ 已获得 / 已领 X/Y / 首通获得）
+                Color pillBg = t.fullDone ? UiTheme.Hex(0x1E7D5A)
+                    : (t.partialDone ? UiTheme.Hex(0xE8F3EC) : UiTheme.Hex(0xEAE3D1));
+                Color pillRim = t.fullDone ? UiTheme.Hex(0x8FEBC8)
+                    : (t.partialDone ? UiTheme.Hex(0x45A888) : UiTheme.PanelBorderSoft);
+                Color pillTxt = t.fullDone ? UiTheme.Hex(0xFFFDF6)
+                    : (t.partialDone ? UiTheme.TextPositive : UiTheme.TextSub);
+
+                var sPill = UiKit.CreatePill("TileStatus", tileRt, pillBg, pillRim, 1.8f);
+                var sPrt = UiKit.AnchorBottom((RectTransform)sPill.transform, 16f, tileW - 44f, 40f);
+                var sTxt = UiKit.CreateText("T", sPrt, t.statusStr, 20, pillTxt, TextAnchor.MiddleCenter, false, true);
+                UiKit.Stretch((RectTransform)sTxt.transform, 6, 0, 6, 0);
+            }
+
+            // ── 4. 底部行动提示与主 CTA（直达下一未通关 / 前往下一章 / 关闭） ──
+            bool hasNextChapter = db.Chapters.Contains(chapter + 1) && pd.IsChapterUnlocked(chapter + 1);
+            string footHint = allCleared
+                ? "✓ 本章宝箱内灵宠与全部通关奖励均已收入囊中！"
+                : (nextTargetStage != null
+                    ? $"下一挑战目标：第 {chapter}-{nextTargetStage.Index} 关「{nextTargetStage.Name}」"
+                    : "通关前置章节后即可解锁本章挑战");
+            var footTxt = UiKit.CreateText("FootHint", crt, footHint, 22,
+                allCleared ? UiTheme.TextPositive : UiTheme.TextSub, TextAnchor.MiddleCenter, false, true);
+            UiKit.AnchorBottom((RectTransform)footTxt.transform, 144f, 840f, 34f);
+
+            if (!allCleared && nextTargetStage != null)
+            {
+                string targetStageId = nextTargetStage.Id;
+                var goBtn = UiKit.CreateActionButton(
+                    "GoChallengeBtn",
+                    crt,
+                    $"前往挑战第 {chapter}-{nextTargetStage.Index} 关",
+                    null,
+                    496f,
+                    92f,
+                    "gold",
+                    () =>
+                    {
+                        close();
+                        router?.OpenTeam(targetStageId);
+                    },
+                    fontSize: 31);
+                UiKit.AnchorBottomLeft((RectTransform)goBtn.transform, 56f, 38f, 496f, 92f);
+
+                var closeBtn2 = UiKit.CreateActionButton(
+                    "LaterBtn",
+                    crt,
+                    "稍后再说",
+                    null,
+                    276f,
+                    92f,
+                    "cream",
+                    close,
+                    fontSize: 28);
+                UiKit.AnchorBottomRight((RectTransform)closeBtn2.transform, 56f, 38f, 276f, 92f);
+            }
+            else if (allCleared && hasNextChapter)
+            {
+                int nextCh = chapter + 1;
+                var nextBtn = UiKit.CreateActionButton(
+                    "NextChapterBtn",
+                    crt,
+                    $"前往第 {nextCh} 章 ›",
+                    null,
+                    468f,
+                    92f,
+                    "success",
+                    () =>
+                    {
+                        close();
+                        router?.OpenHome(nextCh);
+                    },
+                    fontSize: 31);
+                UiKit.AnchorBottomLeft((RectTransform)nextBtn.transform, 64f, 38f, 468f, 92f);
+
+                var closeBtn2 = UiKit.CreateActionButton(
+                    "CloseChestBtn",
+                    crt,
+                    "关闭",
+                    null,
+                    286f,
+                    92f,
+                    "cream",
+                    close,
+                    fontSize: 28);
+                UiKit.AnchorBottomRight((RectTransform)closeBtn2.transform, 64f, 38f, 286f, 92f);
+            }
+            else
+            {
+                var okBtn = UiKit.CreateActionButton(
+                    "CloseChestBtn",
+                    crt,
+                    "知道了",
+                    null,
+                    420f,
+                    92f,
+                    "cream",
+                    close,
+                    fontSize: 30);
+                UiKit.AnchorBottom((RectTransform)okBtn.transform, 38f, 420f, 92f);
+            }
+        }
+
+        private static string FormatCountdownMs(long ms)
+        {
+            if (ms <= 0) return "00:00";
+            long totalSec = (ms + 999) / 1000;
+            long h = totalSec / 3600;
+            long m = (totalSec % 3600) / 60;
+            long sec = totalSec % 60;
+            return h > 0 ? $"{h}时{m:D2}分" : $"{m:D2}:{sec:D2}";
+        }
+
+        private static string RewardIcon(RewardBundleDef r)
+        {
+            if (r == null) return "images/ui/icon/currency_coin.png";
+            if (r.Tickets > 0) return "images/ui/icon/currency_ticket.png";
+            if (r.Lingyu > 0) return "images/ui/icon/currency_lingyu.png";
+            if (r.Shards > 0 || r.Universal > 0) return "images/ui/icon/currency_shard.png";
+            if (r.Stamina > 0) return "images/ui/icon/currency_stamina.png";
+            if (r.Exp > 0) return "images/ui/icon/currency_exp.png";
+            return "images/ui/icon/currency_coin.png";
+        }
+
+        private static string FormatRewardPrimary(RewardBundleDef r)
+        {
+            if (r == null) return "";
+            if (r.Tickets > 0) return $"×{r.Tickets}";
+            if (r.Lingyu > 0) return $"×{r.Lingyu}";
+            if (r.Coins > 0) return $"×{r.Coins}";
+            if (r.Exp > 0) return $"×{r.Exp}";
+            if (r.Stamina > 0) return $"×{r.Stamina}";
+            if (r.Shards > 0) return $"×{r.Shards}";
+            if (r.Universal > 0) return $"×{r.Universal}";
+            return "";
+        }
+
+        private static string FormatRewardShort(RewardBundleDef r)
+        {
+            if (r == null) return "";
+            var parts = new List<string>();
+            if (r.Tickets > 0) parts.Add($"十连券×{r.Tickets}");
+            if (r.Lingyu > 0) parts.Add($"灵玉×{r.Lingyu}");
+            if (r.Coins > 0) parts.Add($"灵宠币×{r.Coins}");
+            if (r.Exp > 0) parts.Add($"经验×{r.Exp}");
+            if (r.Stamina > 0) parts.Add($"体力×{r.Stamina}");
+            if (r.Shards > 0) parts.Add($"碎片×{r.Shards}");
+            if (r.Universal > 0) parts.Add($"通用碎×{r.Universal}");
+            return string.Join(" ", parts);
+        }
+    }
+}

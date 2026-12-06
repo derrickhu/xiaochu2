@@ -1,0 +1,943 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Reflection;
+using System.Threading.Tasks;
+using Gp.PublishSdk;
+using PetTower.Backend;
+using PetTower.Core;
+using PetTower.Data;
+using PetTower.Gameplay;
+using PetTower.UI;
+using PetTower.UI.Battle;
+using Studio.TestHarness;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+
+namespace PetTower.TestHarness
+{
+    /// <summary>
+    /// 离线纯内存宿主桩：确保体检期间零线上网络请求、零云存档污染、零 PlayerPrefs 写入、零 GM 泄漏。
+    /// </summary>
+    internal sealed class AuditMockPlatformHost : IPlatformHost
+    {
+        private readonly Dictionary<string, string> _mem = new Dictionary<string, string>();
+        private readonly bool _simulateWeChat;
+
+        public AuditMockPlatformHost(bool simulateWeChat)
+        {
+            _simulateWeChat = simulateWeChat;
+        }
+
+        public MinigamePlatform Platform => _simulateWeChat ? MinigamePlatform.WeChat : MinigamePlatform.Unknown;
+        public bool CanUseBackend => false;
+        public bool IsDevtools => false;
+        public bool IsMinigame => _simulateWeChat;
+        public bool IsHarmonyOS => false;
+
+        public string GetStorageSync(string key) => _mem.TryGetValue(key, out var v) ? v : "";
+        public void SetStorageSync(string key, string value) => _mem[key] = value ?? "";
+        public void RemoveStorageSync(string key) => _mem.Remove(key);
+        public Task<string> LoginCodeAsync() => Task.FromResult("");
+        public Task<HuaweiAccountData> LoginHuaweiAccountAsync() => Task.FromResult<HuaweiAccountData>(null);
+        public Task<HttpResponseData> PostJsonAsync(string url, string jsonBody, Dictionary<string, string> headers, int timeoutMs)
+            => Task.FromResult(new HttpResponseData { StatusCode = 0, RawText = "", Error = "offline-audit" });
+        public Task<bool> ShowRewardedAdAsync(string placementId, string adUnitId) => Task.FromResult(false);
+        public Task<bool> ShowInterstitialAdAsync(string placementId, string adUnitId) => Task.FromResult(false);
+        public Task<bool> RequestSubscribeMessageAsync(string[] tmplIds) => Task.FromResult(false);
+        public DeviceInfoData GetDeviceInfo() => new DeviceInfoData
+        {
+            Brand = "StudioAudit",
+            Model = _simulateWeChat ? "iPhone15Pro-Sim" : "Standard-9x16",
+            System = "AuditOS",
+            ScreenWidth = Screen.width,
+            ScreenHeight = Screen.height,
+            Network = "wifi",
+        };
+        public string GetClientFingerprint() => "studio-audit-offline";
+        public void InitHostSdk() { }
+        public Task InitHostSdkAsync() => Task.CompletedTask;
+        public void ConfigureShare(string title, string timelineTitle, string imagePath, string query) { }
+        public void ShareAppMessage(string title, string imagePath, string query) { }
+        public void VibrateShort(string type) { }
+        public void VibrateLong() { }
+        public bool IsLaunchedFromSidebar() => false;
+        public void NavigateToSidebar(Action onOk, Action<string> onFail) => onFail?.Invoke("audit");
+        public bool IsDesktopShortcutAvailable() => false;
+        public bool IsDesktopShortcutAdded() => false;
+        public void AddDesktopShortcut(Action onOk, Action<string> onFail) => onFail?.Invoke("audit");
+        public Task<HostProfileData> FetchHostProfileAsync() => Task.FromResult<HostProfileData>(null);
+        public INativeOverlayHandle BindUserInfoButton(float screenX, float screenY, float screenW, float screenH, Action<HostProfileData> onAuthorized) => null;
+        public void ReportDouyinImRank(int floor) { }
+        public void CopyToClipboard(string text, Action onSuccess = null, Action onFail = null) => onSuccess?.Invoke();
+        public void HideLoadingPage() { }
+    }
+
+    /// <summary>
+    /// 灵宠消消塔 2 体检启动挂钩：检测到命令行 -studio-audit 参数时自动接管为离线纯净巡检态。
+    /// </summary>
+    public static class XiaochuAuditBootstrap
+    {
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void InstallOfflineHostIfAuditing()
+        {
+            if (!DualResAuditRunner.HasCliAuditFlag(out _, out _, out bool simCapsule)) return;
+            PlatformService.Host = new AuditMockPlatformHost(simCapsule);
+            Debug.Log($"[XiaochuAudit] BeforeSceneLoad: 已注入离线纯内存宿主桩 (simulateWeChat={simCapsule})");
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        private static void LaunchAuditIfRequested()
+        {
+            if (!DualResAuditRunner.HasCliAuditFlag(out string outDir, out string profile, out bool simCapsule)) return;
+            DualResAuditRunner.StartAudit(new XiaochuAuditDriver(), outDir, profile, simCapsule);
+        }
+    }
+
+    /// <summary>
+    /// xiaochu2 全界面 + 全弹窗自动化巡检驱动（薄适配层，核心审计全部复用 com.studio.test-harness）。
+    /// </summary>
+    public sealed class XiaochuAuditDriver : IGameAuditDriver
+    {
+        private GameBootstrap _boot;
+        private GameObject _activeOverlay;
+
+        public string ProjectName => "xiaochu2 (灵宠消消塔 2 Unity)";
+
+        public IEnumerator WaitUntilGameReady()
+        {
+            float deadline = Time.realtimeSinceStartup + 15f;
+            while (Time.realtimeSinceStartup < deadline)
+            {
+                _boot = UnityEngine.Object.FindObjectOfType<GameBootstrap>();
+                if (_boot != null &&
+                    PortraitViewport.PhoneRoot != null &&
+                    PortraitViewport.SceneLayer != null &&
+                    PortraitViewport.SceneLayer.childCount > 0)
+                {
+                    // 等待 LoadingOverlay 销毁
+                    Transform loading = PortraitViewport.OverlayLayer != null
+                        ? PortraitViewport.OverlayLayer.Find("LoadingOverlay")
+                        : null;
+                    if (loading == null)
+                    {
+                        break;
+                    }
+                }
+                yield return null;
+            }
+            yield return null;
+            yield return null;
+        }
+
+        public RectTransform ResolvePhoneRoot() => PortraitViewport.PhoneRoot;
+
+        public void ConfigureResolutionProfile(string profileName, bool simulateCapsule, float simulatedCapsuleBottomPx)
+        {
+            // 若命令行指定了本地 ArtCdn 根目录，将 AssetLoader CDN 指向本地 file://，实现 3ms 内完整加载全部 CDN 美术资产
+            string[] args = Environment.GetCommandLineArgs();
+            for (int i = 0; i < args.Length - 1; i++)
+            {
+                if (args[i] == "-audit-artcdn-parent" && !string.IsNullOrWhiteSpace(args[i + 1]))
+                {
+                    string parentPath = args[i + 1].TrimEnd('/');
+                    AssetLoader.ConfigureCdn("file://" + parentPath, "ArtCdn");
+                    Debug.Log($"[XiaochuAudit] 已重定向 ArtCdn 至本地离线目录: file://{parentPath}/ArtCdn");
+                    break;
+                }
+            }
+
+            if (simulateCapsule && simulatedCapsuleBottomPx > 0f)
+            {
+                PortraitViewport.SetHostCapsuleBottomPx(simulatedCapsuleBottomPx);
+            }
+            else
+            {
+                PortraitViewport.SetHostCapsuleBottomPx(0f);
+            }
+            PortraitViewport.ApplyFit(true);
+            _boot?.RefreshActiveScene();
+        }
+
+        public IReadOnlyList<AuditScenario> BuildScenarios()
+        {
+            var list = new List<AuditScenario>
+            {
+                // 1. 新手首入态（含新手引导气泡）
+                new AuditScenario
+                {
+                    Id = "home_fresh",
+                    Label = "首页（新手首入态）",
+                    EnterRoutine = () =>
+                    {
+                        SeedFreshState();
+                        _boot.OpenHome(1);
+                        return Empty();
+                    },
+                },
+                // 2. 首页中后期全功能解锁态
+                new AuditScenario
+                {
+                    Id = "home_midgame",
+                    Label = "首页（第 3 章全功能态）",
+                    EnterRoutine = () =>
+                    {
+                        SeedMidgameState();
+                        _boot.OpenHome(3);
+                        return Empty();
+                    },
+                },
+                // 3. 关卡详情弹窗（通过真实点击节点按钮打开）
+                new AuditScenario
+                {
+                    Id = "stage_dialog",
+                    Label = "选关详情弹窗（普通/精英）",
+                    EnterRoutine = OpenStageDialogRoutine,
+                    ExitRoutine = () =>
+                    {
+                        _boot.OpenHome(3);
+                        return Empty();
+                    },
+                },
+                // 4. 编队准备界面
+                new AuditScenario
+                {
+                    Id = "team_view",
+                    Label = "编队界面（5 槽站台 + 灵宠池）",
+                    EnterRoutine = () =>
+                    {
+                        _boot.OpenTeam("stage_3_1");
+                        return Empty();
+                    },
+                },
+                // 5a. 局内转珠战斗（1-1 宽矮杂兵：专检血条/名匾是否压盖软泥怪主体）
+                new AuditScenario
+                {
+                    Id = "battle_1_1_mob",
+                    Label = "战斗界面（1-1 杂兵·木域软泥）",
+                    EnterRoutine = () =>
+                    {
+                        _boot.OpenBattle(new BattleLaunchContext { Mode = "mainline", StageId = "stage_1_1" });
+                        return Empty();
+                    },
+                    SettleFrames = 14,
+                    ExtraWaitSec = 0.40f,
+                },
+                // 5b. 局内转珠战斗（2-8 高挑精英/Boss 关）
+                new AuditScenario
+                {
+                    Id = "battle_view",
+                    Label = "战斗界面（2-8 精英·灵鹿医者 + 敌我 HUD）",
+                    EnterRoutine = () =>
+                    {
+                        _boot.OpenBattle(new BattleLaunchContext { Mode = "mainline", StageId = "stage_2_8" });
+                        return Empty();
+                    },
+                    SettleFrames = 14,
+                    ExtraWaitSec = 0.45f,
+                },
+                // 5c. L3 交互态：灵宠技能满能就绪态（验证金条/粒子/弹跳箭头不遮挡英雄血量数字）
+                new AuditScenario
+                {
+                    Id = "battle_skill_ready",
+                    Label = "战斗实战态（技能满能就绪动效）",
+                    EnterRoutine = PrepareSkillReadyStateRoutine,
+                    SettleFrames = 12,
+                    ExtraWaitSec = 0.35f,
+                },
+                // 5d. L3 交互态：点击宠物槽弹出技能说明气泡
+                new AuditScenario
+                {
+                    Id = "battle_skill_bubble",
+                    Label = "战斗实战态（技能说明气泡）",
+                    EnterRoutine = OpenSkillPreviewBubbleRoutine,
+                    SettleFrames = 8,
+                    ExtraWaitSec = 0.20f,
+                },
+                // 5e. L3 交互态：真实释放主动技能并验证敌方掉血/飘字/无报错
+                new AuditScenario
+                {
+                    Id = "battle_combat_action",
+                    Label = "战斗实战态（真实施法掉血与飘字）",
+                    EnterRoutine = CastSkillAndVerifyCombatRoutine,
+                    SettleFrames = 10,
+                    ExtraWaitSec = 0.30f,
+                },
+                // 5f. L3 交互态：Boss 狼牙棒挥砸峰帧实拍（验证多级子骨骼挥击零下垂、零半边脑袋、零断片）
+                new AuditScenario
+                {
+                    Id = "battle_boss_attack",
+                    Label = "战斗实战态（Boss 狼牙棒挥砸攻击帧）",
+                    IsGameplayStage = true,
+                    EnterRoutine = PoseBossAttackPeakRoutine,
+                    ExitRoutine = ResetBossAttackPoseRoutine,
+                    SettleFrames = 6,
+                    ExtraWaitSec = 0.12f,
+                },
+                // 5f2. L3 交互态：5 层全队护盾结界受击涟漪 + 全队增伤/必暴增益 + 怪物眩晕/破防/灼烧显性表情
+                new AuditScenario
+                {
+                    Id = "battle_shield_buff_debuff",
+                    Label = "战斗实战态（5宠护盾受击+全队增益+怪物Debuff表情）",
+                    IsGameplayStage = true,
+                    EnterRoutine = PrepareBattleShieldBuffDebuffRoutine,
+                    SettleFrames = 6,
+                    ExtraWaitSec = 0.12f,
+                },
+                // 5f3. L3 交互态：血条专属翠玉回血涌升（预告涨血带 + 流光横扫 + 沿血条上升「+」十字，零宠物区遮挡）
+                new AuditScenario
+                {
+                    Id = "battle_heal_bar",
+                    Label = "战斗实战态（血条翠玉回血涌升与十字光效）",
+                    IsGameplayStage = true,
+                    EnterRoutine = PrepareBattleHealBarRoutine,
+                    SettleFrames = 4,
+                    ExtraWaitSec = 0.10f,
+                },
+                // 5g. Style A 战斗胜利结算页（三星礼赞 + 战利品陈列 + 双倍视频 CTA）
+                new AuditScenario
+                {
+                    Id = "battle_victory",
+                    Label = "战斗胜利结算页（Style A 青玉鎏金）",
+                    EnterRoutine = ShowBattleVictoryAuditRoutine,
+                    SettleFrames = 14,
+                    ExtraWaitSec = 0.55f,
+                },
+                // 5h. Style A 战斗失利结算页（战局复盘 + 成长快捷栏 + 复活 CTA）
+                new AuditScenario
+                {
+                    Id = "battle_defeat",
+                    Label = "战斗失利结算页（Style A 虽败犹荣）",
+                    EnterRoutine = ShowBattleDefeatAuditRoutine,
+                    ExitRoutine = CloseBattleSettlementAuditRoutine,
+                    SettleFrames = 10,
+                    ExtraWaitSec = 0.30f,
+                },
+                // 6. 战斗内敌情详情弹窗（真实点击 EnemyHitZone 打开）
+                new AuditScenario
+                {
+                    Id = "battle_enemy_detail",
+                    Label = "战斗敌情详情弹窗",
+                    EnterRoutine = () =>
+                    {
+                        var bv = UnityEngine.Object.FindObjectOfType<BattleView>();
+                        if (bv != null)
+                        {
+                            var btns = bv.GetComponentsInChildren<Button>(false);
+                            for (int i = 0; i < btns.Length; i++)
+                            {
+                                if (btns[i].name == "EnemyHitZone")
+                                {
+                                    btns[i].onClick.Invoke();
+                                    break;
+                                }
+                            }
+                        }
+                        return Empty();
+                    },
+                },
+                // 7a. 灵宠召唤界面
+                new AuditScenario
+                {
+                    Id = "gacha_view",
+                    Label = "灵宠召唤界面",
+                    EnterRoutine = () =>
+                    {
+                        _boot.OpenGacha();
+                        return Empty();
+                    },
+                },
+                // 7b. 五幕召唤仪式高潮态（逆袭变彩天雷 + 双八卦阵 + 星爆）
+                new AuditScenario
+                {
+                    Id = "gacha_ceremony_peak",
+                    Label = "灵宠召唤五幕仪式高潮态（逆袭变彩）",
+                    EnterRoutine = TriggerGachaCeremonyPeakRoutine,
+                    SettleFrames = 10,
+                    ExtraWaitSec = 0.25f,
+                },
+                // 7c. UR/SSR 绝世全屏特写演出态
+                new AuditScenario
+                {
+                    Id = "gacha_ssr_spotlight",
+                    Label = "灵宠召唤绝世全屏特写态（UR/SSR）",
+                    EnterRoutine = TriggerGachaSpotlightRoutine,
+                    SettleFrames = 10,
+                    ExtraWaitSec = 0.25f,
+                },
+                // 7d. L3 交互态：真实执行十连召唤并巡检 10 卡揭晓结算屏
+                new AuditScenario
+                {
+                    Id = "gacha_ten_result",
+                    Label = "灵宠召唤实战态（十连揭晓结果屏）",
+                    EnterRoutine = TriggerGachaTenPullResultRoutine,
+                    SettleFrames = 14,
+                    ExtraWaitSec = 0.45f,
+                },
+                // 7e. 单抽品质卡片结果态（验证单抽重复/新宠统一走四阶品质色大卡框）
+                new AuditScenario
+                {
+                    Id = "gacha_single_result",
+                    Label = "灵宠召唤单抽品质卡（SSR紫卡框复检）",
+                    EnterRoutine = () =>
+                    {
+                        var gv = UnityEngine.Object.FindObjectOfType<GachaView>();
+                        gv?.ShowAuditSingleResultPreview(rarity: 3, duplicate: true);
+                        return Empty();
+                    },
+                    SettleFrames = 10,
+                    ExtraWaitSec = 0.25f,
+                },
+                // 8. 灵宠图鉴界面
+                new AuditScenario
+                {
+                    Id = "codex_view",
+                    Label = "灵宠图鉴界面",
+                    EnterRoutine = () =>
+                    {
+                        _boot.OpenCodex();
+                        return Empty();
+                    },
+                },
+                // 9. 灵宠详情养成界面
+                new AuditScenario
+                {
+                    Id = "pet_detail_view",
+                    Label = "灵宠详情与升星界面",
+                    EnterRoutine = () =>
+                    {
+                        var team = PlayerData.Instance.Team;
+                        string petId = team.Count > 0 ? team[0] : BalanceDatabase.Instance.Root.Pets[0].Id;
+                        _boot.OpenPetDetail(petId, () => _boot.OpenHome(3), preview: false);
+                        return Empty();
+                    },
+                },
+                // 9b. 灵宠详情全景验证（雷纹玉蝉 pet_013 零裁切完整全身立绘）
+                new AuditScenario
+                {
+                    Id = "pet_detail_cicada",
+                    Label = "灵宠详情全景（雷纹玉蝉零裁切复检）",
+                    EnterRoutine = () =>
+                    {
+                        _boot.OpenPetDetail("pet_013", () => _boot.OpenHome(3), preview: true);
+                        return Empty();
+                    },
+                },
+                // 10. 商店 - 碎片页
+                new AuditScenario
+                {
+                    Id = "shop_shard",
+                    Label = "灵宠坊市（碎片页）",
+                    EnterRoutine = () =>
+                    {
+                        _boot.OpenShop("shard", () => _boot.OpenHome(3));
+                        return Empty();
+                    },
+                },
+                // 11. 商店 - 荣誉/通天币页
+                new AuditScenario
+                {
+                    Id = "shop_honor",
+                    Label = "灵宠坊市（通天币荣誉页）",
+                    EnterRoutine = () =>
+                    {
+                        _boot.OpenShop("honor", () => _boot.OpenHome(3));
+                        return Empty();
+                    },
+                },
+                // 12. 商店 - 外观页
+                new AuditScenario
+                {
+                    Id = "shop_skin",
+                    Label = "灵宠坊市（限定外观页）",
+                    EnterRoutine = () =>
+                    {
+                        _boot.OpenShop("skin", () => _boot.OpenHome(3));
+                        return Empty();
+                    },
+                },
+                // 13. 五行秘境
+                new AuditScenario
+                {
+                    Id = "secret_realm",
+                    Label = "五行秘境界面",
+                    EnterRoutine = () =>
+                    {
+                        _boot.OpenSecretRealm();
+                        return Empty();
+                    },
+                },
+                // 14. 通天塔
+                new AuditScenario
+                {
+                    Id = "tower_view",
+                    Label = "通天塔界面",
+                    EnterRoutine = () =>
+                    {
+                        _boot.OpenTower();
+                        return Empty();
+                    },
+                },
+                // 15-20. 全局高频弹层（基于首页拉起，逐个干净销毁）
+                MakeOverlayScenario("modal_checkin", "七日签到弹窗", OverlayKind.Checkin),
+                MakeOverlayScenario("modal_daily_quest", "每日任务弹窗", OverlayKind.DailyQuest),
+                // 15c-15e. 仙灵荣光榜四榜全屏大厅 + 5 宠阵容名片 + 冲榜进度奖励宝箱（仅测试期注入 Mock，退场立即清空）
+                new AuditScenario
+                {
+                    Id = "modal_rank",
+                    Label = "仙灵荣光榜（全屏四榜大厅）",
+                    EnterRoutine = OpenRankHallAuditRoutine,
+                    SettleFrames = 10,
+                    ExtraWaitSec = 0.20f,
+                },
+                new AuditScenario
+                {
+                    Id = "modal_rank_card",
+                    Label = "仙灵荣光榜（5宠主力阵容名片）",
+                    EnterRoutine = () =>
+                    {
+                        RankHallView.OpenAuditTopPlayerCard();
+                        return Empty();
+                    },
+                    SettleFrames = 8,
+                    ExtraWaitSec = 0.15f,
+                },
+                new AuditScenario
+                {
+                    Id = "modal_rank_rewards",
+                    Label = "仙灵荣光榜（四榜24档冲榜奖励）",
+                    EnterRoutine = () =>
+                    {
+                        RankHallView.OpenAuditProgressRewards();
+                        return Empty();
+                    },
+                    ExitRoutine = () =>
+                    {
+                        RankHallView.CloseAuditSubModals();
+                        RankCloudService.Instance.SetAuditMockBoards(null);
+                        CloseActiveOverlay();
+                        return Empty();
+                    },
+                    SettleFrames = 8,
+                    ExtraWaitSec = 0.15f,
+                },
+                MakeOverlayScenario("modal_stamina", "体力恢复弹窗", OverlayKind.Stamina, "10"),
+                MakeOverlayScenario("modal_currency_source", "货币获取途径弹窗", OverlayKind.CurrencySource, "lingyu"),
+                MakeOverlayScenario("modal_game_club", "微信游戏圈福利弹窗", OverlayKind.GameClub),
+                MakeOverlayScenario("modal_chapter_reward_progress", "章节通关宝箱弹窗（进行中·第3章）", OverlayKind.ChapterReward, "3"),
+                MakeOverlayScenario("modal_chapter_reward_claimed", "章节通关宝箱弹窗（已收全·第1章）", OverlayKind.ChapterReward, "1"),
+                MakeOverlayScenario("modal_settings", "系统设置弹窗", OverlayKind.Settings),
+            };
+            return list;
+        }
+
+        private AuditScenario MakeOverlayScenario(string id, string label, OverlayKind kind, string arg = null)
+        {
+            return new AuditScenario
+            {
+                Id = id,
+                Label = label,
+                EnterRoutine = () =>
+                {
+                    CloseActiveOverlay();
+                    _boot.OpenHome(3);
+                    _activeOverlay = ModalOverlays.Show(kind, _boot, arg);
+                    return Empty();
+                },
+                ExitRoutine = () =>
+                {
+                    CloseActiveOverlay();
+                    return Empty();
+                },
+            };
+        }
+
+        private void CloseActiveOverlay()
+        {
+            if (_activeOverlay != null)
+            {
+                UnityEngine.Object.Destroy(_activeOverlay);
+                _activeOverlay = null;
+            }
+            if (PortraitViewport.OverlayLayer != null)
+            {
+                for (int i = PortraitViewport.OverlayLayer.childCount - 1; i >= 0; i--)
+                {
+                    UnityEngine.Object.Destroy(PortraitViewport.OverlayLayer.GetChild(i).gameObject);
+                }
+            }
+        }
+
+        private IEnumerator PrepareSkillReadyStateRoutine()
+        {
+            var bv = UnityEngine.Object.FindObjectOfType<BattleView>();
+            if (bv == null) yield break;
+
+            var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            var ctrl = typeof(BattleView).GetField("_ctrl", flags)?.GetValue(bv) as BattleController;
+            var petBar = typeof(BattleView).GetField("_petBar", flags)?.GetValue(bv) as BattlePetBarView;
+            if (ctrl != null && ctrl.Team != null)
+            {
+                for (int i = 0; i < ctrl.Team.Count; i++)
+                {
+                    if (i == 0 || i == 2)
+                    {
+                        ctrl.Team[i].Charge = ctrl.Team[i].ChargeMax;
+                    }
+                    else if (i == 1)
+                    {
+                        ctrl.Team[i].Charge = Mathf.Max(1, ctrl.Team[i].ChargeMax / 2);
+                    }
+                }
+            }
+            petBar?.RefreshSkills();
+            yield return null;
+        }
+
+        private IEnumerator OpenSkillPreviewBubbleRoutine()
+        {
+            var bv = UnityEngine.Object.FindObjectOfType<BattleView>();
+            if (bv == null) yield break;
+            var handlers = bv.GetComponentsInChildren<PetSlotPointerHandler>(false);
+            if (handlers != null && handlers.Length > 0)
+            {
+                var h = handlers[0];
+                var ped = new PointerEventData(EventSystem.current) { position = Vector2.zero };
+                h.OnPointerDown(ped);
+                yield return null;
+                h.OnPointerUp(ped);
+            }
+        }
+
+        private IEnumerator CastSkillAndVerifyCombatRoutine()
+        {
+            var bv = UnityEngine.Object.FindObjectOfType<BattleView>();
+            if (bv == null) yield break;
+
+            // 先关闭气泡，再触发真实的技能释放协程，验证战斗数值变化与飘字演出
+            var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            var petBar = typeof(BattleView).GetField("_petBar", flags)?.GetValue(bv) as BattlePetBarView;
+            var ctrl = typeof(BattleView).GetField("_ctrl", flags)?.GetValue(bv) as BattleController;
+            petBar?.DismissPreviewBubble();
+            if (ctrl == null || ctrl.Team == null || ctrl.Team.Count == 0) yield break;
+
+            int castIdx = 0;
+            for (int i = 0; i < ctrl.Team.Count; i++)
+            {
+                if (ctrl.CanCastSkill(i)) { castIdx = i; break; }
+            }
+            ctrl.Team[castIdx].Charge = ctrl.Team[castIdx].ChargeMax;
+            var castMethod = typeof(BattleView).GetMethod("CastSkillRoutine", flags);
+            if (castMethod != null)
+            {
+                var routine = castMethod.Invoke(bv, new object[] { castIdx }) as IEnumerator;
+                if (routine != null)
+                {
+                    bv.StartCoroutine(routine);
+                }
+            }
+            // 等待 0.42s 捕获技能横幅/受击/血条变化中的实战帧
+            yield return new WaitForSecondsRealtime(0.42f);
+            // 等待技能协程基本收尾避免污染后续弹窗
+            yield return new WaitForSecondsRealtime(0.65f);
+        }
+
+        private IEnumerator PoseBossAttackPeakRoutine()
+        {
+            var bv = UnityEngine.Object.FindObjectOfType<BattleView>();
+            if (bv == null) yield break;
+            var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            var stage = typeof(BattleView).GetField("_arenaStage", flags)?.GetValue(bv) as BattleArenaStageView;
+            stage?.EnemyRig?.SetAuditActionPose(0.46f);
+            yield return null;
+        }
+
+        private IEnumerator ResetBossAttackPoseRoutine()
+        {
+            var bv = UnityEngine.Object.FindObjectOfType<BattleView>();
+            if (bv == null) yield break;
+            var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            var stage = typeof(BattleView).GetField("_arenaStage", flags)?.GetValue(bv) as BattleArenaStageView;
+            stage?.EnemyRig?.SetAuditActionPose(0f);
+            yield return null;
+        }
+
+        private IEnumerator PrepareBattleShieldBuffDebuffRoutine()
+        {
+            var bv = UnityEngine.Object.FindObjectOfType<BattleView>();
+            if (bv == null) yield break;
+            bv.PrepareAuditShieldBuffDebuffShowcase();
+            yield return null;
+        }
+
+        private IEnumerator PrepareBattleHealBarRoutine()
+        {
+            var bv = UnityEngine.Object.FindObjectOfType<BattleView>();
+            if (bv == null) yield break;
+            bv.PrepareAuditHealBarShowcase();
+            yield return null;
+        }
+
+        private IEnumerator TriggerGachaCeremonyPeakRoutine()
+        {
+            _boot.OpenGacha();
+            yield return null;
+            var gv = UnityEngine.Object.FindObjectOfType<GachaView>();
+            if (gv != null) gv.ShowAuditCeremonyPeakPreview(4);
+            yield return null;
+        }
+
+        private IEnumerator TriggerGachaSpotlightRoutine()
+        {
+            _boot.OpenGacha();
+            yield return null;
+            var gv = UnityEngine.Object.FindObjectOfType<GachaView>();
+            if (gv != null) gv.ShowAuditSovereignSpotlightPreview();
+            yield return null;
+        }
+
+        private IEnumerator TriggerGachaTenPullResultRoutine()
+        {
+            _boot.OpenGacha();
+            yield return null;
+            var gv = UnityEngine.Object.FindObjectOfType<GachaView>();
+            if (gv == null) yield break;
+            var btns = gv.GetComponentsInChildren<Button>(false);
+            for (int i = 0; i < btns.Length; i++)
+            {
+                if (btns[i].name == "TenPull")
+                {
+                    btns[i].onClick.Invoke();
+                    break;
+                }
+            }
+            yield return new WaitForSecondsRealtime(0.18f);
+            // 点击跳过动画按钮，直接进入 10 张灵宠揭晓结果页
+            btns = gv.GetComponentsInChildren<Button>(false);
+            for (int i = 0; i < btns.Length; i++)
+            {
+                if (btns[i].name == "SkipBtn")
+                {
+                    btns[i].onClick.Invoke();
+                    break;
+                }
+            }
+            yield return new WaitForSecondsRealtime(0.40f);
+        }
+
+        private IEnumerator OpenStageDialogRoutine()
+        {
+            _boot.OpenHome(3);
+            yield return null;
+            yield return null;
+
+            var title = UnityEngine.Object.FindObjectOfType<TitleView>();
+            if (title != null)
+            {
+                var btns = title.GetComponentsInChildren<Button>(false);
+                for (int i = 0; i < btns.Length; i++)
+                {
+                    if (btns[i].name.StartsWith("Stage_", StringComparison.Ordinal) && btns[i].interactable)
+                    {
+                        btns[i].onClick.Invoke();
+                        break;
+                    }
+                }
+            }
+        }
+
+        private static IEnumerator Empty()
+        {
+            yield break;
+        }
+
+        private static void SeedFreshState()
+        {
+            var db = BalanceDatabase.Instance;
+            PlayerData.Instance.ResetForTest();
+            PlatformService.RemoveStorageSync(CloudConfig.SaveKey);
+            PlatformService.RemoveStorageSync(CloudConfig.SaveBackupKey);
+            PlayerData.Instance.Load();
+            PlayerData.Instance.Raw.Stamina.Value = 100;
+            PlayerData.Instance.Save();
+            _ = db;
+        }
+
+        private static void SeedMidgameState()
+        {
+            var db = BalanceDatabase.Instance;
+            var pd = PlayerData.Instance;
+            var raw = pd.Raw;
+
+            // 通关第 1、2 章全部关卡 + 第 3 章前两关（完整解锁编队/精英/召唤/秘境/通天塔/商店）
+            foreach (var st in db.Root.Stages)
+            {
+                if (st.Chapter <= 2 || st.Id == "stage_3_1" || st.Id == "stage_3_2")
+                {
+                    raw.Stars[st.Id] = 3;
+                }
+            }
+
+            // 标记引导与全部功能解锁通告完成，确保中后期巡检直达纯净常规功能界面
+            string[] tuts =
+            {
+                "homeStart", "dragHint", "teamIntro", "teamOrb", "teamOrbCoach", "counterCoach",
+                "comboHint", "counterHint", "skillIntro", "featureNoticeSeed"
+            };
+            foreach (var t in tuts) raw.Tutorial[t] = true;
+            if (db.Root.Defaults?.FeatureGates != null)
+            {
+                foreach (var g in db.Root.Defaults.FeatureGates.Values)
+                {
+                    if (g != null && !string.IsNullOrEmpty(g.NoticeFlag))
+                    {
+                        raw.Tutorial[g.NoticeFlag] = true;
+                    }
+                }
+            }
+
+            // 填充多只不同稀有度/属性的灵宠与饱满数值（刻意测大数字展示是否撑爆胶囊！）
+            int count = Mathf.Min(12, db.Root.Pets.Count);
+            raw.Team.Clear();
+            for (int i = 0; i < count; i++)
+            {
+                var pet = db.Root.Pets[i];
+                raw.OwnedPets[pet.Id] = new OwnedPetData
+                {
+                    Level = 15 + i * 2,
+                    Star = Mathf.Clamp(1 + (i % 4), 1, 5),
+                    Shards = 25 + i * 5,
+                };
+                if (raw.Team.Count < 5) raw.Team.Add(pet.Id);
+            }
+
+            raw.Coins = 128650;
+            raw.Lingyu = 2480;
+            raw.Tickets = 18;
+            raw.Exp = 46800;
+            raw.UniversalShards = 65;
+            raw.Stamina.Value = 96;
+            raw.Checkin.Streak = 3;
+            raw.Checkin.TotalDays = 3;
+            raw.Tower.BestFloor = 14;
+            raw.Tower.RunFloor = 5;
+            raw.Tower.Coins = 1850;
+            raw.HomeChapter = 3;
+            pd.Save();
+        }
+
+        private IEnumerator ShowBattleVictoryAuditRoutine()
+        {
+            var bv = UnityEngine.Object.FindObjectOfType<BattleView>();
+            if (bv == null)
+            {
+                _boot.OpenBattle(new BattleLaunchContext { Mode = "mainline", StageId = "stage_2_8" });
+                for (int i = 0; i < 6; i++) yield return null;
+                bv = UnityEngine.Object.FindObjectOfType<BattleView>();
+            }
+            bv?.TriggerVictoryOverlayForAudit();
+            yield return null;
+        }
+
+        private IEnumerator ShowBattleDefeatAuditRoutine()
+        {
+            var bv = UnityEngine.Object.FindObjectOfType<BattleView>();
+            if (bv == null)
+            {
+                _boot.OpenBattle(new BattleLaunchContext { Mode = "mainline", StageId = "stage_2_8" });
+                for (int i = 0; i < 6; i++) yield return null;
+                bv = UnityEngine.Object.FindObjectOfType<BattleView>();
+            }
+            bv?.TriggerDefeatOverlayForAudit();
+            yield return null;
+        }
+
+        private IEnumerator CloseBattleSettlementAuditRoutine()
+        {
+            var bv = UnityEngine.Object.FindObjectOfType<BattleView>();
+            bv?.HideSettlementOverlayForAudit();
+            yield return null;
+        }
+
+        private IEnumerator OpenRankHallAuditRoutine()
+        {
+            CloseActiveOverlay();
+            _boot.OpenHome(3);
+
+            var top = new List<BackendMultiRankRow>
+            {
+                new BackendMultiRankRow
+                {
+                    UserId = "audit_1", Name = "玄冰尊者", TowerFloor = 109, StageCleared = 128, StageStars = 384, MaxStageLabel = "16-8",
+                    Power = 28640, CodexCount = 48, CodexStars = 192, Likes = 96, LeaderPetId = "pet_006",
+                    TeamIds = new List<string> { "pet_006", "pet_002", "pet_008", "pet_013", "pet_022" },
+                    TeamLevels = new List<int> { 60, 58, 56, 55, 52 }, TeamStars = new List<int> { 5, 5, 4, 4, 4 },
+                },
+                new BackendMultiRankRow
+                {
+                    UserId = "audit_2", Name = "青莲剑仙", TowerFloor = 86, StageCleared = 112, StageStars = 330, MaxStageLabel = "14-8",
+                    Power = 24180, CodexCount = 44, CodexStars = 165, Likes = 64, LeaderPetId = "pet_002",
+                    TeamIds = new List<string> { "pet_002", "pet_011", "pet_006", "pet_018", "pet_010" },
+                    TeamLevels = new List<int> { 54, 52, 50, 48, 46 }, TeamStars = new List<int> { 5, 4, 4, 3, 3 },
+                },
+                new BackendMultiRankRow
+                {
+                    UserId = "audit_3", Name = "焚天御灵使", TowerFloor = 72, StageCleared = 96, StageStars = 282, MaxStageLabel = "12-8",
+                    Power = 21350, CodexCount = 39, CodexStars = 140, Likes = 51, LeaderPetId = "pet_008",
+                    TeamIds = new List<string> { "pet_008", "pet_013", "pet_016", "pet_014", "pet_020" },
+                    TeamLevels = new List<int> { 50, 48, 46, 45, 42 }, TeamStars = new List<int> { 4, 4, 3, 3, 3 },
+                },
+                new BackendMultiRankRow
+                {
+                    UserId = "audit_4", Name = "玉蝉道友", TowerFloor = 58, StageCleared = 80, StageStars = 234, MaxStageLabel = "10-8",
+                    Power = 18420, CodexCount = 34, CodexStars = 118, Likes = 32, LeaderPetId = "pet_013",
+                    TeamIds = new List<string> { "pet_013", "pet_006", "pet_011", "pet_010", "pet_023" },
+                    TeamLevels = new List<int> { 44, 42, 40, 39, 38 }, TeamStars = new List<int> { 4, 3, 3, 3, 2 },
+                },
+                new BackendMultiRankRow
+                {
+                    UserId = "audit_5", Name = "青云鹤影", TowerFloor = 45, StageCleared = 64, StageStars = 186, MaxStageLabel = "8-8",
+                    Power = 15200, CodexCount = 29, CodexStars = 95, Likes = 21, LeaderPetId = "pet_011",
+                    TeamIds = new List<string> { "pet_011", "pet_002", "pet_014", "pet_016", "pet_020" },
+                    TeamLevels = new List<int> { 38, 36, 35, 34, 32 }, TeamStars = new List<int> { 3, 3, 3, 2, 2 },
+                },
+                new BackendMultiRankRow
+                {
+                    UserId = "audit_6", Name = "云海觅仙", TowerFloor = 31, StageCleared = 48, StageStars = 140, MaxStageLabel = "6-8",
+                    Power = 12600, CodexCount = 24, CodexStars = 76, Likes = 14, LeaderPetId = "pet_018",
+                    TeamIds = new List<string> { "pet_018", "pet_008", "pet_010", "pet_022", "pet_023" },
+                    TeamLevels = new List<int> { 32, 30, 29, 28, 27 }, TeamStars = new List<int> { 3, 2, 2, 2, 2 },
+                },
+                new BackendMultiRankRow
+                {
+                    UserId = "audit_7", Name = "归墟鲸歌", TowerFloor = 22, StageCleared = 32, StageStars = 92, MaxStageLabel = "4-8",
+                    Power = 10480, CodexCount = 19, CodexStars = 56, Likes = 9, LeaderPetId = "pet_022",
+                    TeamIds = new List<string> { "pet_022", "pet_016", "pet_014", "pet_011", "pet_020" },
+                    TeamLevels = new List<int> { 26, 25, 24, 22, 21 }, TeamStars = new List<int> { 2, 2, 2, 2, 1 },
+                },
+            };
+            var me = RankCloudService.Instance.BuildMyLocalEntry(18, 8);
+            me.Name = "小灵师";
+            me.TowerFloor = 14;
+            top.Add(me);
+
+            var mockDict = new Dictionary<RankBoardKind, CloudMultiRankResult>();
+            foreach (RankBoardKind b in new[] { RankBoardKind.Tower, RankBoardKind.Stage, RankBoardKind.Power, RankBoardKind.Codex })
+            {
+                mockDict[b] = new CloudMultiRankResult
+                {
+                    Board = RankCloudService.BoardKey(b),
+                    Top = top,
+                    Self = me,
+                    Rank = 8,
+                    Total = 453,
+                    MyLikes = 18,
+                };
+            }
+            RankCloudService.Instance.SetAuditMockBoards(mockDict);
+            _activeOverlay = ModalOverlays.Show(OverlayKind.Rank, _boot);
+            yield return null;
+        }
+    }
+}

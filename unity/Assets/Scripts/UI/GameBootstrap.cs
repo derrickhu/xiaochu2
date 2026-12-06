@@ -1,0 +1,403 @@
+using System;
+using System.Collections;
+using Gp.PublishSdk;
+using PetTower.Backend;
+using PetTower.Core;
+using PetTower.Data;
+using PetTower.UI.Battle;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace PetTower.UI
+{
+    /// <summary>
+    /// 灵宠消消塔 2 Unity 启动器与全场景/弹层统一路由（实现 IAppRouter）：
+    /// - [RuntimeInitializeOnLoadMethod] 兜底自动拉起，任何场景点 Play 都不再蓝屏
+    /// - 严格遵循线上启动序：Prewarm -> AwaitStartupSync -> SetAnalyticsUserId -> PlayerData.Load -> TitleView
+    /// - 完整支持全量场景（主线/编队/战斗/召唤/图鉴/灵宠详情/商店/五行秘境/通天塔）与全量弹层（签到/日常/总榜/体力/途径/设置/GM）
+    /// </summary>
+    public sealed class GameBootstrap : MonoBehaviour, IAppRouter
+    {
+        private static GameBootstrap _instance;
+
+        private GameObject _activeView;
+        private Action _refreshActiveCallback;
+        private LoadingScreenView _loadingView;
+        private bool _initialSaveLoaded;
+        private bool _hostLifecycleHooked;
+        private long _lastHideMs;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        private static void AutoBootIfMissing()
+        {
+            if (_instance != null) return;
+            var existing = FindObjectOfType<GameBootstrap>();
+            if (existing != null)
+            {
+                _instance = existing;
+                return;
+            }
+            var go = new GameObject("GameBootstrap");
+            go.AddComponent<GameBootstrap>();
+        }
+
+        private void Awake()
+        {
+            if (_instance != null && _instance != this)
+            {
+                Destroy(gameObject);
+                return;
+            }
+            _instance = this;
+            DontDestroyOnLoad(gameObject);
+            Application.targetFrameRate = 60;
+
+            PortraitViewport.Init(transform, 4.16f, 0f, new Color(0.11f, 0.09f, 0.07f, 1f));
+            var db = BalanceDatabase.LoadDefault();
+            if (db.Root.Cloud != null)
+            {
+                AssetLoader.ConfigureCdn(db.Root.Cloud.CdnBaseUrl, db.Root.Cloud.CdnFilePrefix);
+            }
+
+            AudioManager.Init(transform);
+            AnalyticsService.Instance.Init(AppVersionInfo.RawVersion);
+            BackendService.Instance.InitPublishSdk();
+            GameManageService.Instance.Init();
+            CloudSyncManager.Instance.OnUserIdResolved += OnCloudUserIdResolved;
+            PersistService.Instance.OnCloudImported += OnCloudImported;
+            Application.logMessageReceived += OnUnityLogMessage;
+        }
+
+        private void Start()
+        {
+            StartCoroutine(BootSequenceRoutine());
+        }
+
+        private void Update()
+        {
+            PortraitViewport.ApplyFit(false);
+        }
+
+        private void LateUpdate()
+        {
+            PortraitViewport.ApplyFit(false);
+        }
+
+        private void OnApplicationPause(bool pauseStatus)
+        {
+            if (_hostLifecycleHooked) return;
+            if (pauseStatus) HandleAppHide();
+            else HandleAppShow();
+        }
+
+        private void HandleAppHide()
+        {
+            AudioManager.PauseBgm();
+            AudioManager.FlushAudioSettings();
+            PlayerData.Instance.FlushDeferredSave();
+            _ = CloudSyncManager.Instance.FlushNowAsync("app-hide");
+            AnalyticsService.Instance.TrackSessionEnd("app-hide");
+            _lastHideMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        }
+
+        private void HandleAppShow()
+        {
+            AudioManager.ResumeBgm();
+            if (_lastHideMs > 0)
+            {
+                long bgMs = Math.Max(0L, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - _lastHideMs);
+                AnalyticsService.Instance.TrackAppShow(bgMs);
+            }
+            if (_initialSaveLoaded)
+            {
+                _ = RankCloudService.Instance.SubmitAllBoardsIfDirtyAsync();
+            }
+            GameManageService.Instance.OnForeground();
+        }
+
+        private void OnApplicationQuit()
+        {
+            AudioManager.FlushAudioSettings();
+            PlayerData.Instance.FlushDeferredSave();
+            _ = CloudSyncManager.Instance.FlushNowAsync("app-quit");
+            AnalyticsService.Instance.TrackSessionEnd("app-quit");
+        }
+
+        private void OnDestroy()
+        {
+            if (_instance == this) _instance = null;
+            PersistService.Instance.OnCloudImported -= OnCloudImported;
+            CloudSyncManager.Instance.OnUserIdResolved -= OnCloudUserIdResolved;
+            Application.logMessageReceived -= OnUnityLogMessage;
+        }
+
+        private void OnCloudUserIdResolved(string uid)
+        {
+            if (!string.IsNullOrEmpty(uid))
+            {
+                AnalyticsService.Instance.SetUserId(uid);
+            }
+        }
+
+        private static void OnUnityLogMessage(string condition, string stackTrace, LogType type)
+        {
+            if (type == LogType.Exception || type == LogType.Error)
+            {
+                AnalyticsService.Instance.TrackAppError(condition, type == LogType.Exception ? "unity_exception" : "unity_error", stackTrace);
+            }
+        }
+
+        private IEnumerator BackgroundTelemetryAndRankLoop()
+        {
+            int tick = 0;
+            while (true)
+            {
+                yield return new WaitForSecondsRealtime(15f);
+                tick++;
+                if (AnalyticsService.Instance.PendingCount > 0)
+                {
+                    _ = AnalyticsService.Instance.FlushAsync("periodic");
+                }
+                if (tick % 4 == 0 && _initialSaveLoaded)
+                {
+                    _ = RankCloudService.Instance.SubmitAllBoardsIfDirtyAsync();
+                }
+            }
+        }
+
+        private void OnCloudImported(CloudImportInfo info)
+        {
+            if (!_initialSaveLoaded || info == null || info.ChangedKeys == null) return;
+            if (!info.ChangedKeys.Contains(CloudConfig.SaveKey)) return;
+            PlayerData.Instance.ReloadFromStorage($"cloud-import:{info.Reason}");
+            RefreshActiveScene();
+        }
+
+        private IEnumerator BootSequenceRoutine()
+        {
+            BuildLoadingOverlay();
+            SetLoadingProgress(0.08f, "正在初始化平台服务...");
+            // 统一底图与微信封面 1:1 像素对齐：等待首帧渲染落屏后即可无缝揭开微信封面，由 Unity 驱动动态进度与流光
+            yield return null;
+            PlatformService.HideWeChatLoadingPage();
+
+            // 必须等待 WX.InitSDK 回调完成再调用 Login / Storage / Share / Lifecycle（对齐 WXBase.cs:54）
+            var sdkTask = PlatformService.InitHostSdkAsync();
+            while (!sdkTask.IsCompleted) yield return null;
+
+            var db = BalanceDatabase.Instance;
+            if (db.Root.Cloud?.ShareTitles != null)
+            {
+                PlatformService.ConfigureShare(
+                    db.Root.Cloud.ShareTitles.AppMessage,
+                    db.Root.Cloud.ShareTitles.Timeline,
+                    db.Root.Cloud.ShareImageDefault,
+                    "from=share&source=menu");
+            }
+            _hostLifecycleHooked = PlatformService.HookHostLifecycle(HandleAppHide, HandleAppShow);
+            CloudSyncManager.Instance.Prewarm();
+
+            SetLoadingProgress(0.24f, "正在连接云端存档...");
+            var syncTask = CloudSyncManager.Instance.AwaitStartupSyncAsync();
+            while (!syncTask.IsCompleted)
+            {
+                yield return null;
+            }
+            var syncResult = syncTask.IsFaulted
+                ? new CloudStartupSyncResult { Status = "cache-only", Reason = "exception" }
+                : syncTask.Result;
+
+            SetLoadingProgress(0.62f, "正在载入灵宠档案...");
+            string uid = CloudSyncManager.Instance.UserId;
+            if (!string.IsNullOrEmpty(uid))
+            {
+                AnalyticsService.Instance.SetUserId(uid);
+            }
+
+            PlayerData.Instance.Load();
+            _initialSaveLoaded = true;
+
+            SetLoadingProgress(0.86f, "正在预热界面与音效...");
+            UiSprites.PrewarmCommon();
+            UiTheme.PrewarmCommonGlyphs();
+            yield return null;
+
+            SetLoadingProgress(0.94f, "正在展开灵兽世界...");
+            yield return null;
+
+            OpenHome();
+            SetLoadingProgress(1f, "进入灵兽世界");
+            if (_loadingView != null)
+            {
+                _loadingView.FadeOutAndDestroy(0.24f);
+                _loadingView = null;
+            }
+            PlatformService.HideWeChatLoadingPage();
+
+            // 揭掉微信启动封面后 1 帧拉起官方隐私保护指引（已同意静默回调零打扰，对齐 minigame-save-liveops §10.1）
+            yield return null;
+            WxPrivacyGate.EnsurePrivacy(this, interactive: true);
+
+            AudioManager.PlayMainBgm();
+            AudioManager.PrewarmCoreSfx();
+            AnalyticsService.Instance.TrackSessionStart("main_boot", syncResult.Status);
+            _ = GameManageService.Instance.RefreshAsync(true);
+            _ = RefreshProfileAndRankOnBootAsync();
+            GameClubWatcher.EnsureBackgroundHook();
+            AssetLoader.PrewarmHubAssets();
+            StartCoroutine(IdlePrewarmBattleAndTeamRoutine());
+            StartCoroutine(BackgroundTelemetryAndRankLoop());
+        }
+
+        /// <summary>
+        /// 首页静默空闲分帧预热：
+        /// 1) 当前出战 5 只灵宠立绘与头像（点编队/详情/开战 0ms 直出）；
+        /// 2) 4 支自定义 WebGL GLSL 战斗 Shader 1×1 透明预编译（消除首次「开始战斗」500~900ms 着色器同步编译卡顿）；
+        /// 3) 27 张核心战斗特效表分帧加载进静态缓存（每帧 2 张，不掉帧）。
+        /// </summary>
+        private IEnumerator IdlePrewarmBattleAndTeamRoutine()
+        {
+            yield return new WaitForSecondsRealtime(0.35f);
+            AssetLoader.PrewarmTeamAssets();
+            yield return StartCoroutine(BattleMaterials.PrewarmAllRoutine(PortraitViewport.SceneLayer));
+            yield return StartCoroutine(FxUberPlayer.PrewarmResourcesRoutine());
+        }
+
+        private static async System.Threading.Tasks.Task RefreshProfileAndRankOnBootAsync()
+        {
+            await RankCloudService.EnsureHostProfileAsync();
+            await RankCloudService.Instance.SubmitAllBoardsIfDirtyAsync();
+        }
+
+        private void BuildLoadingOverlay()
+        {
+            _loadingView = LoadingScreenView.Create(PortraitViewport.OverlayLayer);
+        }
+
+        private void SetLoadingProgress(float ratio, string status)
+        {
+            if (_loadingView != null) _loadingView.SetProgress(ratio, status);
+        }
+
+        private void ReplaceActiveView(GameObject next, Action refreshCallback)
+        {
+            var old = _activeView;
+            _activeView = next;
+            _refreshActiveCallback = refreshCallback;
+            if (old != null)
+            {
+                // 立即隐藏旧界面，把层级销毁与 GC 拆到下一帧执行，避免与新界面首帧构建叠加造成点击卡顿
+                old.SetActive(false);
+                StartCoroutine(DestroyNextFrameRoutine(old));
+            }
+            // 放宽动态贴图 LRU 缓存至 140（覆盖百宠头像 + 常用立绘），避免 首页↔图鉴↔详情↔编队 来回切换反复淘汰重下
+            AssetLoader.TrimSceneDynamicTextures(140);
+        }
+
+        private static IEnumerator DestroyNextFrameRoutine(GameObject oldView)
+        {
+            yield return null;
+            if (oldView != null) Destroy(oldView);
+        }
+
+        // ═══════════ IAppRouter 全场景路由 ═══════════
+
+        public void OpenHome(int? chapter = null)
+        {
+            AudioManager.PlayMainBgm();
+            var go = new GameObject("TitleView", typeof(RectTransform));
+            go.transform.SetParent(PortraitViewport.SceneLayer, false);
+            var view = go.AddComponent<TitleView>();
+            ReplaceActiveView(go, view.Refresh);
+            view.Init(this, chapter);
+        }
+
+        public void OpenTeam(string stageId, BattleLaunchContext customBattle = null)
+        {
+            var go = new GameObject("TeamView", typeof(RectTransform));
+            go.transform.SetParent(PortraitViewport.SceneLayer, false);
+            var view = go.AddComponent<TeamView>();
+            ReplaceActiveView(go, view.Refresh);
+            view.Init(this, stageId, customBattle);
+        }
+
+        public void OpenBattle(BattleLaunchContext ctx)
+        {
+            var go = new GameObject("BattleView", typeof(RectTransform));
+            go.transform.SetParent(PortraitViewport.SceneLayer, false);
+            var view = go.AddComponent<BattleView>();
+            ReplaceActiveView(go, null);
+            view.Init(this, ctx);
+        }
+
+        public void OpenGacha()
+        {
+            AudioManager.PlayMainBgm();
+            var go = new GameObject("GachaView", typeof(RectTransform));
+            go.transform.SetParent(PortraitViewport.SceneLayer, false);
+            var view = go.AddComponent<GachaView>();
+            ReplaceActiveView(go, view.Refresh);
+            view.Init(this);
+        }
+
+        public void OpenCodex()
+        {
+            AudioManager.PlayMainBgm();
+            var go = new GameObject("CodexView", typeof(RectTransform));
+            go.transform.SetParent(PortraitViewport.SceneLayer, false);
+            var view = go.AddComponent<CodexView>();
+            ReplaceActiveView(go, view.Refresh);
+            view.Init(this);
+        }
+
+        public void OpenPetDetail(string petId, Action onBack = null, bool preview = false)
+        {
+            var go = new GameObject("PetDetailView", typeof(RectTransform));
+            go.transform.SetParent(PortraitViewport.SceneLayer, false);
+            var view = go.AddComponent<PetDetailView>();
+            ReplaceActiveView(go, view.Refresh);
+            view.Init(this, petId, onBack, preview);
+        }
+
+        public void OpenShop(string initialTab = "shard", Action onBack = null)
+        {
+            var go = new GameObject("ShopView", typeof(RectTransform));
+            go.transform.SetParent(PortraitViewport.SceneLayer, false);
+            var view = go.AddComponent<ShopView>();
+            ReplaceActiveView(go, view.Refresh);
+            view.Init(this, initialTab, onBack);
+        }
+
+        public void OpenSecretRealm()
+        {
+            AudioManager.PlayMainBgm();
+            var go = new GameObject("SecretRealmView", typeof(RectTransform));
+            go.transform.SetParent(PortraitViewport.SceneLayer, false);
+            var view = go.AddComponent<SecretRealmView>();
+            ReplaceActiveView(go, view.Refresh);
+            view.Init(this);
+        }
+
+        public void OpenTower() => OpenTowerScene(false, false);
+
+        public void OpenTowerScene(bool showBlessAfterWin, bool richBless)
+        {
+            AudioManager.PlayMainBgm();
+            var go = new GameObject("TowerView", typeof(RectTransform));
+            go.transform.SetParent(PortraitViewport.SceneLayer, false);
+            var view = go.AddComponent<TowerView>();
+            ReplaceActiveView(go, view.Refresh);
+            view.Init(this, showBlessAfterWin, richBless);
+        }
+
+        public void OpenOverlay(OverlayKind kind, string arg = null, Action onClosed = null)
+        {
+            ModalOverlays.Show(kind, this, arg, onClosed);
+        }
+
+        public void RefreshActiveScene()
+        {
+            _refreshActiveCallback?.Invoke();
+        }
+    }
+}

@@ -1,0 +1,505 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace PetTower.UI
+{
+    /// <summary>
+    /// 抗锯齿 SDF 程序化九宫格 / 胶囊 / 圆形 / 柔光晕 / 锁标 Sprite 工厂：
+    /// 彻底消除 Unity Image 裸直角方块感，1:1 复刻原版 PixiJS 国风宣纸金边与胶囊卡片质感。
+    /// </summary>
+    public static class UiSprites
+    {
+        private static readonly Dictionary<string, Sprite> Cache = new Dictionary<string, Sprite>();
+        private static Sprite _transparentSprite;
+        private static Sprite _softHalo;
+        private static Sprite _lockIcon;
+        private static Sprite _plusBadge;
+        private static Sprite _avatarRing;
+
+        /// <summary>
+        /// 1×1 全透明 RGBA(0,0,0,0) 占位 Sprite：用于所有异步 CDN Image 在贴图未到达前占位。
+        /// 无论外部代码是否紧接着设置 img.color = Color.white 或播放变色动画，乘以透明像素恒为不可见，
+        /// 从数学上彻底杜绝 Unity uGUI sprite==null 渲染成刺眼纯白方块/白屏闪烁的缺陷。
+        /// </summary>
+        public static Sprite TransparentSprite
+        {
+            get
+            {
+                if (_transparentSprite != null) return _transparentSprite;
+                var tex = new Texture2D(1, 1, TextureFormat.RGBA32, false)
+                {
+                    hideFlags = HideFlags.HideAndDontSave,
+                    wrapMode = TextureWrapMode.Clamp,
+                    filterMode = FilterMode.Point,
+                };
+                tex.SetPixel(0, 0, Color.clear);
+                tex.Apply(false, true);
+                _transparentSprite = Sprite.Create(tex, new Rect(0, 0, 1, 1), new Vector2(0.5f, 0.5f), 100f);
+                _transparentSprite.hideFlags = HideFlags.HideAndDontSave;
+                return _transparentSprite;
+            }
+        }
+
+        /// <summary>生成抗锯齿圆角面板九宫格 Sprite（紧凑 9-slice + 四象限镜像 + Color32 零 float 分配，较旧 160x160 提速 ~25 倍）。</summary>
+        public static Sprite RoundedPanel(
+            Color fill,
+            Color border,
+            int radius = 24,
+            float borderWidth = 3f,
+            Color? innerBorder = null,
+            float innerOffset = 5f)
+        {
+            string key = $"rp_{ColorKey(fill)}_{ColorKey(border)}_{radius}_{borderWidth:F1}_{(innerBorder.HasValue ? ColorKey(innerBorder.Value) : "n")}_{innerOffset:F1}";
+            if (Cache.TryGetValue(key, out var cached) && cached != null) return cached;
+
+            // 9-slice 仅需覆盖四角圆弧与描边 + 2~4px 中心拉伸区，尺寸缩至 24..68px 像素等价且 CPU 耗时降低 ~25x！
+            int effR = Mathf.Clamp(radius, 2, 30);
+            int size = Mathf.Clamp(effR * 2 + 8, 24, 68);
+            if ((size & 1) == 1) size++;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                hideFlags = HideFlags.HideAndDontSave,
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear,
+            };
+
+            float half = size * 0.5f;
+            float r = Mathf.Min(effR, half - 2f);
+            float innerW = half - r - 1f;
+            var pixels = new Color32[size * size];
+            int halfInt = size >> 1;
+            bool hasBorder = borderWidth > 0.05f && border.a > 0.001f;
+            bool hasInner = innerBorder.HasValue && innerBorder.Value.a > 0.001f;
+            Color ibCol = hasInner ? innerBorder.Value : Color.clear;
+
+            // 仅算左上 1/4 象限，对称镜像写入四象限（计算量再降 4x）
+            for (int y = 0; y < halfInt; y++)
+            {
+                float dy = (half - (y + 0.5f)) - innerW;
+                float qy = dy > 0f ? dy : 0f;
+                float qy2 = qy * qy;
+                int row0 = y * size;
+                int row1 = (size - 1 - y) * size;
+                for (int x = 0; x < halfInt; x++)
+                {
+                    float dx = (half - (x + 0.5f)) - innerW;
+                    float qx = dx > 0f ? dx : 0f;
+                    float dist = Mathf.Sqrt(qx * qx + qy2) + Mathf.Min(Mathf.Max(dx, dy), 0f) - r;
+
+                    float outerAlpha = Mathf.Clamp01(0.5f - dist);
+                    Color32 c32;
+                    if (outerAlpha <= 0.001f)
+                    {
+                        c32 = new Color32(0, 0, 0, 0);
+                    }
+                    else
+                    {
+                        Color c = fill;
+                        if (hasBorder)
+                        {
+                            float innerEdge = Mathf.Clamp01(0.5f - (dist + borderWidth));
+                            c = Color.Lerp(border, fill, innerEdge);
+                        }
+                        if (hasInner)
+                        {
+                            float ibDist = Mathf.Abs(dist + innerOffset);
+                            float ibMask = Mathf.Clamp01(1.1f - ibDist);
+                            c = Color.Lerp(c, ibCol, ibMask * ibCol.a);
+                        }
+                        c.a *= outerAlpha;
+                        c32 = c;
+                    }
+                    int mx = size - 1 - x;
+                    pixels[row0 + x] = c32;
+                    pixels[row0 + mx] = c32;
+                    pixels[row1 + x] = c32;
+                    pixels[row1 + mx] = c32;
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply(false, true);
+            int pad = Mathf.Min(halfInt - 1, Mathf.CeilToInt(r + 2));
+            var sp = Sprite.Create(
+                tex,
+                new Rect(0, 0, size, size),
+                new Vector2(0.5f, 0.5f),
+                100f,
+                0,
+                SpriteMeshType.FullRect,
+                new Vector4(pad, pad, pad, pad));
+            sp.hideFlags = HideFlags.HideAndDontSave;
+            Cache[key] = sp;
+            return sp;
+        }
+
+        /// <summary>生成胶囊九宫格 Sprite（用于货币栏、底栏文字胶囊、New 徽标、气泡）。</summary>
+        public static Sprite Pill(Color fill, Color border, float borderWidth = 2.6f, Color? innerBorder = null)
+        {
+            return RoundedPanel(fill, border, 28, borderWidth, innerBorder, 5.5f);
+        }
+
+        /// <summary>生成抗锯齿实心圆/圆环 Sprite（四象限对称镜像 + Color32 极速构建）。</summary>
+        public static Sprite Circle(Color fill, Color border, float borderWidth = 0f, int size = 96)
+        {
+            int effSize = Mathf.Clamp(size, 16, 96);
+            if ((effSize & 1) == 1) effSize++;
+            string key = $"cir_{ColorKey(fill)}_{ColorKey(border)}_{borderWidth:F1}_{effSize}";
+            if (Cache.TryGetValue(key, out var cached) && cached != null) return cached;
+
+            var tex = new Texture2D(effSize, effSize, TextureFormat.RGBA32, false)
+            {
+                hideFlags = HideFlags.HideAndDontSave,
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear,
+            };
+            float half = effSize * 0.5f;
+            float r = half - 2f;
+            var pixels = new Color32[effSize * effSize];
+            int halfInt = effSize >> 1;
+            bool hasBorder = borderWidth > 0.05f && border.a > 0.001f;
+
+            for (int y = 0; y < halfInt; y++)
+            {
+                float dy = half - (y + 0.5f);
+                float dy2 = dy * dy;
+                int row0 = y * effSize;
+                int row1 = (effSize - 1 - y) * effSize;
+                for (int x = 0; x < halfInt; x++)
+                {
+                    float dx = half - (x + 0.5f);
+                    float dist = Mathf.Sqrt(dx * dx + dy2) - r;
+                    float alpha = Mathf.Clamp01(0.5f - dist);
+                    Color32 c32;
+                    if (alpha <= 0.001f)
+                    {
+                        c32 = new Color32(0, 0, 0, 0);
+                    }
+                    else
+                    {
+                        Color c = fill;
+                        if (hasBorder)
+                        {
+                            float inner = Mathf.Clamp01(0.5f - (dist + borderWidth));
+                            c = Color.Lerp(border, fill, inner);
+                        }
+                        c.a *= alpha;
+                        c32 = c;
+                    }
+                    int mx = effSize - 1 - x;
+                    pixels[row0 + x] = c32;
+                    pixels[row0 + mx] = c32;
+                    pixels[row1 + x] = c32;
+                    pixels[row1 + mx] = c32;
+                }
+            }
+            tex.SetPixels32(pixels);
+            tex.Apply(false, true);
+            var sp = Sprite.Create(tex, new Rect(0, 0, effSize, effSize), new Vector2(0.5f, 0.5f), 100f);
+            sp.hideFlags = HideFlags.HideAndDontSave;
+            Cache[key] = sp;
+            return sp;
+        }
+
+        /// <summary>启动期预热高频 Style A 面板/胶囊/光晕 SDF 贴图，让首页首击任何弹窗 0ms 即开。</summary>
+        public static void PrewarmCommon()
+        {
+            _ = TransparentSprite;
+            _ = SoftGoldHalo();
+            _ = SoftRadialAura();
+            _ = TopDownFadeGradient();
+            _ = CurrencyPlusBadge();
+            _ = AvatarGoldRing();
+            _ = PadlockIcon();
+            RoundedPanel(UiTheme.PanelBg, UiTheme.PanelBorder, 32, 4.5f);
+            RoundedPanel(UiTheme.PanelBg, UiTheme.ChampagneGold, 30, 4.2f, UiTheme.Hex(0xF6E5B8, 0.55f), 6.5f);
+            RoundedPanel(UiTheme.ObsidianBg, UiTheme.ChampagneGold, 26, 2.8f);
+            RoundedPanel(UiTheme.RankRowBg, UiTheme.PanelBorder, 20, 2.4f);
+            RoundedPanel(UiTheme.ObsidianCard, UiTheme.ChampagneGold, 20, 2.8f);
+            Pill(UiTheme.ObsidianBg, UiTheme.ChampagneGold, 2.4f);
+            Pill(UiTheme.RankRowBg, UiTheme.PanelBorder, 2.2f);
+        }
+
+        /// <summary>底栏选中暖金双环柔光晕（1:1 复刻 BottomNav.ts halo）。</summary>
+        public static Sprite SoftGoldHalo()
+        {
+            if (_softHalo != null) return _softHalo;
+            const int size = 160;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                hideFlags = HideFlags.HideAndDontSave,
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear,
+            };
+            float half = size * 0.5f;
+            var pixels = new Color[size * size];
+            Color glowCol = UiTheme.Hex(0xF5D78A);
+            Color ringCol = UiTheme.Hex(0xE8A33D);
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x + 0.5f - half) / half;
+                    float dy = (y + 0.5f - half) / half;
+                    float d = Mathf.Sqrt(dx * dx + dy * dy);
+                    if (d >= 1f)
+                    {
+                        pixels[y * size + x] = Color.clear;
+                        continue;
+                    }
+                    float soft = Mathf.Pow(1f - d, 1.55f) * 0.48f;
+                    Color c = new Color(glowCol.r, glowCol.g, glowCol.b, soft);
+
+                    // 金色光环（r ≈ 0.76）
+                    float ringDist = Mathf.Abs(d - 0.76f);
+                    float ringMask = Mathf.Clamp01(1f - ringDist / 0.045f) * 0.92f;
+                    if (ringMask > 0.001f)
+                    {
+                        float outA = Mathf.Clamp01(c.a + ringMask * (1f - c.a));
+                        c = new Color(
+                            Mathf.Lerp(c.r, ringCol.r, ringMask),
+                            Mathf.Lerp(c.g, ringCol.g, ringMask),
+                            Mathf.Lerp(c.b, ringCol.b, ringMask),
+                            outA);
+                    }
+                    pixels[y * size + x] = c;
+                }
+            }
+            tex.SetPixels(pixels);
+            tex.Apply(false, true);
+            _softHalo = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+            _softHalo.hideFlags = HideFlags.HideAndDontSave;
+            return _softHalo;
+        }
+
+        /// <summary>货币胶囊右端金玉「+」圆徽章（1:1 复刻 ResourceBar.ts makeCurrencyPlusBadge）。</summary>
+        public static Sprite CurrencyPlusBadge()
+        {
+            if (_plusBadge != null) return _plusBadge;
+            const int size = 64;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                hideFlags = HideFlags.HideAndDontSave,
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear,
+            };
+            float half = size * 0.5f;
+            float r = half - 2f;
+            Color fill = UiTheme.Hex(0xE8A33D);
+            Color rim = UiTheme.Hex(0xF6E0A8);
+            Color innerRim = UiTheme.Hex(0xC9822A);
+            var pixels = new Color[size * size];
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = x + 0.5f - half;
+                    float dy = y + 0.5f - half;
+                    float dist = Mathf.Sqrt(dx * dx + dy * dy) - r;
+                    float alpha = Mathf.Clamp01(0.5f - dist);
+                    if (alpha <= 0.001f) { pixels[y * size + x] = Color.clear; continue; }
+
+                    Color c = fill;
+                    float outerEdge = Mathf.Clamp01(0.5f - (dist + 3.2f));
+                    c = Color.Lerp(rim, c, outerEdge);
+                    float innerLine = Mathf.Clamp01(1.1f - Mathf.Abs(dist + 5.6f));
+                    c = Color.Lerp(c, innerRim, innerLine * 0.55f);
+
+                    // 白色十字「+」
+                    bool onHoriz = Mathf.Abs(dy) <= 3.6f && Mathf.Abs(dx) <= 13.5f;
+                    bool onVert = Mathf.Abs(dx) <= 3.6f && Mathf.Abs(dy) <= 13.5f;
+                    if (onHoriz || onVert) c = Color.white;
+
+                    c.a *= alpha;
+                    pixels[y * size + x] = c;
+                }
+            }
+            tex.SetPixels(pixels);
+            tex.Apply(false, true);
+            _plusBadge = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+            _plusBadge.hideFlags = HideFlags.HideAndDontSave;
+            return _plusBadge;
+        }
+
+        /// <summary>首页玩家头像三环描金圆框（对齐 TitleScene.ts）。</summary>
+        public static Sprite AvatarGoldRing()
+        {
+            if (_avatarRing != null) return _avatarRing;
+            const int size = 128;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                hideFlags = HideFlags.HideAndDontSave,
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear,
+            };
+            float half = size * 0.5f;
+            float r = half - 2f;
+            Color accent = UiTheme.Hex(0xE8A33D);
+            Color border = UiTheme.Hex(0xC9A063);
+            Color bg = UiTheme.Hex(0xFDF3DF);
+            var pixels = new Color[size * size];
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = x + 0.5f - half;
+                    float dy = y + 0.5f - half;
+                    float d = Mathf.Sqrt(dx * dx + dy * dy);
+                    float alpha = Mathf.Clamp01(0.5f - (d - r));
+                    if (alpha <= 0.001f) { pixels[y * size + x] = Color.clear; continue; }
+
+                    Color c = d > r - 5f ? accent : (d > r - 9f ? border : bg);
+                    c.a *= alpha;
+                    pixels[y * size + x] = c;
+                }
+            }
+            tex.SetPixels(pixels);
+            tex.Apply(false, true);
+            _avatarRing = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+            _avatarRing.hideFlags = HideFlags.HideAndDontSave;
+            return _avatarRing;
+        }
+
+        /// <summary>地图未解锁石墩锁标（1:1 复刻 chapterMapView.ts makeNodeLockIcon）。</summary>
+        public static Sprite PadlockIcon()
+        {
+            if (_lockIcon != null) return _lockIcon;
+            const int size = 64;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                hideFlags = HideFlags.HideAndDontSave,
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear,
+            };
+            Color cream = new Color(1f, 0.965f, 0.91f, 0.94f);
+            Color ink = UiTheme.Hex(0x4A4038);
+            var pixels = new Color[size * size];
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float px = x + 0.5f - 32f;
+                    float py = y + 0.5f - 32f; // Unity y 向上
+
+                    // 浅奶油背托（圆角矩形 -22..22, -24..24）
+                    float bdx = Mathf.Abs(px) - 14f;
+                    float bdy = Mathf.Abs(py) - 16f;
+                    float bDist = Mathf.Sqrt(Mathf.Max(bdx, 0f) * Mathf.Max(bdx, 0f) + Mathf.Max(bdy, 0f) * Mathf.Max(bdy, 0f))
+                        + Mathf.Min(Mathf.Max(bdx, bdy), 0f) - 8f;
+                    Color c = bDist < 0.5f ? new Color(cream.r, cream.g, cream.b, cream.a * Mathf.Clamp01(0.5f - bDist)) : Color.clear;
+
+                    // 锁梁（上半圆环，圆心 (0, 6)，半径 10，线宽 4）
+                    if (py >= 2f)
+                    {
+                        float sd = Mathf.Abs(Mathf.Sqrt(px * px + (py - 6f) * (py - 6f)) - 10f) - 2.4f;
+                        if (sd < 0.5f) c = Color.Lerp(c, ink, Mathf.Clamp01(0.5f - sd));
+                    }
+                    // 锁梁竖臂
+                    if (py >= 0f && py <= 6.5f && (Mathf.Abs(Mathf.Abs(px) - 10f) <= 2.5f))
+                    {
+                        c = ink;
+                    }
+                    // 锁身（-16..16, -18..4）
+                    float ldx = Mathf.Abs(px) - 11f;
+                    float ldy = Mathf.Abs(py + 7f) - 7f;
+                    float lDist = Mathf.Sqrt(Mathf.Max(ldx, 0f) * Mathf.Max(ldx, 0f) + Mathf.Max(ldy, 0f) * Mathf.Max(ldy, 0f))
+                        + Mathf.Min(Mathf.Max(ldx, ldy), 0f) - 4.5f;
+                    if (lDist < 0.5f) c = Color.Lerp(c, ink, Mathf.Clamp01(0.5f - lDist));
+
+                    // 锁孔（圆 + 竖槽）
+                    float hole = Mathf.Sqrt(px * px + (py + 5f) * (py + 5f)) - 3.2f;
+                    bool slot = Mathf.Abs(px) <= 1.8f && py >= -13.5f && py <= -5f;
+                    if (hole < 0.3f || slot) c = cream;
+
+                    pixels[y * size + x] = c;
+                }
+            }
+            tex.SetPixels(pixels);
+            tex.Apply(false, true);
+            _lockIcon = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+            _lockIcon.hideFlags = HideFlags.HideAndDontSave;
+            return _lockIcon;
+        }
+
+        private static Sprite _topDownFade;
+        private static Sprite _softRadialAura;
+
+        /// <summary>顶部向下丝滑羽化渐变（顶部 alpha=1 → 底部 alpha=0，配合 Image.color 着色，彻底消除顶栏暗幕横线割裂感）。</summary>
+        public static Sprite TopDownFadeGradient()
+        {
+            if (_topDownFade != null) return _topDownFade;
+            const int w = 4;
+            const int h = 64;
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false)
+            {
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear,
+                hideFlags = HideFlags.HideAndDontSave,
+            };
+            var pixels = new Color[w * h];
+            for (int y = 0; y < h; y++)
+            {
+                // Unity y=0 为底，y=h-1 为顶；顶部平滑保持不透明，中下段柔顺羽化归零
+                float t = y / (float)(h - 1);
+                float a = Mathf.SmoothStep(0f, 1f, Mathf.Pow(t, 1.35f));
+                var col = new Color(1f, 1f, 1f, a);
+                for (int x = 0; x < w; x++) pixels[y * w + x] = col;
+            }
+            tex.SetPixels(pixels);
+            tex.Apply(false, true);
+            _topDownFade = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 100f);
+            _topDownFade.hideFlags = HideFlags.HideAndDontSave;
+            return _topDownFade;
+        }
+
+        /// <summary>无外圈硬边的纯高斯柔光灵韵（四象限对称镜像 + Color32 极速构建）。</summary>
+        public static Sprite SoftRadialAura()
+        {
+            if (_softRadialAura != null) return _softRadialAura;
+            const int size = 96;
+            const int halfInt = size >> 1;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear,
+                hideFlags = HideFlags.HideAndDontSave,
+            };
+            var pixels = new Color32[size * size];
+            float half = size * 0.5f;
+            for (int y = 0; y < halfInt; y++)
+            {
+                float dy = (half - (y + 0.5f)) / half;
+                float dy2 = dy * dy;
+                int row0 = y * size;
+                int row1 = (size - 1 - y) * size;
+                for (int x = 0; x < halfInt; x++)
+                {
+                    float dx = (half - (x + 0.5f)) / half;
+                    float r2 = dx * dx + dy2;
+                    byte a = r2 >= 1f ? (byte)0 : (byte)Mathf.Clamp(Mathf.RoundToInt(Mathf.Exp(-r2 * 5.2f) * Mathf.Clamp01((1f - Mathf.Sqrt(r2)) * 2.2f) * 255f), 0, 255);
+                    var c32 = new Color32(255, 255, 255, a);
+                    int mx = size - 1 - x;
+                    pixels[row0 + x] = c32;
+                    pixels[row0 + mx] = c32;
+                    pixels[row1 + x] = c32;
+                    pixels[row1 + mx] = c32;
+                }
+            }
+            tex.SetPixels32(pixels);
+            tex.Apply(false, true);
+            _softRadialAura = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+            _softRadialAura.hideFlags = HideFlags.HideAndDontSave;
+            return _softRadialAura;
+        }
+
+        private static string ColorKey(Color c)
+        {
+            Color32 c32 = c;
+            return $"{c32.r:X2}{c32.g:X2}{c32.b:X2}{c32.a:X2}";
+        }
+    }
+}

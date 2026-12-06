@@ -137,6 +137,47 @@ class CloudSyncManagerClass {
     await this.syncToCloud(reason, true);
   }
 
+  async wipeRemoteAndLocal(): Promise<{ available: boolean; success: boolean; error?: string }> {
+    if (this.syncTimer) {
+      clearTimeout(this.syncTimer);
+      this.syncTimer = null;
+    }
+    if (this.retryTimer) {
+      clearInterval(this.retryTimer);
+      this.retryTimer = null;
+    }
+    this.syncPending = false;
+    this.syncDisabled = false;
+    this.syncFailCount = 0;
+
+    if (!this.enabled) {
+      return { available: false, success: false };
+    }
+    if (this.startupPromise) {
+      try {
+        await this.startupPromise;
+      } catch {
+        // ignore startup failure before explicit wipe
+      }
+    }
+    try {
+      const token = await BackendService.ensureToken({ refreshIdentity: false });
+      if (!token.userId) {
+        return { available: true, success: false, error: '未获取到有效登录身份' };
+      }
+      await BackendService.wipeSave();
+      this.cloudReady = true;
+      this.initDone = true;
+      this.authorityState = 'confirmedRemote';
+      PersistService.resetCloudBaselineClean();
+      return { available: true, success: true };
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      console.warn('[CloudSync] GM 远端清档失败', msg);
+      return { available: true, success: false, error: msg };
+    }
+  }
+
   private async initialize(): Promise<void> {
     if (this.initPromise) {
       return this.initPromise;

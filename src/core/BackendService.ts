@@ -4,6 +4,7 @@ import {
   BACKEND_LOGIN_PATH,
   BACKEND_PULL_PATH,
   BACKEND_PUSH_PATH,
+  BACKEND_WIPE_PATH,
   BACKEND_RANK_TOWER_PATH,
   BACKEND_RANK_TOWER_REPORT_PATH,
   BACKEND_REQUEST_TIMEOUT_MS,
@@ -29,6 +30,16 @@ export interface BackendPushPayload {
   baseRemoteUpdatedAt: number;
   clientFingerprint: string;
   payload: Record<string, string>;
+  force?: boolean;
+}
+
+export interface BackendWipeResult {
+  wiped: boolean;
+  userId: string;
+  platform: string;
+  deletedSaveDocs: number;
+  removedRank: boolean;
+  wipedAt: number;
 }
 
 export interface BackendPushResult {
@@ -118,6 +129,10 @@ class BackendServiceClass {
 
   pushSave(snapshot: BackendPushPayload): Promise<BackendPushResult> {
     return this.callWithAuth<BackendPushResult>(BACKEND_PUSH_PATH, snapshot);
+  }
+
+  wipeSave(): Promise<BackendWipeResult> {
+    return this.callWithAuth<BackendWipeResult>(BACKEND_WIPE_PATH, {});
   }
 
   listTowerRank(limit = 10): Promise<{

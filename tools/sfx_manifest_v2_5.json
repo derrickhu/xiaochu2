@@ -1,0 +1,331 @@
+{
+  "defaults": {
+    "bitrate": "96k",
+    "mono": true,
+    "prompt_influence": 0.42
+  },
+  "sfx": [
+    {
+      "name": "ui_click",
+      "output": "ui_click.mp3",
+      "duration": 0.6,
+      "prompt_influence": 0.45,
+      "text": "Crisp clear polished jade stone and light woodblock UI click tap, bright clean tactile button press sound for mobile RPG, dry"
+    },
+    {
+      "name": "ui_back",
+      "output": "ui_back.mp3",
+      "duration": 0.18,
+      "prompt_influence": 0.48,
+      "text": "Soft downward polished jade stone tap, gentle muted woody click, clean subtle cancel UI button sound, dry, no reverb"
+    },
+    {
+      "name": "ui_tab",
+      "output": "ui_tab.mp3",
+      "duration": 0.22,
+      "prompt_influence": 0.48,
+      "text": "Light crisp paper scroll flick combined with a delicate tiny jade chime tick, clean mobile RPG tab switch sound, dry"
+    },
+    {
+      "name": "error_denied",
+      "output": "error_denied.mp3",
+      "duration": 0.65,
+      "prompt_influence": 0.45,
+      "text": "Distinct double hollow wooden percussion knock descending in pitch, clear polite RPG UI action blocked feedback sound, crisp and audible"
+    },
+    {
+      "name": "scene_transition",
+      "output": "scene_transition.mp3",
+      "duration": 0.42,
+      "prompt_influence": 0.45,
+      "text": "Airy silk robe sweep whoosh with a subtle distant silver wind chime shimmer, smooth Eastern fantasy UI page transition"
+    },
+    {
+      "name": "team_equip",
+      "output": "team_equip.mp3",
+      "duration": 0.5,
+      "prompt_influence": 0.55,
+      "text": "Crisp solid metallic bronze and jade clasp snapping into armor slot with bright resonant confirmation ring, punchy RPG hero equip sound"
+    },
+    {
+      "name": "pet_levelup",
+      "output": "pet_levelup.mp3",
+      "duration": 0.55,
+      "prompt_influence": 0.55,
+      "text": "Bright crisp ascending three-note pentatonic crystal jade chime arpeggio with clean sparkling magical lift, snappy rewarding mobile RPG character level up sound, clean bright tone, no cartoon boing"
+    },
+    {
+      "name": "pet_starup",
+      "output": "pet_starup.mp3",
+      "duration": 1.6,
+      "prompt_influence": 0.5,
+      "text": "Majestic ascending gilded bronze temple bell chord followed by shimmering celestial Chinese guzheng harp flourish and warm radiant golden magic burst, epic Eastern fantasy character rank promotion fanfare"
+    },
+    {
+      "name": "levelup",
+      "output": "levelup.mp3",
+      "duration": 0.5,
+      "prompt_influence": 0.5,
+      "text": "Bright clean ascending dual-note crystalline jade chime ping with light magical sparkle, subtle crisp milestone accent"
+    },
+    {
+      "name": "reward_get",
+      "output": "reward_get.mp3",
+      "duration": 0.9,
+      "prompt_influence": 0.48,
+      "text": "Bright energetic golden coin shower clinking crisply into a joyful ascending celadon crystal chime bell ding, lively rewarding RPG treasure claim sound"
+    },
+    {
+      "name": "reward",
+      "output": "reward.mp3",
+      "duration": 0.42,
+      "prompt_influence": 0.5,
+      "text": "Clean delicate single golden coin sparkle ping with light crystal chime, brief item pickup sound"
+    },
+    {
+      "name": "chest_open",
+      "output": "chest_open.mp3",
+      "duration": 1.15,
+      "prompt_influence": 0.48,
+      "text": "Crisp lacquered wooden treasure box latch clicking open followed by an uplifting shimmering magical sparkle chime and light golden coin cascade, Eastern fantasy chest reward"
+    },
+    {
+      "name": "shop_purchase",
+      "output": "shop_purchase.mp3",
+      "duration": 0.65,
+      "prompt_influence": 0.5,
+      "text": "Crisp golden coins clinking onto a jade tray followed by a bright cheerful two-note crystal confirmation chime, clean RPG shop purchase sound"
+    },
+    {
+      "name": "gacha_charge",
+      "output": "gacha_charge.mp3",
+      "duration": 1.35,
+      "prompt_influence": 0.48,
+      "text": "Rising crystalline spirit resonance hum with accelerating delicate silver wind chimes and swirling ethereal energy gathering inward, mystical Eastern fantasy summoning buildup"
+    },
+    {
+      "name": "gacha_crack",
+      "output": "gacha_crack.mp3",
+      "duration": 0.48,
+      "prompt_influence": 0.52,
+      "text": "Sharp crisp porcelain and glowing jade shell cracking open with bright shimmering magic energy leaking out, dramatic spirit egg fracture sound"
+    },
+    {
+      "name": "gacha_fakeout_break",
+      "output": "gacha_fakeout_break.mp3",
+      "duration": 1.15,
+      "prompt_influence": 0.55,
+      "text": "Dramatic sharp crystal glass shatter instantly erupting into a booming radiant golden bell surge and shimmering rainbow harmonic wave, thrilling gacha rarity upgrade reveal"
+    },
+    {
+      "name": "gacha_draw",
+      "output": "gacha_draw.mp3",
+      "duration": 0.95,
+      "prompt_influence": 0.48,
+      "text": "Sweeping celestial wind burst erupting upward with a bright golden energy beam whoosh and sparkling lotus chime shimmer, mystical gacha light pillar eruption"
+    },
+    {
+      "name": "gacha_card_flip",
+      "output": "gacha_card_flip.mp3",
+      "duration": 0.28,
+      "prompt_influence": 0.52,
+      "text": "Crisp silk talisman card snapping and flipping smoothly through air with a delicate bright crystal sparkle tick, clean mobile gacha card reveal"
+    },
+    {
+      "name": "gacha_reveal_sr",
+      "output": "gacha_reveal_sr.mp3",
+      "duration": 1.25,
+      "prompt_influence": 0.5,
+      "text": "Bright shimmering amethyst crystal bell triad with delicate harp twinkle, exciting purple rarity gacha reveal chime"
+    },
+    {
+      "name": "gacha_reveal_rare",
+      "output": "gacha_reveal_rare.mp3",
+      "duration": 2.2,
+      "prompt_influence": 0.5,
+      "text": "Grand sweeping ascending Chinese guzheng glissando bursting into a radiant golden bronze bell chord and cascading celestial sparkle shimmer, triumphant SSR gacha hero summon fanfare"
+    },
+    {
+      "name": "gacha_reveal_ur",
+      "output": "gacha_reveal_ur.mp3",
+      "duration": 2.8,
+      "prompt_influence": 0.5,
+      "text": "Majestic resonant ceremonial golden temple gong impact erupting into a breathtaking sweeping celestial harp arpeggio, radiant crystalline choir shimmer and heavenly chimes, supreme UR mythic summon fanfare"
+    },
+    {
+      "name": "orb_pickup",
+      "output": "orb_pickup.mp3",
+      "duration": 0.5,
+      "prompt_influence": 0.55,
+      "text": "Crisp bright liquid jade bubble pop and light crystal pluck, immediate clean tactile puzzle gem pickup sound, dry, short"
+    },
+    {
+      "name": "rolling",
+      "output": "rolling.mp3",
+      "duration": 0.5,
+      "prompt_influence": 0.55,
+      "text": "Crisp clear polished jade stone clicking brightly against lacquered wood board, immediate punchy puzzle gem swap tick, dry"
+    },
+    {
+      "name": "orb_drop",
+      "output": "orb_drop.mp3",
+      "duration": 0.5,
+      "prompt_influence": 0.55,
+      "text": "Clean solid polished jade bead settling with a crisp soft wooden clack on game board, immediate tactile puzzle orb release sound, dry"
+    },
+    {
+      "name": "eliminate",
+      "output": "eliminate.mp3",
+      "duration": 0.5,
+      "prompt_influence": 0.55,
+      "text": "Bright punchy sparkling crystal jade chime shatter burst, energetic clean match-3 puzzle gem clear pop with crisp glass sparkle"
+    },
+    {
+      "name": "combo",
+      "output": "combo.mp3",
+      "duration": 0.3,
+      "prompt_influence": 0.5,
+      "text": "Bright punchy ascending crystal bell ping with subtle energy snap, clean puzzle combo accent"
+    },
+    {
+      "name": "attack",
+      "output": "attack.mp3",
+      "duration": 0.38,
+      "prompt_influence": 0.5,
+      "text": "Sharp crisp sword wind slash slicing air into a tight punchy martial impact thud, energetic Eastern fantasy pet attack strike"
+    },
+    {
+      "name": "attack_crit",
+      "output": "attack_crit.mp3",
+      "duration": 0.55,
+      "prompt_influence": 0.52,
+      "text": "Razor sharp metallic sword cleave combined with a resonant explosive golden bell crack and sparkling impact burst, powerful critical strike"
+    },
+    {
+      "name": "pet_skill",
+      "output": "pet_skill.mp3",
+      "duration": 1.1,
+      "prompt_influence": 0.48,
+      "text": "Energetic mystical spirit beast roar blending with swirling elemental wind surge and shimmering blade resonance, exciting hero ultimate skill cast"
+    },
+    {
+      "name": "skill",
+      "output": "skill.mp3",
+      "duration": 0.85,
+      "prompt_influence": 0.48,
+      "text": "Surging arcane elemental energy blast impact with crisp crystalline shockwave burst, clean magic skill hit"
+    },
+    {
+      "name": "buff_cast",
+      "output": "buff_cast.mp3",
+      "duration": 0.68,
+      "prompt_influence": 0.5,
+      "text": "Clean rising golden-jade spirit aura chime swirl with shimmering harmonic glow, positive combat buff activation sound"
+    },
+    {
+      "name": "heal_chime",
+      "output": "heal_chime.mp3",
+      "duration": 0.82,
+      "prompt_influence": 0.52,
+      "text": "Gentle soothing liquid harp glissando and warm glowing celadon jade chime bloom, refreshing magical healing restoration sound"
+    },
+    {
+      "name": "shield_gain",
+      "output": "shield_gain.mp3",
+      "duration": 0.65,
+      "prompt_influence": 0.5,
+      "text": "Crisp resonant crystalline barrier dome forming with a solid glass-jade chime hum and protective lock, magical shield cast"
+    },
+    {
+      "name": "block",
+      "output": "block.mp3",
+      "duration": 0.38,
+      "prompt_influence": 0.5,
+      "text": "Solid metallic bronze shield parry clang deflecting a strike with brief crisp ring, clean combat damage block"
+    },
+    {
+      "name": "enemy_attack",
+      "output": "enemy_attack.mp3",
+      "duration": 0.4,
+      "prompt_influence": 0.5,
+      "text": "Heavy blunt wooden war club swinging and slamming with a punchy low impact thud, fantasy monster strike"
+    },
+    {
+      "name": "enemy_charge",
+      "output": "enemy_charge.mp3",
+      "duration": 1.05,
+      "prompt_influence": 0.48,
+      "text": "Deep ominous bronze war horn swell with dark swirling low-frequency rumble buildup, monster charging heavy attack"
+    },
+    {
+      "name": "enemy_skill",
+      "output": "enemy_skill.mp3",
+      "duration": 0.95,
+      "prompt_influence": 0.48,
+      "text": "Dark menacing arcane flame roar and heavy low shockwave burst, boss monster special skill attack"
+    },
+    {
+      "name": "hero_hurt",
+      "output": "hero_hurt.mp3",
+      "duration": 0.34,
+      "prompt_influence": 0.5,
+      "text": "Compact dull armored shield thud with brief tense low pulse, clean player taking damage hit"
+    },
+    {
+      "name": "dot_tick",
+      "output": "dot_tick.mp3",
+      "duration": 0.28,
+      "prompt_influence": 0.5,
+      "text": "Brief sharp poisonous ember sizzle and crackle hiss, short status damage over time tick"
+    },
+    {
+      "name": "orb_seal",
+      "output": "orb_seal.mp3",
+      "duration": 0.58,
+      "prompt_influence": 0.5,
+      "text": "Heavy enchanted stone talisman lock clamping shut with brief metallic chain clink, puzzle orb seal"
+    },
+    {
+      "name": "gate_activate",
+      "output": "gate_activate.mp3",
+      "duration": 0.88,
+      "prompt_influence": 0.48,
+      "text": "Deep resonant ancient stone runic barrier activating with a shimmering harmonic bronze hum, boss shield mechanic"
+    },
+    {
+      "name": "gate_broken",
+      "output": "gate_broken.mp3",
+      "duration": 0.78,
+      "prompt_influence": 0.5,
+      "text": "Dramatic shattering jade crystal barrier exploding into sparkling shards with triumphant chime release, boss shield broken"
+    },
+    {
+      "name": "boss",
+      "output": "boss.mp3",
+      "duration": 1.75,
+      "prompt_influence": 0.48,
+      "text": "Deep majestic ceremonial war drum strike followed by a resonant dark bronze gong tremor, Eastern fantasy boss encounter entrance"
+    },
+    {
+      "name": "phase_shift",
+      "output": "phase_shift.mp3",
+      "duration": 1.3,
+      "prompt_influence": 0.48,
+      "text": "Intense surging spirit energy shockwave erupting with a sharp metallic ring and dramatic wind gust, boss phase transition"
+    },
+    {
+      "name": "victory",
+      "output": "victory.mp3",
+      "duration": 3.2,
+      "prompt_influence": 0.45,
+      "text": "Triumphant celebratory Chinese guzheng upward flourish with bright ceremonial temple bells, warm brass chord and sparkling chime finale, upbeat Eastern fantasy stage victory fanfare"
+    },
+    {
+      "name": "gameover",
+      "output": "gameover.mp3",
+      "duration": 2.1,
+      "prompt_influence": 0.45,
+      "text": "Gentle melancholic descending Chinese bamboo flute sigh resting on a soft low muted bronze bell, brief tasteful defeat sting"
+    }
+  ]
+}
