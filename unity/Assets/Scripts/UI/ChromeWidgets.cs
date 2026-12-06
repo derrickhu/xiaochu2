@@ -32,6 +32,7 @@ namespace PetTower.UI
         DesktopShortcut,
         GameClub,
         ChapterReward,
+        LiveOffer,
     }
 
     public sealed class BattleLaunchContext
@@ -194,17 +195,6 @@ namespace PetTower.UI
                     if (sp != null && avatar != null) avatar.sprite = sp;
                 });
             }
-
-            // 头像右下角精致鎏金齿轮微标：向玩家直觉传达「点头像 = 个人中心与设置」，免去主界面单独占格的设置按钮
-            var gearBadge = UiKit.CreateImage("AvatarGearBadge", ringRt, Color.white);
-            gearBadge.sprite = UiSprites.Circle(UiTheme.Hex(0x10242C, 0.96f), UiTheme.ChampagneGold, 2.0f, 44);
-            var gbrt = (RectTransform)gearBadge.transform;
-            gbrt.anchorMin = gbrt.anchorMax = new Vector2(1f, 0f);
-            gbrt.pivot = new Vector2(0.5f, 0.5f);
-            gbrt.anchoredPosition = new Vector2(-10f, 10f);
-            gbrt.sizeDelta = new Vector2(30f, 30f);
-            var gearIc = UiKit.CreateSpriteImage("GearIc", gbrt, "images/ui/icon/rail_settings.png", preserveAspect: true);
-            UiKit.Stretch((RectTransform)gearIc.transform, 4, 4, 4, 4);
 
             // 小游戏端避让右上系统胶囊按钮；昵称单行省略不换行（杜绝「仙灵小萌\n新」孤儿断行）
             string dispName = RankCloudService.ResolveDisplayName();

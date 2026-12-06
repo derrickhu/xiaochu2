@@ -158,7 +158,7 @@ namespace PetTower.UI
             return crt;
         }
 
-        // ═══════════ 1. 头像「个人中心」枢纽（名片/微信授权/战绩 + 声音手感 + 云存档/隐私分享 + 5连点诊断/GM） ═══════════
+        // ═══════════ 1. 头像「个人中心」枢纽（名片/微信授权/战绩 + 声音手感 + 隐私/分享 + 纯净版本号5连点诊断） ═══════════
 
         private static readonly FiveTapTrigger VerTapTrigger = new FiveTapTrigger(5, 3.0f);
 
@@ -171,7 +171,7 @@ namespace PetTower.UI
             bool hasHostProfile = RankCloudService.HasAuthorizedHostProfile();
             bool needWxAuth = isWx && !hasHostProfile;
 
-            var crt = CreateModalShell(root, "个人中心", 868f, 1260f, close, plaqueTopOffset: -36f);
+            var crt = CreateModalShell(root, "个人中心", 868f, 1066f, close, plaqueTopOffset: -36f);
 
             // ── 1. 顶部深青玉鎏金「玩家名片 + 微信授权 + 战绩概览」卡 ──
             var profileCard = UiKit.CreateRoundedPanel("ProfileHeaderCard", crt,
@@ -327,28 +327,9 @@ namespace PetTower.UI
                 }, fontSize: 24);
             UiKit.AnchorTopRight((RectTransform)hapticBtn.transform, 28f, 317f, 162f, 58f);
 
-            // ── 3. 云端存档与基础服务卡（云存档立即同步 + 隐私保护授权 + 好友分享） ──
+            // ── 3. 隐私保护与好友分享基础服务卡（云存档在后台默认自动静默同步，不打扰玩家） ──
             var svcCard = UiKit.CreateRoundedPanel("AccountServiceCard", crt, UiTheme.Hex(0xF7F1E3), UiTheme.PanelBorderSoft, 22, 2.2f);
-            var scrt = UiKit.AnchorTop((RectTransform)svcCard.transform, 824f, 784f, 274f);
-
-            var cloudTxt = UiKit.CreateText("CloudInfo", scrt,
-                $"云端存档状态：{CloudSyncManager.Instance.StatusSummary}\n<size=22><color=#7A6852>换机自动同步进度，断网双槽本地保护</color></size>",
-                26, UiTheme.TextMain, TextAnchor.MiddleLeft, false, true);
-            cloudTxt.supportRichText = true;
-            UiKit.AnchorTopLeft((RectTransform)cloudTxt.transform, 28f, 24f, 510f, 94f);
-
-            var syncBtn = UiKit.CreateActionButton("SyncNowBtn", scrt, "立即同步", null, 198f, 70f, "success", async () =>
-            {
-                PlayerData.Instance.Save();
-                await CloudSyncManager.Instance.FlushNowAsync("manual-settings");
-                if (root == null) return;
-                UiKit.ShowToast("已触发云端存档同步");
-                rebuild();
-            }, fontSize: 27);
-            UiKit.AnchorTopRight((RectTransform)syncBtn.transform, 22f, 36f, 198f, 70f);
-
-            var divSvc = UiKit.CreateImage("DivSvc", scrt, new Color(UiTheme.PanelBorderSoft.r, UiTheme.PanelBorderSoft.g, UiTheme.PanelBorderSoft.b, 0.55f));
-            UiKit.AnchorTop((RectTransform)divSvc.transform, 146f, 728f, 2f);
+            var scrt = UiKit.AnchorTop((RectTransform)svcCard.transform, 824f, 784f, 116f);
 
             string privacyLabel = WxPrivacyGate.PrivacyAgreed ? "隐私授权 · 已同意" : "隐私保护授权";
             var privacyBtn = UiKit.CreateActionButton("PrivacyBtn", scrt, privacyLabel, null, 354f, 76f, "cream", () =>
@@ -366,22 +347,19 @@ namespace PetTower.UI
                     UiKit.ShowToast("当前环境已自动完成隐私合规校验");
                 }
             }, fontSize: 25);
-            UiKit.AnchorBottomLeft((RectTransform)privacyBtn.transform, 26f, 26f, 354f, 76f);
+            UiKit.AnchorBottomLeft((RectTransform)privacyBtn.transform, 26f, 20f, 354f, 76f);
 
             var shareBtn = UiKit.CreateActionButton("ShareFriendBtn", scrt, "分享给好友", null, 354f, 76f, "gold", () =>
             {
                 PlatformService.ShareAppMessage("灵宠消消塔2 · 五行转珠收百宠！");
                 if (!PlatformService.IsMinigame) UiKit.ShowToast("已在小游戏端启用好友分享");
             }, fontSize: 25);
-            UiKit.AnchorBottomRight((RectTransform)shareBtn.transform, 26f, 26f, 354f, 76f);
+            UiKit.AnchorBottomRight((RectTransform)shareBtn.transform, 26f, 20f, 354f, 76f);
 
-            // ── 4. 底部合规动态版本号条（3秒5连点弹出中性「账号诊断信息」窗）+ 条件调试工坊 ──
-            bool showGm = PlatformService.IsGmAllowed;
-            float verW = showGm ? 494f : 784f;
-            float verXOff = showGm ? -145f : 0f;
+            // ── 4. 底部纯净动态版本号条（不外露任何调试/GM 按钮；保留 3 秒 5 连点隐式弹出中性「账号诊断信息」窗） ──
             string verLabel = AppVersionInfo.FormatFooter("灵宠消消塔2");
             var verCard = UiKit.CreateRoundedPanel("VersionRow", crt, UiTheme.Hex(0xF2E8D4), UiTheme.PanelBorderSoft, 18, 2f, raycast: true);
-            var vrt = UiKit.AnchorBottom((RectTransform)verCard.transform, 46f, verW, 82f, verXOff);
+            var vrt = UiKit.AnchorBottom((RectTransform)verCard.transform, 36f, 784f, 72f);
             var vTxt = UiKit.CreateText("VerTxt", vrt, verLabel, 25, UiTheme.TextSub, TextAnchor.MiddleCenter, false, true);
             UiKit.Stretch((RectTransform)vTxt.transform);
 
@@ -397,16 +375,6 @@ namespace PetTower.UI
                     OpenAccountDiagModal(root, router, close, rebuild);
                 }
             });
-
-            if (showGm)
-            {
-                var gmBtn = UiKit.CreateActionButton("GmWorkshopBtn", crt, "调试工坊", null, 266f, 82f, "cream", () =>
-                {
-                    close();
-                    router?.OpenOverlay(OverlayKind.Gm);
-                }, fontSize: 28);
-                UiKit.AnchorBottom((RectTransform)gmBtn.transform, 46f, 266f, 82f, 259f);
-            }
         }
 
         private static void OpenAccountDiagModal(RectTransform root, IAppRouter router, Action close, Action rebuildSettings)
