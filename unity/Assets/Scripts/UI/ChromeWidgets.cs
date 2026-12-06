@@ -277,9 +277,9 @@ namespace PetTower.UI
             int cleared = 0;
             for (int i = 0; i < stages.Count; i++) if (pd.StarsOf(stages[i].Id) > 0) cleared++;
             bool allCleared = stages.Count > 0 && cleared >= stages.Count;
-            bool owned = pd.IsOwned(pet.Id);
-            bool quietDone = allCleared && owned;
-            bool claimable = allCleared && !owned;
+            // 单一口径：红点与「可领」严格绑定 PlayerData.CanClaimChapterRewardPet，与弹窗内真实领取按钮 1:1 一致
+            bool claimable = pd.CanClaimChapterRewardPet(chapter);
+            bool quietDone = allCleared && !claimable;
             float ratio = stages.Count > 0 ? Mathf.Clamp01((float)cleared / stages.Count) : 0f;
 
             float ribbonTop = topY > 1f ? topY : (PortraitViewport.TopSafeInsetDesign + 204f);

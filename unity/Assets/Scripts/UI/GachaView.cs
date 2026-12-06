@@ -1527,11 +1527,11 @@ namespace PetTower.UI
             }
 
             var parts = new List<string>(4);
-            if (urCnt > 0) parts.Add($"UR ×{urCnt}");
-            if (ssrCnt > 0) parts.Add($"SSR ×{ssrCnt}");
-            if (srCnt > 0) parts.Add($"SR ×{srCnt}");
-            parts.Add(newCnt > 0 ? $"新结缘 ×{newCnt}" : "全部凝炼碎片");
-            string summaryLine = $"◆  {string.Join("  ·  ", parts)}  ·  轻触卡片重温立绘  ◆";
+            if (urCnt > 0) parts.Add($"UR×{urCnt}");
+            if (ssrCnt > 0) parts.Add($"SSR×{ssrCnt}");
+            if (srCnt > 0) parts.Add($"SR×{srCnt}");
+            parts.Add(newCnt > 0 ? $"新结缘×{newCnt}" : "凝炼碎片");
+            string summaryLine = string.Join(" · ", parts) + " · 点卡重温";
 
             SetupResultBackdrop(allDup, maxRarity, allDup ? "碎片转化" : "十连庆典", summaryLine);
             float topSafe = PortraitViewport.TopSafeInsetDesign;

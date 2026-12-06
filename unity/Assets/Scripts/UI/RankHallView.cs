@@ -1489,29 +1489,37 @@ namespace PetTower.UI
                 rrt.anchoredPosition = new Vector2(0f, -(6f + i * (rowH + rowGap)));
                 rrt.sizeDelta = new Vector2(874f, rowH);
 
-                // 左侧标题 + 奖励内容 + 进度条
+                // 左侧标题 + 图形化货币奖励胶囊 + 进度条
                 string mTitle = $"{FormatMilestoneTarget(tabBoard, def.Target)} · {def.Name}";
                 var mt = UiKit.CreateText("Title", rrt, mTitle, 26, claimed ? UiTheme.TextDisabled : UiTheme.TextMain, TextAnchor.MiddleLeft, false, true);
-                UiKit.AnchorTopLeft((RectTransform)mt.transform, 24f, 16f, 640f, 36f);
+                UiKit.AnchorTopLeft((RectTransform)mt.transform, 24f, 14f, 640f, 36f);
 
-                string rewLine = FormatMilestoneRewardText(def);
-                var rw = UiKit.CreateText("RewLine", rrt, rewLine, 23, claimed ? UiTheme.TextDisabled : UiTheme.TextTitle, TextAnchor.MiddleLeft, false, true);
-                UiKit.AnchorTopLeft((RectTransform)rw.transform, 24f, 58f, 640f, 34f);
+                CatchupHubModal.BuildRewardChipsRow(
+                    rrt,
+                    24f,
+                    54f,
+                    def.Lingyu,
+                    def.Tickets,
+                    def.UniversalShards,
+                    0,
+                    def.Coins,
+                    dimmed: claimed,
+                    darkSurface: false);
 
                 // 进度条
                 float ratio = Mathf.Clamp01(curVal / (float)Mathf.Max(1, def.Target));
                 var track = UiKit.CreateRoundedPanel("Track", rrt, UiTheme.TrackBg, Color.clear, 10, 0f);
-                var trkRt = UiKit.AnchorTopLeft((RectTransform)track.transform, 24f, 104f, 440f, 24f);
+                var trkRt = UiKit.AnchorTopLeft((RectTransform)track.transform, 24f, 108f, 440f, 20f);
                 if (ratio > 0.005f)
                 {
                     var fill = UiKit.CreateRoundedPanel("Fill", trkRt, canClaim || claimed ? UiTheme.Gold : UiTheme.TrackFill, Color.clear, 10, 0f);
-                    UiKit.AnchorTopLeft((RectTransform)fill.transform, 0f, 0f, Mathf.Max(20f, 440f * ratio), 24f);
+                    UiKit.AnchorTopLeft((RectTransform)fill.transform, 0f, 0f, Mathf.Max(20f, 440f * ratio), 20f);
                 }
                 string barNum = tabBoard == RankBoardKind.Power
                     ? $"{RankCloudService.FormatPower(Math.Min(curVal, def.Target))} / {RankCloudService.FormatPower(def.Target)}"
                     : $"{Math.Min(curVal, def.Target)} / {def.Target}";
                 var bn = UiKit.CreateText("BarTxt", rrt, barNum, 22, UiTheme.TextSub, TextAnchor.MiddleLeft, false, true);
-                UiKit.AnchorTopLeft((RectTransform)bn.transform, 478f, 98f, 190f, 34f);
+                UiKit.AnchorTopLeft((RectTransform)bn.transform, 478f, 101f, 190f, 34f);
 
                 // 右侧状态钮
                 int capturedIdx = i;
@@ -1878,17 +1886,6 @@ namespace PetTower.UI
                 case RankBoardKind.Codex: return $"图鉴收集 {target} 只";
                 default: return $"登顶通天塔 {target} 层";
             }
-        }
-
-        private static string FormatMilestoneRewardText(RankMilestoneDef d)
-        {
-            var parts = new List<string>(4);
-            if (d.Lingyu > 0) parts.Add($"灵玉×{d.Lingyu}");
-            if (d.Tickets > 0) parts.Add($"召唤券×{d.Tickets}");
-            if (d.UniversalShards > 0) parts.Add($"万能碎片×{d.UniversalShards}");
-            if (d.Exp > 0) parts.Add($"经验×{d.Exp}");
-            if (d.Coins > 0) parts.Add($"灵宠币×{d.Coins}");
-            return "奖励：" + string.Join("  ·  ", parts);
         }
 
         private static string FormatRewardSummary(RankRewardBundle b)

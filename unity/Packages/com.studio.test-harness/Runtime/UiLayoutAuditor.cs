@@ -71,6 +71,16 @@ namespace Studio.TestHarness
             "gm跳波", "gm面板", "gm调试", "一键通关", "debug", "cheat"
         };
 
+        /// <summary>
+        /// v2.4 去 AI 说教与研发黑话泄露黑名单：禁止在面向玩家的游戏 UI 中出现研发/变现术语、AI 说明书套话或保姆式指挥语。
+        /// </summary>
+        private static readonly string[] AiSlopCopyTokens =
+        {
+            "纯iaa", "纯 iaa", "零充值全免费", "全免充零氪", "全免充", "零逼氪", "防非酋",
+            "零浪费", "零试错成本", "配置 v20", "(配置 v", "循环：", "点古殿牌匾", "彻底告别", "系统为您",
+            "减负", "心流", "痛点", "商业化", "防卡死"
+        };
+
         private sealed class AuditedTextEntry
         {
             public Text Text;
@@ -316,8 +326,12 @@ namespace Studio.TestHarness
                         result, txt, rt, path, plain, rtScreen, renderedRect, usedBestFitSize,
                         phoneRoot, phoneRect, designToScreen, inScroll, config, framedParent);
 
-                    // 2f. 短标签孤儿换行 & 孤儿标点换行检测（P1：如「仙灵小萌\n新」或尾行独剩一个「！」）
+                    // 2f. 短标签孤儿换行 & 多段尾行孤儿字/孤儿标点检测（v2.4：含显式 \n 的段落亦逐段验算！）
                     CheckOrphanLineWrap(result, txt, path, raw, plain, renderedRect);
+
+                    // 2f+. v2.4 玩家视角去 AI 说教与研发黑话泄露检测（P1：拦截全免充/纯IAA/防非酋/配置版本号/超长保姆横幅）
+                    if (config.AuditAesthetics)
+                        CheckVerboseAiCopy(result, path, plain, renderedRect, framedParent, phoneRoot, designToScreen, inScroll);
                 }
 
                 // 2g. 正式态调试/GM 按钮文字泄露检测（P0）
@@ -876,16 +890,57 @@ namespace Studio.TestHarness
                     }
                     else if (config != null && config.AuditAesthetics && plain.Length >= 3)
                     {
-                        // v2.1 审美：卡片/大按钮内文字紧贴边框（呼吸留白不足）
+                        // v2.4 升级：文字与父框体协调性综合检测（单行横条意外折行 + 四边留白失衡/多行垂直撑满父框 → P1 TEXT_FRAME_MISMATCH）
                         float pDesignW = parentRect.width / designToScreen;
                         float pDesignH = parentRect.height / designToScreen;
-                        float minPad = config.MinInnerTextPaddingDesignPx * (config.DesignWidth / 1080f);
-                        if (pDesignW >= 120f && pDesignH >= 48f)
+                        float rDesignH = renderedRect.height / designToScreen;
+                        float effFontPx = usedBestFitSize > 0 ? usedBestFitSize : txt.fontSize;
+                        var gen = txt.cachedTextGenerator;
+                        int lineCount = gen != null ? gen.lineCount : 1;
+                        bool hasExplicitNl = (txt.text ?? "").IndexOf('\n') >= 0;
+
+                        // (1) 单行意图横条/资源带/标头意外折成 2+ 行（如顶栏资源带「打磨\nLv.1」撑爆框高）
+                        if (!hasExplicitNl && lineCount >= 2 && pDesignH <= effFontPx * 2.55f && pDesignW >= pDesignH * 2.2f)
+                        {
+                            AddIssue(
+                                result, "P1", "TEXT_FRAME_MISMATCH",
+                                $"单行框体 '{framedParent.name}'（{pDesignW:0}×{pDesignH:0}）内文字意外折成 {lineCount} 行",
+                                path,
+                                NormalizedRect.FromScreenRect(renderedRect, Screen.width, Screen.height),
+                                otherNodePath: GetHierarchyPath(framedParent, phoneRoot),
+                                hasOtherBox: true,
+                                otherBox: NormalizedRect.FromScreenRect(parentRect, Screen.width, Screen.height),
+                                detail: $"原文: \"{TruncatePreview(plain, 34)}\"（请精简文案、微调字号或加宽横条保持单行居中）",
+                                category: "aesthetic");
+                        }
+                        else if (pDesignW >= 110f && pDesignH >= 48f)
                         {
                             float marginL = (renderedRect.xMin - parentRect.xMin) / designToScreen;
                             float marginR = (parentRect.xMax - renderedRect.xMax) / designToScreen;
+                            float marginB = (renderedRect.yMin - parentRect.yMin) / designToScreen;
+                            float marginT = (parentRect.yMax - renderedRect.yMax) / designToScreen;
                             float minHoriz = Mathf.Min(marginL, marginR);
-                            if (minHoriz >= -1.0f && minHoriz < minPad)
+                            float minVert = Mathf.Min(marginT, marginB);
+                            float vertFill = rDesignH / Mathf.Max(1f, pDesignH);
+                            float minPad = config.MinInnerTextPaddingDesignPx * (config.DesignWidth / 1080f);
+
+                            // (2) 严重挤框：多行垂直占满 >90% / 极窄边距（<4px），直接 P1 拦截！
+                            bool severeVertSqueeze = lineCount >= 2 && (vertFill > 0.90f || (pDesignH >= 72f && minVert >= -1.0f && minVert < 3.5f));
+                            bool severeHorizSqueeze = plain.Length >= 4 && pDesignW >= 150f && pDesignH >= 56f && minHoriz >= -1.0f && minHoriz < 4.5f;
+                            if (severeVertSqueeze || severeHorizSqueeze)
+                            {
+                                AddIssue(
+                                    result, "P1", "TEXT_FRAME_MISMATCH",
+                                    $"文字与父框 '{framedParent.name}' 留白失衡（水平最小边距 {Mathf.Max(0f, minHoriz):0.0}px · 垂直占框 {vertFill * 100f:0}% · {lineCount}行）",
+                                    path,
+                                    NormalizedRect.FromScreenRect(renderedRect, Screen.width, Screen.height),
+                                    otherNodePath: GetHierarchyPath(framedParent, phoneRoot),
+                                    hasOtherBox: true,
+                                    otherBox: NormalizedRect.FromScreenRect(parentRect, Screen.width, Screen.height),
+                                    detail: $"原文: \"{TruncatePreview(plain, 32)}\"（请缩短文案、增大内边距或扩大卡片尺寸）",
+                                    category: "aesthetic");
+                            }
+                            else if (pDesignW >= 120f && minHoriz >= -1.0f && minHoriz < minPad)
                             {
                                 AddIssue(
                                     result, "P2", "TEXT_CRAMPED_PADDING",
@@ -1347,17 +1402,57 @@ namespace Studio.TestHarness
             string plain,
             Rect renderedRect)
         {
-            if (string.IsNullOrEmpty(plain) || raw.IndexOf('\n') >= 0) return;
+            if (string.IsNullOrEmpty(plain)) return;
             string trimmed = plain.Trim();
             if (trimmed.Length < 3) return;
 
             var gen = txt.cachedTextGenerator;
             if (gen == null || gen.lineCount < 2 || gen.lines == null || gen.lines.Count < 2) return;
 
+            string src = txt.text ?? "";
+            const string trailingPunct = "！!。，,？?：:；;、）】》』”’";
+
+            // v2.4：即使文本含显式 \n，也逐段核验自动折行尾行是否只剩单个孤字（如「命中眩晕妖魔 2.0\n秒」）或孤儿标点！
+            if (raw.IndexOf('\n') >= 0)
+            {
+                for (int li = 1; li < gen.lines.Count; li++)
+                {
+                    int curStart = gen.lines[li].startCharIdx;
+                    int prevStart = gen.lines[li - 1].startCharIdx;
+                    if (curStart <= prevStart || curStart >= src.Length) continue;
+                    // 若前一行末尾有显式 \n，说明这一行是新段落而非自动折行，跳过
+                    bool isAutoWrap = true;
+                    for (int k = curStart - 1; k >= prevStart; k--)
+                    {
+                        if (src[k] == '\n') { isAutoWrap = false; break; }
+                        if (!char.IsWhiteSpace(src[k])) break;
+                    }
+                    if (!isAutoWrap) continue;
+
+                    int nextStart = (li + 1 < gen.lines.Count) ? gen.lines[li + 1].startCharIdx : src.Length;
+                    // 仅检查该自动折行段落的最后一行（下一行是新段或全文结束）
+                    bool isEndOfPara = (li == gen.lines.Count - 1) || (nextStart > curStart && nextStart - 1 < src.Length && src[nextStart - 1] == '\n');
+                    if (!isEndOfPara) continue;
+
+                    string segPlain = RichTagRegex.Replace(src.Substring(curStart, Mathf.Clamp(nextStart - curStart, 0, src.Length - curStart)), "").Trim();
+                    if (segPlain.Length == 1)
+                    {
+                        AddIssue(
+                            result, "P1", "ORPHAN_LINE_WRAP",
+                            $"多行框内发生单字孤儿换行（尾行孤字 '{segPlain}'，原文 \"{TruncatePreview(trimmed, 24)}\"）",
+                            path,
+                            NormalizedRect.FromScreenRect(renderedRect, Screen.width, Screen.height),
+                            detail: "建议精简该行文案或加宽文本框，杜绝单个字/标点孤零零掉到下一行",
+                            category: "aesthetic");
+                        return;
+                    }
+                }
+                return;
+            }
+
             int lastStart = gen.lines[gen.lines.Count - 1].startCharIdx;
             int trailingChars = 0;
             char lastNonWs = '\0';
-            string src = txt.text ?? "";
             for (int i = lastStart; i < src.Length; i++)
             {
                 if (!char.IsWhiteSpace(src[i]) && !char.IsControl(src[i]))
@@ -1368,7 +1463,6 @@ namespace Studio.TestHarness
             }
 
             // 情形 A：任意无显式换行的段落尾行仅剩单个孤儿标点（如「破甲连斩…敌手\n！」）
-            const string trailingPunct = "！!。，,？?：:；;、）】》』”’";
             if (trailingChars == 1 && lastNonWs != '\0' && trailingPunct.IndexOf(lastNonWs) >= 0)
             {
                 AddIssue(
@@ -1401,6 +1495,73 @@ namespace Studio.TestHarness
                     NormalizedRect.FromScreenRect(renderedRect, Screen.width, Screen.height),
                     detail: "建议适当加宽文本容器、微调字号或单行省略，避免出现孤零零的单字换行",
                     category: "aesthetic");
+            }
+        }
+
+        private static void CheckVerboseAiCopy(
+            ScreenAuditResult result,
+            string path,
+            string plain,
+            Rect renderedRect,
+            Transform framedParent,
+            RectTransform phoneRoot,
+            float designToScreen,
+            bool inScroll)
+        {
+            if (string.IsNullOrWhiteSpace(plain)) return;
+            // 豁免合规健康忠告、著作权/版号资质与故意查看的日志/说明详情区
+            if (plain.Contains("抵制不良游戏") || plain.Contains("著作权人") || plain.Contains("健康游戏忠告")) return;
+            string lowPath = (path ?? "").ToLowerInvariant();
+            if (lowPath.Contains("chronicle") || lowPath.Contains("detailcard") || lowPath.Contains("settings")) return;
+
+            string lowPlain = plain.ToLowerInvariant();
+            for (int i = 0; i < AiSlopCopyTokens.Length; i++)
+            {
+                if (lowPlain.Contains(AiSlopCopyTokens[i]))
+                {
+                    AddIssue(
+                        result, "P1", "VERBOSE_AI_COPY",
+                        $"检测到 AI 说教或研发术语泄露 '{AiSlopCopyTokens[i]}'（\"{TruncatePreview(plain, 30)}\"）",
+                        path,
+                        NormalizedRect.FromScreenRect(renderedRect, Screen.width, Screen.height),
+                        detail: "遵循去 AI 说教与图形化优先规范：用游戏世界观短句、图标与数值对比替代保姆说明与研发自夸词",
+                        category: "experience");
+                    return;
+                }
+            }
+
+            // 禁止纯文字罗列奖励清单（含 ScrollRect 列表内，例如「奖励：经验×1000 · 灵宠币×1500」），必须改用图形化货币/道具图标胶囊
+            if ((plain.Contains("奖励：") || plain.Contains("奖励:")) &&
+                (plain.IndexOf('×') >= 0 || plain.IndexOf('x') >= 0 || plain.IndexOf('+') >= 0))
+            {
+                AddIssue(
+                    result, "P1", "TEXT_ONLY_REWARD_COPY",
+                    $"检测到纯文字奖励清单（\"{TruncatePreview(plain, 34)}\"），违反图形化优先规范",
+                    path,
+                    NormalizedRect.FromScreenRect(renderedRect, Screen.width, Screen.height),
+                    detail: "禁止在任务/目标/宝箱列表里用纯文字拼写「奖励：xxx×N」，必须改用货币/道具图标 + 紧凑数值胶囊（如 [Icon] ×1,000）",
+                    category: "experience");
+                return;
+            }
+
+            // 非滚动横幅/按钮/短条里塞入超过 44 字的纯文字长句（排除含 | 分隔的资源/属性汇总条）
+            if (!inScroll && framedParent != null && plain.IndexOf('|') < 0 && plain.IndexOf('\n') < 0)
+            {
+                Rect pr = GetScreenRect((RectTransform)framedParent);
+                float pDesignH = pr.height / Mathf.Max(0.001f, designToScreen);
+                if (pDesignH <= 110f && plain.Trim().Length > 44)
+                {
+                    AddIssue(
+                        result, "P1", "VERBOSE_AI_COPY",
+                        $"单行横条/按钮内文案过长（{plain.Trim().Length} 字 > 44 字，像 AI 说明书）",
+                        path,
+                        NormalizedRect.FromScreenRect(renderedRect, Screen.width, Screen.height),
+                        otherNodePath: GetHierarchyPath(framedParent, phoneRoot),
+                        hasOtherBox: true,
+                        otherBox: NormalizedRect.FromScreenRect(pr, Screen.width, Screen.height),
+                        detail: $"原文: \"{TruncatePreview(plain, 38)}\"（请压缩至 14~24 字重点短句或改为图标+数字直观表达）",
+                        category: "experience");
+                }
             }
         }
 

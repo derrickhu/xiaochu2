@@ -124,7 +124,11 @@ namespace PetTower.UI
                     case OverlayKind.ChapterReward:
                         int chArg = 1;
                         if (!int.TryParse(arg, out chArg) || chArg < 1) chArg = PlayerData.Instance.LatestUnlockedChapter;
-                        BuildChapterReward(holder, router, chArg, close);
+                        BuildChapterReward(holder, router, chArg, close, () =>
+                        {
+                            router?.RefreshActiveScene();
+                            rebuild();
+                        });
                         break;
                     case OverlayKind.LiveOffer:
                         LiveOfferModalView.Build(holder, router, arg, close, () =>
@@ -1540,7 +1544,7 @@ namespace PetTower.UI
 
         // ═══════════ 10. 章节通关宝箱总览弹窗（Style A 青玉鎏金 · 宝箱内容全景 + 逐项已获得标识） ═══════════
 
-        private static void BuildChapterReward(RectTransform root, IAppRouter router, int chapter, Action close)
+        private static void BuildChapterReward(RectTransform root, IAppRouter router, int chapter, Action close, Action refresh)
         {
             var db = BalanceDatabase.Instance;
             var pd = PlayerData.Instance;
@@ -1601,7 +1605,10 @@ namespace PetTower.UI
             }
 
             bool allCleared = totalStages > 0 && cleared >= totalStages;
-            bool petOwned = pet != null && (pd.IsOwned(pet.Id) || bossCleared);
+            // 单一口径：严禁把 bossCleared 冒充已拥有灵宠；全通且未拥有时必须显示真实可领取状态与【立即领取】按钮
+            bool canClaimPet = pd.CanClaimChapterRewardPet(chapter);
+            bool petOwned = pet != null && pd.IsOwned(pet.Id);
+            bool fullyDone = allCleared && !canClaimPet;
             float ratio = totalStages > 0 ? Mathf.Clamp01((float)cleared / totalStages) : 0f;
 
             var crt = CreateModalShell(
@@ -1648,14 +1655,16 @@ namespace PetTower.UI
             var stPill = UiKit.CreatePill(
                 "StatusPill",
                 brt,
-                allCleared ? UiTheme.Hex(0x1B6D57, 0.98f) : UiTheme.Hex(0x0B1E24, 0.96f),
-                allCleared ? UiTheme.Hex(0x96F2D6) : UiTheme.ChampagneGold,
+                canClaimPet ? UiTheme.Hex(0x8C4B0C, 0.98f)
+                    : (fullyDone ? UiTheme.Hex(0x1B6D57, 0.98f) : UiTheme.Hex(0x0B1E24, 0.96f)),
+                canClaimPet ? UiTheme.Gold
+                    : (fullyDone ? UiTheme.Hex(0x96F2D6) : UiTheme.ChampagneGold),
                 2.0f);
             var sprt = UiKit.AnchorTopRight((RectTransform)stPill.transform, 22f, 18f, 206f, 40f);
             var stTxt = UiKit.CreateText("ST", sprt,
-                allCleared ? "✓ 已全部获得" : $"通关 {cleared}/{totalStages} 关",
+                canClaimPet ? "可领取首领" : (fullyDone ? "✓ 已全部获得" : $"通关 {cleared}/{totalStages} 关"),
                 21,
-                allCleared ? UiTheme.Hex(0xFFFDF6) : UiTheme.PlaqueGoldText,
+                canClaimPet || fullyDone ? UiTheme.Hex(0xFFFDF6) : UiTheme.PlaqueGoldText,
                 TextAnchor.MiddleCenter, false, true);
             UiKit.Stretch((RectTransform)stTxt.transform, 6, 0, 6, 0);
 
@@ -1778,14 +1787,16 @@ namespace PetTower.UI
                 var petStatusPill = UiKit.CreatePill(
                     "PetObtainedPill",
                     gcrt,
-                    petOwned ? UiTheme.Hex(0x1E7D5A) : UiTheme.Hex(0xFFF1CF),
-                    petOwned ? UiTheme.Hex(0x8FEBC8) : UiTheme.Gold,
+                    canClaimPet ? UiTheme.Hex(0xB85A10)
+                        : (petOwned ? UiTheme.Hex(0x1E7D5A) : UiTheme.Hex(0xFFF1CF)),
+                    canClaimPet ? UiTheme.Gold
+                        : (petOwned ? UiTheme.Hex(0x8FEBC8) : UiTheme.Gold),
                     2.2f);
                 var psrt = UiKit.AnchorTopRight((RectTransform)petStatusPill.transform, 20f, 22f, 152f, 42f);
                 var psTxt = UiKit.CreateText("PST", psrt,
-                    petOwned ? "✓ 已获得" : "首领通关送",
+                    canClaimPet ? "待领取" : (petOwned ? "✓ 已获得" : "首领通关送"),
                     21,
-                    petOwned ? UiTheme.Hex(0xFFFDF6) : UiTheme.Hex(0x7B4C08),
+                    canClaimPet || petOwned ? UiTheme.Hex(0xFFFDF6) : UiTheme.Hex(0x7B4C08),
                     TextAnchor.MiddleCenter, false, true);
                 UiKit.Stretch((RectTransform)psTxt.transform, 6, 0, 6, 0);
 
@@ -1803,12 +1814,12 @@ namespace PetTower.UI
                 UiKit.AnchorTopLeft((RectTransform)skDesc.transform, 286f, 114f, 540f, 60f);
 
                 // 获取状态说明行
-                string obtainHint = bossCleared
-                    ? "✓ 已击败本章首领并收入图鉴，再次通关可得灵宠养成资源"
+                string obtainHint = canClaimPet
+                    ? "已全通本章，点击下方按钮立即收服本章首领！"
                     : (petOwned
-                        ? "✓ 图鉴已收录！通关本章首领可额外转化为专属碎片"
-                        : $"击败第 {chapter}-{bossStage?.Index ?? totalStages} 关首领「{bossStage?.Name ?? "章节首领"}」即可直接收服");
-                var hintTxt = UiKit.CreateText("ObtainHint", gcrt, obtainHint, 20,
+                        ? (bossCleared ? "✓ 已收入图鉴，再次通关可得灵宠养成资源" : "✓ 图鉴已收录！通关本章首领可获养成资源")
+                        : $"击败第 {chapter}-{bossStage?.Index ?? totalStages} 关首领「{bossStage?.Name ?? "章节首领"}」直接收服");
+                var hintTxt = UiKit.CreateText("ObtainHint", gcrt, obtainHint, 21,
                     petOwned ? UiTheme.TextPositive : UiTheme.Hex(0x8D5A14), TextAnchor.MiddleLeft, false, true);
                 UiKit.AnchorTopLeft((RectTransform)hintTxt.transform, 286f, 172f, 540f, 32f);
 
@@ -1936,18 +1947,55 @@ namespace PetTower.UI
                 UiKit.Stretch((RectTransform)sTxt.transform, 6, 0, 6, 0);
             }
 
-            // ── 4. 底部行动提示与主 CTA（直达下一未通关 / 前往下一章 / 关闭） ──
+            // ── 4. 底部行动提示与主 CTA（可补领首领 / 直达下一未通关 / 前往下一章 / 关闭） ──
             bool hasNextChapter = db.Chapters.Contains(chapter + 1) && pd.IsChapterUnlocked(chapter + 1);
-            string footHint = allCleared
-                ? "✓ 本章宝箱内灵宠与全部通关奖励均已收入囊中！"
-                : (nextTargetStage != null
-                    ? $"下一挑战目标：第 {chapter}-{nextTargetStage.Index} 关「{nextTargetStage.Name}」"
-                    : "通关前置章节后即可解锁本章挑战");
+            string footHint = canClaimPet && pet != null
+                ? $"本章全通！点击立即收服首领灵宠「{pet.Name}」"
+                : (allCleared
+                    ? "✓ 本章首领与全部通关奖励已收入囊中！"
+                    : (nextTargetStage != null
+                        ? $"下一目标：第 {chapter}-{nextTargetStage.Index} 关「{nextTargetStage.Name}」"
+                        : "通关前置章节后解锁本章挑战"));
             var footTxt = UiKit.CreateText("FootHint", crt, footHint, 22,
-                allCleared ? UiTheme.TextPositive : UiTheme.TextSub, TextAnchor.MiddleCenter, false, true);
+                canClaimPet ? UiTheme.Hex(0x9A5608) : (allCleared ? UiTheme.TextPositive : UiTheme.TextSub),
+                TextAnchor.MiddleCenter, false, true);
             UiKit.AnchorBottom((RectTransform)footTxt.transform, 144f, 840f, 34f);
 
-            if (!allCleared && nextTargetStage != null)
+            if (canClaimPet && pet != null)
+            {
+                int claimCh = chapter;
+                string claimName = pet.Name;
+                var claimBtn = UiKit.CreateActionButton(
+                    "ClaimChapterPetBtn",
+                    crt,
+                    $"立即领取 · {claimName}",
+                    null,
+                    496f,
+                    92f,
+                    "gold",
+                    () =>
+                    {
+                        if (!pd.ClaimChapterRewardPet(claimCh)) return;
+                        AudioManager.PlayRewardGet();
+                        UiKit.ShowToast($"恭喜收服本章首领【{claimName}】！");
+                        refresh?.Invoke();
+                    },
+                    fontSize: 31);
+                UiKit.AnchorBottomLeft((RectTransform)claimBtn.transform, 56f, 38f, 496f, 92f);
+
+                var closeBtn2 = UiKit.CreateActionButton(
+                    "CloseChestBtn",
+                    crt,
+                    "稍后再领",
+                    null,
+                    276f,
+                    92f,
+                    "cream",
+                    close,
+                    fontSize: 28);
+                UiKit.AnchorBottomRight((RectTransform)closeBtn2.transform, 56f, 38f, 276f, 92f);
+            }
+            else if (!allCleared && nextTargetStage != null)
             {
                 string targetStageId = nextTargetStage.Id;
                 var goBtn = UiKit.CreateActionButton(

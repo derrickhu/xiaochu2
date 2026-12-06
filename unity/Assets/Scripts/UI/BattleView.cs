@@ -1646,6 +1646,13 @@ namespace PetTower.UI
                 {
                     if (pd.UnlockPet(raw.BossDropPets[i])) newPets.Add(raw.BossDropPets[i]);
                 }
+                // 兜底保障：击破本章首领关时同步解锁本章配置首领灵宠（与首页通关宝箱丝带口径 100% 一致）
+                if (_ctrl.Stage.IsBoss)
+                {
+                    string chRewardPet = db.GetChapterRewardPet(_ctrl.Stage.Chapter);
+                    if (!string.IsNullOrEmpty(chRewardPet) && pd.UnlockPet(chRewardPet) && !newPets.Contains(chRewardPet))
+                        newPets.Add(chRewardPet);
+                }
                 pd.ReportQuest("stageClear", 1);
                 ShopLiveOpsService.RecordStageOutcome(pd, _ctrl.Stage.Id, victory: true);
                 if (pd.CanClaimCatchupGraduation)

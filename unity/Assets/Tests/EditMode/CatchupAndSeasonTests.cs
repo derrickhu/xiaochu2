@@ -517,5 +517,35 @@ namespace PetTower.Tests
             Assert.AreEqual(0, RankCloudService.DivisionNextPower(4));
             Assert.AreEqual("tier", RankCloudService.ScopeKey(RankScopeKind.Tier));
         }
+
+        [Test]
+        public void ChapterRewardPet_SingleSourceOfTruth_ClaimableOnlyWhenAllClearedAndUnowned_AndClaimClearsRedDot()
+        {
+            var pd = PlayerData.Instance;
+            var db = BalanceDatabase.Instance;
+            string ch1Pet = db.GetChapterRewardPet(1);
+            Assert.IsFalse(string.IsNullOrEmpty(ch1Pet));
+
+            // 1. Fresh save: Ch.1 not cleared -> NOT claimable, cannot claim
+            Assert.IsFalse(pd.CanClaimChapterRewardPet(1));
+            Assert.IsFalse(pd.ClaimChapterRewardPet(1));
+
+            // 2. Partial clear (7 of 8 stages): still NOT claimable
+            var ch1Stages = db.GetStagesOfChapter(1);
+            for (int i = 0; i < ch1Stages.Count - 1; i++)
+                pd.RecordClear(ch1Stages[i].Id, 3, 100);
+            Assert.IsFalse(pd.CanClaimChapterRewardPet(1));
+
+            // 3. All 8 stages cleared (e.g., legacy migrated save or GM unlock) without owning ch1Pet -> claimable == true!
+            pd.RecordClear(ch1Stages[ch1Stages.Count - 1].Id, 3, 100);
+            Assert.IsFalse(pd.IsOwned(ch1Pet));
+            Assert.IsTrue(pd.CanClaimChapterRewardPet(1), "Home red dot & modal CTA must agree when all stages cleared and pet unowned");
+
+            // 4. Claiming via modal grants ch1Pet idempotently and IMMEDIATELY clears claimable/red-dot state!
+            Assert.IsTrue(pd.ClaimChapterRewardPet(1));
+            Assert.IsTrue(pd.IsOwned(ch1Pet));
+            Assert.IsFalse(pd.CanClaimChapterRewardPet(1), "Red dot must vanish immediately after claiming chapter pet");
+            Assert.IsFalse(pd.ClaimChapterRewardPet(1), "Second claim must be strictly idempotent");
+        }
     }
 }

@@ -445,6 +445,34 @@ namespace PetTower.Data
             return true;
         }
 
+        /// <summary>
+        /// 单一口径：是否已通关该章全部普通关且尚未拥有本章首领灵宠。
+        /// 首页宝箱丝带红点与章节宝箱弹窗「立即领取」按钮严格共用本判定，彻底杜绝假红点或点进去领不了。
+        /// </summary>
+        public bool CanClaimChapterRewardPet(int chapter)
+        {
+            EnsureLoaded();
+            var db = BalanceDatabase.Instance;
+            string petId = db.GetChapterRewardPet(chapter);
+            if (string.IsNullOrEmpty(petId) || !db.PetMap.ContainsKey(petId)) return false;
+            if (IsOwned(petId)) return false;
+            var stages = db.GetStagesOfChapter(chapter);
+            if (stages == null || stages.Count == 0) return false;
+            for (int i = 0; i < stages.Count; i++)
+            {
+                if (StarsOf(stages[i].Id) <= 0) return false;
+            }
+            return true;
+        }
+
+        /// <summary>幂等领取/补领本章通关首领灵宠（全通本章且尚未拥有时直接收服并落盘）。</summary>
+        public bool ClaimChapterRewardPet(int chapter)
+        {
+            if (!CanClaimChapterRewardPet(chapter)) return false;
+            string petId = BalanceDatabase.Instance.GetChapterRewardPet(chapter);
+            return UnlockPet(petId);
+        }
+
         public string NextRecruit()
         {
             EnsureLoaded();
