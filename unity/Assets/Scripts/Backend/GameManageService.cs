@@ -67,6 +67,8 @@ namespace PetTower.Backend
             return _client.ResolveNeutralPlayerId("本地旅人");
         }
 
+        public void EnsureReady() => EnsureConfigured();
+
         public bool HasPermission(string perm)
         {
             EnsureConfigured();

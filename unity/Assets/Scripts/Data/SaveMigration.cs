@@ -181,6 +181,7 @@ namespace PetTower.Data
                 HomeChapter = Math.Max(0, ReadInt(jo["homeChapter"], 0)),
                 HomeStageId = ReadString(jo["homeStageId"], ""),
                 Rank = SanitizeRank(jo["rank"] as JObject),
+                ShopOps = SanitizeShopOps(jo["shopOps"] as JObject),
             };
 
             SanitizePetSkins(jo["ownedSkins"] as JArray, jo["equippedSkins"] as JObject, jo["skinAdWatched"] as JObject, owned, save, db);
@@ -192,7 +193,7 @@ namespace PetTower.Data
                 "universalShards", "exp", "stars", "team", "ownedPets", "pendingShards",
                 "recruitedCount", "codexRewarded", "sidebarRewardDate", "daily", "checkin",
                 "tower", "stamina", "tutorial", "homeChapter", "homeStageId",
-                "ownedSkins", "equippedSkins", "skinAdWatched", "discovered", "rank",
+                "ownedSkins", "equippedSkins", "skinAdWatched", "discovered", "rank", "shopOps",
             };
             foreach (var prop in jo.Properties())
             {
@@ -629,6 +630,61 @@ namespace PetTower.Data
                 "likeDate", "dailyLikes", "likedIds", "towerMask", "stageMask", "powerMask", "codexMask");
             if (r.ExtraFields.Count == 0) r.ExtraFields = null;
             return r;
+        }
+
+        private static ShopLiveOpsData SanitizeShopOps(JObject raw)
+        {
+            var s = new ShopLiveOpsData();
+            if (raw == null) return s;
+            s.SkinMilestoneMask = Math.Max(0, ReadInt(raw["skinMilestoneMask"], 0));
+            s.SkinTrialId = ReadString(raw["skinTrialId"], "");
+            s.SkinTrialUses = Math.Max(0, ReadInt(raw["skinTrialUses"], 0));
+            ReadUniqueStringList(raw["trialClaimedSkins"] as JArray, s.TrialClaimedSkins);
+            s.DailyDate = ReadString(raw["dailyDate"], "");
+            s.DailyFreeClaimed = raw["dailyFreeClaimed"] != null && raw["dailyFreeClaimed"].Type == JTokenType.Boolean && raw["dailyFreeClaimed"].Value<bool>();
+            s.DailyAdBundleCount = Math.Max(0, ReadInt(raw["dailyAdBundleCount"], 0));
+            s.DailyDealClaimed = raw["dailyDealClaimed"] != null && raw["dailyDealClaimed"].Type == JTokenType.Boolean && raw["dailyDealClaimed"].Value<bool>();
+            s.WeeklyKey = ReadString(raw["weeklyKey"], "");
+            s.WeeklyTenPullClaimed = raw["weeklyTenPullClaimed"] != null && raw["weeklyTenPullClaimed"].Type == JTokenType.Boolean && raw["weeklyTenPullClaimed"].Value<bool>();
+            s.WeeklyElementBoxCount = Math.Max(0, ReadInt(raw["weeklyElementBoxCount"], 0));
+            s.WeeklyTowerBoxClaimed = raw["weeklyTowerBoxClaimed"] != null && raw["weeklyTowerBoxClaimed"].Type == JTokenType.Boolean && raw["weeklyTowerBoxClaimed"].Value<bool>();
+            s.NewbieOfferStartMs = Math.Max(0L, ReadLong(raw["newbieOfferStartMs"], 0L));
+            s.NewbieOfferClaimed = raw["newbieOfferClaimed"] != null && raw["newbieOfferClaimed"].Type == JTokenType.Boolean && raw["newbieOfferClaimed"].Value<bool>();
+            s.NewbieTier2Claimed = raw["newbieTier2Claimed"] != null && raw["newbieTier2Claimed"].Type == JTokenType.Boolean && raw["newbieTier2Claimed"].Value<bool>();
+            s.NewbieSelectedSkin = ReadString(raw["newbieSelectedSkin"], "");
+            s.LastPopupDate = ReadString(raw["lastPopupDate"], "");
+            s.PopupCountToday = Math.Max(0, ReadInt(raw["popupCountToday"], 0));
+            if (raw["triggerCooldowns"] is JObject cdObj)
+            {
+                foreach (var p in cdObj.Properties())
+                {
+                    if (IsNumber(p.Value)) s.TriggerCooldowns[p.Name] = Math.Max(0L, ReadLong(p.Value, 0L));
+                }
+            }
+            s.ConsecutiveFailStage = ReadString(raw["consecutiveFailStage"], "");
+            s.ConsecutiveFailCount = Math.Max(0, ReadInt(raw["consecutiveFailCount"], 0));
+            ReadUniqueStringList(raw["offerClaimedIds"] as JArray, s.OfferClaimedIds);
+            PreserveExtras(raw, s.ExtraFields ?? (s.ExtraFields = new Dictionary<string, JToken>()),
+                "skinMilestoneMask", "skinTrialId", "skinTrialUses", "trialClaimedSkins",
+                "dailyDate", "dailyFreeClaimed", "dailyAdBundleCount", "dailyDealClaimed",
+                "weeklyKey", "weeklyTenPullClaimed", "weeklyElementBoxCount", "weeklyTowerBoxClaimed",
+                "newbieOfferStartMs", "newbieOfferClaimed", "newbieTier2Claimed", "newbieSelectedSkin",
+                "lastPopupDate", "popupCountToday", "triggerCooldowns",
+                "consecutiveFailStage", "consecutiveFailCount", "offerClaimedIds");
+            if (s.ExtraFields.Count == 0) s.ExtraFields = null;
+            return s;
+        }
+
+        private static void ReadUniqueStringList(JArray arr, List<string> dst)
+        {
+            if (arr == null || dst == null) return;
+            var seen = new HashSet<string>(dst);
+            foreach (var tok in arr)
+            {
+                if (tok.Type != JTokenType.String) continue;
+                string v = tok.Value<string>();
+                if (!string.IsNullOrEmpty(v) && seen.Add(v)) dst.Add(v);
+            }
         }
 
         private static void ReadNonNegIntMap(JObject src, Dictionary<string, int> dst, bool allowZero)

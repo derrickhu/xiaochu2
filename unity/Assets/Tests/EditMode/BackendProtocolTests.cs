@@ -586,5 +586,74 @@ namespace PetTower.Tests
             Assert.AreEqual(0, PlayerData.Instance.Coins);
             Assert.AreEqual(0, PlayerData.Instance.Raw.Stars.Count);
         }
+
+        [Test]
+        public void GmWipeSaveAsync_OfflineFailurePersistsPendingForceWipeAndPreventsGhostResurrectionOnRestart()
+        {
+            _host.IsDevtools = true;
+            _host.Storage[CloudConfig.SaveKey] = "{\"version\":10,\"coins\":7777,\"stars\":{\"stage_1_1\":3}}";
+            _host.Storage[CloudConfig.SaveBackupKey] = "{\"version\":10,\"coins\":6666,\"stars\":{\"stage_1_1\":3}}";
+
+            bool allowWipe = false;
+            int wipeCalls = 0;
+            int pullCalls = 0;
+            long farFuture = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 86400_000L;
+            _host.Handler = (url, body, headers) =>
+            {
+                if (url.EndsWith(CloudConfig.PublishAuthLoginPath))
+                    return MakePublishAuthReply("wx:gm_wipe_off", "gm_wipe_off", "wechat", "tok_off", farFuture);
+                if (url.EndsWith(CloudConfig.WipePath))
+                {
+                    wipeCalls++;
+                    if (!allowWipe)
+                        return new HttpResponseData { StatusCode = 0, RawText = "", Error = "network_offline" };
+                    return new HttpResponseData
+                    {
+                        StatusCode = 200,
+                        RawText = "{\"ok\":true,\"data\":{\"wiped\":true,\"deletedSaveDocs\":1,\"removedRank\":true}}",
+                    };
+                }
+                if (url.EndsWith(CloudConfig.PullPath))
+                {
+                    pullCalls++;
+                    return new HttpResponseData
+                    {
+                        StatusCode = 200,
+                        RawText = "{\"ok\":true,\"data\":{\"userId\":\"wx:gm_wipe_off\",\"platform\":\"wx\",\"exists\":true,\"schemaVersion\":1,\"updatedAt\":9999999999999,\"payload\":{\"petTower_save_v2\":\"{\\\"coins\\\":7777,\\\"stars\\\":{\\\"stage_1_1\\\":3}}\"},\"payloadKeys\":[\"petTower_save_v2\"]}}",
+                    };
+                }
+                return new HttpResponseData { StatusCode = 200, RawText = "{\"ok\":true,\"data\":{}}" };
+            };
+
+            // 1. 断网清档：本地立清并持久化 PendingForceWipe，远端失败返回 Ok=false
+            var failRes = PlayerData.Instance.GmWipeSaveAsync().GetAwaiter().GetResult();
+            Assert.IsFalse(failRes.Ok);
+            Assert.IsTrue(failRes.LocalCleared);
+            Assert.IsFalse(failRes.RemoteWiped);
+            Assert.IsTrue(PersistService.Instance.IsPendingForceWipe(), "断网清档必须持久化 PendingForceWipe 防幽灵复活");
+            Assert.AreEqual(0, PlayerData.Instance.Coins);
+
+            // 2. 模拟弱网重启：仍断网时绝不拉取旧云档覆盖本地新档
+            CloudSyncManager.Instance.ResetForTest();
+            PlayerData.Instance.ResetForTest();
+            var offlineBoot = CloudSyncManager.Instance.AwaitStartupSyncAsync().GetAwaiter().GetResult();
+            Assert.AreEqual("cache-only", offlineBoot.Status);
+            Assert.AreEqual(0, pullCalls, "存在 PendingForceWipe 时严禁拉取旧云档");
+            PlayerData.Instance.Load();
+            Assert.AreEqual(0, PlayerData.Instance.Coins);
+
+            // 3. 模拟恢复联网重启：冷启动自动补发远端 /save/wipe 并清除标记，彻底消灭旧档幽灵复活
+            allowWipe = true;
+            CloudSyncManager.Instance.ResetForTest();
+            PlayerData.Instance.ResetForTest();
+            var onlineBoot = CloudSyncManager.Instance.AwaitStartupSyncAsync().GetAwaiter().GetResult();
+            Assert.AreEqual("confirmed", onlineBoot.Status);
+            Assert.GreaterOrEqual(wipeCalls, 3);
+            Assert.AreEqual(0, pullCalls, "待清档补发完成前不得拉旧云档");
+            Assert.IsFalse(PersistService.Instance.IsPendingForceWipe());
+            PlayerData.Instance.Load();
+            Assert.AreEqual(0, PlayerData.Instance.Coins);
+            Assert.AreEqual(0, PlayerData.Instance.Raw.Stars.Count);
+        }
     }
 }

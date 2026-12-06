@@ -85,16 +85,33 @@ namespace PetTower.UI
             UiKit.Stretch(_dialogRoot);
             _dialogRoot.gameObject.SetActive(false);
 
-            // 5. 视觉新手引导（1-1 两段式小灵指路 & 多解锁链式底栏高亮）
+            // 5. 视觉新手引导（1-1 两段式小灵指路 & 多解锁链式底栏高亮 & 场景触发式限时活动）
             if (_homeStartTargetRt != null && !PlayerData.Instance.IsTutorialDone("homeStart"))
             {
                 _homeStartGuide = GuideOverlays.ShowHomeStartGuide(root, _homeStartTargetRt);
             }
             else
             {
-                GuideOverlays.ShowPendingFeatureUnlockChain(root, _router);
+                bool showedNotice = GuideOverlays.ShowPendingFeatureUnlockChain(root, _router);
+                if (!showedNotice && !SuppressAutoLiveOffers)
+                {
+                    var pd = PlayerData.Instance;
+                    long nowMs = ShopLiveOpsService.NowMs();
+                    var pendingOffer = ShopLiveOpsService.EvaluatePendingHomeTrigger(pd, nowMs);
+                    if (pendingOffer != LiveOfferKind.None)
+                    {
+                        ShopLiveOpsService.MarkOfferAutoShown(pd, pendingOffer, nowMs);
+                        Backend.AnalyticsService.Instance.TrackOfferTrigger(ShopLiveOpsService.OfferKey(pendingOffer), "home_auto", pd.Raw.HomeStageId);
+                        string arg = pendingOffer == LiveOfferKind.StuckCounter ? "stuck"
+                            : (pendingOffer == LiveOfferKind.MilestoneVault ? "vault" : "newbie");
+                        _router.OpenOverlay(OverlayKind.LiveOffer, arg);
+                    }
+                }
             }
         }
+
+        /// <summary>自动化巡检期间抑制随机自动弹窗，由测试驱动显式打开各活动场景，线上恒为 false。</summary>
+        public static bool SuppressAutoLiveOffers;
 
         private int _gmTapCount;
         private float _gmLastTapTime;

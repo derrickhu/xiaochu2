@@ -241,23 +241,35 @@ namespace PetTower.UI.Battle
             }
 
             var ringSp = BattleMaterials.ThinRingSprite();
+            var pd = PlayerData.Instance;
             for (int i = 0; i < n; i++)
             {
                 var p = team[i];
                 Vector2 pos = assignedPos[i];
                 float h750 = assignedH[i];
+                string effSkinId = pd.EffectiveSkinOf(p.Def.Id);
+                var effSkin = !string.IsNullOrEmpty(effSkinId) ? BalanceDatabase.Instance.GetSkin(effSkinId) : null;
 
-                // 轻盈青玉五行站位光环（标定 2.5D 透视落脚点）
+                // 轻盈青玉五行站位光环（穿戴/试穿限定皮肤时升级为主题流光尊贵脚环！）
                 if (_groundRingsLayerRt != null && ringSp != null)
                 {
                     Color elCol = BattleLayoutMetrics.FxElementColor(p.Def.Element);
-                    var rImg = UiKit.CreateImage($"FloorRing_{i}", _groundRingsLayerRt, new Color(elCol.r, elCol.g, elCol.b, 0.30f));
+                    if (effSkin != null)
+                    {
+                        var sm = ShopLiveOpsService.ResolveSkinMeta(effSkin);
+                        elCol = sm.Theme == SkinThemeKind.Crimson ? UiTheme.Hex(0xFF7048)
+                            : (sm.Theme == SkinThemeKind.Moon ? UiTheme.Hex(0x88E2FF)
+                            : (sm.Theme == SkinThemeKind.Jade ? UiTheme.Hex(0x6EF2CC) : UiTheme.Hex(0xFFDC68)));
+                    }
+                    var rImg = UiKit.CreateImage($"FloorRing_{i}", _groundRingsLayerRt,
+                        new Color(elCol.r, elCol.g, elCol.b, effSkin != null ? 0.56f : 0.30f));
                     rImg.sprite = ringSp;
-                    _L.SetCenter((RectTransform)rImg.transform, pos.x, pos.y, h750 * 0.72f, h750 * 0.19f);
+                    float ringScale = effSkin != null ? 1.14f : 1.0f;
+                    _L.SetCenter((RectTransform)rImg.transform, pos.x, pos.y, h750 * 0.72f * ringScale, h750 * 0.19f * ringScale);
                 }
 
                 var rig = new PetRigView(_L, _host, phaseOffset: i * 1.18f);
-                rig.BuildPet(_actorsLayerRt, p.Def.Id, p.Def.Element, pos.x, pos.y, h750);
+                rig.BuildPet(_actorsLayerRt, p.Def.Id, p.Def.Element, pos.x, pos.y, h750, effSkinId);
                 _petRigs.Add(rig);
             }
 

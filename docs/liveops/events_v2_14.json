@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "configId": "xiaochu2-liveops-2026-v2.14",
+  "timezone": "+08:00",
+  "killSwitch": false,
+  "maxAutoPopupsPerDay": 1,
+  "triggerCooldownHours": 24,
+  "events": [
+    {
+      "id": "evt_newbie_skin_72h",
+      "type": "newbie_7d",
+      "exclusiveGroup": "home_popup_offer",
+      "minClientVersion": "2.14.0",
+      "startAt": "2026-12-01T00:00:00+08:00",
+      "endAt": "2027-12-31T23:59:59+08:00",
+      "claimEndAt": "2028-01-01T23:59:59+08:00",
+      "rewards": [
+        { "itemId": "skin_selector_starter", "qty": 1 },
+        { "itemId": "pet_shard", "qty": 15 },
+        { "itemId": "coins", "qty": 2000 }
+      ]
+    },
+    {
+      "id": "evt_stuck_counter_pack",
+      "type": "ad_milestone",
+      "exclusiveGroup": "stuck_trigger_offer",
+      "minClientVersion": "2.14.0",
+      "startAt": "2026-12-01T00:00:00+08:00",
+      "endAt": "2027-12-31T23:59:59+08:00",
+      "claimEndAt": "2028-01-01T23:59:59+08:00",
+      "rewards": [
+        { "itemId": "counter_element_shard", "qty": 20 },
+        { "itemId": "exp", "qty": 3000 },
+        { "itemId": "stamina", "qty": 30 }
+      ]
+    },
+    {
+      "id": "evt_milestone_vault_pack",
+      "type": "weekend_rush",
+      "exclusiveGroup": "milestone_trigger_offer",
+      "minClientVersion": "2.14.0",
+      "startAt": "2026-12-01T00:00:00+08:00",
+      "endAt": "2027-12-31T23:59:59+08:00",
+      "claimEndAt": "2028-01-01T23:59:59+08:00",
+      "rewards": [
+        { "itemId": "universal_shards", "qty": 30 },
+        { "itemId": "tickets", "qty": 3 },
+        { "itemId": "coins", "qty": 5000 }
+      ]
+    }
+  ]
+}

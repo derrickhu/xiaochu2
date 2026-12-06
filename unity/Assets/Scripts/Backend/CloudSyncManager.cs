@@ -51,6 +51,8 @@ namespace PetTower.Backend
         private Coroutine _debounceCoroutine;
         private Coroutine _retryCoroutine;
         private bool _subscribed;
+        private bool _wiping;
+        private int _wipeEpoch;
 
         public bool Enabled => BackendService.Instance.Available;
         public bool Ready => _cloudReady;
@@ -101,6 +103,8 @@ namespace PetTower.Backend
             _debounceCoroutine = null;
             _retryCoroutine = null;
             _subscribed = false;
+            _wiping = false;
+            _wipeEpoch = 0;
             OnUserIdResolved = null;
             EnsureSubscribed();
         }
@@ -168,7 +172,7 @@ namespace PetTower.Backend
 
         public void ScheduleSync(string reason = "debounce")
         {
-            if (!Enabled) return;
+            if (!Enabled || _wiping) return;
             Prewarm();
             if (_authorityState == CloudAuthorityState.CacheOnly || !_initDone)
             {
@@ -211,11 +215,14 @@ namespace PetTower.Backend
 
         /// <summary>
         /// GM 一键清档专用远端彻底清除：
-        /// 绕过 CacheOnly / 退避熔断，直接鉴权后调 POST /save/wipe 删除云端主存档与通天塔排行榜文档，
+        /// 绕过 CacheOnly / 退避熔断，先置竞态熔断世代号（阻断任何在途同步回写旧档），
+        /// 直接鉴权后调 POST /save/wipe 删除云端主存档与通天塔排行榜文档，
         /// 若旧服务端尚未部署 /save/wipe（404），自动回退 force=true 强制覆写空新档。
         /// </summary>
         public async Task<GmRemoteWipeOutcome> WipeRemoteAndLocalAsync()
         {
+            _wipeEpoch++;
+            _wiping = true;
             if (Application.isPlaying)
             {
                 if (_debounceCoroutine != null)
@@ -229,58 +236,69 @@ namespace PetTower.Backend
             _syncDisabled = false;
             _syncFailCount = 0;
 
-            if (!Enabled)
-            {
-                return new GmRemoteWipeOutcome { Available = false, Success = false };
-            }
-
-            if (_startupTask != null && !_startupTask.IsCompleted)
-            {
-                try { await _startupTask; } catch { /* ignore */ }
-            }
-
             try
             {
+                if (!Enabled)
+                {
+                    PersistService.Instance.SetPendingForceWipe(false);
+                    return new GmRemoteWipeOutcome { Available = false, Success = false };
+                }
+
+                if (_startupTask != null && !_startupTask.IsCompleted)
+                {
+                    try { await _startupTask; } catch { /* ignore */ }
+                }
+
                 var token = await BackendService.Instance.EnsureTokenAsync(refreshIdentity: false);
                 if (token == null || string.IsNullOrEmpty(token.UserId))
                 {
                     return new GmRemoteWipeOutcome { Available = true, Success = false, Error = "未获取到有效登录身份" };
                 }
 
-                try
-                {
-                    await BackendService.Instance.WipeSaveAsync();
-                    _cloudReady = true;
-                    _initDone = true;
-                    _authorityState = CloudAuthorityState.ConfirmedRemote;
-                    PersistService.Instance.ResetCloudBaselineClean();
-                    return new GmRemoteWipeOutcome { Available = true, Success = true };
-                }
-                catch (BackendException bex) when (bex.Status == 404 || bex.Code == "NOT_FOUND")
-                {
-                    var snap = PersistService.Instance.ExportCloudSnapshot();
-                    long nowTs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-                    var res = await BackendService.Instance.PushSaveAsync(new BackendPushPayload
-                    {
-                        SchemaVersion = snap.SchemaVersion,
-                        UpdatedAt = Math.Max(nowTs, snap.UpdatedAt),
-                        BaseRemoteUpdatedAt = 0,
-                        ClientFingerprint = PlatformService.GetClientFingerprint(),
-                        Payload = snap.Payload,
-                        Force = true,
-                    });
-                    _cloudReady = true;
-                    _initDone = true;
-                    _authorityState = CloudAuthorityState.ConfirmedRemote;
-                    long syncedAt = res != null && res.UpdatedAt > 0 ? res.UpdatedAt : nowTs;
-                    PersistService.Instance.MarkCloudSynced(syncedAt);
-                    return new GmRemoteWipeOutcome { Available = true, Success = true };
-                }
+                await ExecuteRemoteWipeCallAsync();
+                return new GmRemoteWipeOutcome { Available = true, Success = true };
             }
             catch (Exception ex)
             {
                 Debug.LogWarning($"[CloudSync] GM 远端清档失败: {ex.Message}");
                 return new GmRemoteWipeOutcome { Available = true, Success = false, Error = ex.Message };
+            }
+            finally
+            {
+                _wiping = false;
+            }
+        }
+
+        private async Task ExecuteRemoteWipeCallAsync()
+        {
+            try
+            {
+                await BackendService.Instance.WipeSaveAsync();
+                _cloudReady = true;
+                _initDone = true;
+                _authorityState = CloudAuthorityState.ConfirmedRemote;
+                PersistService.Instance.SetPendingForceWipe(false);
+                PersistService.Instance.ResetCloudBaselineClean();
+            }
+            catch (BackendException bex) when (bex.Status == 404 || bex.Code == "NOT_FOUND")
+            {
+                var snap = PersistService.Instance.ExportCloudSnapshot();
+                long nowTs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                var res = await BackendService.Instance.PushSaveAsync(new BackendPushPayload
+                {
+                    SchemaVersion = snap.SchemaVersion,
+                    UpdatedAt = Math.Max(nowTs, snap.UpdatedAt),
+                    BaseRemoteUpdatedAt = 0,
+                    ClientFingerprint = PlatformService.GetClientFingerprint(),
+                    Payload = snap.Payload,
+                    Force = true,
+                });
+                _cloudReady = true;
+                _initDone = true;
+                _authorityState = CloudAuthorityState.ConfirmedRemote;
+                long syncedAt = res != null && res.UpdatedAt > 0 ? res.UpdatedAt : nowTs;
+                PersistService.Instance.SetPendingForceWipe(false);
+                PersistService.Instance.MarkCloudSynced(syncedAt);
             }
         }
 
@@ -321,6 +339,24 @@ namespace PetTower.Backend
 
         private async Task PullFromCloudOnStartupAsync()
         {
+            int epoch = _wipeEpoch;
+            if (PersistService.Instance.IsPendingForceWipe())
+            {
+                // 上一次 GM 清档时远端未成功落库：冷启动优先补发远端彻底清档，严禁把旧云档拉回导致幽灵复活
+                try
+                {
+                    await ExecuteRemoteWipeCallAsync();
+                    if (epoch != _wipeEpoch) return;
+                    _lastStartupRemoteApplied = false;
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning($"[CloudSync] startup deferred force-wipe failed, keeping clean local save: {ex.Message}");
+                    EnterCacheOnly("pending-force-wipe-failed");
+                }
+                return;
+            }
+
             BackendPullResult remote;
             try
             {
@@ -332,6 +368,7 @@ namespace PetTower.Backend
                 EnterCacheOnly("startup-pull-failed");
                 return;
             }
+            if (_wiping || epoch != _wipeEpoch) return;
 
             var localSnapshot = PersistService.Instance.ExportCloudSnapshot();
             var localMeta = PersistService.Instance.GetCloudSyncMeta();
@@ -377,7 +414,7 @@ namespace PetTower.Backend
 
         public async Task SyncToCloudAsync(string reason, bool force = false)
         {
-            if (!_cloudReady || (!force && _syncDisabled) || _authorityState == CloudAuthorityState.CacheOnly)
+            if (_wiping || !_cloudReady || (!force && _syncDisabled) || _authorityState == CloudAuthorityState.CacheOnly)
             {
                 return;
             }
@@ -386,6 +423,7 @@ namespace PetTower.Backend
                 _syncPending = true;
                 return;
             }
+            int epoch = _wipeEpoch;
             _syncing = true;
             try
             {
@@ -418,6 +456,7 @@ namespace PetTower.Backend
                         Payload = snapshot.Payload,
                         RankProfile = rankProfile,
                     });
+                    if (_wiping || epoch != _wipeEpoch) return;
                     long syncedAt = res != null && res.UpdatedAt > 0 ? res.UpdatedAt : snapshot.UpdatedAt;
                     PersistService.Instance.MarkCloudSynced(syncedAt);
                     ConfirmRemoteBaseline(syncedAt, $"push-ok:{reason}");
@@ -427,6 +466,7 @@ namespace PetTower.Backend
                 }
                 catch (BackendException bex) when (bex.Code == "STALE_UPDATE" && bex.Data != null)
                 {
+                    if (_wiping || epoch != _wipeEpoch) return;
                     var remoteObj = bex.Data["remote"] as JObject;
                     var remotePayload = remoteObj?["payload"]?.ToObject<Dictionary<string, string>>();
                     long remoteTs = remoteObj?["updatedAt"]?.Value<long>() ?? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
@@ -470,7 +510,7 @@ namespace PetTower.Backend
             finally
             {
                 _syncing = false;
-                if (_syncPending && !_syncDisabled && _authorityState == CloudAuthorityState.ConfirmedRemote)
+                if (!_wiping && epoch == _wipeEpoch && _syncPending && !_syncDisabled && _authorityState == CloudAuthorityState.ConfirmedRemote)
                 {
                     _syncPending = false;
                     ScheduleSync("pending-resume");

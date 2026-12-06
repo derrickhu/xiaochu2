@@ -437,13 +437,22 @@ namespace PetTower.UI
         {
             var pd = PlayerData.Instance;
             bool rankBadge = !IsRankSeen() || pd.CountAllClaimableRankMilestones() > 0;
+            bool shopBadge = Gameplay.ShopLiveOpsService.HasShopBadge(pd);
             var items = new List<(string key, string label, string icon, bool badge, Action onTap)>
             {
                 ("rank", "排行", "images/ui/icon/rail_rank.png", rankBadge, () => { MarkRankSeen(); router?.OpenOverlay(OverlayKind.Rank); }),
                 ("checkin", "签到", "images/ui/icon/rail_checkin.png", pd.CanCheckinToday, () => router?.OpenOverlay(OverlayKind.Checkin)),
                 ("daily", "日常", "images/ui/icon/rail_daily.png", pd.HasClaimableDailyQuest(), () => router?.OpenOverlay(OverlayKind.DailyQuest)),
-                ("shop", "商店", "images/ui/icon/nav_shop.png", false, () => router?.OpenShop("shard")),
+                ("shop", "商店", "images/ui/icon/nav_shop.png", shopBadge, () => router?.OpenShop("deals")),
             };
+            // 新人 72 小时「初遇仙礼」限时活动常驻入口（自然解锁 1-3 后显现，领完两档或到期自动收起）
+            if (Gameplay.ShopLiveOpsService.IsNewbieOfferActive(pd, Gameplay.ShopLiveOpsService.NowMs()))
+            {
+                bool offerBadge = !Gameplay.ShopLiveOpsService.EnsureShopOps(pd.Raw).NewbieOfferClaimed
+                    || Gameplay.ShopLiveOpsService.IsNewbieTier2Ready(pd);
+                items.Add(("newbie_offer", "仙礼", "subpackages/pkg-scene/images/ui/icon/quest_chest.png", offerBadge,
+                    () => router?.OpenOverlay(OverlayKind.LiveOffer, "newbie")));
+            }
             // 微信游戏圈标准入口（微信端、编辑器、开发工具及桌面预览展示；抖音/快手/TapTap/华为等非微信渠道隐藏）
             string plat = PlatformService.BackendPlatformCode;
             if (plat == "wx" || plat == "anon" || Application.isEditor || PlatformService.IsDevtools)

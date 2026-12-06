@@ -94,7 +94,8 @@ namespace PetTower.UI
                 null,
                 id => (pd.PetLevel(id), pd.PetStar(id)),
                 db,
-                isTower ? TowerService.AggregateBlessModifiers() : null);
+                isTower ? TowerService.AggregateBlessModifiers() : null,
+                SkinCombatMods.FromPlayerData(pd, db));
 
             // 1:1 对齐 BattleScene.ts onEnter：将开战扣体力/记关/引导标/秘境次数合并为单次防抖延迟落盘，
             // 彻底消除点击「开始战斗」当帧 2~4 次同步 JSON 序列化 + 微信同步磁盘双槽 I/O 冻结！
@@ -1024,15 +1025,26 @@ namespace PetTower.UI
             _petBar.DismissPreviewBubble();
 
             var pet = _ctrl.Team[petIndex];
+            string castSkinId = PlayerData.Instance.EffectiveSkinOf(pet.Def.Id);
+            var castSkinDef = !string.IsNullOrEmpty(castSkinId) ? BalanceDatabase.Instance.GetSkin(castSkinId) : null;
             Color elColor = BattleLayoutMetrics.FxElementColor(pet.Def.Element);
+            string bannerTitle = pet.Skill.Name;
+            if (castSkinDef != null)
+            {
+                var sm = ShopLiveOpsService.ResolveSkinMeta(castSkinDef);
+                bannerTitle = $"{castSkinDef.Name} · {pet.Skill.Name}";
+                elColor = sm.Theme == SkinThemeKind.Crimson ? UiTheme.Hex(0xFF5E3A)
+                    : (sm.Theme == SkinThemeKind.Moon ? UiTheme.Hex(0x6CD8FF)
+                    : (sm.Theme == SkinThemeKind.Jade ? UiTheme.Hex(0x64F0C8) : UiTheme.Hex(0xFFD65E)));
+            }
             var res = _ctrl.CastSkill(petIndex);
             _petBar.RefreshSkills();
             _hud.RefreshStatusIcons();
 
             AudioManager.PlaySkill();
-            if (pet.Star >= 3) AudioManager.PlayPetSkill();
+            if (pet.Star >= 3 || castSkinDef != null) AudioManager.PlayPetSkill();
             _fx.Flash(elColor, 0.25f, 0.38f);
-            yield return _fx.ShowSkillBannerRoutine(pet.Skill.Name, elColor);
+            yield return _fx.ShowSkillBannerRoutine(bannerTitle, elColor);
 
             // 1. 直伤 / 全队齐射 / 多段 / 重力
             if (res.TotalDamage > 0)
@@ -1613,6 +1625,13 @@ namespace PetTower.UI
                     if (pd.UnlockPet(raw.BossDropPets[i])) newPets.Add(raw.BossDropPets[i]);
                 }
                 pd.ReportQuest("stageClear", 1);
+                ShopLiveOpsService.RecordStageOutcome(pd, _ctrl.Stage.Id, victory: true);
+            }
+
+            var trialedSkin = ShopLiveOpsService.ConsumeTrialAfterBattle(pd, pd.Team);
+            if (trialedSkin != null)
+            {
+                extraLines.Add($"霓裳试穿完成：「{trialedSkin.Name}」本场已助战，回珍宝阁/初遇仙礼享特惠收藏！");
             }
 
             // 仅胜利时结算单场连击任务（对齐 BattleResultOverlay.ts:200）
@@ -2101,6 +2120,8 @@ namespace PetTower.UI
                     _defeatCommitted = true;
                     if (defeatExp > 0) pd.AddExp(defeatExp);
                     if (_ctx.Mode == "tower") TowerService.FailTowerFloor();
+                    else if (_ctx.Mode != "realm") ShopLiveOpsService.RecordStageOutcome(pd, _ctrl.Stage.Id, victory: false);
+                    ShopLiveOpsService.ConsumeTrialAfterBattle(pd, pd.Team);
                     _ctrl.Finish(false);
                     AnalyticsService.Instance.TrackLevelFail(_ctrl.Stage.Id, _ctrl.Stage.Name, durationMs, _ctrl.TurnsUsed, "defeat");
                     _ = CloudSyncManager.Instance.FlushNowAsync("battle-defeat");

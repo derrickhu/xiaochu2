@@ -210,20 +210,46 @@ namespace PetTower.UI.Battle
                 auraImg.sprite = UiSprites.SoftGoldHalo();
                 UiKit.AnchorCenter((RectTransform)auraImg.transform, 0f, _L.Px(8f), _L.Px(petSize * 1.18f), _L.Px(petSize * 1.18f));
 
-                // 宠物高清头像（留出顶部头耳呼吸隙，不被上方边框与就绪箭头裁头）
+                // 宠物高清头像（支持已穿戴皮肤与 1 局免费试穿皮肤，留出顶部头耳呼吸隙）
+                string effSkinId = pd.EffectiveSkinOf(pet.Def.Id);
+                var effSkinDef = !string.IsNullOrEmpty(effSkinId) ? BalanceDatabase.Instance.GetSkin(effSkinId) : null;
+                bool isTrialSkin = effSkinDef != null && ShopLiveOpsService.IsTrialActiveForPet(pd.Raw, pet.Def.Id);
                 float avSz = _L.Px(petSize * 0.95f);
                 var avImg = UiKit.CreateSpriteImage("Avatar", avatarClip,
-                    AssetLoader.PetAvatarPath(pet.Def.Id, pet.Star, pd.EquippedSkinOf(pet.Def.Id)), preserveAspect: true);
+                    AssetLoader.PetAvatarPath(pet.Def.Id, pet.Star, effSkinId), preserveAspect: true);
                 var avRt = (RectTransform)avImg.transform;
                 avRt.anchorMin = avRt.anchorMax = new Vector2(0.5f, 0.5f);
                 avRt.pivot = new Vector2(0.5f, 0f);
                 avRt.anchoredPosition = new Vector2(0f, -_L.Px((petSize - 4f) * 0.5f - 6f));
                 avRt.sizeDelta = new Vector2(avSz, avSz);
 
-                // 五行相框（1.05x）
+                // 五行相框（1.05x）；穿戴限定皮肤时叠加对应主题 4 风格雕花金边外框 + 局内轻祝福徽记！
                 var frameImg = UiKit.CreateSpriteImage("Frame", slotRoot, AssetLoader.PetFramePath(pet.Def.Element), preserveAspect: false);
                 float framePx = _L.Px(frameSize);
                 UiKit.AnchorCenter((RectTransform)frameImg.transform, 0f, 0f, framePx, framePx);
+                if (effSkinDef != null)
+                {
+                    var sm = ShopLiveOpsService.ResolveSkinMeta(effSkinDef);
+                    var skinFrame = UiKit.CreateSpriteImage("SkinThemeFrame", slotRoot,
+                        $"images/ui/shop/battle_skin_frame_{sm.ThemeKey}.png", preserveAspect: false, raycast: false, sliced: true);
+                    UiKit.AnchorCenter((RectTransform)skinFrame.transform, 0f, 0f, framePx * 1.03f, framePx * 1.03f);
+
+                    Color badgeFill = sm.Theme == SkinThemeKind.Crimson ? UiTheme.Hex(0x8E1C1E, 0.96f)
+                        : (sm.Theme == SkinThemeKind.Moon ? UiTheme.Hex(0x1E3D76, 0.96f)
+                        : (sm.Theme == SkinThemeKind.Jade ? UiTheme.Hex(0x186058, 0.96f) : UiTheme.Hex(0x1B1D26, 0.96f)));
+                    Color badgeRim = sm.Theme == SkinThemeKind.Moon ? UiTheme.Hex(0xB8E8FF) : UiTheme.Hex(0xFFE082);
+                    var perkPill = UiKit.CreatePill("SkinPerkTag", slotRoot, badgeFill, badgeRim, 1.4f);
+                    var pprt = (RectTransform)perkPill.transform;
+                    pprt.anchorMin = pprt.anchorMax = new Vector2(0.5f, 0.5f);
+                    pprt.pivot = new Vector2(1f, 1f);
+                    pprt.anchoredPosition = new Vector2(_L.Px(petSize * 0.5f - 1f), _L.Px(petSize * 0.5f - 2f));
+                    pprt.sizeDelta = new Vector2(_L.Px(38f), _L.Px(21f));
+                    var pt = UiKit.CreateText("T", pprt, isTrialSkin ? "试穿" : sm.PerkShortTag, _L.FontPx(14.0f),
+                        UiTheme.Hex(0xFFF6D4), TextAnchor.MiddleCenter, bold: true);
+                    pt.horizontalOverflow = HorizontalWrapMode.Overflow;
+                    UiKit.Stretch((RectTransform)pt.transform, 2, 0, 2, 0);
+                    UiKit.AddOutline(pt, UiTheme.Hex(0x091218), 1.4f);
+                }
 
                 // ★ 原版关键细节：把棋盘同源属性珠嵌进相框左上角抠除的圆槽中！
                 float orbDiamPx = framePx * FrameOrbDiam;

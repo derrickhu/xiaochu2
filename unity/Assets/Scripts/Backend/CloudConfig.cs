@@ -57,6 +57,7 @@ namespace PetTower.Backend
         public static string SaveBackupKey => PlatformService.ScopedStorageKey("save_v2_bak");
         public static string LegacySaveKey => PlatformService.ScopedStorageKey("save_v1");
         public static string CloudMetaKey => PlatformService.ScopedStorageKey("cloud_meta");
+        public static string PendingForceWipeKey => PlatformService.ScopedStorageKey("pending_force_wipe");
         public static string RankListCacheKey => PlatformService.ScopedStorageKey("rank_list");
         public static string RankSnapKey => PlatformService.ScopedStorageKey("rank_snap");
         public static string RankBoardCacheKey(string board) => PlatformService.ScopedStorageKey($"rank_board_{board}");

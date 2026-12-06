@@ -562,6 +562,8 @@ namespace PetTower.Backend
         public static (string title, int tier) HonorTitleFor(int rank, BackendMultiRankRow row)
         {
             if (rank == 1) return ("太虚仙尊", 1);
+            if (row != null && row.IsSelf && Gameplay.ShopLiveOpsService.ComputeCollectionBonus(PlayerData.Instance.Raw).HasHonorTitle)
+                return ("霓裳仙尊", 1);
             if (rank >= 2 && rank <= 3) return ("九霄灵主", 2);
             if (rank >= 4 && rank <= 10) return ("御兽宗师", 3);
             int tower = row?.TowerFloor ?? 0;

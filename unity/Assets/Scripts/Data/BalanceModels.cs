@@ -471,6 +471,12 @@ namespace PetTower.Data
         [JsonProperty("blurb")] public string Blurb;
         [JsonProperty("portraitPath")] public string PortraitPath;
         [JsonProperty("bodyPath")] public string BodyPath;
+        [JsonProperty("theme")] public string Theme;
+        [JsonProperty("collectAtkPct")] public double CollectAtkPct = 0.015;
+        [JsonProperty("collectHpPct")] public double CollectHpPct = 0.015;
+        [JsonProperty("perkId")] public string PerkId;
+        [JsonProperty("perkName")] public string PerkName;
+        [JsonProperty("perkDesc")] public string PerkDesc;
     }
 
     public sealed class RewardBundleDef

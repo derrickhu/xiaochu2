@@ -135,6 +135,9 @@ namespace PetTower.TestHarness
 
         public void ConfigureResolutionProfile(string profileName, bool simulateCapsule, float simulatedCapsuleBottomPx)
         {
+            // 巡检期间关闭首页自动弹窗，避免污染 home_fresh / home_midgame 截图；三大活动弹窗由专属场景显式巡检
+            TitleView.SuppressAutoLiveOffers = true;
+
             // 若命令行指定了本地 ArtCdn 根目录，将 AssetLoader CDN 指向本地 file://，实现 3ms 内完整加载全部 CDN 美术资产
             string[] args = Environment.GetCommandLineArgs();
             for (int i = 0; i < args.Length - 1; i++)
@@ -424,36 +427,47 @@ namespace PetTower.TestHarness
                         return Empty();
                     },
                 },
-                // 10. 商店 - 碎片页
+                // 10. 商店 - 每日特惠礼包页（赤焰/月华/云霞多风格陈列）
+                new AuditScenario
+                {
+                    Id = "shop_deals",
+                    Label = "珍宝阁（特惠多风格礼包页）",
+                    EnterRoutine = () =>
+                    {
+                        _boot.OpenShop("deals", () => _boot.OpenHome(3));
+                        return Empty();
+                    },
+                },
+                // 11. 商店 - 霓裳华阁（全屏四风格换装时装屋 + 属性/祝福 + 免费试穿）
+                new AuditScenario
+                {
+                    Id = "shop_skin",
+                    Label = "珍宝阁（霓裳华阁全屏时装屋）",
+                    EnterRoutine = () =>
+                    {
+                        _boot.OpenShop("skin", () => _boot.OpenHome(3));
+                        return Empty();
+                    },
+                },
+                // 12. 商店 - 灵宠碎片页（智能克制推荐 + 四阶品质边框）
                 new AuditScenario
                 {
                     Id = "shop_shard",
-                    Label = "灵宠坊市（碎片页）",
+                    Label = "珍宝阁（碎片与智能克制推荐页）",
                     EnterRoutine = () =>
                     {
                         _boot.OpenShop("shard", () => _boot.OpenHome(3));
                         return Empty();
                     },
                 },
-                // 11. 商店 - 荣誉/通天币页
+                // 13. 商店 - 通天宝库页（每周限购宝匣 + 阶梯折扣）
                 new AuditScenario
                 {
                     Id = "shop_honor",
-                    Label = "灵宠坊市（通天币荣誉页）",
+                    Label = "珍宝阁（通天宝库页）",
                     EnterRoutine = () =>
                     {
                         _boot.OpenShop("honor", () => _boot.OpenHome(3));
-                        return Empty();
-                    },
-                },
-                // 12. 商店 - 外观页
-                new AuditScenario
-                {
-                    Id = "shop_skin",
-                    Label = "灵宠坊市（限定外观页）",
-                    EnterRoutine = () =>
-                    {
-                        _boot.OpenShop("skin", () => _boot.OpenHome(3));
                         return Empty();
                     },
                 },
@@ -527,6 +541,9 @@ namespace PetTower.TestHarness
                 MakeOverlayScenario("modal_game_club", "微信游戏圈福利弹窗", OverlayKind.GameClub),
                 MakeOverlayScenario("modal_chapter_reward_progress", "章节通关宝箱弹窗（进行中·第3章）", OverlayKind.ChapterReward, "3"),
                 MakeOverlayScenario("modal_chapter_reward_claimed", "章节通关宝箱弹窗（已收全·第1章）", OverlayKind.ChapterReward, "1"),
+                MakeOverlayScenario("modal_offer_newbie", "新人限时活动（初遇仙礼·赤焰朱金）", OverlayKind.LiveOffer, "newbie"),
+                MakeOverlayScenario("modal_offer_stuck", "触发式活动（五行破局锦囊·月华银霜）", OverlayKind.LiveOffer, "stuck"),
+                MakeOverlayScenario("modal_offer_vault", "触发式活动（破境典藏礼·玄墨鎏金）", OverlayKind.LiveOffer, "vault"),
                 MakeOverlayScenario("modal_settings", "系统设置弹窗", OverlayKind.Settings),
             };
             return list;
@@ -820,10 +837,23 @@ namespace PetTower.TestHarness
             raw.Stamina.Value = 96;
             raw.Checkin.Streak = 3;
             raw.Checkin.TotalDays = 3;
-            raw.Tower.BestFloor = 14;
+            raw.Tower.BestFloor = 24;
             raw.Tower.RunFloor = 5;
             raw.Tower.Coins = 1850;
             raw.HomeChapter = 3;
+
+            // 预置 1 套已拥有并穿戴的赤焰限定皮肤（用于实拍 2.5D 战场/底部灵宠槽皮肤特效与霓裳 1/5 里程碑可领态）
+            // 同时激活 72h 新人初遇窗口与连败 2 次克制推荐，确保商店 4 页与三大活动弹窗完整覆盖
+            raw.OwnedSkins.Clear();
+            raw.EquippedSkins.Clear();
+            raw.OwnedSkins.Add("skin_pet_001_charge");
+            raw.EquippedSkins["pet_001"] = "skin_pet_001_charge";
+            raw.ShopOps = new ShopLiveOpsData
+            {
+                NewbieOfferStartMs = ShopLiveOpsService.NowMs() - 3600L * 1000L,
+                ConsecutiveFailStage = "stage_3_2",
+                ConsecutiveFailCount = 2,
+            };
             pd.Save();
         }
 

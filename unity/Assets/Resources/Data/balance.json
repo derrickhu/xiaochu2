@@ -1684,9 +1684,15 @@
       "name": "绛云铁骑",
       "priceLingyu": 500,
       "tagline": "赤锦披风 · 冲锋 · 战旗",
-      "blurb": "裂甲铁犀的赤锦战装。只换外观，卸下后仍按星级显示原来的脸。",
+      "blurb": "赤锦披风 · 冲锋 · 战旗；收集全队攻血 +1.5%，穿戴享首回合全队护盾。",
       "portraitPath": "subpackages/pkg-shop/images/ui/shop/skin_pet_001_portrait.png",
-      "bodyPath": "subpackages/pkg-shop/images/ui/shop/skin_pet_001_body.png"
+      "bodyPath": "subpackages/pkg-shop/images/ui/shop/skin_pet_001_body.png",
+      "theme": "crimson",
+      "collectAtkPct": 0.015,
+      "collectHpPct": 0.015,
+      "perkId": "crimson_shield",
+      "perkName": "赤旗先登",
+      "perkDesc": "首回合全队获 5% 最大生命护盾"
     },
     {
       "id": "skin_pet_003_moonvine",
@@ -1694,9 +1700,15 @@
       "name": "月华藤弓",
       "priceLingyu": 500,
       "tagline": "银月冠 · 月光箭 · 月夜礼装",
-      "blurb": "青藤连弩手的月夜礼装。只换外观，卸下后仍按星级显示原来的脸。",
+      "blurb": "银月冠 · 月光箭 · 月夜礼装；收集全队攻血 +1.5%，穿戴享木珠连消加速充能。",
       "portraitPath": "subpackages/pkg-shop/images/ui/shop/skin_pet_003_portrait.png",
-      "bodyPath": "subpackages/pkg-shop/images/ui/shop/skin_pet_003_body.png"
+      "bodyPath": "subpackages/pkg-shop/images/ui/shop/skin_pet_003_body.png",
+      "theme": "moon",
+      "collectAtkPct": 0.015,
+      "collectHpPct": 0.015,
+      "perkId": "moon_charge",
+      "perkName": "银月连弦",
+      "perkDesc": "4+ 木珠消除自身额外 +1 技能充能"
     },
     {
       "id": "skin_pet_005_dawn",
@@ -1704,9 +1716,15 @@
       "name": "霞羽仙鹤",
       "priceLingyu": 500,
       "tagline": "桃绶羽衣 · 起舞 · 丝带",
-      "blurb": "冰魄仙鹤的桃绶舞装。只换外观，卸下后仍按星级显示原来的脸。",
+      "blurb": "桃绶羽衣 · 起舞 · 丝带；收集全队攻血 +1.5%，穿戴享心珠额外治愈增幅。",
       "portraitPath": "subpackages/pkg-shop/images/ui/shop/skin_pet_005_portrait.png",
-      "bodyPath": "subpackages/pkg-shop/images/ui/shop/skin_pet_005_body.png"
+      "bodyPath": "subpackages/pkg-shop/images/ui/shop/skin_pet_005_body.png",
+      "theme": "jade",
+      "collectAtkPct": 0.015,
+      "collectHpPct": 0.015,
+      "perkId": "jade_heal",
+      "perkName": "桃霞润灵",
+      "perkDesc": "消除心珠回复生命额外 +6%"
     },
     {
       "id": "skin_pet_007_opera",
@@ -1714,9 +1732,15 @@
       "name": "墨金舞狐",
       "priceLingyu": 500,
       "tagline": "墨金戏袍 · 跃起 · 折扇",
-      "blurb": "炽羽火狐的墨金戏装。只换外观，卸下后仍按星级显示原来的脸。",
+      "blurb": "墨金戏袍 · 跃起 · 折扇；收集全队攻血 +1.5%，穿戴享连击暴击率提升。",
       "portraitPath": "subpackages/pkg-shop/images/ui/shop/skin_pet_007_portrait.png",
-      "bodyPath": "subpackages/pkg-shop/images/ui/shop/skin_pet_007_body.png"
+      "bodyPath": "subpackages/pkg-shop/images/ui/shop/skin_pet_007_body.png",
+      "theme": "inkgold",
+      "collectAtkPct": 0.015,
+      "collectHpPct": 0.015,
+      "perkId": "inkgold_crit",
+      "perkName": "戏韵惊鸿",
+      "perkDesc": "3+ 连击本回合全队暴击率 +4%"
     },
     {
       "id": "skin_pet_009_temple",
@@ -1724,9 +1748,15 @@
       "name": "朱漆神将",
       "priceLingyu": 500,
       "tagline": "朱漆神甲 · 踏步 · 披风",
-      "blurb": "磐石守卫的朱漆神甲。只换外观，卸下后仍按星级显示原来的脸。",
+      "blurb": "朱漆神甲 · 踏步 · 披风；收集全队攻血 +1.5%，穿戴享每波首击铁壁减伤。",
       "portraitPath": "subpackages/pkg-shop/images/ui/shop/skin_pet_009_portrait.png",
-      "bodyPath": "subpackages/pkg-shop/images/ui/shop/skin_pet_009_body.png"
+      "bodyPath": "subpackages/pkg-shop/images/ui/shop/skin_pet_009_body.png",
+      "theme": "crimson",
+      "collectAtkPct": 0.015,
+      "collectHpPct": 0.015,
+      "perkId": "temple_guard",
+      "perkName": "镇岳神甲",
+      "perkDesc": "每波首回合受到伤害降低 6%"
     }
   ],
   "gachaBanner": {

@@ -282,6 +282,31 @@ namespace PetTower.Backend
         public void TrackPetShare(string petId, string source) =>
             Track("pet_share", new Dictionary<string, object> { ["pet_id"] = petId ?? "", ["source"] = source ?? "" });
 
+        public void TrackOfferTrigger(string offerId, string triggerScene, string stageId = "") =>
+            Track("offer_trigger", new Dictionary<string, object>
+            {
+                ["offer_id"] = offerId ?? "",
+                ["trigger_scene"] = triggerScene ?? "",
+                ["stage_id"] = stageId ?? "",
+            });
+
+        public void TrackOfferAction(string offerId, string action, string pay = "", int cost = 0) =>
+            Track("offer_action", new Dictionary<string, object>
+            {
+                ["offer_id"] = offerId ?? "",
+                ["action"] = action ?? "",
+                ["pay"] = pay ?? "",
+                ["cost"] = cost,
+            });
+
+        public void TrackSkinEvent(string skinId, string action, string petId = "") =>
+            Track("skin_event", new Dictionary<string, object>
+            {
+                ["skin_id"] = skinId ?? "",
+                ["action"] = action ?? "",
+                ["pet_id"] = petId ?? "",
+            });
+
         public Task<bool> FlushAsync(string reason = "manual")
         {
             EnsureInit();

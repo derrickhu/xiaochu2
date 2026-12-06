@@ -176,5 +176,87 @@ namespace PetTower.Tests
             Assert.GreaterOrEqual(xWide - halfWW, 17.9f);
             Assert.IsTrue(xWide + halfWW <= logicW - 17.9f);
         }
+
+        [Test]
+        public void BattleController_SkinGlobalStats_AndFiveWearPerks_ApplyCleanly()
+        {
+            var team = new List<string> { "pet_001", "pet_003", "pet_005", "pet_007", "pet_009" };
+
+            // 1. 基准对照（无皮肤增益）
+            var baseCtrl = new BattleController("stage_1_1", team, () => 0.99, _ => (20, 3), _db);
+
+            // 2. 全 5 套皮肤收集（+7.5% ATK/HP, +2% 连击, +4% 克制）+ 5 大穿戴轻祝福
+            var mods = new SkinCombatMods
+            {
+                CollectionAtkMult = 1.075,
+                CollectionHpMult = 1.075,
+                ComboBonusPct = 0.02,
+                CounterBonusPct = 0.04,
+            };
+            mods.ActivePerks.Add("crimson_shield");
+            mods.ActivePerks.Add("moon_charge");
+            mods.ActivePerks.Add("jade_heal");
+            mods.ActivePerks.Add("inkgold_crit");
+            mods.ActivePerks.Add("temple_guard");
+            mods.PetPerkMap["pet_003"] = "moon_charge";
+
+            var skinCtrl = new BattleController("stage_1_1", team, () => 0.99, _ => (20, 3), _db, skinMods: mods);
+
+            Assert.Greater(skinCtrl.HeroMaxHp, baseCtrl.HeroMaxHp, "皮肤图鉴 HP 增益应抬升英雄血量上限");
+            Assert.Greater(skinCtrl.Team[0].Atk, baseCtrl.Team[0].Atk, "皮肤图鉴 ATK 增益应抬升灵宠攻击力");
+            Assert.Greater(skinCtrl.LeaderComboBonus, baseCtrl.LeaderComboBonus, "3+ 皮肤应叠加 +2% 连击增伤");
+
+            // 赤旗先登：首回合全队获 5% 最大生命护盾
+            Assert.GreaterOrEqual(skinCtrl.Shield, (int)Math.Floor(skinCtrl.HeroMaxHp * 0.05),
+                "crimson_shield 应在开局赋予至少 5% 最大生命护盾");
+
+            // 镇岳神甲：仅测无护盾状态下的首回合 -6% 减伤
+            var guardOnlyMods = new SkinCombatMods();
+            guardOnlyMods.ActivePerks.Add("temple_guard");
+            var noGuardCtrl = new BattleController("stage_1_1", team, () => 0.99, _ => (20, 3), _db);
+            var guardCtrl = new BattleController("stage_1_1", team, () => 0.99, _ => (20, 3), _db, skinMods: guardOnlyMods);
+            var rawHit0 = noGuardCtrl.ApplyEnemyDamage(1000);
+            var rawHit1 = guardCtrl.ApplyEnemyDamage(1000);
+            Assert.Greater(rawHit0.damage, rawHit1.damage, "temple_guard 应降低每波首回合所受伤害 6%");
+
+            // 桃霞润灵（+6% 心珠回血）& 银月连弦（4+ 木珠额外 +1 充能）
+            var woodAndHeartGroups = new List<MatchGroup>
+            {
+                new MatchGroup
+                {
+                    Orb = "wood",
+                    Cells = new List<BoardCell> { new BoardCell(0, 0), new BoardCell(0, 1), new BoardCell(0, 2), new BoardCell(0, 3) },
+                },
+                new MatchGroup
+                {
+                    Orb = "heart",
+                    Cells = new List<BoardCell> { new BoardCell(1, 0), new BoardCell(1, 1), new BoardCell(1, 2) },
+                },
+            };
+            baseCtrl.Team[1].Charge = 0;
+            skinCtrl.Team[1].Charge = 0;
+            var resBase = baseCtrl.ResolveTurn(woodAndHeartGroups);
+            var resSkin = skinCtrl.ResolveTurn(woodAndHeartGroups);
+            Assert.Greater(resSkin.Heal, resBase.Heal, "jade_heal 应提升心珠回血 6%");
+            Assert.AreEqual(baseCtrl.Team[1].Charge + 1, skinCtrl.Team[1].Charge, "moon_charge 应在 4+ 木珠时给木宠额外 +1 充能");
+
+            // 戏韵惊鸿：3+ 连击暴击率 +4%（pet_007=火攻在 Team[3]，当 rng 落于 [CritRate, CritRate+0.04) 时仅皮肤态触发暴击）
+            double baseCrit = baseCtrl.Team[3].CritRate;
+            var critMods = new SkinCombatMods();
+            critMods.ActivePerks.Add("inkgold_crit");
+            double probeRng = Math.Min(0.99, baseCrit + 0.02);
+            var ctrlNoCrit = new BattleController("stage_1_1", team, () => probeRng, _ => (20, 3), _db);
+            var ctrlCrit = new BattleController("stage_1_1", team, () => probeRng, _ => (20, 3), _db, skinMods: critMods);
+            var threeComboGroups = new List<MatchGroup>
+            {
+                new MatchGroup { Orb = "fire", Cells = new List<BoardCell> { new BoardCell(0, 0), new BoardCell(0, 1), new BoardCell(0, 2) } },
+                new MatchGroup { Orb = "water", Cells = new List<BoardCell> { new BoardCell(1, 0), new BoardCell(1, 1), new BoardCell(1, 2) } },
+                new MatchGroup { Orb = "wood", Cells = new List<BoardCell> { new BoardCell(2, 0), new BoardCell(2, 1), new BoardCell(2, 2) } },
+            };
+            var rNo = ctrlNoCrit.ResolveTurn(threeComboGroups);
+            var rYes = ctrlCrit.ResolveTurn(threeComboGroups);
+            Assert.IsFalse(rNo.Attacks[0].IsCrit);
+            Assert.IsTrue(rYes.Attacks[0].IsCrit, "inkgold_crit 应在 3+ 连击时提供额外 +4% 暴击率");
+        }
     }
 }

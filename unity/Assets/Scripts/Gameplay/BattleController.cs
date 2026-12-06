@@ -180,6 +180,7 @@ namespace PetTower.Gameplay
 
         public BattleStatusStore Statuses { get; } = new BattleStatusStore();
         public TowerRunModifiers RunMods { get; }
+        public SkinCombatMods SkinMods { get; }
         public int RevengeStacks => _revengeStacks;
 
         private readonly BalanceDatabase _db;
@@ -188,6 +189,7 @@ namespace PetTower.Gameplay
         private readonly Func<double> _rng;
         private readonly int _teamAtkTotal;
         private int _revengeStacks;
+        private bool _waveFirstHitPending = true;
 
         private static readonly System.Random SharedRand = new System.Random();
 
@@ -197,12 +199,14 @@ namespace PetTower.Gameplay
             Func<double> rng = null,
             Func<string, (int level, int star)> levelStarOf = null,
             BalanceDatabase db = null,
-            TowerRunModifiers runMods = null)
+            TowerRunModifiers runMods = null,
+            SkinCombatMods skinMods = null)
         {
             _db = db ?? BalanceDatabase.Instance;
             Stage = _db.GetStage(stageId) ?? throw new ArgumentException($"未知关卡: {stageId}");
             _rng = rng ?? (() => SharedRand.NextDouble());
             RunMods = runMods ?? TowerRunModifiers.Empty();
+            SkinMods = skinMods ?? SkinCombatMods.Empty();
 
             NoviceMercy = _db.HasNoviceMercy(Stage.Id);
             GuardianSavesLeft = NoviceMercy ? _db.Root.Growth.NoviceMercy.GuardianSavesPerBattle : 0;
@@ -227,7 +231,7 @@ namespace PetTower.Gameplay
                 var skill = SkillEngine.SkillForPet(m.Def, m.Star, m.Level, _db);
                 int effCd = Math.Max(1, skill.Cd - RunMods.SkillCdReduce);
                 int chargeMax = Formulas.ChargeMaxForCd(effCd, _db);
-                int petAtk = (int)Math.Floor(Formulas.PetAtkInTeam(_memberSpecs, m, _db) * RunMods.AtkMult);
+                int petAtk = (int)Math.Floor(Formulas.PetAtkInTeam(_memberSpecs, m, _db) * RunMods.AtkMult * SkinMods.CollectionAtkMult);
                 atkSum += petAtk;
                 Team.Add(new TeamPetUnit
                 {
@@ -244,7 +248,7 @@ namespace PetTower.Gameplay
             }
             _teamAtkTotal = atkSum;
 
-            HeroMaxHp = (int)Math.Floor(Formulas.TeamMaxHp(_memberSpecs, _db) * RunMods.HpMult);
+            HeroMaxHp = (int)Math.Floor(Formulas.TeamMaxHp(_memberSpecs, _db) * RunMods.HpMult * SkinMods.CollectionHpMult);
             HeroHp = HeroMaxHp;
             TeamRcvTotal = Formulas.TeamRcv(_memberSpecs, _db);
 
@@ -252,12 +256,13 @@ namespace PetTower.Gameplay
             PassiveRegenPerTurn = (int)Math.Floor(HeroMaxHp * fx.RegenPct);
             TeamDamageMult = fx.TeamDamageMult;
             LeaderSkill = Formulas.TeamLeaderSkill(_memberSpecs);
-            LeaderComboBonus = Formulas.LeaderComboBonus(_memberSpecs);
+            LeaderComboBonus = Formulas.LeaderComboBonus(_memberSpecs) + SkinMods.ComboBonusPct;
             _leaderTurnMods = Formulas.TeamLeaderTurnMods(_memberSpecs);
             TeamDamageReduction = fx.DamageReduction + RunMods.DamageReductionAdd;
             TeamHealBonus = fx.HealBonus + RunMods.HealBonusAdd;
 
-            int startShield = (int)Math.Floor(HeroMaxHp * fx.StartShieldPct);
+            double skinShieldPct = SkinMods.HasPerk("crimson_shield") ? 0.05 : 0.0;
+            int startShield = (int)Math.Floor(HeroMaxHp * (fx.StartShieldPct + skinShieldPct));
             if (startShield > 0)
             {
                 Statuses.Add(new StatusInstance
@@ -410,8 +415,11 @@ namespace PetTower.Gameplay
                 {
                     var pet = Team[pi];
                     if (pet.Def.Element != g.Orb) continue;
-                    bool isCrit = guaranteedCrit || firstAttackPending || _rng() < pet.CritRate;
+                    double skinCritAdd = (combo >= 3 && SkinMods.HasPerk("inkgold_crit")) ? 0.04 : 0.0;
+                    bool isCrit = guaranteedCrit || firstAttackPending || _rng() < (pet.CritRate + skinCritAdd);
                     firstAttackPending = false;
+                    int counterRel = Formulas.CounterRelation(g.Orb, Enemy.Def.Element, _db);
+                    double skinCounterMult = (counterRel > 0 && SkinMods.CounterBonusPct > 0.0) ? (1.0 + SkinMods.CounterBonusPct) : 1.0;
                     double raw = Formulas.CalcDamage(new DamageInput
                     {
                         Atk = pet.Atk,
@@ -422,7 +430,7 @@ namespace PetTower.Gameplay
                         DefenderDef = effDef,
                         IsCrit = isCrit,
                         CritDamage = pet.CritDamage,
-                        BuffMult = baseTeamMult * elBuff * totalRunMult * elLeaderMult * bigMatchMult,
+                        BuffMult = baseTeamMult * elBuff * totalRunMult * elLeaderMult * bigMatchMult * skinCounterMult,
                         ComboBonus = LeaderComboBonus,
                     }, _db)
                         * ElementTraitDamageMult(pet.Def, Enemy.Def.Element)
@@ -445,15 +453,16 @@ namespace PetTower.Gameplay
                         Element = g.Orb,
                         Damage = damage,
                         IsCrit = isCrit,
-                        Counter = Formulas.CounterRelation(g.Orb, Enemy.Def.Element, _db),
+                        Counter = counterRel,
                         Voided = voidOutcome.Voided,
                         Pierced = voidOutcome.Pierced,
                     });
                 }
             }
 
+            double skinHeartMult = SkinMods.HasPerk("jade_heal") ? 1.06 : 1.0;
             int heartHeal = (healOrbs > 0 && !NoHeartHeal)
-                ? (int)Math.Floor(Formulas.CalcHeal(TeamRcvTotal, healOrbs, combo, TeamHealBonus, _db) * Statuses.HeartHealMult())
+                ? (int)Math.Floor(Formulas.CalcHeal(TeamRcvTotal, healOrbs, combo, TeamHealBonus, _db) * Statuses.HeartHealMult() * skinHeartMult)
                 : 0;
             res.Heal = heartHeal + PassiveRegenPerTurn;
 
@@ -496,7 +505,9 @@ namespace PetTower.Gameplay
 
         public (int damage, int absorbed, bool heroDead) ApplyEnemyDamage(int raw)
         {
-            int reduced = Formulas.ApplyDamageReduction(raw, TeamDamageReduction, _db);
+            double waveSkinRed = (_waveFirstHitPending && SkinMods.HasPerk("temple_guard")) ? 0.06 : 0.0;
+            _waveFirstHitPending = false;
+            int reduced = Formulas.ApplyDamageReduction(raw, TeamDamageReduction + waveSkinRed, _db);
             int absorbed = Statuses.ConsumeShield(reduced);
             int damage = reduced - absorbed;
             HeroHp = Math.Max(0, HeroHp - damage);
@@ -520,6 +531,7 @@ namespace PetTower.Gameplay
         public EnemyUnit NextWave()
         {
             WaveIndex++;
+            _waveFirstHitPending = true;
             Statuses.ClearOwner("enemy");
             Enemy = SpawnWaveEnemy(WaveIndex);
             ApplyCompPenaltyToEnemy();
@@ -900,6 +912,14 @@ namespace PetTower.Gameplay
 
         private void AwardSkillCharge(IReadOnlyList<MatchGroup> groups)
         {
+            bool hasWood4Plus = false;
+            if (SkinMods.HasPerk("moon_charge"))
+            {
+                for (int gi = 0; gi < groups.Count; gi++)
+                {
+                    if (groups[gi].Orb == "wood" && groups[gi].Cells.Count >= 4) { hasWood4Plus = true; break; }
+                }
+            }
             for (int pi = 0; pi < Team.Count; pi++)
             {
                 var pet = Team[pi];
@@ -912,6 +932,8 @@ namespace PetTower.Gameplay
                     else other += g.Cells.Count;
                 }
                 int gain = Formulas.TurnChargeGain(same, other, _db);
+                if (hasWood4Plus && pet.Def.Element == "wood" && SkinMods.IsPetPerkActive(pet.Def.Id, "moon_charge"))
+                    gain += 1;
                 pet.Charge = Math.Min(pet.ChargeMax, pet.Charge + gain);
             }
         }

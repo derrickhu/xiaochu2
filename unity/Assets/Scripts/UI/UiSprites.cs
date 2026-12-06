@@ -208,6 +208,8 @@ namespace PetTower.UI
             _ = SoftGoldHalo();
             _ = SoftRadialAura();
             _ = TopDownFadeGradient();
+            _ = SwapArrowsIcon();
+            _ = GroundShadowOval();
             _ = CurrencyPlusBadge();
             _ = AvatarGoldRing();
             _ = PadlockIcon();
@@ -427,6 +429,8 @@ namespace PetTower.UI
 
         private static Sprite _topDownFade;
         private static Sprite _softRadialAura;
+        private static Sprite _swapArrowsIcon;
+        private static Sprite _groundShadowOval;
 
         /// <summary>顶部向下丝滑羽化渐变（顶部 alpha=1 → 底部 alpha=0，配合 Image.color 着色，彻底消除顶栏暗幕横线割裂感）。</summary>
         public static Sprite TopDownFadeGradient()
@@ -494,6 +498,84 @@ namespace PetTower.UI
             _softRadialAura = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
             _softRadialAura.hideFlags = HideFlags.HideAndDontSave;
             return _softRadialAura;
+        }
+
+        /// <summary>左右双向互换箭头 SDF 图标（96×96 纯白可染色，用于编队拖拽替换徽章，零系统字形依赖）。</summary>
+        public static Sprite SwapArrowsIcon()
+        {
+            if (_swapArrowsIcon != null) return _swapArrowsIcon;
+            const int n = 96;
+            var tex = new Texture2D(n, n, TextureFormat.RGBA32, false)
+            {
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear,
+                hideFlags = HideFlags.HideAndDontSave,
+            };
+            var px = new Color[n * n];
+            void PaintArrow(float cyOff, float dir)
+            {
+                for (int py = 0; py < n; py++)
+                {
+                    float yy = (py + 0.5f) - n * 0.5f - cyOff;
+                    for (int px0 = 0; px0 < n; px0++)
+                    {
+                        float x = (px0 + 0.5f) - n * 0.5f;
+                        float along = x * dir;
+                        float shaft = Mathf.Abs(yy) - 6.2f;
+                        float span = Mathf.Max(along - 12f, -26f - along);
+                        float dShaft = Mathf.Max(shaft, span);
+                        float tip = along - 12f;
+                        float dHead = Mathf.Max(Mathf.Abs(yy) - (20f - tip * 0.78f), -tip);
+                        float d = Mathf.Min(dShaft, dHead);
+                        float a = Mathf.Clamp01(0.85f - d);
+                        if (a <= 0.001f) continue;
+                        int idx = py * n + px0;
+                        if (a > px[idx].a) px[idx] = new Color(1f, 1f, 1f, a);
+                    }
+                }
+            }
+            PaintArrow(16f, 1f);
+            PaintArrow(-16f, -1f);
+            tex.SetPixels(px);
+            tex.Apply(false, true);
+            _swapArrowsIcon = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), 100f);
+            _swapArrowsIcon.hideFlags = HideFlags.HideAndDontSave;
+            return _swapArrowsIcon;
+        }
+
+        /// <summary>贴地柔椭圆阴影（128×64，用于拖拽悬浮灵宠脚底接地感）。</summary>
+        public static Sprite GroundShadowOval()
+        {
+            if (_groundShadowOval != null) return _groundShadowOval;
+            const int w = 128;
+            const int h = 64;
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false)
+            {
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear,
+                hideFlags = HideFlags.HideAndDontSave,
+            };
+            var px = new Color32[w * h];
+            float rx = w * 0.5f;
+            float ry = h * 0.5f;
+            for (int y = 0; y < h; y++)
+            {
+                float dy = (y + 0.5f - ry) / ry;
+                float dy2 = dy * dy;
+                int row = y * w;
+                for (int x = 0; x < w; x++)
+                {
+                    float dx = (x + 0.5f - rx) / rx;
+                    float r = Mathf.Sqrt(dx * dx + dy2);
+                    float a = 1f - Mathf.SmoothStep(0.32f, 0.98f, r);
+                    px[row + x] = new Color32(10, 18, 26, (byte)Mathf.Clamp(Mathf.RoundToInt(a * 255f), 0, 255));
+                }
+            }
+            tex.SetPixels32(px);
+            tex.Apply(false, true);
+            _groundShadowOval = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 100f);
+            _groundShadowOval.hideFlags = HideFlags.HideAndDontSave;
+            return _groundShadowOval;
         }
 
         private static string ColorKey(Color c)

@@ -93,7 +93,7 @@ namespace PetTower.UI
                         BuildSettings(holder, router, close, rebuild);
                         break;
                     case OverlayKind.Gm:
-                        BuildGm(holder, router, close,
+                        BuildGm(holder, root, router, close,
                             () => gmJumpChapter, c => gmJumpChapter = c,
                             () => gmJumpIndex, idx => gmJumpIndex = idx,
                             () => (gmLastResult, gmLastWarn),
@@ -125,6 +125,13 @@ namespace PetTower.UI
                         int chArg = 1;
                         if (!int.TryParse(arg, out chArg) || chArg < 1) chArg = PlayerData.Instance.LatestUnlockedChapter;
                         BuildChapterReward(holder, router, chArg, close);
+                        break;
+                    case OverlayKind.LiveOffer:
+                        LiveOfferModalView.Build(holder, router, arg, close, () =>
+                        {
+                            router?.RefreshActiveScene();
+                            rebuild();
+                        });
                         break;
                 }
             };
@@ -1077,8 +1084,16 @@ namespace PetTower.UI
 
         // ═══════════ 7. GM 调试面板（1:1 复刻 GMPanel.ts 深蓝滚动版 + 跳关测试卡） ═══════════
 
+        private enum GmCmdPostAction
+        {
+            Rebuild,
+            Close,
+            None,
+        }
+
         private static void BuildGm(
             RectTransform root,
+            RectTransform overlayRoot,
             IAppRouter router,
             Action close,
             Func<int> getChapter, Action<int> setChapter,
@@ -1197,40 +1212,40 @@ namespace PetTower.UI
             UiKit.AnchorTopLeft((RectTransform)jumpHomeBtn.transform, 452f, 330f, 412f, 64f);
 
             // ── 分组命令按钮 ──
-            var groups = new (string name, (string title, string desc, Action fn, bool closeAfter)[] cmds)[]
+            var groups = new (string name, (string title, string desc, Action fn, GmCmdPostAction post)[] cmds)[]
             {
-                ("资源补给", new (string, string, Action, bool)[]
+                ("资源补给", new (string, string, Action, GmCmdPostAction)[]
                 {
                     ("发放测试大礼包", "+5000 灵宠币 · +3000 灵玉 · +5万经验 · +10 十连券 · +500 印记 · +200 体力", () =>
                     {
                         pd.GmGrantResources(5000, 3000, 50000, 150, 10, 500, 200);
                         setResult("测试大礼包已到账！", false);
-                    }, false),
+                    }, GmCmdPostAction.Rebuild),
                     ("补满体力 + 1000 灵玉", "快速测试开战与抽卡流程", () =>
                     {
                         pd.GmGrantResources(0, 1000, 0, 0, 0, 0, 100);
                         setResult("已发放 100 体力 + 1000 灵玉", false);
-                    }, false),
+                    }, GmCmdPostAction.Rebuild),
                 }),
-                ("进度与图鉴", new (string, string, Action, bool)[]
+                ("进度与图鉴", new (string, string, Action, GmCmdPostAction)[]
                 {
                     ("三星通关第 1 章", "解锁五行秘境、通天塔与精英模式", () =>
                     {
                         pd.GmUnlockAllChaptersUpTo(2);
                         setResult("已三星通关第 1 章，全玩法解锁！", false);
-                    }, false),
+                    }, GmCmdPostAction.Rebuild),
                     ("解锁全部 16 章地图", "主线全部关卡三星通关", () =>
                     {
                         pd.GmUnlockAllChaptersUpTo(maxChapters + 1);
                         setResult($"已解锁全部 {maxChapters} 章地图！", false);
-                    }, false),
+                    }, GmCmdPostAction.Rebuild),
                     ("解锁全部 100 只灵宠", "全图鉴收录（Lv.10 ★2 + 30 碎片）", () =>
                     {
                         pd.GmUnlockAllPets();
                         setResult("全部 100 只灵宠已收录！", false);
-                    }, false),
+                    }, GmCmdPostAction.Rebuild),
                 }),
-                ("存档重置", new (string, string, Action, bool)[]
+                ("存档重置", new (string, string, Action, GmCmdPostAction)[]
                 {
                     ("一键清档（本地+云端重置为新手号）", "高危：需二次确认，彻底清空本地双槽、云端存档与排行记录", () =>
                     {
@@ -1241,8 +1256,9 @@ namespace PetTower.UI
                             rebuild();
                             return;
                         }
-                        ShowGmWipeConfirmModal(root, router, close, rebuild, setResult);
-                    }, false),
+                        // 挂载到外层 overlayRoot（不被 holder rebuild 清空），杜绝同帧自毁导致清档无响应
+                        ShowGmWipeConfirmModal(overlayRoot != null ? overlayRoot : root, router, close, rebuild, setResult);
+                    }, GmCmdPostAction.None),
                 }),
             };
 
@@ -1268,8 +1284,8 @@ namespace PetTower.UI
                     UiKit.AttachScrollSafeClick(row.gameObject, () =>
                     {
                         captured.fn();
-                        if (captured.closeAfter) close();
-                        else rebuild();
+                        if (captured.post == GmCmdPostAction.Close) close();
+                        else if (captured.post == GmCmdPostAction.Rebuild) rebuild();
                     }, pressScale: true);
                 }
             }
@@ -1307,8 +1323,12 @@ namespace PetTower.UI
             Action<string, bool> setResult)
         {
             if (root == null) return;
+            var existing = root.Find("GmWipeConfirm");
+            if (existing != null) UnityEngine.Object.Destroy(existing.gameObject);
+
             var modal = new GameObject("GmWipeConfirm", typeof(RectTransform));
             modal.transform.SetParent(root, false);
+            modal.transform.SetAsLastSibling();
             var mrt = (RectTransform)modal.transform;
             UiKit.Stretch(mrt);
 
@@ -1349,7 +1369,25 @@ namespace PetTower.UI
                     if (lbl != null) lbl.text = "清档中...";
                 }
 
-                var res = await PlayerData.Instance.GmWipeSaveAsync();
+                Gp.PublishSdk.GmWipeResult res;
+                try
+                {
+                    res = await PlayerData.Instance.GmWipeSaveAsync();
+                }
+                catch (Exception ex)
+                {
+                    res = new Gp.PublishSdk.GmWipeResult
+                    {
+                        Ok = false,
+                        Error = ex.Message,
+                        Message = $"清档异常：{ex.Message}",
+                    };
+                }
+                finally
+                {
+                    busy = false;
+                }
+
                 if (modal != null) UnityEngine.Object.Destroy(modal);
                 if (root == null) return;
 

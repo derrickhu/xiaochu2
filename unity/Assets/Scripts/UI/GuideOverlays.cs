@@ -90,11 +90,11 @@ namespace PetTower.UI
 
         // ═══════════ 3. 功能解锁引导（1:1 FeatureUnlockGuide.ts · 秘境/通天塔） ═══════════
 
-        public static void ShowPendingFeatureUnlockChain(RectTransform parent, IAppRouter router)
+        public static bool ShowPendingFeatureUnlockChain(RectTransform parent, IAppRouter router)
         {
             var pd = PlayerData.Instance;
             var gates = BalanceDatabase.Instance?.Root?.Defaults?.FeatureGates;
-            if (gates == null) return;
+            if (gates == null) return false;
 
             var queue = new List<FeatureGateDef>();
             string[] order = { "realm", "tower" };
@@ -105,9 +105,10 @@ namespace PetTower.UI
                 if (string.IsNullOrEmpty(g.NoticeFlag) || pd.IsTutorialDone(g.NoticeFlag)) continue;
                 queue.Add(g);
             }
-            if (queue.Count == 0) return;
+            if (queue.Count == 0) return false;
 
             ShowFeatureUnlockAt(parent, router, queue, 0);
+            return true;
         }
 
         private static void ShowFeatureUnlockAt(RectTransform parent, IAppRouter router, List<FeatureGateDef> queue, int idx)

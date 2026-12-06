@@ -395,6 +395,10 @@ namespace PetTower.Data
         public string EquippedSkinOf(string petId) =>
             Raw.EquippedSkins.TryGetValue(petId, out var sk) ? sk : null;
 
+        /// <summary>返回灵宠当前局内外生效的皮肤 ID（优先已穿戴，其次 1 局免费试穿皮肤）。</summary>
+        public string EffectiveSkinOf(string petId) =>
+            ShopLiveOpsService.EffectiveSkinOf(Raw, petId);
+
         public int? LevelUpCost(string petId)
         {
             if (!Raw.OwnedPets.TryGetValue(petId, out var o)) return null;
@@ -549,6 +553,32 @@ namespace PetTower.Data
             return true;
         }
 
+        public enum TeamPlaceKind
+        {
+            None,
+            Added,
+            Replaced,
+            Swapped,
+        }
+
+        public readonly struct TeamPlaceResult
+        {
+            public readonly TeamPlaceKind Kind;
+            public readonly int TargetSlot;
+            public readonly string ReplacedPetId;
+            public readonly bool LeaderChanged;
+
+            public TeamPlaceResult(TeamPlaceKind kind, int targetSlot, string replacedPetId, bool leaderChanged)
+            {
+                Kind = kind;
+                TargetSlot = targetSlot;
+                ReplacedPetId = replacedPetId;
+                LeaderChanged = leaderChanged;
+            }
+
+            public bool Changed => Kind != TeamPlaceKind.None;
+        }
+
         public bool SwapTeamSlots(int a, int b)
         {
             if (a == b || a < 0 || b < 0 || a >= _data.Team.Count || b >= _data.Team.Count) return false;
@@ -557,6 +587,51 @@ namespace PetTower.Data
             _data.Team[b] = tmp;
             SaveDeferred(0.35f);
             return true;
+        }
+
+        /// <summary>
+        /// 拖拽灵宠放置到指定编队槽位（对标《宋江别慌张》直拖直换体验）：
+        /// - 未上阵宠拖到已有灵宠的槽位 → 原位直接替换；
+        /// - 未上阵宠拖到空槽位 → 直接补位上阵；
+        /// - 已上阵宠拖到另一槽位 → 直接互换站位（拖入 0 号位即晋升队长）。
+        /// </summary>
+        public TeamPlaceResult PlacePetAtTeamSlot(string petId, int targetSlot)
+        {
+            EnsureLoaded();
+            if (string.IsNullOrEmpty(petId) || !IsOwned(petId))
+                return new TeamPlaceResult(TeamPlaceKind.None, -1, null, false);
+
+            int maxSize = Math.Max(1, BalanceDatabase.Instance.Root.Defaults.TeamSize);
+            int slot = Math.Max(0, Math.Min(maxSize - 1, targetSlot));
+            int existingIdx = _data.Team.IndexOf(petId);
+
+            if (existingIdx >= 0)
+            {
+                int clamped = Math.Min(slot, _data.Team.Count - 1);
+                if (clamped == existingIdx)
+                    return new TeamPlaceResult(TeamPlaceKind.None, clamped, null, false);
+                string other = _data.Team[clamped];
+                _data.Team[clamped] = petId;
+                _data.Team[existingIdx] = other;
+                SaveDeferred(0.35f);
+                return new TeamPlaceResult(TeamPlaceKind.Swapped, clamped, other, existingIdx == 0 || clamped == 0);
+            }
+
+            if (slot < _data.Team.Count)
+            {
+                string prev = _data.Team[slot];
+                _data.Team[slot] = petId;
+                SaveDeferred(0.35f);
+                return new TeamPlaceResult(TeamPlaceKind.Replaced, slot, prev, slot == 0);
+            }
+
+            if (_data.Team.Count >= maxSize)
+                return new TeamPlaceResult(TeamPlaceKind.None, -1, null, false);
+
+            _data.Team.Add(petId);
+            int addedAt = _data.Team.Count - 1;
+            SaveDeferred(0.35f);
+            return new TeamPlaceResult(TeamPlaceKind.Added, addedAt, null, addedAt == 0);
         }
 
         // ═══════════ 关卡与章节进度 ═══════════
@@ -1551,7 +1626,11 @@ namespace PetTower.Data
                     Star = PetStar(pid),
                 });
             }
-            return specs.Count > 0 ? Formulas.TeamPowerRating(specs, db) : 0;
+            int basePower = specs.Count > 0 ? Formulas.TeamPowerRating(specs, db) : 0;
+            if (basePower <= 0) return 0;
+            var skinBonus = ShopLiveOpsService.ComputeCollectionBonus(_data, db);
+            if (skinBonus.OwnedCount <= 0) return basePower;
+            return (int)Math.Round(basePower * (1.0 + (skinBonus.AtkPct + skinBonus.HpPct) * 0.5));
         }
 
         public (string leaderPetId, List<string> teamIds, List<int> teamLevels, List<int> teamStars) CurrentLineupSnapshot()
@@ -1829,10 +1908,12 @@ namespace PetTower.Data
         }
 
         /// <summary>
-        /// 全工作室标准化 GM 一键彻底清档（本地双槽 + 全部附加键 + 云端存档与云榜文档删除 + 重载新手态）。
+        /// 全工作室标准化 GM 一键彻底清档（本地双槽 + 全部附加键 + 云端存档与云榜文档删除 + 离线防复活标志 + 重载新手态）。
         /// </summary>
         public Task<GmWipeResult> GmWipeSaveAsync(Action reloadToFreshEntry = null)
         {
+            GameManageService.Instance.EnsureReady();
+
             var extraKeys = new List<string>
             {
                 CloudConfig.LegacySaveKey,
@@ -1840,6 +1921,7 @@ namespace PetTower.Data
                 CloudConfig.RankListCacheKey,
                 CloudConfig.RankSnapKey,
                 CloudConfig.RankEntrySeenKey,
+                CloudConfig.SubscribeAskDayKey,
             };
             extraKeys.AddRange(CloudConfig.DevLegacySaveKeys);
 
@@ -1858,6 +1940,10 @@ namespace PetTower.Data
                     _data = SaveMigration.InitialData(BalanceDatabase.Instance);
                     _loaded = true;
                     PersistService.Instance.WriteRaw(CloudConfig.SaveKey, SaveMigration.Serialize(_data), markDirty: false);
+                    if (CloudSyncManager.Instance.Enabled)
+                    {
+                        PersistService.Instance.SetPendingForceWipe(true);
+                    }
                     OnChanged?.Invoke();
                 },
                 WipeRemoteAsync = () => CloudSyncManager.Instance.WipeRemoteAndLocalAsync(),

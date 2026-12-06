@@ -601,5 +601,185 @@ namespace PetTower.Tests
                 new BackendMultiRankRow { Name = "灵狐道友", TowerFloor = 15 }, 4, false, false);
             Assert.IsTrue(chase.Contains("4") && chase.Contains("第4名"), $"Unexpected chase text: {chase}");
         }
+
+        [Test]
+        public void ShopLiveOps_SkinBonuses_Trial_Bundles_AndTriggerCooldowns_Work()
+        {
+            var pd = PlayerData.Instance;
+            var prevCfg = ShopLiveOpsService.Config;
+            try
+            {
+                ShopLiveOpsService.Config = new LiveOpsOfferConfig();
+                pd.Raw.Lingyu = 2000;
+                pd.Raw.Coins = 1000;
+                pd.Raw.Tower.Coins = 500;
+                pd.Raw.Tower.BestFloor = 55; // 50F+ -> 7折
+                pd.Raw.OwnedSkins.Clear();
+                pd.Raw.EquippedSkins.Clear();
+                pd.Raw.ShopOps = new ShopLiveOpsData();
+
+                // 1. 皮肤收集增益（每套 +1.5% ATK/HP，3 套 +2% 连击，5 套 +4% 克制 + 霓裳仙尊称号）
+                int power0 = pd.CurrentTeamPower();
+                var b0 = ShopLiveOpsService.ComputeCollectionBonus(pd.Raw);
+                Assert.AreEqual(0, b0.OwnedCount);
+                Assert.AreEqual(1.0, b0.AtkMult, 1e-6);
+
+                // 免费试穿 1 局：未拥有时生效，战后消耗，防重复白嫖
+                Assert.IsTrue(ShopLiveOpsService.CanStartFreeTrial(pd, "skin_pet_001_charge"));
+                Assert.IsTrue(ShopLiveOpsService.StartFreeTrial(pd, "skin_pet_001_charge"));
+                Assert.AreEqual("skin_pet_001_charge", pd.EffectiveSkinOf("pet_001"));
+                Assert.IsTrue(ShopLiveOpsService.IsTrialActiveForPet(pd.Raw, "pet_001"));
+                Assert.IsFalse(ShopLiveOpsService.CanStartFreeTrial(pd, "skin_pet_001_charge"), "同一皮肤不可重复免费试穿");
+                var trialed = ShopLiveOpsService.ConsumeTrialAfterBattle(pd, new List<string> { "pet_001" });
+                Assert.IsNotNull(trialed);
+                Assert.AreEqual("skin_pet_001_charge", trialed.Id);
+                Assert.IsTrue(string.IsNullOrEmpty(pd.EffectiveSkinOf("pet_001")), "试穿 1 局结束应自动卸下");
+
+                // 拥有 1 / 3 / 5 套皮肤里程碑与战力提升
+                pd.Raw.OwnedSkins.Add("skin_pet_001_charge");
+                int power1 = pd.CurrentTeamPower();
+                Assert.Greater(power1, power0, "收集 1 套皮肤应全局提升阵容战力");
+                Assert.IsTrue(ShopLiveOpsService.CanClaimSkinMilestone(pd, 0));
+                var m0 = ShopLiveOpsService.ClaimSkinMilestone(pd, 0);
+                Assert.IsTrue(m0.Ok);
+                Assert.AreEqual(100, m0.Lingyu);
+                Assert.IsFalse(ShopLiveOpsService.ClaimSkinMilestone(pd, 0).Ok, "里程碑严禁重复领取");
+
+                pd.Raw.OwnedSkins.Add("skin_pet_003_moonvine");
+                pd.Raw.OwnedSkins.Add("skin_pet_005_dawn");
+                var b3 = ShopLiveOpsService.ComputeCollectionBonus(pd.Raw);
+                Assert.AreEqual(3, b3.OwnedCount);
+                Assert.AreEqual(0.045, b3.AtkPct, 1e-6);
+                Assert.AreEqual(0.02, b3.ComboBonusPct, 1e-6);
+                Assert.IsFalse(b3.HasHonorTitle);
+
+                pd.Raw.OwnedSkins.Add("skin_pet_007_opera");
+                pd.Raw.OwnedSkins.Add("skin_pet_009_temple");
+                var b5 = ShopLiveOpsService.ComputeCollectionBonus(pd.Raw);
+                Assert.AreEqual(5, b5.OwnedCount);
+                Assert.AreEqual(0.075, b5.AtkPct, 1e-6);
+                Assert.AreEqual(0.04, b5.CounterBonusPct, 1e-6);
+                Assert.IsTrue(b5.HasHonorTitle);
+
+                // 2. 每日免费/广告/特惠 & 每周十连/五行箱/通天宝库（50F 7折 = 154 通天币）
+                Assert.IsTrue(ShopLiveOpsService.ClaimDailyFreeBundle(pd).Ok);
+                Assert.IsFalse(ShopLiveOpsService.ClaimDailyFreeBundle(pd).Ok);
+                Assert.IsTrue(ShopLiveOpsService.ClaimDailyAdBundle(pd).Ok);
+                Assert.IsTrue(ShopLiveOpsService.ClaimDailyAdBundle(pd).Ok);
+                Assert.IsFalse(ShopLiveOpsService.ClaimDailyAdBundle(pd).Ok, "每日广告礼包限 2 次");
+                Assert.IsTrue(ShopLiveOpsService.BuyDailyDealBundle(pd).Ok);
+                Assert.IsTrue(ShopLiveOpsService.BuyWeeklyTenPullBundle(pd).Ok);
+                Assert.IsTrue(ShopLiveOpsService.BuyWeeklyElementBox(pd, "fire").Ok);
+                Assert.AreEqual(154, ShopLiveOpsService.WeeklyTowerTreasureCost(pd), "通天塔 50 层应享 7 折 154 通天币");
+                Assert.IsTrue(ShopLiveOpsService.BuyWeeklyTowerTreasure(pd).Ok);
+
+                // 3. 三大场景触发器 + 每日 1 次防骚扰护栏 + KillSwitch
+                pd.Raw.OwnedSkins.Clear();
+                pd.Raw.ShopOps = new ShopLiveOpsData();
+                pd.Raw.Stars["stage_1_1"] = 3;
+                pd.Raw.Stars["stage_1_2"] = 3;
+                pd.Raw.Stars["stage_1_3"] = 3;
+                long t0 = 1_780_000_000_000L;
+                Assert.AreEqual(LiveOfferKind.NewbieSkin, ShopLiveOpsService.EvaluatePendingHomeTrigger(pd, t0));
+                ShopLiveOpsService.MarkOfferAutoShown(pd, LiveOfferKind.NewbieSkin, t0);
+                // 同日达到 MaxAutoPopupsPerDay=1 上限，即使连败 2 次也绝不二次强弹
+                ShopLiveOpsService.RecordStageOutcome(pd, "stage_1_4", false);
+                ShopLiveOpsService.RecordStageOutcome(pd, "stage_1_4", false);
+                Assert.AreEqual(LiveOfferKind.None, ShopLiveOpsService.EvaluatePendingHomeTrigger(pd, t0 + 60_000L), "单日上限 1 次必须阻断二次强弹");
+
+                // 购买新人皮肤礼后应解锁并自动穿戴
+                var newbieGrant = ShopLiveOpsService.ClaimNewbieSkinOffer(pd, "skin_pet_001_charge", viaAd: false);
+                Assert.IsTrue(newbieGrant.Ok);
+                Assert.IsTrue(pd.IsSkinOwned("skin_pet_001_charge"));
+                Assert.AreEqual("skin_pet_001_charge", pd.EquippedSkinOf("pet_001"));
+
+                // 模拟次日重置弹出配额后，应命中五行破局锦囊；打开 KillSwitch 后立停
+                pd.Raw.ShopOps.PopupCountToday = 0;
+                Assert.AreEqual(LiveOfferKind.StuckCounter, ShopLiveOpsService.EvaluatePendingHomeTrigger(pd, t0 + 120_000L));
+                ShopLiveOpsService.Config.KillSwitch = true;
+                Assert.AreEqual(LiveOfferKind.None, ShopLiveOpsService.EvaluatePendingHomeTrigger(pd, t0 + 120_000L));
+                ShopLiveOpsService.Config.KillSwitch = false;
+
+                // 4. SaveData 序列化与迁移往返完整保留 ShopOps 状态
+                string json = SaveMigration.Serialize(pd.Raw);
+                var restored = SaveMigration.ParseJson(json);
+                Assert.IsNotNull(restored?.ShopOps);
+                Assert.IsTrue(restored.ShopOps.NewbieOfferClaimed);
+                Assert.AreEqual("stage_1_4", restored.ShopOps.ConsecutiveFailStage);
+                Assert.AreEqual(2, restored.ShopOps.ConsecutiveFailCount);
+            }
+            finally
+            {
+                ShopLiveOpsService.Config = prevCfg;
+            }
+        }
+
+        [Test]
+        public void Team_PlacePetAtTeamSlot_SupportsDirectReplaceSwapAndDeploy()
+        {
+            var pd = PlayerData.Instance;
+            var db = BalanceDatabase.Instance;
+
+            // 初始 5 只满编，先再解锁第 6、7 只候选灵宠
+            var extras = new List<string>();
+            for (int i = 0; i < db.Root.Pets.Count && extras.Count < 2; i++)
+            {
+                string pid = db.Root.Pets[i].Id;
+                if (!pd.IsOwned(pid))
+                {
+                    Assert.IsTrue(pd.UnlockPet(pid));
+                    extras.Add(pid);
+                }
+            }
+            Assert.AreEqual(2, extras.Count);
+            Assert.AreEqual(5, pd.Team.Count);
+
+            // 1. 满员态：从候选池直拖到普通槽位（slot 2）→ 原位精准替换，其余 4 位顺序完全不变
+            string prevSlot2 = pd.Team[2];
+            string prevLeader = pd.Team[0];
+            var rep = pd.PlacePetAtTeamSlot(extras[0], 2);
+            Assert.IsTrue(rep.Changed);
+            Assert.AreEqual(PlayerData.TeamPlaceKind.Replaced, rep.Kind);
+            Assert.AreEqual(2, rep.TargetSlot);
+            Assert.AreEqual(prevSlot2, rep.ReplacedPetId);
+            Assert.IsFalse(rep.LeaderChanged);
+            Assert.AreEqual(extras[0], pd.Team[2]);
+            Assert.AreEqual(prevLeader, pd.Team[0]);
+            Assert.IsFalse(pd.IsInTeam(prevSlot2));
+
+            // 2. 满员态：从候选池直拖到中路队长位（slot 0）→ 原位替换并触发队长变更
+            var repLeader = pd.PlacePetAtTeamSlot(extras[1], 0);
+            Assert.IsTrue(repLeader.Changed);
+            Assert.AreEqual(PlayerData.TeamPlaceKind.Replaced, repLeader.Kind);
+            Assert.AreEqual(0, repLeader.TargetSlot);
+            Assert.AreEqual(prevLeader, repLeader.ReplacedPetId);
+            Assert.IsTrue(repLeader.LeaderChanged);
+            Assert.AreEqual(extras[1], pd.Team[0]);
+
+            // 3. 已上阵灵宠拖到队长位（slot 2 → slot 0）→ 原位互换并晋升队长
+            string cur0 = pd.Team[0];
+            string cur2 = pd.Team[2];
+            var swap = pd.PlacePetAtTeamSlot(cur2, 0);
+            Assert.IsTrue(swap.Changed);
+            Assert.AreEqual(PlayerData.TeamPlaceKind.Swapped, swap.Kind);
+            Assert.AreEqual(0, swap.TargetSlot);
+            Assert.IsTrue(swap.LeaderChanged);
+            Assert.AreEqual(cur2, pd.Team[0]);
+            Assert.AreEqual(cur0, pd.Team[2]);
+
+            // 4. 同槽位拖放 → 无变更
+            var same = pd.PlacePetAtTeamSlot(cur2, 0);
+            Assert.IsFalse(same.Changed);
+
+            // 5. 未满员态：先卸下 1 只（剩 4 只），把未上阵宠拖到空槽位（slot 4）→ 直接上阵
+            Assert.IsTrue(pd.RemoveFromTeam(pd.Team[4]));
+            Assert.AreEqual(4, pd.Team.Count);
+            var add = pd.PlacePetAtTeamSlot(prevLeader, 4);
+            Assert.IsTrue(add.Changed);
+            Assert.AreEqual(PlayerData.TeamPlaceKind.Added, add.Kind);
+            Assert.AreEqual(4, add.TargetSlot);
+            Assert.AreEqual(5, pd.Team.Count);
+            Assert.AreEqual(prevLeader, pd.Team[4]);
+        }
     }
 }

@@ -230,7 +230,24 @@ namespace PetTower.Backend
                 PlatformService.RemoveStorageSync(CloudConfig.RankListCacheKey);
                 PlatformService.RemoveStorageSync(CloudConfig.RankSnapKey);
                 PlatformService.RemoveStorageSync(CloudConfig.RankEntrySeenKey);
+                PlatformService.RemoveStorageSync(CloudConfig.SubscribeAskDayKey);
                 PlatformService.RemoveStorageSync(CloudConfig.CloudMetaKey);
+                PlatformService.RemoveStorageSync(CloudConfig.PendingForceWipeKey);
+            });
+        }
+
+        /// <summary>持久化「待远端强清」标记：防止断网/弱网 GM 清档后重启冷启动拉回旧云档（幽灵复活）。</summary>
+        public bool IsPendingForceWipe()
+        {
+            return string.Equals(PlatformService.GetStorageSync(CloudConfig.PendingForceWipeKey), "1", StringComparison.Ordinal);
+        }
+
+        public void SetPendingForceWipe(bool pending)
+        {
+            WithSuppressedDirtyTracking(() =>
+            {
+                if (pending) PlatformService.SetStorageSync(CloudConfig.PendingForceWipeKey, "1");
+                else PlatformService.RemoveStorageSync(CloudConfig.PendingForceWipeKey);
             });
         }
 

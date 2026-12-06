@@ -101,6 +101,34 @@ namespace PetTower.Data
         [JsonExtensionData] public Dictionary<string, JToken> ExtraFields;
     }
 
+    public sealed class ShopLiveOpsData
+    {
+        [JsonProperty("skinMilestoneMask")] public int SkinMilestoneMask = 0;
+        [JsonProperty("skinTrialId")] public string SkinTrialId = "";
+        [JsonProperty("skinTrialUses")] public int SkinTrialUses = 0;
+        [JsonProperty("trialClaimedSkins")] public List<string> TrialClaimedSkins = new List<string>();
+        [JsonProperty("dailyDate")] public string DailyDate = "";
+        [JsonProperty("dailyFreeClaimed")] public bool DailyFreeClaimed = false;
+        [JsonProperty("dailyAdBundleCount")] public int DailyAdBundleCount = 0;
+        [JsonProperty("dailyDealClaimed")] public bool DailyDealClaimed = false;
+        [JsonProperty("weeklyKey")] public string WeeklyKey = "";
+        [JsonProperty("weeklyTenPullClaimed")] public bool WeeklyTenPullClaimed = false;
+        [JsonProperty("weeklyElementBoxCount")] public int WeeklyElementBoxCount = 0;
+        [JsonProperty("weeklyTowerBoxClaimed")] public bool WeeklyTowerBoxClaimed = false;
+        [JsonProperty("newbieOfferStartMs")] public long NewbieOfferStartMs = 0;
+        [JsonProperty("newbieOfferClaimed")] public bool NewbieOfferClaimed = false;
+        [JsonProperty("newbieTier2Claimed")] public bool NewbieTier2Claimed = false;
+        [JsonProperty("newbieSelectedSkin")] public string NewbieSelectedSkin = "";
+        [JsonProperty("lastPopupDate")] public string LastPopupDate = "";
+        [JsonProperty("popupCountToday")] public int PopupCountToday = 0;
+        [JsonProperty("triggerCooldowns")] public Dictionary<string, long> TriggerCooldowns = new Dictionary<string, long>();
+        [JsonProperty("consecutiveFailStage")] public string ConsecutiveFailStage = "";
+        [JsonProperty("consecutiveFailCount")] public int ConsecutiveFailCount = 0;
+        [JsonProperty("offerClaimedIds")] public List<string> OfferClaimedIds = new List<string>();
+
+        [JsonExtensionData] public Dictionary<string, JToken> ExtraFields;
+    }
+
     public sealed class SaveData
     {
         public const int CurrentVersion = 10;
@@ -132,6 +160,7 @@ namespace PetTower.Data
         [JsonProperty("skinAdWatched")] public Dictionary<string, int> SkinAdWatched = new Dictionary<string, int>();
         [JsonProperty("gameClub")] public GameClubStateData GameClub = new GameClubStateData();
         [JsonProperty("rank")] public RankStateData Rank = new RankStateData();
+        [JsonProperty("shopOps")] public ShopLiveOpsData ShopOps = new ShopLiveOpsData();
 
         [JsonExtensionData] public Dictionary<string, JToken> ExtraFields;
     }

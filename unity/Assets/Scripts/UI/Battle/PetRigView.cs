@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using PetTower.Core;
+using PetTower.Data;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -152,13 +153,22 @@ namespace PetTower.UI.Battle
             }
         }
 
-        public void BuildPet(Transform parent, string petId, string element, float x750, float groundY750, float height750)
+        public void BuildPet(Transform parent, string petId, string element, float x750, float groundY750, float height750, string skinId = null)
         {
             _facingRight = true;
             _baseX750 = x750;
             _baseY750 = groundY750;
             _height750 = height750;
             CreateShell(parent, $"PetRig_{petId}", x750, groundY750);
+
+            var skinDef = !string.IsNullOrEmpty(skinId) ? BalanceDatabase.Instance.GetSkin(skinId) : null;
+            if (skinDef != null && !string.IsNullOrEmpty(skinDef.BodyPath))
+            {
+                // 穿戴/试穿限定皮肤时直接在 2.5D 战场呈现限定皮肤全身形象（保留呼吸/受击闪光/冲锋跃击全部动效！）
+                BuildFallbackSprite(skinDef.BodyPath, facingRight: true, element,
+                    fallbackAltPath: skinDef.PortraitPath, battleScoped: false);
+                return;
+            }
 
             if (PetRigCatalog.TryGetPetRig(petId, out var spec))
             {
