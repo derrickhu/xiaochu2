@@ -229,6 +229,58 @@ namespace PetTower.UI
         }
     }
 
+    /// <summary>
+    /// 真实秒级倒计时驱动器（零 GC 逐秒刷新，无视 Time.timeScale 暂停，确保活动/商店/首页倒计时永不冻死）。
+    /// </summary>
+    public sealed class LiveCountdownLabel : MonoBehaviour
+    {
+        public Text Target;
+        public Func<long> RemainingMsProvider;
+        public string Prefix = "";
+        public string Suffix = "";
+        public string EndText = "已结束";
+        public Action OnExpired;
+
+        private long _lastSec = -2L;
+        private bool _expiredFired;
+
+        private void OnEnable()
+        {
+            _lastSec = -2L;
+            TickNow();
+        }
+
+        private void Update()
+        {
+            TickNow();
+        }
+
+        public void TickNow()
+        {
+            if (Target == null || RemainingMsProvider == null) return;
+            long ms = RemainingMsProvider();
+            long sec = ms <= 0 ? 0L : (ms + 999L) / 1000L;
+            if (sec == _lastSec) return;
+            _lastSec = sec;
+            if (sec <= 0)
+            {
+                Target.text = EndText;
+                if (!_expiredFired)
+                {
+                    _expiredFired = true;
+                    OnExpired?.Invoke();
+                }
+            }
+            else
+            {
+                long h = sec / 3600L;
+                long m = (sec % 3600L) / 60L;
+                long s = sec % 60L;
+                Target.text = $"{Prefix}{h:00}:{m:00}:{s:00}{Suffix}";
+            }
+        }
+    }
+
     /// <summary>首帧与重建后强制刷新 ScrollRect 布局并归顶，杜绝内容高度未算完导致无法拖动或位置偏移。</summary>
     public sealed class ScrollViewAutoRefit : MonoBehaviour
     {
@@ -977,6 +1029,114 @@ namespace PetTower.UI
             }
 
             return btn;
+        }
+
+        /// <summary>
+        /// 统一琉璃雕金胶囊按钮（金/翠/蓝广告/深岩四色 100% 同轮廓、支持左配图标严格水平居中，杜绝高低不齐与廉价混排）。
+        /// </summary>
+        public static Button CreateShopPillButton(
+            string name,
+            Transform parent,
+            string label,
+            string variant, // "gold" | "jade" | "ad" | "slate"
+            float width,
+            float height,
+            Action onClick,
+            string iconPath = null,
+            int fontSize = 26,
+            bool enabled = true)
+        {
+            string v = !enabled ? "slate" : (string.IsNullOrEmpty(variant) ? "gold" : variant);
+            string spPath = $"images/ui/shop/shop_btn_{v}.png";
+            var img = CreateSpriteImage(name, parent, spPath, preserveAspect: false, raycast: true, sliced: true);
+            var rt = (RectTransform)img.transform;
+            rt.sizeDelta = new Vector2(width, height);
+            if (img.sprite != null && img.sprite.border != Vector4.zero) ApplySmartNineSlice(img, height, width);
+
+            Color fg = v == "gold" ? UiTheme.Hex(0x3B1804)
+                : (v == "slate" ? UiTheme.Hex(0xE8EFF8) : UiTheme.Hex(0xFFFDF6));
+
+            if (string.IsNullOrEmpty(iconPath))
+            {
+                var txt = CreateText("Title", rt, label, fontSize, fg, TextAnchor.MiddleCenter, useTitleFont: v != "slate", bold: v == "slate");
+                Stretch((RectTransform)txt.transform, 14f, 4f, 14f, 6f);
+                if (v == "jade" || v == "ad")
+                {
+                    AddOutline(txt, v == "jade" ? UiTheme.Hex(0x062620, 0.94f) : UiTheme.Hex(0x0A1A48, 0.96f), 2.0f);
+                }
+                else if (v == "gold")
+                {
+                    AddShadow(txt, new Color(1f, 0.97f, 0.80f, 0.45f), 0f, -1.2f);
+                }
+            }
+            else
+            {
+                var rowGo = new GameObject("Row", typeof(RectTransform), typeof(HorizontalLayoutGroup));
+                rowGo.transform.SetParent(rt, false);
+                var rrt = (RectTransform)rowGo.transform;
+                Stretch(rrt, 12f, 4f, 12f, 6f);
+                var hl = rowGo.GetComponent<HorizontalLayoutGroup>();
+                hl.childAlignment = TextAnchor.MiddleCenter;
+                hl.spacing = 9f;
+                hl.childControlWidth = true;
+                hl.childControlHeight = false;
+                hl.childForceExpandWidth = false;
+                hl.childForceExpandHeight = false;
+
+                float icSz = Mathf.Clamp(height * 0.50f, 28f, 36f);
+                var ic = CreateSpriteImage("Ic", rrt, iconPath, preserveAspect: true, raycast: false);
+                var icLe = ic.gameObject.AddComponent<LayoutElement>();
+                icLe.minWidth = icSz;
+                icLe.preferredWidth = icSz;
+                icLe.minHeight = icSz;
+                icLe.preferredHeight = icSz;
+                ((RectTransform)ic.transform).sizeDelta = new Vector2(icSz, icSz);
+
+                var txt = CreateText("Title", rrt, label, fontSize, fg, TextAnchor.MiddleLeft, useTitleFont: v != "slate", bold: v == "slate");
+                var trt = (RectTransform)txt.transform;
+                trt.sizeDelta = new Vector2(0f, height - 10f);
+                txt.horizontalOverflow = HorizontalWrapMode.Overflow;
+                if (v == "jade" || v == "ad")
+                {
+                    AddOutline(txt, v == "jade" ? UiTheme.Hex(0x062620, 0.94f) : UiTheme.Hex(0x0A1A48, 0.96f), 2.0f);
+                }
+                else if (v == "gold")
+                {
+                    AddShadow(txt, new Color(1f, 0.97f, 0.80f, 0.45f), 0f, -1.2f);
+                }
+                LayoutRebuilder.ForceRebuildLayoutImmediate(rrt);
+            }
+
+            var btn = img.gameObject.AddComponent<Button>();
+            btn.targetGraphic = img;
+            btn.transition = Selectable.Transition.None;
+            img.gameObject.AddComponent<PressScaleFeedback>();
+            btn.onClick.AddListener(() =>
+            {
+                AudioManager.PlayUiClick(0.76f);
+                onClick?.Invoke();
+            });
+            return btn;
+        }
+
+        public static LiveCountdownLabel AttachCountdown(
+            Text target,
+            Func<long> remainingMsProvider,
+            string prefix = "",
+            string suffix = "",
+            string endText = "已结束",
+            Action onExpired = null)
+        {
+            if (target == null) return null;
+            var cd = target.gameObject.AddComponent<LiveCountdownLabel>();
+            cd.Target = target;
+            cd.RemainingMsProvider = remainingMsProvider;
+            cd.Prefix = prefix ?? "";
+            cd.Suffix = suffix ?? "";
+            cd.EndText = endText ?? "已结束";
+            cd.OnExpired = onExpired;
+            cd.TickNow();
+            return cd;
         }
 
         /// <summary>

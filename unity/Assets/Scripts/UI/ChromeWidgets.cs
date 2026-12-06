@@ -445,13 +445,13 @@ namespace PetTower.UI
                 ("daily", "日常", "images/ui/icon/rail_daily.png", pd.HasClaimableDailyQuest(), () => router?.OpenOverlay(OverlayKind.DailyQuest)),
                 ("shop", "商店", "images/ui/icon/nav_shop.png", shopBadge, () => router?.OpenShop("deals")),
             };
-            // 新人 72 小时「初遇仙礼」限时活动常驻入口（自然解锁 1-3 后显现，领完两档或到期自动收起）
-            if (Gameplay.ShopLiveOpsService.IsNewbieOfferActive(pd, Gameplay.ShopLiveOpsService.NowMs()))
+            // 任意活跃限时活动常驻可重开入口（初遇仙礼 72h / 破局锦囊 / 破境典藏礼 2h，关窗后随时可再点开 + 底部实时跳动倒计时！）
+            var activeOffer = Gameplay.ShopLiveOpsService.ResolveHomeActiveOffer(pd, Gameplay.ShopLiveOpsService.NowMs());
+            if (activeOffer.kind != Gameplay.LiveOfferKind.None)
             {
-                bool offerBadge = !Gameplay.ShopLiveOpsService.EnsureShopOps(pd.Raw).NewbieOfferClaimed
-                    || Gameplay.ShopLiveOpsService.IsNewbieTier2Ready(pd);
-                items.Add(("newbie_offer", "仙礼", "subpackages/pkg-scene/images/ui/icon/quest_chest.png", offerBadge,
-                    () => router?.OpenOverlay(OverlayKind.LiveOffer, "newbie")));
+                string capArg = activeOffer.modalArg;
+                items.Add(("live_offer", activeOffer.railLabel, "subpackages/pkg-scene/images/ui/icon/quest_chest.png", true,
+                    () => router?.OpenOverlay(OverlayKind.LiveOffer, capArg)));
             }
             // 微信游戏圈标准入口（微信端、编辑器、开发工具及桌面预览展示；抖音/快手/TapTap/华为等非微信渠道隐藏）
             string plat = PlatformService.BackendPlatformCode;
@@ -498,18 +498,23 @@ namespace PetTower.UI
             for (int i = 0; i < items.Count; i++)
             {
                 var it = items[i];
+                bool isLiveOffer = it.key == "live_offer";
                 var card = UiKit.CreateRoundedPanel(
                     $"Rail_{it.label}",
                     rail,
-                    new Color(UiTheme.ObsidianBg.r, UiTheme.ObsidianBg.g, UiTheme.ObsidianBg.b, 0.92f),
-                    UiTheme.ChampagneGold,
+                    isLiveOffer
+                        ? UiTheme.Hex(0x4C141E, 0.94f)
+                        : new Color(UiTheme.ObsidianBg.r, UiTheme.ObsidianBg.g, UiTheme.ObsidianBg.b, 0.92f),
+                    isLiveOffer ? UiTheme.Gold : UiTheme.ChampagneGold,
                     22,
-                    2.6f,
+                    isLiveOffer ? 3.0f : 2.6f,
                     raycast: true);
                 var crt = UiKit.AnchorTopLeft((RectTransform)card.transform, 6f, i * step, btnSz, btnSz);
 
                 // 精工内描青玉细丝边
-                var inner = UiKit.CreateRoundedPanel("InnerRim", crt, Color.clear, new Color(UiTheme.JadeAccent.r, UiTheme.JadeAccent.g, UiTheme.JadeAccent.b, 0.34f), 17, 1.3f);
+                var inner = UiKit.CreateRoundedPanel("InnerRim", crt, Color.clear,
+                    isLiveOffer ? UiTheme.Hex(0xFFE082, 0.48f) : new Color(UiTheme.JadeAccent.r, UiTheme.JadeAccent.g, UiTheme.JadeAccent.b, 0.34f),
+                    17, 1.3f);
                 UiKit.Stretch((RectTransform)inner.transform, 5, 5, 5, 5);
 
                 var btn = card.gameObject.AddComponent<Button>();
@@ -525,17 +530,34 @@ namespace PetTower.UI
                 var ic = UiKit.CreateSpriteImage("Icon", crt, it.icon, preserveAspect: true);
                 UiKit.AnchorCenter((RectTransform)ic.transform, 0f, 1f, 70f, 70f);
 
-                // 底部精工墨玉标签胶囊（视觉更精致、触控反馈更完整）
-                var lblPill = UiKit.CreatePill("LblBg", crt, UiTheme.Hex(0x0B1D25, 0.92f), new Color(UiTheme.ChampagneGold.r, UiTheme.ChampagneGold.g, UiTheme.ChampagneGold.b, 0.62f), 1.4f);
+                // 底部精工墨玉标签胶囊（限时礼自动挂载真实秒级倒计时，关窗后清晰可见且随时重开！）
+                var offerInfo = isLiveOffer
+                    ? Gameplay.ShopLiveOpsService.ResolveHomeActiveOffer(PlayerData.Instance, Gameplay.ShopLiveOpsService.NowMs())
+                    : default;
+                bool hasLiveTimer = isLiveOffer && offerInfo.remainingMs > 0;
+                var lblPill = UiKit.CreatePill("LblBg", crt,
+                    isLiveOffer ? UiTheme.Hex(0x360C14, 0.96f) : UiTheme.Hex(0x0B1D25, 0.92f),
+                    isLiveOffer ? UiTheme.Gold : new Color(UiTheme.ChampagneGold.r, UiTheme.ChampagneGold.g, UiTheme.ChampagneGold.b, 0.62f),
+                    1.4f);
                 var lprt = (RectTransform)lblPill.transform;
                 lprt.anchorMin = lprt.anchorMax = new Vector2(0.5f, 0f);
                 lprt.pivot = new Vector2(0.5f, 1f);
-                lprt.anchoredPosition = new Vector2(0f, -3f);
-                float pillW = Mathf.Max(84f, it.label.Length * 24f + 22f);
-                lprt.sizeDelta = new Vector2(pillW, 28f);
+                lprt.anchoredPosition = new Vector2(0f, hasLiveTimer ? 5f : -3f);
+                float pillW = hasLiveTimer ? 98f : Mathf.Max(84f, it.label.Length * 24f + 22f);
+                lprt.sizeDelta = new Vector2(pillW, hasLiveTimer ? 25f : 28f);
 
-                var lbl = UiKit.CreateText("Label", lprt, it.label, 21, UiTheme.Hex(0xFFFBF0), TextAnchor.MiddleCenter, false, true);
+                var lbl = UiKit.CreateText("Label", lprt, it.label, hasLiveTimer ? 18 : 21,
+                    isLiveOffer ? UiTheme.Hex(0xFFE99E) : UiTheme.Hex(0xFFFBF0), TextAnchor.MiddleCenter, false, true);
                 UiKit.Stretch((RectTransform)lbl.transform, 4, 1, 4, 1);
+                if (hasLiveTimer)
+                {
+                    var capKind = offerInfo.kind;
+                    var pdRef = PlayerData.Instance;
+                    UiKit.AttachCountdown(lbl, () => capKind == Gameplay.LiveOfferKind.MilestoneVault
+                        ? Gameplay.ShopLiveOpsService.VaultOfferRemainingMs(pdRef, Gameplay.ShopLiveOpsService.NowMs(), startIfPending: false)
+                        : Gameplay.ShopLiveOpsService.NewbieOfferRemainingMs(pdRef, Gameplay.ShopLiveOpsService.NowMs()),
+                        endText: it.label);
+                }
 
                 if (it.badge)
                 {

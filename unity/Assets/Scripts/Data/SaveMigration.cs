@@ -664,13 +664,16 @@ namespace PetTower.Data
             s.ConsecutiveFailStage = ReadString(raw["consecutiveFailStage"], "");
             s.ConsecutiveFailCount = Math.Max(0, ReadInt(raw["consecutiveFailCount"], 0));
             ReadUniqueStringList(raw["offerClaimedIds"] as JArray, s.OfferClaimedIds);
+            s.VaultOfferId = ReadString(raw["vaultOfferId"], "");
+            s.VaultOfferExpireMs = Math.Max(0L, ReadLong(raw["vaultOfferExpireMs"], 0L));
             PreserveExtras(raw, s.ExtraFields ?? (s.ExtraFields = new Dictionary<string, JToken>()),
                 "skinMilestoneMask", "skinTrialId", "skinTrialUses", "trialClaimedSkins",
                 "dailyDate", "dailyFreeClaimed", "dailyAdBundleCount", "dailyDealClaimed",
                 "weeklyKey", "weeklyTenPullClaimed", "weeklyElementBoxCount", "weeklyTowerBoxClaimed",
                 "newbieOfferStartMs", "newbieOfferClaimed", "newbieTier2Claimed", "newbieSelectedSkin",
                 "lastPopupDate", "popupCountToday", "triggerCooldowns",
-                "consecutiveFailStage", "consecutiveFailCount", "offerClaimedIds");
+                "consecutiveFailStage", "consecutiveFailCount", "offerClaimedIds",
+                "vaultOfferId", "vaultOfferExpireMs");
             if (s.ExtraFields.Count == 0) s.ExtraFields = null;
             return s;
         }

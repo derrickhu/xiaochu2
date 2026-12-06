@@ -700,13 +700,31 @@ namespace PetTower.Tests
                 Assert.AreEqual(LiveOfferKind.None, ShopLiveOpsService.EvaluatePendingHomeTrigger(pd, t0 + 120_000L));
                 ShopLiveOpsService.Config.KillSwitch = false;
 
-                // 4. SaveData 序列化与迁移往返完整保留 ShopOps 状态
+                // 4. 持久化 2h 破境典藏倒计时与「关窗后全活动可重开」入口解析
+                foreach (var st in BalanceDatabase.Instance.Root.Stages)
+                    if (st.Chapter == 1) pd.Raw.Stars[st.Id] = 3;
+                long vRem0 = ShopLiveOpsService.VaultOfferRemainingMs(pd, t0 + 120_000L, startIfPending: true);
+                Assert.AreEqual(2L * 3600L * 1000L, vRem0, "首次激活破境典藏应启动 2 小时倒计时");
+                long vRem5s = ShopLiveOpsService.VaultOfferRemainingMs(pd, t0 + 125_000L, startIfPending: false);
+                Assert.AreEqual(vRem0 - 5000L, vRem5s, "5 秒后倒计时应精确递减 5000ms");
+
+                // 即使当日自动弹窗已达上限，首页常驻入口与商店重开列表仍完整保留所有活跃活动
+                pd.Raw.ShopOps.PopupCountToday = ShopLiveOpsService.Config.MaxAutoPopupsPerDay;
+                var homeEntry = ShopLiveOpsService.ResolveHomeActiveOffer(pd, t0 + 125_000L);
+                Assert.AreEqual(LiveOfferKind.StuckCounter, homeEntry.kind, "领完新人首礼且连败2次时首页应展示破局礼重开入口");
+                var reopenList = ShopLiveOpsService.GetActiveReopenableOffers(pd, t0 + 125_000L);
+                Assert.IsTrue(reopenList.Contains(LiveOfferKind.StuckCounter) && reopenList.Contains(LiveOfferKind.MilestoneVault),
+                    "珍宝阁可重开列表应同时包含所有未领活跃活动");
+
+                // 5. SaveData 序列化与迁移往返完整保留 ShopOps（含持久化倒计时时间戳）
                 string json = SaveMigration.Serialize(pd.Raw);
                 var restored = SaveMigration.ParseJson(json);
                 Assert.IsNotNull(restored?.ShopOps);
                 Assert.IsTrue(restored.ShopOps.NewbieOfferClaimed);
                 Assert.AreEqual("stage_1_4", restored.ShopOps.ConsecutiveFailStage);
                 Assert.AreEqual(2, restored.ShopOps.ConsecutiveFailCount);
+                Assert.AreEqual("vault_ch1", restored.ShopOps.VaultOfferId);
+                Assert.AreEqual(pd.Raw.ShopOps.VaultOfferExpireMs, restored.ShopOps.VaultOfferExpireMs);
             }
             finally
             {

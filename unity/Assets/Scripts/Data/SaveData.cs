@@ -125,6 +125,8 @@ namespace PetTower.Data
         [JsonProperty("consecutiveFailStage")] public string ConsecutiveFailStage = "";
         [JsonProperty("consecutiveFailCount")] public int ConsecutiveFailCount = 0;
         [JsonProperty("offerClaimedIds")] public List<string> OfferClaimedIds = new List<string>();
+        [JsonProperty("vaultOfferId")] public string VaultOfferId = "";
+        [JsonProperty("vaultOfferExpireMs")] public long VaultOfferExpireMs = 0;
 
         [JsonExtensionData] public Dictionary<string, JToken> ExtraFields;
     }

@@ -30,6 +30,7 @@ namespace PetTower.Gameplay
         public string PerkId;
         public string PerkName;
         public string PerkShortTag;
+        public string PerkCompactTag;
         public string PerkDesc;
     }
 
@@ -201,7 +202,7 @@ namespace PetTower.Gameplay
                     {
                         Theme = SkinThemeKind.Crimson, ThemeKey = "crimson", ThemeTitle = "赤焰朱金",
                         CollectAtkPct = atkPct, CollectHpPct = hpPct,
-                        PerkId = "crimson_shield", PerkName = "赤旗先登", PerkShortTag = "赤旗",
+                        PerkId = "crimson_shield", PerkName = "赤旗先登", PerkShortTag = "赤旗", PerkCompactTag = "开局护盾+5%",
                         PerkDesc = "首回合全队获 5% 最大生命护盾",
                     };
                 case "skin_pet_003_moonvine":
@@ -209,7 +210,7 @@ namespace PetTower.Gameplay
                     {
                         Theme = SkinThemeKind.Moon, ThemeKey = "moon", ThemeTitle = "月华银霜",
                         CollectAtkPct = atkPct, CollectHpPct = hpPct,
-                        PerkId = "moon_charge", PerkName = "银月连弦", PerkShortTag = "银月",
+                        PerkId = "moon_charge", PerkName = "银月连弦", PerkShortTag = "银月", PerkCompactTag = "木消+1充能",
                         PerkDesc = "4+ 木珠消除自身额外 +1 技能充能",
                     };
                 case "skin_pet_005_dawn":
@@ -217,7 +218,7 @@ namespace PetTower.Gameplay
                     {
                         Theme = SkinThemeKind.Jade, ThemeKey = "jade", ThemeTitle = "云霞青瓷",
                         CollectAtkPct = atkPct, CollectHpPct = hpPct,
-                        PerkId = "jade_heal", PerkName = "桃霞润灵", PerkShortTag = "桃霞",
+                        PerkId = "jade_heal", PerkName = "桃霞润灵", PerkShortTag = "桃霞", PerkCompactTag = "心珠回血+6%",
                         PerkDesc = "消除心珠回复生命额外 +6%",
                     };
                 case "skin_pet_007_opera":
@@ -225,7 +226,7 @@ namespace PetTower.Gameplay
                     {
                         Theme = SkinThemeKind.InkGold, ThemeKey = "inkgold", ThemeTitle = "玄墨鎏金",
                         CollectAtkPct = atkPct, CollectHpPct = hpPct,
-                        PerkId = "inkgold_crit", PerkName = "戏韵惊鸿", PerkShortTag = "戏韵",
+                        PerkId = "inkgold_crit", PerkName = "戏韵惊鸿", PerkShortTag = "戏韵", PerkCompactTag = "连击暴击+4%",
                         PerkDesc = "3+ 连击本回合全队暴击率 +4%",
                     };
                 case "skin_pet_009_temple":
@@ -233,7 +234,7 @@ namespace PetTower.Gameplay
                     {
                         Theme = SkinThemeKind.Crimson, ThemeKey = "crimson", ThemeTitle = "赤焰朱金",
                         CollectAtkPct = atkPct, CollectHpPct = hpPct,
-                        PerkId = "temple_guard", PerkName = "镇岳神甲", PerkShortTag = "镇岳",
+                        PerkId = "temple_guard", PerkName = "镇岳神甲", PerkShortTag = "镇岳", PerkCompactTag = "首击减伤6%",
                         PerkDesc = "每波首回合受到伤害降低 6%",
                     };
                 default:
@@ -247,6 +248,7 @@ namespace PetTower.Gameplay
                         PerkId = skin?.PerkId ?? "",
                         PerkName = string.IsNullOrEmpty(skin?.PerkName) ? "仙裳赐福" : skin.PerkName,
                         PerkShortTag = "霓裳",
+                        PerkCompactTag = "专属局内特效",
                         PerkDesc = string.IsNullOrEmpty(skin?.PerkDesc) ? "穿戴触发专属战斗流光特效" : skin.PerkDesc,
                     };
             }
@@ -699,11 +701,82 @@ namespace PetTower.Gameplay
         public static string FormatCountdown(long ms)
         {
             if (ms <= 0) return "已结束";
-            long totalSec = ms / 1000L;
+            long totalSec = (ms + 999L) / 1000L;
             long h = totalSec / 3600L;
             long m = (totalSec % 3600L) / 60L;
             long s = totalSec % 60L;
             return $"{h:00}:{m:00}:{s:00}";
+        }
+
+        /// <summary>距离本地次日零点刷新的真实剩余毫秒数（供商店每日补给实时倒计时）。</summary>
+        public static long DailyResetRemainingMs()
+        {
+            var now = DateTime.Now;
+            var nextMidnight = now.Date.AddDays(1);
+            return Math.Max(0L, (long)(nextMidnight - now).TotalMilliseconds);
+        }
+
+        /// <summary>破境典藏礼 2 小时真实持久化倒计时（首次激活自动落盘，关窗重进或重启皆无缝续计时）。</summary>
+        public static long VaultOfferRemainingMs(PlayerData pd, long nowMs, bool startIfPending = true)
+        {
+            if (Config.KillSwitch) return 0L;
+            var ops = EnsureShopOps(pd.Raw);
+            string vaultId = CurrentPendingVaultOfferId(pd);
+            if (string.IsNullOrEmpty(vaultId)) return 0L;
+            if (!string.Equals(ops.VaultOfferId, vaultId, StringComparison.Ordinal) || ops.VaultOfferExpireMs <= 0)
+            {
+                if (!startIfPending) return 0L;
+                ops.VaultOfferId = vaultId;
+                ops.VaultOfferExpireMs = nowMs + 2L * 3600L * 1000L;
+                pd.Save();
+            }
+            return Math.Max(0L, ops.VaultOfferExpireMs - nowMs);
+        }
+
+        public static bool IsVaultOfferActive(PlayerData pd, long nowMs)
+        {
+            if (Config.KillSwitch) return false;
+            string vaultId = CurrentPendingVaultOfferId(pd);
+            if (string.IsNullOrEmpty(vaultId)) return false;
+            return VaultOfferRemainingMs(pd, nowMs, startIfPending: true) > 0;
+        }
+
+        public static bool IsStuckOfferActive(PlayerData pd)
+        {
+            if (Config.KillSwitch) return false;
+            var ops = EnsureShopOps(pd.Raw);
+            return ops.ConsecutiveFailCount >= Config.StuckFailThreshold;
+        }
+
+        /// <summary>
+        /// 解析首页左侧常驻「限时礼」可重开入口（关掉任何活动弹窗后仍可随时点开获取，带真实倒计时！）：
+        /// 优先级：初遇仙礼(72h 未领首套) > 破局锦囊(连败2次) > 破境典藏礼(2h 未领) > 初遇进阶礼(72h 未领2套奖)。
+        /// </summary>
+        public static (LiveOfferKind kind, string railLabel, string modalArg, long remainingMs) ResolveHomeActiveOffer(PlayerData pd, long nowMs)
+        {
+            if (Config.KillSwitch) return (LiveOfferKind.None, "", "", 0L);
+            var ops = EnsureShopOps(pd.Raw);
+            if (IsNewbieOfferActive(pd, nowMs) && !ops.NewbieOfferClaimed)
+                return (LiveOfferKind.NewbieSkin, "初遇礼", "newbie", NewbieOfferRemainingMs(pd, nowMs));
+            if (IsStuckOfferActive(pd))
+                return (LiveOfferKind.StuckCounter, "破局礼", "stuck", 0L);
+            if (IsVaultOfferActive(pd, nowMs))
+                return (LiveOfferKind.MilestoneVault, "破境礼", "vault", VaultOfferRemainingMs(pd, nowMs));
+            if (IsNewbieOfferActive(pd, nowMs) && !ops.NewbieTier2Claimed)
+                return (LiveOfferKind.NewbieSkin, "仙礼", "newbie", NewbieOfferRemainingMs(pd, nowMs));
+            return (LiveOfferKind.None, "", "", 0L);
+        }
+
+        /// <summary>返回所有当前可重新开启的限时活动（供「珍宝阁 · 特惠」顶部快捷入口陈列，杜绝关窗后悔找不到）。</summary>
+        public static List<LiveOfferKind> GetActiveReopenableOffers(PlayerData pd, long nowMs)
+        {
+            var list = new List<LiveOfferKind>();
+            if (Config.KillSwitch) return list;
+            var ops = EnsureShopOps(pd.Raw);
+            if (IsNewbieOfferActive(pd, nowMs) && !ops.NewbieOfferClaimed) list.Add(LiveOfferKind.NewbieSkin);
+            if (IsStuckOfferActive(pd)) list.Add(LiveOfferKind.StuckCounter);
+            if (IsVaultOfferActive(pd, nowMs)) list.Add(LiveOfferKind.MilestoneVault);
+            return list;
         }
 
         public static void RecordStageOutcome(PlayerData pd, string stageId, bool victory)

@@ -73,11 +73,11 @@ namespace PetTower.Editor
             if (path.EndsWith("/images/ui/shop/shop_frame_crimson.png")
                 || path.EndsWith("/images/ui/shop/shop_frame_moon.png")
                 || path.EndsWith("/images/ui/shop/shop_frame_jade.png")
-                || path.EndsWith("/images/ui/shop/shop_frame_inkgold.png")) return new Vector4(56, 56, 56, 56);
-            if (path.EndsWith("/images/ui/shop/shop_shard_r.png")
-                || path.EndsWith("/images/ui/shop/shop_shard_sr.png")
-                || path.EndsWith("/images/ui/shop/shop_shard_ssr.png")
-                || path.EndsWith("/images/ui/shop/shop_shard_ur.png")) return new Vector4(46, 46, 46, 46);
+                || path.EndsWith("/images/ui/shop/shop_frame_inkgold.png")) return new Vector4(52, 52, 52, 52);
+            if (path.EndsWith("/images/ui/shop/shop_btn_gold.png")
+                || path.EndsWith("/images/ui/shop/shop_btn_jade.png")
+                || path.EndsWith("/images/ui/shop/shop_btn_ad.png")
+                || path.EndsWith("/images/ui/shop/shop_btn_slate.png")) return new Vector4(44, 22, 44, 22);
             if (path.EndsWith("/images/ui/shop/shop_tag_hot.png")
                 || path.EndsWith("/images/ui/shop/shop_tag_new.png")
                 || path.EndsWith("/images/ui/shop/shop_tag_value.png")
