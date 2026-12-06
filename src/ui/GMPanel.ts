@@ -523,11 +523,81 @@ export class GMPanel extends PIXI.Container {
     btn.addChild(desc);
 
     bindGmTap(btn, () => {
+      if (cmd.id === 'wipe_save') {
+        this._openWipeConfirm();
+        return;
+      }
       const result = GMManager.executeCommand(cmd.id);
       this._showResult(result);
       console.warn('[GMPanel]', cmd.name, '→', result);
     });
     parent.addChild(btn);
     return h;
+  }
+
+  private _openWipeConfirm(): void {
+    const w = Game.logicWidth;
+    const h = Game.logicHeight;
+    const modal = new PIXI.Container();
+    modal.eventMode = 'static';
+
+    const scrim = new PIXI.Graphics();
+    scrim.beginFill(0x000000, 0.72);
+    scrim.drawRect(0, 0, w, h);
+    scrim.endFill();
+    scrim.eventMode = 'static';
+    scrim.hitArea = new PIXI.Rectangle(0, 0, w, h);
+    modal.addChild(scrim);
+
+    const cardW = Math.min(580, w - 48);
+    const cardH = 300;
+    const cardX = (w - cardW) / 2;
+    const cardY = (h - cardH) / 2;
+
+    const card = new PIXI.Graphics();
+    card.beginFill(C.panelBg, 1);
+    card.lineStyle(2.5, 0xd9534f, 1);
+    card.drawRoundedRect(cardX, cardY, cardW, cardH, 18);
+    card.endFill();
+    modal.addChild(card);
+
+    const title = new PIXI.Text('确认彻底清档', {
+      fontSize: 24, fill: 0xffe0b2, fontFamily: FONT_FAMILY, fontWeight: 'bold',
+    });
+    title.anchor.set(0.5, 0);
+    title.position.set(w / 2, cardY + 24);
+    modal.addChild(title);
+
+    const body = new PIXI.Text(
+      '将彻底清空本地存档、云端存档与通天塔排行记录，并重置为全新第 1 关新手号。\n\n此操作不可恢复，确定继续？',
+      {
+        fontSize: 16, fill: C.btnText, fontFamily: FONT_FAMILY,
+        wordWrap: true, wordWrapWidth: cardW - 48, align: 'center', lineHeight: 24,
+      },
+    );
+    body.anchor.set(0.5, 0);
+    body.position.set(w / 2, cardY + 72);
+    modal.addChild(body);
+
+    let busy = false;
+    const btnW = (cardW - 60) / 2;
+    const cancelBtn = this._makeChip('取消', btnW, 48, () => {
+      if (!busy) modal.destroy({ children: true });
+    });
+    cancelBtn.position.set(cardX + 20, cardY + cardH - 72);
+    modal.addChild(cancelBtn);
+
+    const confirmBtn = this._makeChip('确认彻底清档', btnW, 48, () => {
+      if (busy) return;
+      busy = true;
+      void GMManager.wipeAllSave().then((res) => {
+        if (!modal.destroyed) modal.destroy({ children: true });
+        this._showResult(res.message);
+      });
+    }, 0x8b2824, 0xffffff);
+    confirmBtn.position.set(cardX + cardW - 20 - btnW, cardY + cardH - 72);
+    modal.addChild(confirmBtn);
+
+    this._panelRoot.addChild(modal);
   }
 }

@@ -58,3 +58,34 @@ fonts_tmp/
 # 美术原图/中间产物/UI 原型统一放旁路仓库 game_assets（Git LFS），禁止落进本仓
 # 正确路径：/Users/huyi/dk_proj/game_assets/xiaochu2/assets/{raw,split,nobg,final,prototypes}/
 game_assets/
+
+# Unity / 团结工程临时目录与构建产物
+unity/Library/
+unity/Temp/
+unity/Obj/
+unity/Build/
+unity/Builds/
+unity/Logs/
+unity/UserSettings/
+unity/MemoryCaptures/
+unity/Recordings/
+unity/wechat-minigame/
+unity/*.csproj
+unity/*.sln
+unity/*.userprefs
+unity/*.pidb
+unity/*.booproj
+unity/*.svd
+unity/*.pdb
+unity/*.mdb
+unity/*.opendb
+unity/*.VC.db
+unity/Assets/StreamingAssets/art/
+unity/Packages/com.qq.weixin.minigame/
+
+# 本地大体积美术演示与 QA 对比截屏目录（保留文字报告与 ux_review_*.json）
+docs/battle-art-demos/
+docs/ui-redesign/before_after/
+docs/ui-redesign/v2_*_diffs/
+unity/Packages/com.qq.weixin.minigame/
+

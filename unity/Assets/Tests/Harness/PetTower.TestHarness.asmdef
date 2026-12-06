@@ -1,0 +1,21 @@
+{
+  "name": "PetTower.TestHarness",
+  "rootNamespace": "PetTower.TestHarness",
+  "references": [
+    "PetTower.Runtime",
+    "Gp.PublishSdk",
+    "Studio.TestHarness.Runtime",
+    "UnityEngine.UI"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "STUDIO_TEST_HARNESS"
+  ],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

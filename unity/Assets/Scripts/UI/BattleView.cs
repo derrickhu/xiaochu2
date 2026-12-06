@@ -1,0 +1,2330 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using PetTower.Backend;
+using PetTower.Core;
+using PetTower.Data;
+using PetTower.Gameplay;
+using PetTower.UI.Battle;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace PetTower.UI
+{
+    /// <summary>
+    /// 局内战斗场景编排器（1:1 复刻 src/scenes/BattleScene.ts + battleSkillPresenter.ts）：
+    /// 组合 BattleLayoutMetrics + BattleHudView + BattlePetBarView + BattleBoardView + BattleComboDisplay + BattleFxController。
+    /// 严格对齐原版 z 序、拖拽手感、逐组消除节拍、Combo 位图爆发、错峰宠物刃击、回合总伤汇总、敌人预警弹道受击与四模式结算。
+    /// </summary>
+    public sealed class BattleView : MonoBehaviour
+    {
+        private static int _activeBattleInstances;
+        private IAppRouter _router;
+        private BattleLaunchContext _ctx;
+        private BattleController _ctrl;
+        private BoardModel _board;
+
+        private BattleLayoutMetrics _L;
+        private BattleArenaStageView _arenaStage;
+        private BattleHudView _hud;
+        private BattlePetBarView _petBar;
+        private BattleBoardView _boardView;
+        private BattleComboDisplay _comboDisplay;
+        private BattleFxController _fx;
+
+        private static readonly Dictionary<string, int> StageFailStreaks = new Dictionary<string, int>();
+
+        static BattleView()
+        {
+            PlayerData.OnWipeReset += ClearStageFailStreaks;
+        }
+
+        public static void ClearStageFailStreaks() => StageFailStreaks.Clear();
+
+        private static readonly Dictionary<string, string> BossProgressHints = new Dictionary<string, string>
+        {
+            ["stage_2_8"] = "第 3 章「风雷绝巅」已开放",
+            ["stage_3_8"] = "第 4 章「炽土试炼」已开放",
+            ["stage_4_8"] = "继续深入历练",
+            ["stage_5_8"] = "注意爆发节奏，避免被拖入持久战",
+            ["stage_6_8"] = "蓄力重击记得用护盾扛住",
+            ["stage_7_8"] = "第 8 章「虚空之巅」在前方",
+            ["stage_8_8"] = "第 9 章「锐金洞天」已开放",
+            ["stage_9_8"] = "继续向后期章节推进",
+            ["stage_10_8"] = "Boss 会转形态：血条分段处留一手爆发",
+            ["stage_11_8"] = "后续 Boss 会吸收克制色：备好第二种输出属性",
+            ["stage_12_8"] = "反击态下少而重地打，别无脑铺 Combo",
+            ["stage_13_8"] = "削攻与禁疗成常态：净化位该上编队了",
+            ["stage_14_8"] = "控制链已被免控破解：靠破防与爆发硬拆",
+            ["stage_15_8"] = "终章「苍虬天境」在前方",
+            ["stage_16_8"] = "主线 Boss 掉落已全部完成",
+        };
+
+        private RectTransform _shakeRoot;
+        private RectTransform _guideLayer;
+        private RectTransform _enemyDetailLayer;
+        private RectTransform _blessLayer;
+        private RectTransform _resultRoot;
+        private BattleDragHintOverlay _dragHint;
+        private BattleCoachEngine _coach;
+
+        private long _battleStartMs;
+        private bool _busy;
+        private bool _resultOpen;
+        private bool _adDoubled;
+        private bool _adRevived;
+        private bool _adBusy;
+        private bool _defeatCommitted;
+        private bool _firstTouchLogged;
+        private int _maxCombo;
+
+        public void Init(IAppRouter router, BattleLaunchContext ctx)
+        {
+            _router = router;
+            _ctx = ctx ?? new BattleLaunchContext { Mode = "mainline", StageId = "stage_1_1" };
+
+            var pd = PlayerData.Instance;
+            var db = BalanceDatabase.Instance;
+            bool isTower = _ctx.Mode == "tower";
+            bool isRealm = _ctx.Mode == "realm";
+
+            _ctrl = new BattleController(
+                _ctx.StageId,
+                pd.Team,
+                null,
+                id => (pd.PetLevel(id), pd.PetStar(id)),
+                db,
+                isTower ? TowerService.AggregateBlessModifiers() : null);
+
+            // 1:1 对齐 BattleScene.ts onEnter：将开战扣体力/记关/引导标/秘境次数合并为单次防抖延迟落盘，
+            // 彻底消除点击「开始战斗」当帧 2~4 次同步 JSON 序列化 + 微信同步磁盘双槽 I/O 冻结！
+            int stamCost = StaminaService.StageStaminaCost(_ctrl.Stage, isTower, isRealm, db);
+            pd.RunWithDeferredSave(() =>
+            {
+                if (stamCost > 0) pd.SpendStamina(stamCost);
+
+                if (!isTower && !isRealm)
+                {
+                    pd.SetHomeStage(_ctrl.Stage.Id);
+                    if (db.Root.Stages.Count > 0 && _ctrl.Stage.Id == db.Root.Stages[0].Id)
+                    {
+                        pd.MarkTutorialDone("homeStart");
+                        if (!pd.IsTutorialDone("dragHint"))
+                        {
+                            AnalyticsService.Instance.TrackTutorialStep("battle_enter_first", new Dictionary<string, object>
+                            {
+                                ["level_name"] = _ctrl.Stage.Id,
+                            });
+                        }
+                    }
+                }
+                if (isRealm) pd.ConsumeRealmRun();
+            }, delaySec: 0.45f);
+
+            // 通天塔跨层血量与技能充能继承（1:1 对齐 BattleScene.ts:193-201）
+            if (isTower)
+            {
+                var tower = pd.Raw.Tower;
+                double minCarry = db.Root.Tower.Config.MinCarryHpPct;
+                double pct = Math.Max(minCarry, tower.RunHpPct);
+                _ctrl.SetCarryHeroHp(Math.Max(1, (int)Math.Floor(_ctrl.HeroMaxHp * pct)));
+                _ctrl.ApplyCarriedSkillCharges(tower.RunCharges);
+            }
+
+            _board = new BoardModel();
+            if (_ctrl.SealColumnCount > 0) _board.SealColumns(_ctrl.SealColumnCount);
+            if (_ctrl.SealOrbCount > 0) _board.SealRandom(_ctrl.SealOrbCount);
+
+            _battleStartMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            AnalyticsService.Instance.TrackLevelStart(_ctrl.Stage.Id, _ctrl.Stage.Name);
+            SyncBattleBgm(playEntranceSfx: true);
+
+            BuildSceneTree();
+            _coach = new BattleCoachEngine();
+            _hud.RefreshEnemy(switchWave: false);
+            _hud.RefreshHeroHp(snap: true);
+            _petBar.RefreshSkills();
+
+            // 1-1 首战视觉拖珠手势示范（1:1 BattleDragHint.ts）
+            if (!isTower && !isRealm && db.Root.Stages.Count > 0 && _ctrl.Stage.Id == db.Root.Stages[0].Id
+                && !pd.IsTutorialDone("dragHint") && _guideLayer != null && _boardView?.BoardAreaRt != null)
+            {
+                var go = new GameObject("BattleDragHint", typeof(RectTransform));
+                _dragHint = go.AddComponent<BattleDragHintOverlay>();
+                _dragHint.Show(
+                    _guideLayer,
+                    _boardView.BoardAreaRt,
+                    _board,
+                    (r, c) => _boardView.CellCenterInBoard(r, c),
+                    orb => orb == "heart" || _ctrl.TeamElementSet.Contains(orb));
+            }
+        }
+
+        private void Awake()
+        {
+            _activeBattleInstances++;
+        }
+
+        private void OnDestroy()
+        {
+            _activeBattleInstances = Math.Max(0, _activeBattleInstances - 1);
+            if (_dragHint != null && _dragHint.IsActive) _dragHint.Dismiss("exit");
+            AudioManager.StopSettlementSting();
+            _arenaStage?.Dispose();
+            _hud?.Dispose();
+            // 仅当无新局并发存活时释放战斗动态贴图，彻底杜绝「下一关/重试」同帧销毁新局贴图变白块！
+            if (_activeBattleInstances == 0)
+            {
+                AssetLoader.ReleaseBattleAssets();
+            }
+        }
+
+        private void Update()
+        {
+            float dt = Mathf.Min(Time.deltaTime, 0.05f);
+            _boardView?.Update(dt);
+            _hud?.SetDragBar(_boardView != null && _boardView.Dragging, _boardView != null ? _boardView.DragTimeLeft : 1f);
+            _arenaStage?.Update(dt);
+            _hud?.Update(dt);
+            _petBar?.Update(dt);
+            _comboDisplay?.Update(dt);
+            _fx?.Update(dt);
+        }
+
+        private void SyncBattleBgm(bool playEntranceSfx = false)
+        {
+            string tier = BattleLayoutMetrics.EnemyTierOf(_ctrl.Enemy.Def);
+            bool intense = _ctrl.Stage.IsBoss || tier == "boss" || tier == "miniBoss";
+            AudioManager.PlayBattleBgm(intense);
+            if (intense && playEntranceSfx) AudioManager.PlaySfx("boss", 0.7f);
+        }
+
+        // ════════════ 1:1 场景树与层级（严格对齐 BattleScene.ts _build） ════════════
+
+        private void BuildSceneTree()
+        {
+            var root = (RectTransform)transform;
+            UiKit.Stretch(root);
+            UiKit.ClearChildren(root);
+
+            float actualW = PortraitViewport.PhoneRoot != null && PortraitViewport.PhoneRoot.rect.width > 10f
+                ? PortraitViewport.PhoneRoot.rect.width : PortraitViewport.DesignW;
+            float actualH = PortraitViewport.PhoneRoot != null && PortraitViewport.PhoneRoot.rect.height > 10f
+                ? PortraitViewport.PhoneRoot.rect.height : PortraitViewport.DesignH;
+            _L = BattleLayoutMetrics.Compute(actualW, actualH, PortraitViewport.TopSafeInsetDesign);
+
+            // 震屏宿主容器（震动时整场微颤，结算弹层不受震动）
+            _shakeRoot = UiKit.CreateRect("BattleShakeRoot", root);
+            UiKit.Stretch(_shakeRoot);
+
+            // 1. Style A 上半核心战斗舞台背景（严格裁切于 [0..ArenaBottom+8]，让青玉桥面精准落于五灵宠与怪物脚下！）
+            var arenaBgMask = UiKit.CreateRect("BattleArenaBgViewport", _shakeRoot);
+            _L.SetBox(arenaBgMask, 0f, 0f, BattleLayoutMetrics.LogicW, _L.ArenaBottom + 8f);
+            arenaBgMask.gameObject.AddComponent<RectMask2D>();
+            UiKit.CreateCoverBackground("BattleBg", arenaBgMask, AssetLoader.BattleBgPath(_ctrl.Stage.Element));
+
+            bool showStarTurn = _ctx.Mode != "tower";
+            _hud = new BattleHudView(_ctrl, _L, this, showStarTurn);
+            _hud.BuildBackgroundWash(_shakeRoot);
+
+            // 2. 顶部左侧醒目青玉鎏金圆形返回/退出徽章（62×62 逻辑 = 89×89px 1080p，人体工学拇指热区、视觉饱满无垂穗遮挡！）
+            var backBtn = UiKit.CreateButton("BackBtn", _shakeRoot, "", new Color(0, 0, 0, 0), Color.white, 20, () =>
+            {
+                if (_busy || _resultOpen) return;
+                AudioManager.PlaySfx("ui_back", 0.75f);
+                ExitBattle();
+            });
+            _L.SetCenter((RectTransform)backBtn.transform, 46f, _L.HeaderY, 62f, 62f);
+            var backIc = UiKit.CreateSpriteImage("Icon", backBtn.transform, "images/ui/icon/nav_arrow_left.png", preserveAspect: true);
+            UiKit.Stretch((RectTransform)backIc.transform, 2, 2, 2, 2);
+
+            // GM 局内跳波按钮（仅 Editor / 微信 DevTools 生效，落于战区左上方不撞加宽敌方血条）
+            if (PlatformService.IsGmAllowed)
+            {
+                var gmSkipBtn = UiKit.CreateButton("GmSkipWaveBtn", _shakeRoot, "GM跳波",
+                    new Color(0.14f, 0.10f, 0.08f, 0.86f), UiTheme.Gold, _L.FontPx(15f), () =>
+                    {
+                        if (_busy || _resultOpen || _ctrl.IsFinished) return;
+                        _busy = true;
+                        _ctrl.ForceKillCurrentEnemyForGm();
+                        _hud.RefreshEnemyHp(snap: true);
+                        StartCoroutine(HandleEnemyDefeatedRoutine(0, 0, 0, null));
+                    }, cornerRadius: 14);
+                _L.SetCenter((RectTransform)gmSkipBtn.transform, 52f, _L.EnemyAreaTop + 26f, 88f, 44f);
+            }
+
+            // 3. Style A 左五灵宠 vs 右侧怪物/首领活态骨骼舞台 + 血条/克制/倒计时 HUD
+            _arenaStage = new BattleArenaStageView(_ctrl, _L, this);
+            _arenaStage.Build(_shakeRoot);
+            _hud.AttachArenaStage(_arenaStage);
+            _hud.BuildEnemyArea(_shakeRoot, () =>
+            {
+                if (!_resultOpen) _hud.ShowEnemyDetailModal();
+            });
+
+            // 4. 宠物栏底板 → 英雄血条（连体叠压）→ 状态图标/闸门条/眩晕环 → 抬升宠物槽（让就绪箭头跨出）→ 抬升 HP 数字（防止被箭头遮字）
+            _petBar = new BattlePetBarView(_ctrl, _L, this, () => _busy || _resultOpen, idx => StartCoroutine(CastSkillRoutine(idx)));
+            _petBar.Build(_shakeRoot);
+            _hud.BuildHeroBar(_shakeRoot);
+            _hud.BuildStatusAndHalo(_shakeRoot);
+            _petBar.RaiseSlotsLayer(_shakeRoot);
+            _hud.RaiseHpReadouts(_shakeRoot);
+
+            // 5. 6×5 棋盘（厚奶油雕花外框 + 暖米色棋盘格，贴底 40px）
+            _boardView = new BattleBoardView(
+                _board, _L, this,
+                canDrag: () => !_busy && !_resultOpen && _ctrl.State == BattleState.PlayerTurn && !_ctrl.IsFinished,
+                isOrbActive: orb => orb == "heart" || _ctrl.TeamElementSet.Contains(orb),
+                dragTimeLimit: () => (float)_ctrl.DragTimeLimit,
+                onDragStart: () =>
+                {
+                    _petBar.DismissPreviewBubble();
+                    if (!_firstTouchLogged && !PlayerData.Instance.IsTutorialDone("dragHint"))
+                    {
+                        _firstTouchLogged = true;
+                        AnalyticsService.Instance.TrackTutorialStep("first_touch", new Dictionary<string, object>
+                        {
+                            ["level_name"] = _ctrl.Stage.Id,
+                        });
+                    }
+                },
+                onDragEnd: HandleBoardDragEnd);
+            _boardView.Build(_shakeRoot);
+
+            // 6. 转珠倒计时条（叠在棋盘框顶边之上，拖珠时才显示）
+            _hud.BuildDragBar(_shakeRoot);
+
+            // 7. Combo 位图爆发层（棋盘中央）
+            _comboDisplay = new BattleComboDisplay(_L, _ctrl.LeaderComboBonus);
+            _comboDisplay.Build(_shakeRoot);
+
+            // 8. 顶栏关卡匾 + 下挂三星回合胶囊 + 敌人名匾
+            _hud.BuildStageHeader(_shakeRoot);
+
+            // 9. 特效层 / 飘字层 / 全屏闪光层（在珠盘与名匾之上，保证属性刃/总伤/闪屏干净利落）
+            _fx = new BattleFxController(_L, this);
+            _fx.Build(_shakeRoot, _shakeRoot);
+
+            // 10. 技能说明气泡层（压在顶栏/名匾/飘字之上）
+            _petBar.RaisePreviewLayer(_shakeRoot);
+
+            // 11. 引导/教学浮层 & 敌人详情浮层 & 结算浮层（不随震屏晃动）
+            _guideLayer = UiKit.CreateRect("GuideLayer", root);
+            UiKit.Stretch(_guideLayer);
+
+            _enemyDetailLayer = UiKit.CreateRect("EnemyDetailLayer", root);
+            UiKit.Stretch(_enemyDetailLayer);
+            _enemyDetailLayer.gameObject.SetActive(false);
+            _hud.SetEnemyDetailLayer(_enemyDetailLayer);
+
+            _resultRoot = UiKit.CreateRect("ResultRoot", root);
+            UiKit.Stretch(_resultRoot);
+            _resultRoot.gameObject.SetActive(false);
+
+            _blessLayer = UiKit.CreateRect("BlessLayer", root);
+            UiKit.Stretch(_blessLayer);
+            _blessLayer.gameObject.SetActive(false);
+        }
+
+        // ════════════ 核心回合演出（1:1 对齐 BattleScene.ts _onDragEnd → _playPetPhase → _enemyPhase） ════════════
+
+        private void HandleBoardDragEnd(bool didMove)
+        {
+            if (!didMove)
+            {
+                _ctrl.CancelResolve();
+                return;
+            }
+            if (_busy || _resultOpen) return;
+            StartCoroutine(ResolveTurnChoreographyRoutine());
+        }
+
+        private IEnumerator ResolveTurnChoreographyRoutine()
+        {
+            _busy = true;
+            _petBar.DismissPreviewBubble();
+            _ctrl.BeginResolve();
+            _hud.RefreshStageHeader();
+
+            // ── Phase 1: 逐波、逐组消除（Combo 递进节拍 + 里程碑停顿 + 粒子 + 震屏） ──
+            var allGroups = new List<MatchGroup>();
+            int runningCombo = 0;
+            int waveIdx = 0;
+
+            while (true)
+            {
+                var found = _board.FindMatches(waveIdx);
+                if (found.Count == 0) break;
+
+                allGroups.AddRange(found);
+                var waveClearedCells = new List<BoardCell>();
+
+                for (int g = 0; g < found.Count; g++)
+                {
+                    var group = found[g];
+                    runningCombo++;
+                    if (runningCombo > _maxCombo) _maxCombo = runningCombo;
+
+                    // 连击位图印章 + 12 阶音阶 + +55ms 消除音（1:1 跳过里程碑与未上阵杂色珠）
+                    _comboDisplay.Show(runningCombo);
+                    AudioManager.PlayComboHit(runningCombo);
+                    bool isMs = BattleLayoutMetrics.IsComboMilestone(runningCombo);
+                    int tier = BattleLayoutMetrics.GetComboTier(runningCombo);
+                    bool isActiveOrb = group.Orb == "heart" || _ctrl.TeamElementSet.Contains(group.Orb);
+                    int cellCnt = group.Cells.Count;
+                    if (!isMs && isActiveOrb)
+                    {
+                        StartCoroutine(DelayedEliminateRoutine(0.055f, cellCnt));
+                    }
+                    PlatformService.VibrateShort("light");
+
+                    if (isMs) AudioManager.PlayComboMilestone(runningCombo, tier);
+
+                    // 震屏与高连闪屏（7+ 连锁爆发：金色闪屏 + 重振）
+                    string shake = BattleLayoutMetrics.ComboShakeKind(runningCombo);
+                    if (shake == "heavy") _fx.ShakeHeavy();
+                    else if (shake == "medium") _fx.ShakeMedium();
+                    else if (shake == "light") _fx.ShakeLight();
+                    if (runningCombo >= 7 && (runningCombo == 7 || isMs))
+                    {
+                        _fx.Flash(UiTheme.Hex(0xFFF3C8), 0.22f, 0.34f);
+                        _fx.ShakeMedium();
+                        PlatformService.VibrateShort("heavy");
+                    }
+                    else if (isMs && tier >= 2)
+                    {
+                        _fx.Flash(UiTheme.ElementColor(group.Orb), 0.16f + tier * 0.02f, Mathf.Min(0.32f, 0.14f + tier * 0.03f));
+                    }
+
+                    // 消珠粒子爆发（数量/速度/体积随 Combo 放大）+ 灵力导流飞向左侧对应活态灵宠！
+                    Color orbCol = BattleLayoutMetrics.FxElementColor(group.Orb);
+                    float cBoost = 1f + Mathf.Min(0.8f, (runningCombo - 1) * 0.10f);
+                    Vector2 groupCenter = Vector2.zero;
+                    for (int k = 0; k < group.Cells.Count; k++)
+                    {
+                        var cell = group.Cells[k];
+                        waveClearedCells.Add(cell);
+                        Vector2 wp = _boardView.WorldPos750Of(cell);
+                        groupCenter += wp;
+                        _fx.Burst(wp.x, wp.y, orbCol,
+                            count: Mathf.RoundToInt(6 * cBoost),
+                            speed: 240f * cBoost,
+                            size: 13f * Mathf.Min(1.35f, cBoost),
+                            life: 0.36f, gravity: 240f, additive: true);
+                    }
+                    if (group.Cells.Count > 0 && _arenaStage != null)
+                    {
+                        _arenaStage.OnBoardGroupCleared(
+                            groupCenter / group.Cells.Count,
+                            group.Orb,
+                            group.Orb == "heart" ? (Vector2?)_hud.GetHeroHpFillEdge750() : null);
+                    }
+
+                    // 播该组弹大→缩隐动画（与节拍并行）
+                    StartCoroutine(_boardView.PlayClearGroupRoutine(group.Cells));
+
+                    float beat = BattleLayoutMetrics.ComboBeat(runningCombo) + BattleLayoutMetrics.ComboMilestoneHold(runningCombo);
+                    yield return new WaitForSeconds(beat);
+                }
+
+                // 等最后一组缩隐收尾再重力回弹下落
+                yield return new WaitForSeconds(BattleLayoutMetrics.AnimOrbClear * 0.35f);
+                _board.ClearCells(waveClearedCells);
+                var moves = _board.Collapse();
+                yield return _boardView.PlayFallRoutine(moves);
+                waveIdx++;
+            }
+
+            // 0 消保护（新手关不扣回合；非新手关跳过 ResolveTurn，直入敌方行动，保住复仇层数且不白嫖回血）
+            if (allGroups.Count == 0)
+            {
+                _comboDisplay.Hide(false);
+                _dragHint?.NotifyFruitless();
+                if (_ctrl.NoviceMercy)
+                {
+                    _ctrl.RefundFruitlessTurn();
+                    AnalyticsService.Instance.TrackNoviceFruitlessDrag(_ctrl.Stage.Id, _ctrl.TurnsUsed);
+                    _hud.RefreshStageHeader();
+                    UiKit.ShowToast("未形成三连消除（新手保护：不扣回合，再试一次！）");
+                    _busy = false;
+                    yield break;
+                }
+                _ctrl.BeginEnemyTurn();
+                yield return EnemyPhaseRoutine();
+                yield break;
+            }
+
+            if (!PlayerData.Instance.IsTutorialDone("dragHint"))
+            {
+                PlayerData.Instance.MarkTutorialDone("dragHint");
+                _dragHint?.Dismiss("matched");
+                AnalyticsService.Instance.TrackTutorialStep("first_match", new Dictionary<string, object>
+                {
+                    ["level_name"] = _ctrl.Stage.Id,
+                });
+            }
+
+            // ── Phase 2: 伤害结算 + 回血 + 宠物错峰冲刺与属性刃飞击 ──
+            var res = _ctrl.ResolveTurn(allGroups);
+            _petBar.RefreshSkills();
+            _hud.SetGateShortfall(res.GateUnmet);
+            _comboDisplay.Hide(false);
+
+            // 1-1~1-3 连击/克制即时小灵教学（1:1 battleCoach.ts）
+            if (_coach != null && _guideLayer != null)
+            {
+                var matchedOrbs = new HashSet<string>();
+                for (int i = 0; i < allGroups.Count; i++) matchedOrbs.Add(allGroups[i].Orb);
+                var coachLine = _coach.EvaluateTurn(_ctrl.Stage, res.Combo, matchedOrbs, _ctrl.Enemy.Def.Element);
+                if (coachLine.HasValue)
+                {
+                    var cl = coachLine.Value;
+                    PlayerData.Instance.MarkTutorialDone(cl.flag);
+                    AnalyticsService.Instance.TrackTutorialStep("coach_hint", new Dictionary<string, object>
+                    {
+                        ["topic"] = cl.topic,
+                        ["kind"] = cl.kind,
+                    });
+                    GuideOverlays.ShowAutoFadeCoachBubble(_guideLayer, cl.text);
+                }
+            }
+
+            if (res.AnyGateBroken)
+            {
+                AudioManager.PlayGateBroken();
+                _fx.SpawnStatusAnnounceFloat("破盾成功！", _L.StatusAnnounceX, _L.StatusAnnounceY, UiTheme.Hex(0x8BE78B));
+            }
+
+            if (res.GateUnmet != null && res.GateUnmet.Count > 0)
+            {
+                var u = res.GateUnmet[0];
+                string msg = u.Kind == "elementGate"
+                    ? $"五行阵盾未破！首消需 {u.Need} 种属性（本次 {u.Actual}）"
+                    : $"连锁盾未破！首消需 {u.Need} 连（本次 {u.Actual}）";
+                _fx.SpawnStatusAnnounceFloat(msg, _L.StatusAnnounceX, _L.StatusAnnounceY, UiTheme.Hex(0xFFD54F));
+                yield return new WaitForSeconds(0.45f);
+            }
+
+            if (res.Heal > 0)
+            {
+                int actualHeal = _ctrl.ApplyHeal(res.Heal);
+                if (actualHeal > 0)
+                {
+                    AudioManager.PlayHeal();
+                    _hud.PlayHeroHealFx(actualHeal, _fx);
+                    yield return new WaitForSeconds(BattleLayoutMetrics.AnimAttackGap);
+                }
+            }
+
+            bool enemyDied = false;
+            int appliedDamage = 0;
+            var appliedAttacks = new List<PetAttackEvent>();
+            int activeVolleys = 0;
+            int predictedHp = _ctrl.Enemy.Hp;
+
+            for (int i = 0; i < res.Attacks.Count; i++)
+            {
+                if (enemyDied) break;
+                var atk = res.Attacks[i];
+                int orderIdx = i;
+                int hitCount = res.Attacks.Count;
+
+                appliedDamage += atk.Damage;
+                appliedAttacks.Add(atk);
+
+                bool willLikelyKill = predictedHp > 0 && predictedHp - atk.Damage <= 0 && _ctrl.Statuses.Get("enemy", "undying") == null;
+                predictedHp = Math.Max(0, predictedHp - atk.Damage);
+
+                activeVolleys++;
+                StartCoroutine(PlaySinglePetAttackRoutine(atk, orderIdx, hitCount, res.Combo,
+                    onImpact: () =>
+                    {
+                        if (enemyDied) return;
+                        int hpBeforeKill = _ctrl.HeroHp;
+                        bool dead = _ctrl.ApplyPetAttack(atk.Damage);
+                        if (dead && _ctrl.HeroHp > hpBeforeKill) _hud.RefreshHeroHp();
+                        if (_ctrl.UndyingTriggered)
+                        {
+                            _ctrl.UndyingTriggered = false;
+                            _fx.SpawnStatusAnnounceFloat("敌人触发【不灭】保留 1 血！", _L.EnemyCenterX, _L.EnemyCenterY - 70f, UiTheme.Hex(0xFF8A80));
+                        }
+                        if (dead) enemyDied = true;
+                    },
+                    onDone: () => activeVolleys--));
+
+                if (willLikelyKill) break;
+                if (i < res.Attacks.Count - 1)
+                {
+                    yield return new WaitForSeconds(BattleLayoutMetrics.AnimPetAttackStagger);
+                }
+            }
+
+            // 等待全部在途属性刃命中敌人（v5 流畅攻速：5 宠间隔 0.62s + 单发 ~0.95s 需留足 6.0s 安全上限）
+            float waitGuard = 0f;
+            while (activeVolleys > 0 && waitGuard < 6.0f)
+            {
+                waitGuard += Time.deltaTime;
+                yield return null;
+            }
+
+            var petSummaries = BuildTurnPetSummaries(appliedAttacks);
+
+            if (enemyDied)
+            {
+                yield return HandleEnemyDefeatedRoutine(appliedDamage, res.Combo, appliedAttacks.Count, petSummaries);
+                yield break;
+            }
+
+            // 反击态判定
+            if (appliedAttacks.Count > 0)
+            {
+                var cs = _ctrl.ApplyCounterStrike(appliedAttacks.Count);
+                if (cs.HasValue && (cs.Value.damage > 0 || cs.Value.absorbed > 0))
+                {
+                    _fx.SpawnFloat($"反击！{appliedAttacks.Count} 次出手", _L.EnemyCenterX, _L.EnemyCenterY - 40f, UiTheme.Hex(0xFF8A65), 1.15f);
+                    yield return _hud.PlayEnemyAttackRoutine(_fx, heavy: true, () =>
+                        PresentHeroHit(_ctrl.Enemy.Def.Element, cs.Value.damage, cs.Value.absorbed, true),
+                        hitShield: cs.Value.absorbed > 0);
+                    if (cs.Value.heroDead)
+                    {
+                        yield return PresentDefeatAfterHitRoutine();
+                        yield break;
+                    }
+                }
+            }
+
+            // 非击杀：展示回合总伤害 + 槽位累计（不阻塞后续）
+            if (appliedDamage > 0 && appliedAttacks.Count > 0)
+            {
+                yield return new WaitForSeconds(BattleLayoutMetrics.AnimTurnTotalLeadIn);
+                _fx.ShowTurnTotalDamage(appliedDamage, res.Combo, appliedAttacks.Count,
+                    _L.EnemyCenterX, _L.EnemyCenterY, _ctrl.Enemy.MaxHp, petSummaries);
+            }
+
+            // ── Phase 3: 敌人行动回合（1:1 复刻 BattleScene.ts _enemyPhase） ──
+            _ctrl.BeginEnemyTurn();
+            yield return EnemyPhaseRoutine();
+        }
+
+        private IEnumerator PlaySinglePetAttackRoutine(PetAttackEvent atk, int orderIdx, int hitCount, int combo, Action onImpact, Action onDone)
+        {
+            Vector2 slotPos = _petBar.SlotPos750(atk.PetIndex);
+            StartCoroutine(_petBar.DashAttackRoutine(atk.PetIndex));
+
+            if (_arenaStage != null)
+            {
+                // 直接驱动每只灵宠专属精准锁敌普攻 + 连贯受击冲击 + 上板区爆裂伤害字！
+                yield return _arenaStage.PlayPetNormalAttackRoutine(atk.PetIndex, atk.Element, atk.IsCrit, _fx, () =>
+                {
+                    onImpact?.Invoke();
+                    if (atk.IsCrit) AudioManager.PlayAttackCrit();
+                    else AudioManager.PlayAttack();
+                    AudioManager.PlayPetDmgHit(atk.IsCrit);
+                    PlatformService.VibrateShort(atk.IsCrit ? "medium" : "light");
+
+                    Vector2 hitPt = _arenaStage.GetEnemyImpactPos750();
+                    _hud.PlayEnemyHit(_fx, atk.Element, atk.Damage, atk.IsCrit);
+                    _hud.RefreshEnemyHp();
+                    _fx.SpawnEnemyHitDamage(hitPt.x, hitPt.y, atk.Element, atk.Damage, atk.IsCrit, atk.Counter, orderIdx, hitCount, combo: combo);
+                });
+            }
+            else
+            {
+                yield return FinishPetBladeImpactRoutine(new Vector2(slotPos.x, slotPos.y - 60f), atk, orderIdx, hitCount, combo, onImpact, null);
+            }
+            onDone?.Invoke();
+        }
+
+        private IEnumerator FinishPetBladeImpactRoutine(Vector2 launchPos, PetAttackEvent atk, int orderIdx, int hitCount, int combo, Action onImpact, Action onFinished)
+        {
+            yield return _fx.FireElementBladeVolleyRoutine(
+                launchPos.x, launchPos.y,
+                _L.EnemyCenterX, _L.EnemyCenterY,
+                atk.Element, lane: atk.PetIndex, weight: "basic", crit: atk.IsCrit);
+
+            onImpact?.Invoke();
+            if (atk.IsCrit) AudioManager.PlayAttackCrit();
+            else AudioManager.PlayAttack();
+            AudioManager.PlayPetDmgHit(atk.IsCrit);
+            PlatformService.VibrateShort(atk.IsCrit ? "medium" : "light");
+
+            _hud.PlayEnemyHit(_fx, atk.Element, atk.Damage, atk.IsCrit);
+            _hud.RefreshEnemyHp();
+            _fx.SpawnEnemyHitDamage(_L.EnemyCenterX, _L.EnemyCenterY, atk.Element, atk.Damage, atk.IsCrit, atk.Counter, orderIdx, hitCount, combo: combo);
+            onFinished?.Invoke();
+        }
+
+        private List<TurnPetDamageSummary> BuildTurnPetSummaries(List<PetAttackEvent> attacks)
+        {
+            var map = new Dictionary<int, (int dmg, bool crit, string el)>();
+            for (int i = 0; i < attacks.Count; i++)
+            {
+                var a = attacks[i];
+                if (map.TryGetValue(a.PetIndex, out var prev))
+                    map[a.PetIndex] = (prev.dmg + a.Damage, prev.crit || a.IsCrit, prev.el);
+                else
+                    map[a.PetIndex] = (a.Damage, a.IsCrit, a.Element);
+            }
+            var list = new List<TurnPetDamageSummary>();
+            foreach (var kv in map)
+            {
+                Vector2 pos = _petBar.SlotPos750(kv.Key);
+                list.Add(new TurnPetDamageSummary
+                {
+                    SlotX750 = pos.x,
+                    SlotY750 = pos.y,
+                    Element = kv.Value.el,
+                    Damage = kv.Value.dmg,
+                    IsCrit = kv.Value.crit,
+                });
+            }
+            list.Sort((a, b) => a.SlotX750.CompareTo(b.SlotX750));
+            return list;
+        }
+
+        private IEnumerator EnemyPhaseRoutine()
+        {
+            yield return new WaitForSeconds(BattleLayoutMetrics.AnimEnemyTurnLeadIn);
+
+            var act = _ctrl.EnemyAct();
+            _hud.RefreshEnemyCd();
+            PlayEnemyActionSfx(act.Action);
+
+            switch (act.Action)
+            {
+                case "attack":
+                case "chargedAttack":
+                {
+                    bool heavy = act.Action == "chargedAttack";
+                    yield return _hud.PlayEnemyAttackTelegraphRoutine(_fx, heavy);
+                    yield return _hud.PlayEnemyAttackRoutine(_fx, heavy, () =>
+                        PresentHeroHit(_ctrl.Enemy.Def.Element, act.Damage, act.Absorbed, heavy),
+                        hitShield: act.Absorbed > 0);
+                    if (act.HeroDead)
+                    {
+                        yield return PresentDefeatAfterHitRoutine();
+                        yield break;
+                    }
+                    break;
+                }
+                case "charge":
+                {
+                    yield return _fx.PlayEnemySkillCastRoutine(_L.EnemyCenterX, _L.EnemyCenterY, act.SkillName ?? "蓄力", UiTheme.Hex(0xFF5252));
+                    _fx.Burst(_L.EnemyCenterX, _L.EnemyCenterY, UiTheme.Hex(0xFF5252), 14, 200f, 14f, BattleLayoutMetrics.AnimChargeWarn, -350f, true);
+                    yield return _hud.PlayEnemyPulseRoutine(1.12f, BattleLayoutMetrics.AnimChargeWarn * 0.5f);
+                    break;
+                }
+                case "heal":
+                {
+                    yield return _fx.PlayEnemySkillCastRoutine(_L.EnemyCenterX, _L.EnemyCenterY, act.SkillName ?? "回复", UiTheme.Hex(0x8BE78B));
+                    _hud.PlayEnemyHealFx(act.Healed, _fx);
+                    yield return new WaitForSeconds(0.45f);
+                    if (act.Damage > 0 || act.Absorbed > 0)
+                    {
+                        yield return _hud.PlayEnemyAttackTelegraphRoutine(_fx, false);
+                        yield return _hud.PlayEnemyAttackRoutine(_fx, false, () =>
+                            PresentHeroHit(_ctrl.Enemy.Def.Element, act.Damage, act.Absorbed, false),
+                            hitShield: act.Absorbed > 0);
+                    }
+                    break;
+                }
+                case "shield":
+                {
+                    yield return _fx.PlayEnemySkillCastRoutine(_L.EnemyCenterX, _L.EnemyCenterY, act.SkillName ?? "护壁", UiTheme.Hex(0xB0C4DE));
+                    _fx.Burst(_L.EnemyCenterX, _L.EnemyCenterY, UiTheme.Hex(0xB0C4DE), 12, 260f, 15f, 0.5f, -150f, true);
+                    _fx.SpawnFloat("减伤护壁！", _L.EnemyCenterX, _L.EnemyCenterY - 50f, UiTheme.Hex(0xB0C4DE), 1.2f);
+                    _hud.RefreshEnemyCd();
+                    _hud.RefreshStatusIcons();
+                    yield return new WaitForSeconds(0.45f);
+                    if (act.Damage > 0 || act.Absorbed > 0)
+                    {
+                        yield return _hud.PlayEnemyAttackTelegraphRoutine(_fx, false);
+                        yield return _hud.PlayEnemyAttackRoutine(_fx, false, () =>
+                            PresentHeroHit(_ctrl.Enemy.Def.Element, act.Damage, act.Absorbed, false),
+                            hitShield: act.Absorbed > 0);
+                    }
+                    break;
+                }
+                case "sealOrbs":
+                {
+                    var sealedCells = _board.SealRandom(act.BoardSealCount);
+                    _boardView.RefreshOrbStates();
+                    yield return PlayEnemyDebuffRoutine(act.SkillName, $"封印 {sealedCells.Count} 颗珠子！", sealedCells);
+                    break;
+                }
+                case "counterSeal":
+                {
+                    var sealedCells = !string.IsNullOrEmpty(act.SealedOrb) ? _board.SealByOrb(act.SealedOrb) : new List<BoardCell>();
+                    _boardView.RefreshOrbStates();
+                    yield return PlayEnemyDebuffRoutine(act.SkillName, $"封印{BalanceDatabase.ElementName(act.SealedOrb)}珠 {sealedCells.Count} 颗！", sealedCells);
+                    break;
+                }
+                case "phaseShift":
+                {
+                    yield return _fx.PlayEnemySkillCastRoutine(_L.EnemyCenterX, _L.EnemyCenterY, "转阶段", UiTheme.Hex(0xFFD451));
+                    _fx.Flash(UiTheme.Hex(0xFFC447), 0.34f, 0.45f);
+                    _fx.Burst(_L.EnemyCenterX, _L.EnemyCenterY, UiTheme.Hex(0xFFD451), 24, 420f, 19f, 0.75f, -90f, true);
+                    _fx.Burst(_L.EnemyCenterX, _L.EnemyCenterY, UiTheme.Hex(0x9B5CFF), 16, 300f, 15f, 0.90f, -60f, true);
+                    _fx.SpawnFloat(act.PhaseLabel ?? "形态变化", _L.EnemyCenterX, _L.EnemyCenterY - 70f, UiTheme.Hex(0xFFD451), 1.7f);
+                    _fx.ShakeMedium();
+                    PlatformService.VibrateShort("medium");
+                    yield return _hud.PlayEnemyPulseRoutine(1.22f, 0.16f);
+                    if (act.Damage > 0 || act.Absorbed > 0)
+                    {
+                        yield return _hud.PlayEnemyAttackRoutine(_fx, true, () =>
+                            PresentHeroHit(_ctrl.Enemy.Def.Element, act.Damage, act.Absorbed, true),
+                            hitShield: act.Absorbed > 0);
+                        if (act.HeroDead) { yield return PresentDefeatAfterHitRoutine(); yield break; }
+                    }
+                    break;
+                }
+                case "enrage":
+                {
+                    yield return _fx.PlayEnemySkillCastRoutine(_L.EnemyCenterX, _L.EnemyCenterY, act.SkillName ?? "狂暴", UiTheme.Hex(0xFF5252));
+                    _fx.Flash(UiTheme.Hex(0xFF2D2D), 0.30f, 0.40f);
+                    _fx.Burst(_L.EnemyCenterX, _L.EnemyCenterY, UiTheme.Hex(0xFF3030), 18, 360f, 17f, 0.60f, -120f, true);
+                    _fx.SpawnFloat("狂暴！攻击大幅提升", _L.EnemyCenterX, _L.EnemyCenterY - 60f, UiTheme.Hex(0xFF5252), 1.35f);
+                    _fx.ShakeMedium();
+                    _hud.RefreshStatusIcons();
+                    yield return _hud.PlayEnemyPulseRoutine(1.18f, 0.16f);
+                    break;
+                }
+                case "skillSeal":
+                {
+                    string petName = act.SealedPetIndex.HasValue && act.SealedPetIndex.Value < _ctrl.Team.Count
+                        ? _ctrl.Team[act.SealedPetIndex.Value].Def.Name : "灵宠";
+                    yield return PlayEnemyDebuffRoutine(act.SkillName, $"{petName} 技能被封印！", null);
+                    break;
+                }
+                case "poison":
+                case "timeSqueeze":
+                case "healBlock":
+                case "atkDebuff":
+                case "elementAbsorb":
+                case "counterStrike":
+                case "resolve":
+                case "elementGate":
+                case "comboGate":
+                case "damageVoid":
+                case "undying":
+                {
+                    yield return PlayEnemyDebuffRoutine(act.SkillName, EnemySkillBannerText(act), null);
+                    if (act.Damage > 0 || act.Absorbed > 0)
+                    {
+                        yield return _hud.PlayEnemyAttackRoutine(_fx, true, () =>
+                            PresentHeroHit(_ctrl.Enemy.Def.Element, act.Damage, act.Absorbed, true),
+                            hitShield: act.Absorbed > 0);
+                        if (act.HeroDead) { yield return PresentDefeatAfterHitRoutine(); yield break; }
+                    }
+                    break;
+                }
+                default:
+                {
+                    if (act.StunnedSkip)
+                    {
+                        _hud.PulseStunSkip();
+                        _fx.SpawnFloat("眩晕中", _L.EnemyCenterX, _L.EnemyCenterY - 120f, UiTheme.Hex(0xFFD54F), 1.2f);
+                        _fx.Burst(_L.EnemyCenterX, _L.EnemyCenterY - 90f, UiTheme.Hex(0xFFD54F), 10, 180f, 13f, 0.55f, -100f, true);
+                        yield return new WaitForSeconds(0.55f);
+                    }
+                    else
+                    {
+                        yield return new WaitForSeconds(0.20f);
+                    }
+                    break;
+                }
+            }
+
+            // DoT 结算（灼烧 / 中毒）
+            if (act.DotTicks != null && act.DotTicks.Count > 0)
+            {
+                yield return new WaitForSeconds(0.18f);
+                _hud.RefreshStatusIcons();
+                for (int i = 0; i < act.DotTicks.Count; i++)
+                {
+                    var tick = act.DotTicks[i];
+                    if (tick.Amount <= 0) continue;
+                    AudioManager.PlaySfx("dot_tick", 0.45f);
+                    if (tick.Owner == "enemy")
+                    {
+                        _hud.PulseEnemyDotTint();
+                        _fx.SpawnFloat($"灼烧 -{tick.Amount}", _L.EnemyCenterX, _L.EnemyCenterY - 40f, UiTheme.Hex(0xFF7A5C), 1.1f);
+                        _fx.Burst(_L.EnemyCenterX, _L.EnemyCenterY, UiTheme.Hex(0xFF7A5C), 8, 220f, 12f, 0.4f, -120f, true);
+                        _hud.RefreshEnemyHp();
+                        yield return new WaitForSeconds(0.32f);
+                    }
+                    else
+                    {
+                        _fx.SpawnHeroDotFloat(tick.Amount, BattleLayoutMetrics.BoardMarginX + 52f, _L.TeamStatusIconY - 8f);
+                        _fx.Burst(BattleLayoutMetrics.BoardMarginX + 52f, _L.TeamStatusIconY, UiTheme.Hex(0xC06CF0), 6, 160f, 10f, 0.35f, -80f, true);
+                        _hud.RefreshHeroHp();
+                        yield return new WaitForSeconds(0.28f);
+                    }
+                }
+            }
+
+            if (act.HeroDead || _ctrl.HeroHp <= 0)
+            {
+                yield return PresentDefeatAfterHitRoutine();
+                yield break;
+            }
+            if (_ctrl.Enemy.Hp <= 0)
+            {
+                yield return HandleEnemyDefeatedRoutine(0, 0, 0, null);
+                yield break;
+            }
+
+            _ctrl.BeginPlayerTurn();
+            _hud.RefreshStageHeader();
+            _hud.RefreshStatusIcons();
+            _petBar.RefreshSkills();
+            _busy = false;
+        }
+
+        private IEnumerator PlayEnemyDebuffRoutine(string skillName, string bannerText, List<BoardCell> sealedCells)
+        {
+            yield return _fx.PlayEnemySkillCastRoutine(_L.EnemyCenterX, _L.EnemyCenterY, skillName ?? "技能", UiTheme.Hex(0xC06CF0));
+            if (sealedCells != null && sealedCells.Count > 0)
+            {
+                var targets = new List<Vector2>(sealedCells.Count);
+                for (int i = 0; i < sealedCells.Count; i++) targets.Add(_boardView.WorldPos750Of(sealedCells[i]));
+                _fx.PlayEnemySealBeams(_L.EnemyCenterX, _L.EnemyCenterY, targets);
+            }
+            _fx.Burst(_L.EnemyCenterX, _L.EnemyCenterY, UiTheme.Hex(0xC06CF0), 12, 240f, 14f, 0.5f, -180f, true);
+            _fx.Flash(UiTheme.Hex(0x7A3CB8), 0.24f, 0.30f);
+            _fx.SpawnStatusAnnounceFloat(bannerText, _L.StatusAnnounceX, _L.StatusAnnounceY, UiTheme.Hex(0xC06CF0));
+            _hud.RefreshStatusIcons();
+            _petBar.RefreshSkills();
+            yield return new WaitForSeconds(0.72f);
+        }
+
+        private void PresentHeroHit(string element, int damage, int absorbed, bool heavy)
+        {
+            _hud.RefreshHeroHp();
+            float hitX = BattleLayoutMetrics.LogicW * 0.5f;
+            float hitY = _L.HeroBarY;
+            float dmgRatio = (damage + absorbed) / Mathf.Max(1f, _ctrl.HeroMaxHp);
+            if (damage > 0 || absorbed > 0) AudioManager.PlayEnemyAttack(dmgRatio);
+
+            if (absorbed > 0)
+            {
+                bool shieldBroken = _ctrl.Shield <= 0;
+                _arenaStage?.TriggerTeamShieldHit(absorbed, shieldBroken, _fx);
+                Vector2 shPt = _arenaStage != null ? _arenaStage.GetTeamShieldImpactPos750() : new Vector2(hitX - 90f, hitY - 28f);
+                _fx.SpawnHeroHitFloat(shieldBroken ? $"护盾击碎 -{absorbed}" : $"盾挡 -{absorbed}", shPt.x, shPt.y - 24f, shield: true);
+            }
+            if (damage > 0)
+            {
+                _fx.SpawnHeroHitFloat($"-{damage}", hitX + (absorbed > 0 ? 90f : 0f), hitY - 28f, shield: false, heavy: heavy);
+                _fx.SpawnHeroHitImpact(hitX, hitY, element, heavy);
+                _fx.Flash(UiTheme.Hex(0xFF2D2D), heavy ? 0.32f : 0.22f, heavy ? 0.45f : 0.35f);
+                if (heavy) _fx.ShakeHeavy(); else _fx.ShakeMedium();
+                PlatformService.VibrateShort(heavy ? "heavy" : "medium");
+                _hud.PulseHeroHpText(heavy);
+                _hud.FlashHeroHpBar(damage: true);
+                _petBar.Recoil(heavy);
+                _arenaStage?.TriggerPetsHitRecoil(heavy);
+            }
+            else if (absorbed > 0)
+            {
+                // 全额被护盾吸收：仅护盾迎敌面爆发涟漪与青蓝光效，灵宠安然无恙（不红闪、不痛苦受击）
+                _fx.SpawnHeroShieldImpact(hitX, hitY);
+                _fx.Flash(UiTheme.Hex(0x8FD4FF), 0.14f, 0.28f);
+                _hud.FlashHeroHpBar(damage: false);
+            }
+            _hud.RefreshStatusIcons();
+        }
+
+        private IEnumerator PresentDefeatAfterHitRoutine()
+        {
+            yield return new WaitForSeconds(BattleLayoutMetrics.AnimDefeatHitHold);
+            if (_resultOpen) yield break;
+            if (_ctrl.ConsumeGuardianSave())
+            {
+                _ctrl.BeginPlayerTurn();
+                _hud.RefreshStageHeader();
+                _hud.SnapHpBarsToModel();
+                _hud.RefreshStatusIcons();
+                _petBar.RefreshSkills();
+                _boardView.RefreshOrbStates();
+                _fx.Flash(UiTheme.Hex(0xFFF3C8), 0.22f, 0.40f);
+                PlatformService.VibrateLong();
+                AnalyticsService.Instance.TrackNoviceGuardianSave(_ctrl.Stage.Id, _ctrl.TurnsUsed);
+                UiKit.ShowToast("灵宠替你挡下了这一击！");
+                _busy = false;
+                yield break;
+            }
+            _resultOpen = true;
+            ShowDefeatResult();
+        }
+
+        private IEnumerator HandleEnemyDefeatedRoutine(int totalDmg, int combo, int hitCount, List<TurnPetDamageSummary> summaries)
+        {
+            PlatformService.VibrateShort("medium");
+            yield return _hud.PlayEnemyDeathRoutine(_fx);
+
+            // 等单段伤害飘字出全（上限 victoryFloatHold）
+            float waited = 0f;
+            while (_fx.HasActiveNonPersistentFloats() && waited < BattleLayoutMetrics.AnimVictoryFloatHold)
+            {
+                waited += Time.deltaTime;
+                yield return null;
+            }
+
+            // 击杀当回合展示总伤害汇总
+            if (totalDmg > 0)
+            {
+                yield return new WaitForSeconds(BattleLayoutMetrics.AnimTurnTotalLeadIn);
+                _fx.ShowTurnTotalDamage(totalDmg, combo, Mathf.Max(1, hitCount),
+                    _L.EnemyCenterX, _L.EnemyCenterY, _ctrl.Enemy.MaxHp, summaries);
+                yield return new WaitForSeconds(0.95f);
+            }
+
+            yield return new WaitForSeconds(BattleLayoutMetrics.AnimVictoryReactionHold);
+
+            if (_ctrl.HasNextWave())
+            {
+                _ctrl.NextWave();
+                AudioManager.PlayNextFloor();
+                SyncBattleBgm(playEntranceSfx: false);
+                yield return _hud.PlayWaveEnterRoutine();
+                _ctrl.BeginPlayerTurn();
+                _hud.RefreshStageHeader();
+                _hud.RefreshStatusIcons();
+                _petBar.RefreshSkills();
+                _busy = false;
+                yield break;
+            }
+
+            _hud.CloseEnemyDetail();
+            _comboDisplay.Hide(true);
+            _resultOpen = true;
+            if (_ctx.Mode == "tower")
+            {
+                ShowTowerBlessPickerThenVictory();
+            }
+            else
+            {
+                ShowVictoryResult(_ctrl.Finish(true));
+            }
+        }
+
+        private static IEnumerator DelayedEliminateRoutine(float delay, int cellCnt)
+        {
+            yield return new WaitForSeconds(delay);
+            AudioManager.PlayEliminate(cellCnt);
+        }
+
+        // ════════════ 1:1 宠物主动技演出（对齐 battleSkillPresenter.ts） ════════════
+
+        private IEnumerator CastSkillRoutine(int petIndex)
+        {
+            if (_busy || _resultOpen || !_ctrl.CanCastSkill(petIndex)) yield break;
+            _busy = true;
+            _petBar.DismissPreviewBubble();
+
+            var pet = _ctrl.Team[petIndex];
+            Color elColor = BattleLayoutMetrics.FxElementColor(pet.Def.Element);
+            var res = _ctrl.CastSkill(petIndex);
+            _petBar.RefreshSkills();
+            _hud.RefreshStatusIcons();
+
+            AudioManager.PlaySkill();
+            if (pet.Star >= 3) AudioManager.PlayPetSkill();
+            _fx.Flash(elColor, 0.25f, 0.38f);
+            yield return _fx.ShowSkillBannerRoutine(pet.Skill.Name, elColor);
+
+            // 1. 直伤 / 全队齐射 / 多段 / 重力
+            if (res.TotalDamage > 0)
+            {
+                int enemyHits = 0;
+                for (int i = 0; i < res.DamageEvents.Count; i++)
+                    if (res.DamageEvents[i].Target == "enemy") enemyHits++;
+                string dmgEl = res.DamageEvents.Count > 0 && !string.IsNullOrEmpty(res.DamageEvents[0].Element)
+                    ? res.DamageEvents[0].Element : pet.Def.Element;
+                bool isTeamVolley = (pet.Skill.Vfx != null && pet.Skill.Vfx.Contains("teamVolley"))
+                    || (pet.Skill.Effects != null && pet.Skill.Effects.Exists(ef => ef.Source == "teamAtk"));
+                int counter = isTeamVolley ? 0 : Formulas.CounterRelation(dmgEl, _ctrl.Enemy.Def.Element);
+                bool isGravity = pet.Skill.Vfx != null && pet.Skill.Vfx.Contains("gravity");
+
+                if (isGravity)
+                {
+                    _fx.Flash(UiTheme.Hex(0x2D1B4E), 0.30f, 0.50f);
+                    _fx.ShakeHeavy();
+                    PlatformService.VibrateShort("heavy");
+                    yield return _hud.PlayEnemyGravityCrushRoutine(_fx);
+                    AudioManager.PlayAttack();
+                    AudioManager.PlaySkillImpact(heavy: true);
+                    _hud.PlayEnemyHit(_fx, dmgEl, res.TotalDamage, forceStrong: true);
+                    _fx.SpawnEnemyHitDamage(_L.EnemyCenterX, _L.EnemyCenterY, dmgEl, res.TotalDamage, false, 0, 0, 1, skill: true);
+                }
+                else if (isTeamVolley)
+                {
+                    // 全队齐射：左方全部活态灵宠同步施展各自专属招牌打击（金刃+翠箭+冰矛+火球+地刺齐爆！）
+                    int pending = 0;
+                    for (int p = 0; p < _ctrl.Team.Count; p++)
+                    {
+                        int pIdx = p;
+                        string pel = _ctrl.Team[p].Def.Element;
+                        pending++;
+                        if (_arenaStage != null)
+                        {
+                            StartCoroutine(RunSignatureVolleyLeaf(pIdx, pel, () => pending--));
+                        }
+                        else
+                        {
+                            Vector2 sp = _petBar.SlotPos750(p);
+                            StartCoroutine(RunVolleyLeaf(sp, pel, pIdx, () => pending--));
+                        }
+                    }
+                    float guard = 0f;
+                    while (pending > 0 && guard < 2.6f)
+                    {
+                        guard += Time.deltaTime;
+                        yield return null;
+                    }
+                    bool heavy = res.TotalDamage >= _ctrl.Enemy.MaxHp * 0.22f;
+                    AudioManager.PlayAttack();
+                    AudioManager.PlaySkillImpact(heavy);
+                    PlatformService.VibrateShort(heavy ? "heavy" : "medium");
+                    _hud.PlayEnemyHit(_fx, dmgEl, res.TotalDamage, forceStrong: heavy);
+                    _fx.SpawnEnemyHitDamage(_L.EnemyCenterX, _L.EnemyCenterY, dmgEl, res.TotalDamage, false, 0, 0, 1, skill: true);
+                    yield return _hud.PlaySkillImpactRoutine(_fx, heavy);
+                }
+                else if (enemyHits > 1)
+                {
+                    if (_arenaStage != null)
+                    {
+                        bool hitLanded = false;
+                        yield return _arenaStage.PlayPetUltimateSkillRoutine(petIndex, dmgEl, _fx, () =>
+                        {
+                            hitLanded = true;
+                        });
+                        if (!hitLanded) yield return null;
+                        int idx = 0;
+                        for (int i = 0; i < res.DamageEvents.Count; i++)
+                        {
+                            var ev = res.DamageEvents[i];
+                            if (ev.Target != "enemy") continue;
+                            bool last = idx == enemyHits - 1;
+                            AudioManager.PlaySkillMultiHit(idx, enemyHits);
+                            PlatformService.VibrateShort(last ? "heavy" : "light");
+                            _hud.PlayEnemyHit(_fx, ev.Element ?? dmgEl, ev.Amount, forceStrong: last);
+                            _fx.SpawnEnemyHitDamage(_L.EnemyCenterX, _L.EnemyCenterY, ev.Element ?? dmgEl, ev.Amount,
+                                false, counter, idx, enemyHits, minor: !last, skill: true);
+                            idx++;
+                            if (!last) yield return new WaitForSeconds(0.08f);
+                        }
+                        yield return _hud.PlaySkillImpactRoutine(_fx, res.TotalDamage >= _ctrl.Enemy.MaxHp * 0.25f);
+                    }
+                    else
+                    {
+                        Vector2 slotPos = _petBar.SlotPos750(petIndex);
+                        Vector2 launchPos = new Vector2(slotPos.x, slotPos.y - 60f);
+                        int idx = 0;
+                        for (int i = 0; i < res.DamageEvents.Count; i++)
+                        {
+                            var ev = res.DamageEvents[i];
+                            if (ev.Target != "enemy") continue;
+                            bool last = idx == enemyHits - 1;
+                            yield return _fx.FireElementBladeVolleyRoutine(
+                                launchPos.x, launchPos.y, _L.EnemyCenterX, _L.EnemyCenterY,
+                                ev.Element ?? dmgEl, lane: petIndex, weight: "skill", crit: false);
+                            AudioManager.PlaySkillMultiHit(idx, enemyHits);
+                            PlatformService.VibrateShort(last ? "heavy" : "light");
+                            _hud.PlayEnemyHit(_fx, ev.Element ?? dmgEl, ev.Amount, forceStrong: last);
+                            _fx.SpawnEnemyHitDamage(_L.EnemyCenterX, _L.EnemyCenterY, ev.Element ?? dmgEl, ev.Amount,
+                                false, counter, idx, enemyHits, minor: !last, skill: true);
+                            if (last) yield return _hud.PlaySkillImpactRoutine(_fx, res.TotalDamage >= _ctrl.Enemy.MaxHp * 0.25f);
+                            idx++;
+                        }
+                    }
+                }
+                else
+                {
+                    if (_arenaStage != null)
+                    {
+                        bool heavy = res.TotalDamage >= _ctrl.Enemy.MaxHp * 0.22f;
+                        yield return _arenaStage.PlayPetUltimateSkillRoutine(petIndex, dmgEl, _fx, () =>
+                        {
+                            AudioManager.PlayAttack();
+                            AudioManager.PlaySkillImpact(heavy);
+                            PlatformService.VibrateShort(heavy ? "heavy" : "medium");
+                            _hud.PlayEnemyHit(_fx, dmgEl, res.TotalDamage, forceStrong: heavy);
+                            _fx.SpawnEnemyHitDamage(_L.EnemyCenterX, _L.EnemyCenterY, dmgEl, res.TotalDamage, false, counter, 0, 1, skill: true);
+                        });
+                        yield return _hud.PlaySkillImpactRoutine(_fx, heavy);
+                    }
+                    else
+                    {
+                        Vector2 slotPos = _petBar.SlotPos750(petIndex);
+                        yield return _fx.FireElementBladeVolleyRoutine(
+                            slotPos.x, slotPos.y - 60f, _L.EnemyCenterX, _L.EnemyCenterY,
+                            dmgEl, lane: petIndex, weight: "skill", crit: false);
+                        bool heavy = res.TotalDamage >= _ctrl.Enemy.MaxHp * 0.22f;
+                        AudioManager.PlayAttack();
+                        AudioManager.PlaySkillImpact(heavy);
+                        PlatformService.VibrateShort(heavy ? "heavy" : "medium");
+                        _hud.PlayEnemyHit(_fx, dmgEl, res.TotalDamage, forceStrong: heavy);
+                        _fx.SpawnEnemyHitDamage(_L.EnemyCenterX, _L.EnemyCenterY, dmgEl, res.TotalDamage, false, counter, 0, 1, skill: true);
+                        yield return _hud.PlaySkillImpactRoutine(_fx, heavy);
+                    }
+                }
+                _hud.RefreshEnemyHp();
+            }
+
+            // 2. 治疗（所有回血视觉集中在英雄血条上：预告涨血带 + 翡翠光浪 + 沿血条上升「+」十字，不再在宠物区刷莲花！）
+            if (res.TotalHeal > 0)
+            {
+                AudioManager.PlaySkillBuff();
+                _hud.PlayHeroHealFx(res.TotalHeal, _fx);
+            }
+
+            // 3. 转珠 / 解封 / 纯净化
+            bool didPurifyFx = false;
+            for (int i = 0; i < res.BoardRequests.Count; i++)
+            {
+                var req = res.BoardRequests[i];
+                if (req.Type == "convertOrbs")
+                {
+                    List<BoardCell> changed;
+                    if (req.Shape == "row") changed = _board.ConvertRow(req.To);
+                    else if (req.Shape == "col") changed = _board.ConvertCol(req.To);
+                    else if (req.Shape == "cross") changed = _board.ConvertCross(req.To);
+                    else changed = _board.ConvertRandom(req.To, req.Count, req.From);
+
+                    if (changed.Count > 0)
+                    {
+                        AudioManager.PlaySkillBoardWave();
+                        Color toCol = BattleLayoutMetrics.FxElementColor(req.To);
+                        for (int k = 0; k < changed.Count; k++)
+                        {
+                            Vector2 wp = _boardView.WorldPos750Of(changed[k]);
+                            _fx.Burst(wp.x, wp.y, toCol, 5, 240f, 12f, 0.35f, 180f, true);
+                        }
+                        yield return _boardView.PlayConvertRoutine(changed, req.To);
+                    }
+                }
+                else if (req.Type == "unsealAll")
+                {
+                    didPurifyFx = true;
+                    var unsealed = _board.UnsealAll();
+                    for (int k = 0; k < unsealed.Count; k++)
+                    {
+                        Vector2 wp = _boardView.WorldPos750Of(unsealed[k]);
+                        _fx.Burst(wp.x, wp.y, UiTheme.Hex(0xFFF8E1), 6, 220f, 12f, 0.40f, 120f, true);
+                    }
+                    _boardView.RefreshOrbStates();
+                    AudioManager.PlaySkillBoardWave();
+                    _arenaStage?.PlayTeamCleanseBurst(_fx);
+                    _fx.Flash(UiTheme.Hex(0xFFF8E1), 0.22f, 0.28f);
+                    _fx.SpawnFloat("净化！", _L.HeroAnnounceX, _L.HeroAnnounceY, UiTheme.Hex(0xFFF8E1), 1.2f);
+                }
+            }
+            if (res.CleanseTeam && !didPurifyFx)
+            {
+                AudioManager.PlaySkillBoardWave();
+                _arenaStage?.PlayTeamCleanseBurst(_fx);
+                _fx.Flash(UiTheme.Hex(0xFFF8E1), 0.22f, 0.28f);
+                _fx.Burst(BattleLayoutMetrics.LogicW * 0.5f, _L.HeroBarY, UiTheme.Hex(0xFFF8E1), 12, 220f, 12f, 0.45f, -150f, true);
+                _fx.SpawnFloat("净化！", _L.HeroAnnounceX, _L.HeroAnnounceY, UiTheme.Hex(0xFFF8E1), 1.2f);
+            }
+
+            // 4. 护盾 / 增益 / 控制 / 充能加速反馈
+            bool didBuffFlourish = false;
+            for (int i = 0; i < res.StatusEvents.Count; i++)
+            {
+                var ev = res.StatusEvents[i];
+                if (ev.Status == "shield")
+                {
+                    AudioManager.PlaySkillBuff();
+                    _arenaStage?.PlayShieldTeamFx();
+                    _hud.RefreshHeroHp();
+                    _hud.RefreshStatusIcons();
+                    _fx.SpawnAuraRing(BattleLayoutMetrics.LogicW * 0.5f, _L.HeroBarY, UiTheme.Hex(0x8FD4FF));
+                    _fx.SpawnFloat($"护盾 {_ctrl.Shield}", _L.HeroAnnounceX, _L.HeroAnnounceY, UiTheme.Hex(0x8FD4FF), 1.2f);
+                }
+                else if (ev.Status == "enemyDefenseBreak")
+                {
+                    _fx.Burst(_L.EnemyCenterX, _L.EnemyCenterY, UiTheme.Hex(0xFF8A65), 12, 260f, 13f, 0.45f, -120f, true);
+                    _fx.SpawnFloat($"破防 -{Math.Round(ev.Value * 100)}% ×{ev.Turns ?? 0}", _L.EnemyCenterX, _L.EnemyCenterY - 50f, UiTheme.Hex(0xFF8A65), 1.2f);
+                }
+                else if (ev.Status == "stun")
+                {
+                    _fx.Burst(_L.EnemyCenterX, _L.EnemyCenterY - 70f, UiTheme.Hex(0xFFF176), 12, 240f, 13f, 0.45f, -120f, true);
+                    _fx.SpawnFloat($"眩晕 {ev.Turns ?? 0} 回合", _L.EnemyCenterX, _L.EnemyCenterY - 96f, UiTheme.Hex(0xFFF176), 1.25f);
+                    _fx.ShakeLight();
+                }
+                else if (ev.Status == "dot" && ev.Target == "enemy")
+                {
+                    _fx.Burst(_L.EnemyCenterX, _L.EnemyCenterY, UiTheme.Hex(0xFF7043), 10, 220f, 12f, 0.42f, -120f, true);
+                    _fx.SpawnFloat($"灼烧 {(int)ev.Value}/回合 ×{ev.Turns ?? 0}", _L.EnemyCenterX, _L.EnemyCenterY - 76f, UiTheme.Hex(0xFF7043), 1.1f);
+                }
+                else if (ev.Status == "teamDamageBuff" || ev.Status == "guaranteedCrit" || ev.Status == "elementDamageBuff" || ev.Status == "extraDragTime")
+                {
+                    if (!didBuffFlourish)
+                    {
+                        didBuffFlourish = true;
+                        AudioManager.PlaySkillBuff();
+                        _petBar.Flourish();
+                    }
+                    _arenaStage?.PlayTeamBuffCastFx(ev.Status, ev.Element, _fx);
+                    string txt = ev.Status == "teamDamageBuff" ? $"全队伤害 ×{ev.Value:0.##}（{ev.Turns ?? 0} 回合）"
+                        : ev.Status == "guaranteedCrit" ? $"必暴击（{ev.Turns ?? 0} 回合）"
+                        : ev.Status == "extraDragTime" ? $"转珠时间 +{ev.Value:0.#} 秒（{ev.Turns ?? 0} 回合）"
+                        : $"{BalanceDatabase.ElementName(ev.Element)}伤害 ×{ev.Value:0.##}（{ev.Turns ?? 0} 回合）";
+                    _fx.SpawnStatusAnnounceFloat(txt, _L.StatusAnnounceX, _L.StatusAnnounceY, elColor);
+                }
+            }
+            if (res.ImmuneControl)
+            {
+                _fx.SpawnFloat("免疫控制！", _L.EnemyCenterX, _L.EnemyCenterY - 76f, UiTheme.Hex(0xB0BEC5), 1.2f);
+            }
+            if (res.EnemyAttackDelay > 0 && !res.ImmuneControl)
+            {
+                _arenaStage?.TriggerEnemyIntimidateExpression();
+                _fx.SpawnFloat($"威吓！攻击推迟 {res.EnemyAttackDelay} 回合", _L.EnemyCenterX, _L.EnemyCenterY - 50f, UiTheme.Hex(0xFFD54F), 1.15f);
+            }
+            if (res.TeamCdDelta > 0)
+            {
+                _arenaStage?.PlayTeamHasteBurst(_fx);
+                for (int p = 0; p < _ctrl.Team.Count; p++)
+                {
+                    if (p == petIndex) continue;
+                    Vector2 sp = _petBar.SlotPos750(p);
+                    _fx.SpawnAuraRing(sp.x, sp.y - 20f, UiTheme.Hex(0xFFD54F));
+                    _fx.Burst(sp.x, sp.y - 20f, UiTheme.Hex(0xFFD54F), 8, 180f, 11f, 0.45f, -150f, true);
+                }
+                int hastePct = Mathf.RoundToInt(Mathf.Min(100f, res.TeamCdDelta * 20f));
+                _fx.SpawnFloat($"全队充能 +{hastePct}%！", _L.HeroAnnounceX, _L.HeroAnnounceY, UiTheme.Hex(0xFFD54F), 1.15f);
+            }
+
+            if (_ctrl.UndyingTriggered)
+            {
+                _ctrl.UndyingTriggered = false;
+                _fx.SpawnStatusAnnounceFloat("敌人触发【不灭】保留 1 血！", _L.EnemyCenterX, _L.EnemyCenterY - 70f, UiTheme.Hex(0xFF8A80));
+            }
+
+            _hud.RefreshEnemyHp();
+            _hud.RefreshHeroHp();
+            _hud.RefreshEnemyCd();
+            _hud.RefreshStatusIcons();
+            _petBar.RefreshSkills();
+
+            if (res.EnemyDead)
+            {
+                Vector2 sp = _petBar.SlotPos750(petIndex);
+                var recap = res.TotalDamage > 0 ? new List<TurnPetDamageSummary>
+                {
+                    new TurnPetDamageSummary { SlotX750 = sp.x, SlotY750 = sp.y, Element = pet.Def.Element, Damage = res.TotalDamage },
+                } : null;
+                yield return HandleEnemyDefeatedRoutine(res.TotalDamage, 0, 1, recap);
+                yield break;
+            }
+
+            if (res.TotalDamage > 0)
+            {
+                yield return new WaitForSeconds(BattleLayoutMetrics.AnimTurnTotalLeadIn);
+                Vector2 sp = _petBar.SlotPos750(petIndex);
+                _fx.ShowPetSlotDamageRecap(new TurnPetDamageSummary { SlotX750 = sp.x, SlotY750 = sp.y, Element = pet.Def.Element, Damage = res.TotalDamage });
+            }
+            else if (didBuffFlourish)
+            {
+                yield return new WaitForSeconds(BattleLayoutMetrics.AnimSkillBuffHold);
+            }
+
+            _busy = false;
+        }
+
+        private static void PlayEnemyActionSfx(string action)
+        {
+            switch (action)
+            {
+                case "idle":
+                case "attack":
+                case "chargedAttack": return;
+                case "charge": AudioManager.PlaySfx("enemy_charge", 0.85f); return;
+                case "phaseShift": AudioManager.PlaySfx("phase_shift", 0.85f); return;
+                case "elementGate":
+                case "comboGate":
+                case "damageVoid":
+                case "undying": AudioManager.PlaySfx("gate_activate", 0.85f); return;
+                case "sealOrbs":
+                case "counterSeal": AudioManager.PlaySfx("orb_seal", 0.75f); return;
+                case "shield": AudioManager.PlaySfx("shield_gain", 0.45f); return;
+                default: AudioManager.PlaySfx("enemy_skill", 0.60f); return;
+            }
+        }
+
+        private IEnumerator RunSignatureVolleyLeaf(int petIndex, string element, Action onDone)
+        {
+            yield return _arenaStage.PlayPetNormalAttackRoutine(petIndex, element, isCrit: true, _fx, null);
+            onDone?.Invoke();
+        }
+
+        private IEnumerator RunVolleyLeaf(Vector2 slotPos, string element, int lane, Action onDone)
+        {
+            yield return _fx.FireElementBladeVolleyRoutine(
+                slotPos.x, slotPos.y - 60f, _L.EnemyCenterX, _L.EnemyCenterY,
+                element, lane: lane, weight: "skill", crit: false);
+            onDone?.Invoke();
+        }
+
+        private static string EnemySkillBannerText(EnemyActResult act)
+        {
+            string tSuffix = act.Turns > 0 ? $" ×{act.Turns}回" : "";
+            switch (act.Action)
+            {
+                case "poison": return act.Value > 0 ? $"中毒！-{(int)act.Value}/回合{tSuffix}" : $"中毒！每回合持续掉血{tSuffix}";
+                case "timeSqueeze": return act.Value > 0 ? $"转珠缩短 -{act.Value:0.#}秒{tSuffix}" : $"转珠时间缩短！{tSuffix}";
+                case "healBlock": return $"禁疗！心珠回复减半{tSuffix}";
+                case "atkDebuff":
+                {
+                    int pct = act.Value > 0 && act.Value < 1 ? (int)Math.Round((1.0 - act.Value) * 100) : 25;
+                    return $"伤害削弱 -{pct}%{tSuffix}";
+                }
+                case "elementAbsorb":
+                {
+                    string elName = !string.IsNullOrEmpty(act.AbsorbElement) ? BalanceDatabase.ElementName(act.AbsorbElement) : "克制";
+                    return $"吸收{elName}属性！{tSuffix}";
+                }
+                case "counterStrike": return $"进入反击态！{tSuffix}";
+                case "resolve": return $"凝意！免疫控制{tSuffix}";
+                case "elementGate": return act.Value > 0 ? $"五行阵盾！首消需 {(int)act.Value} 种属性{tSuffix}" : $"五行阵盾启动！{tSuffix}";
+                case "comboGate": return act.Value > 0 ? $"连锁盾！首消需 {(int)act.Value} 连{tSuffix}" : $"连锁盾启动！{tSuffix}";
+                case "damageVoid": return act.Value > 0 ? $"锋锐无效！超 {(int)act.Value} 归零，5 连可穿透{tSuffix}" : $"锋锐无效启动！5 连可穿透{tSuffix}";
+                case "undying": return "不灭！致死伤害会留 1 血";
+                default: return act.SkillName ?? "敌方技能";
+            }
+        }
+
+        // ════════════ 通天塔战后机缘三选一（1:1 对齐 TowerBlessPicker.ts，在结算板之前弹出） ════════════
+
+        private void ShowTowerBlessPickerThenVictory()
+        {
+            var pd = PlayerData.Instance;
+            var db = BalanceDatabase.Instance;
+            bool richBless = TowerService.IsMilestoneFloor(_ctx.TowerFloor)
+                || (db.Root.Tower.FloorKinds != null
+                    && db.Root.Tower.FloorKinds.TryGetValue(_ctx.TowerPathKind ?? "battle", out var kd)
+                    && kd.RichBless);
+            var choices = TowerService.RollBlessChoices(richBless);
+            if (choices.Count == 0)
+            {
+                ShowVictoryResult(_ctrl.Finish(true));
+                return;
+            }
+            RenderTowerBlessModal(choices, richBless);
+        }
+
+        private void RenderTowerBlessModal(List<TowerBlessDef> choices, bool richBless)
+        {
+            UiKit.ClearChildren(_blessLayer);
+            _blessLayer.gameObject.SetActive(true);
+
+            var scrim = UiKit.CreateImage("Scrim", _blessLayer, new Color(0.06f, 0.04f, 0.02f, 0.72f), raycast: true);
+            UiKit.Stretch((RectTransform)scrim.transform);
+
+            const float panelW = 980f;
+            const float panelH = 920f;
+            var modal = UiKit.CreateRoundedPanel("BlessModal", _blessLayer, UiTheme.PanelBg, UiTheme.PanelBorder, 30, 4f, raycast: true, doubleBorder: true);
+            var mrt = UiKit.AnchorCenter((RectTransform)modal.transform, 0f, 0f, panelW, panelH);
+
+            var plaque = UiKit.CreateSpriteImage("Plaque", mrt, "subpackages/pkg-scene/images/ui/tower/bless_title_plaque.png", preserveAspect: true);
+            UiKit.AnchorTop((RectTransform)plaque.transform, -56f, 680f, 148f);
+            var pTitle = UiKit.CreateText("Title", plaque.transform, richBless ? "获得守关机缘" : "择 一 机 缘", 48, UiTheme.Hex(0x4B3212), TextAnchor.MiddleCenter, useTitleFont: true, bold: false);
+            UiKit.Stretch((RectTransform)pTitle.transform, 20, 8, 20, 12);
+
+            string subMsg = richBless ? $"第 {_ctx.TowerFloor} 层 · 珍稀机缘倾斜" : $"第 {_ctx.TowerFloor} 层 · 本轮临时构筑，重置清零";
+            var subTxt = UiKit.CreateText("Sub", mrt, subMsg, 25, UiTheme.TextSub, TextAnchor.MiddleCenter, bold: true);
+            UiKit.AnchorTop((RectTransform)subTxt.transform, 108f, 820f, 36f);
+
+            int cnt = Math.Min(4, choices.Count);
+            float gap = cnt >= 4 ? 14f : 22f;
+            float cardW = cnt >= 4 ? 224f : 290f;
+            const float cardH = 516f;
+            float totalW = cnt * cardW + (cnt - 1) * gap;
+            float startX = (panelW - totalW) * 0.5f;
+            var owned = PlayerData.Instance.Raw.Tower.RunBlesses;
+
+            for (int i = 0; i < cnt; i++)
+            {
+                var b = choices[i];
+                int curStacks = owned != null && owned.TryGetValue(b.Id, out int s) ? s : 0;
+                int nextStacks = Math.Min(b.MaxStacks, curStacks + 1);
+                string tier = b.Tier ?? "common";
+                string cardPath = tier == "epic"
+                    ? "subpackages/pkg-scene/images/ui/tower/bless_card_epic.png"
+                    : (tier == "rare"
+                        ? "subpackages/pkg-scene/images/ui/tower/bless_card_rare.png"
+                        : "subpackages/pkg-scene/images/ui/tower/bless_card_common.png");
+                string badgePath = tier == "epic"
+                    ? "subpackages/pkg-scene/images/ui/tower/bless_badge_epic.png"
+                    : (tier == "rare"
+                        ? "subpackages/pkg-scene/images/ui/tower/bless_badge_rare.png"
+                        : "subpackages/pkg-scene/images/ui/tower/bless_badge_common.png");
+                string tierLabel = tier == "epic" ? "奇珍" : (tier == "rare" ? "罕有" : "寻常");
+
+                var card = UiKit.CreateSpriteImage($"Bless_{i}", mrt, cardPath, preserveAspect: false, raycast: true);
+                var crt = UiKit.AnchorTopLeft((RectTransform)card.transform, startX + i * (cardW + gap), 166f, cardW, cardH);
+
+                var badge = UiKit.CreateSpriteImage("Badge", crt, badgePath, preserveAspect: true);
+                var brt = UiKit.AnchorTopRight((RectTransform)badge.transform, 12f, 14f, 68f, 68f);
+                var bt = UiKit.CreateText("BT", brt, tierLabel, 19, Color.white, TextAnchor.MiddleCenter, false, true);
+                UiKit.Stretch((RectTransform)bt.transform);
+
+                var ic = UiKit.CreateSpriteImage("BlessIc", crt, AssetLoader.TowerBlessIconPath(b.Id), preserveAspect: true);
+                UiKit.AnchorTop((RectTransform)ic.transform, 78f, cnt >= 4 ? 124f : 144f, cnt >= 4 ? 124f : 144f);
+
+                string titleStr = b.MaxStacks > 1
+                    ? (curStacks > 0 ? $"{b.Name}\n({curStacks}→{nextStacks}/{b.MaxStacks})" : $"{b.Name}\n(1/{b.MaxStacks})")
+                    : b.Name;
+                var nameTxt = UiKit.CreateText("Name", crt, titleStr, cnt >= 4 ? 26 : 30, UiTheme.Hex(0x4B2E12), TextAnchor.MiddleCenter, useTitleFont: true, bold: false);
+                UiKit.AnchorTop((RectTransform)nameTxt.transform, 230f, cardW - 24f, 72f);
+
+                var descTxt = UiKit.CreateText("Desc", crt, b.DescAt(nextStacks), cnt >= 4 ? 20 : 23, UiTheme.TextMain, TextAnchor.UpperCenter, false, true);
+                UiKit.AnchorTop((RectTransform)descTxt.transform, 314f, cardW - 30f, 174f);
+
+                var btn = card.gameObject.AddComponent<Button>();
+                btn.targetGraphic = card;
+                btn.transition = Selectable.Transition.None;
+                card.gameObject.AddComponent<PressScaleFeedback>();
+                string bid = b.Id;
+                string bname = b.Name;
+                btn.onClick.AddListener(() =>
+                {
+                    AudioManager.PlaySfx("ui_click", 0.8f);
+                    TowerService.PickBless(bid);
+                    _blessLayer.gameObject.SetActive(false);
+                    UiKit.ClearChildren(_blessLayer);
+                    UiKit.ShowToast($"获得机缘 · {bname}");
+                    ShowVictoryResult(_ctrl.Finish(true));
+                });
+            }
+
+            // 底部重掷钮（bless_reroll_btn.png 必须 preserveAspect: false 防文字溢出）
+            int rerolls = PlayerData.Instance.Raw.Tower.RunRerollsLeft;
+            var rBtn = UiKit.CreateSpriteButton("RerollBtn", mrt, "subpackages/pkg-scene/images/ui/tower/bless_reroll_btn.png", () =>
+            {
+                if (rerolls <= 0)
+                {
+                    AudioManager.PlayErrorDenied();
+                    UiKit.ShowToast("本轮重掷已用完 · 可去传承用印记解锁更多重掷");
+                    return;
+                }
+                if (!TowerService.ConsumeReroll()) return;
+                AudioManager.PlaySfx("ui_click", 0.75f);
+                var nextChoices = TowerService.RollBlessChoices(richBless);
+                RenderTowerBlessModal(nextChoices, richBless);
+            }, sliced: false, preserveAspect: false);
+            if (rerolls <= 0) rBtn.targetGraphic.color = new Color(0.80f, 0.78f, 0.74f, 0.65f);
+            var rrt = UiKit.AnchorBottom((RectTransform)rBtn.transform, 54f, 408f, 96f);
+            var dice = UiKit.CreateSpriteImage("Dice", rrt, "subpackages/pkg-scene/images/ui/tower/bless_dice.png", preserveAspect: true);
+            UiKit.AnchorTopLeft((RectTransform)dice.transform, 42f, 24f, 48f, 48f);
+            var rTxt = UiKit.CreateText("Lbl", rrt, rerolls > 0 ? $"重掷机缘（余 {rerolls}）" : "重掷（余 0）", 28,
+                rerolls > 0 ? UiTheme.Hex(0x4B3212) : UiTheme.TextDisabled, TextAnchor.MiddleLeft, bold: true);
+            UiKit.AnchorTopLeft((RectTransform)rTxt.transform, 102f, 18f, 286f, 60f);
+        }
+
+        // ════════════ 胜负结算弹层（1:1 对齐 BattleResultOverlay.ts） ════════════
+
+        private void ShowVictoryResult(BattleResultData raw)
+        {
+            var pd = PlayerData.Instance;
+            var db = BalanceDatabase.Instance;
+            long durationMs = Math.Max(0L, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - _battleStartMs);
+            StageFailStreaks[_ctrl.Stage.Id] = 0;
+
+            // 1. 每日首胜 1.5x（对基础灵宠币和经验生效）
+            bool firstWin = pd.ConsumeFirstWin();
+            double fwMult = db.Root.DailyQuests?.FirstWinMult ?? 1.5;
+            int baseCoins = firstWin ? (int)Math.Floor(raw.Coins * fwMult) : raw.Coins;
+            int baseExp = firstWin ? (int)Math.Floor(raw.Exp * fwMult) : raw.Exp;
+
+            // 2. 单一实发包 granted（展示与 victory_double 共用此包）
+            int grantedCoins = baseCoins;
+            int grantedExp = baseExp;
+            int grantedLingyu = 0;
+            int grantedUniv = raw.Universal;
+            int grantedTowerMarks = 0;
+            int realmTierLingyu = 0;
+            int realmTierCoins = 0;
+            int towerMilestoneLingyu = 0;
+            bool isMainlineFirstClear = false;
+            var extraLines = new List<string>();
+            var newPets = new List<string>();
+
+            if (firstWin) extraLines.Add($"每日首胜 · 奖励 ×{fwMult:0.#}");
+
+            AudioManager.PlayVictorySting();
+
+            if (_ctx.Mode == "tower")
+            {
+                double dropPct = db.Root.Tower.Config.BattleDropPct;
+                double univPct = db.Root.Tower.Config.BattleUniversalPct;
+                grantedCoins = (int)Math.Floor(baseCoins * dropPct);
+                grantedExp = (int)Math.Floor(baseExp * dropPct);
+                grantedUniv = (int)Math.Floor(raw.Universal * univPct);
+                if (grantedCoins > 0) pd.AddCoins(grantedCoins);
+                if (grantedExp > 0) pd.AddExp(grantedExp);
+                if (grantedUniv > 0) pd.AddUniversalShards(grantedUniv);
+
+                double hpPct = (double)_ctrl.HeroHp / Math.Max(1, _ctrl.HeroMaxHp);
+                var (tc, ml, newRec) = TowerService.CompleteTowerFloor(
+                    _ctx.TowerFloor, _ctx.TowerPathKind, hpPct, _ctrl.SnapshotSkillCharges());
+                grantedTowerMarks = tc;
+                towerMilestoneLingyu = ml;
+                AnalyticsService.Instance.TrackTowerFloorClear(_ctx.TowerFloor, pd.Raw.Tower.BestFloor, tc);
+                if (newRec) extraLines.Add($"历史最高层刷新 · 第 {_ctx.TowerFloor} 层");
+                if (ml > 0) extraLines.Add($"第 {_ctx.TowerFloor} 层里程碑 · 灵玉 +{ml}");
+            }
+            else if (_ctx.Mode == "realm")
+            {
+                // 秘境：关卡掉落（币/经验/通用）+ 秘境档位奖励（灵玉/币），且只报 realmClear
+                if (grantedCoins > 0) pd.AddCoins(grantedCoins);
+                if (grantedExp > 0) pd.AddExp(grantedExp);
+                if (grantedUniv > 0) pd.AddUniversalShards(grantedUniv);
+
+                var tier = SecretRealmService.ResolveTier(_ctx.RealmTier, pd.ClearedChapterCount);
+                realmTierLingyu = tier.Lingyu;
+                realmTierCoins = tier.Coins;
+                if (realmTierLingyu > 0) pd.AddLingyu(realmTierLingyu);
+                if (realmTierCoins > 0) pd.AddCoins(realmTierCoins);
+                pd.ReportQuest("realmClear", 1);
+                AnalyticsService.Instance.TrackSecretRealmClear(_ctx.RealmId ?? _ctrl.Stage.Id, _ctrl.Stage.Element, tier.Tier, realmTierLingyu, realmTierCoins);
+                extraLines.Add($"秘境档位奖励：灵玉 +{realmTierLingyu} · 灵宠币 +{realmTierCoins}");
+            }
+            else
+            {
+                bool repeat = pd.IsRepeatClear(_ctrl.Stage.Id);
+                isMainlineFirstClear = !repeat;
+                double repPct = db.Root.Economy.Coin.RepeatClearPct;
+                if (repeat)
+                {
+                    grantedCoins = (int)Math.Floor(baseCoins * repPct);
+                    grantedExp = (int)Math.Floor(baseExp * repPct);
+                    extraLines.Add($"重复通关 · 灵宠币/经验按 {(int)Math.Round(repPct * 100)}% 结算");
+                }
+                grantedLingyu = pd.RecordClear(_ctrl.Stage.Id, raw.Stars, baseCoins);
+                if (grantedExp > 0) pd.AddExp(grantedExp);
+                if (grantedUniv > 0) pd.AddUniversalShards(grantedUniv);
+                for (int i = 0; i < raw.BossDropPets.Count; i++)
+                {
+                    if (pd.UnlockPet(raw.BossDropPets[i])) newPets.Add(raw.BossDropPets[i]);
+                }
+                pd.ReportQuest("stageClear", 1);
+            }
+
+            // 仅胜利时结算单场连击任务（对齐 BattleResultOverlay.ts:200）
+            if (_maxCombo > 0) pd.ReportQuest("comboReach", 1, _maxCombo);
+
+            AnalyticsService.Instance.TrackLevelClear(_ctrl.Stage.Id, _ctrl.Stage.Name, durationMs, raw.TurnsUsed, raw.Stars);
+            _ = CloudSyncManager.Instance.FlushNowAsync("battle-victory");
+            _ = PlatformService.TryRequestSubscribeAsync("victory");
+
+            // 若本战首次收服章节 Boss 灵宠，先播全屏 BossPetReveal 庆典再展结算卡
+            void OpenCard()
+            {
+                if (this == null || !gameObject.activeInHierarchy) return;
+                RenderVictoryCard(raw, grantedCoins, grantedExp, grantedLingyu, grantedUniv,
+                    grantedTowerMarks, realmTierLingyu, realmTierCoins, towerMilestoneLingyu,
+                    isMainlineFirstClear, extraLines, newPets);
+            }
+
+            if (newPets.Count > 0 && _guideLayer != null)
+            {
+                ShowBossPetRevealChain(newPets, 0, OpenCard);
+            }
+            else
+            {
+                OpenCard();
+            }
+        }
+
+        private void ShowBossPetRevealChain(List<string> petIds, int idx, Action onAllDone)
+        {
+            if (idx >= petIds.Count || _guideLayer == null)
+            {
+                onAllDone?.Invoke();
+                return;
+            }
+            var pet = BalanceDatabase.Instance.GetPet(petIds[idx]);
+            if (pet == null)
+            {
+                ShowBossPetRevealChain(petIds, idx + 1, onAllDone);
+                return;
+            }
+            GuideOverlays.ShowBossPetReveal(_guideLayer, pet, () => ShowBossPetRevealChain(petIds, idx + 1, onAllDone));
+        }
+
+        private sealed class ResultAuraSpinner : MonoBehaviour
+        {
+            public float DegPerSec = 18f;
+            private void Update()
+            {
+                transform.Rotate(0f, 0f, -DegPerSec * Time.unscaledDeltaTime);
+            }
+        }
+
+        private static IEnumerator AnimateSettlementStarsRoutine(List<RectTransform> earnedStars)
+        {
+            if (earnedStars == null || earnedStars.Count == 0) yield break;
+            for (int i = 0; i < earnedStars.Count; i++)
+            {
+                var rt = earnedStars[i];
+                if (rt != null) rt.localScale = Vector3.zero;
+            }
+            for (int i = 0; i < earnedStars.Count; i++)
+            {
+                var rt = earnedStars[i];
+                if (rt == null) continue;
+                float t = 0f;
+                const float dur = 0.28f;
+                while (t < dur && rt != null)
+                {
+                    t += Time.unscaledDeltaTime;
+                    float u = Mathf.Clamp01(t / dur);
+                    float sc = u < 0.65f
+                        ? Mathf.Lerp(0.15f, 1.24f, BattleEasings.OutCubic(u / 0.65f))
+                        : Mathf.Lerp(1.24f, 1.0f, BattleEasings.OutQuad((u - 0.65f) / 0.35f));
+                    rt.localScale = Vector3.one * sc;
+                    yield return null;
+                }
+                if (rt != null) rt.localScale = Vector3.one;
+                yield return new WaitForSecondsRealtime(0.06f);
+            }
+        }
+
+        /// <summary>供自动化双分辨率视觉审计直展 Style A 战斗胜利结算页（不修改玩家正式存档）。</summary>
+        public void TriggerVictoryOverlayForAudit()
+        {
+            _resultOpen = true;
+            _busy = true;
+            _adDoubled = false;
+            _maxCombo = Math.Max(_maxCombo, 9);
+            var raw = new BattleResultData { Win = true, Stars = 3, TurnsUsed = 4 };
+            RenderVictoryCard(
+                raw,
+                grantedCoins: 1280,
+                grantedExp: 640,
+                grantedLingyu: 60,
+                grantedUniv: 4,
+                grantedTowerMarks: 0,
+                realmTierLingyu: 0,
+                realmTierCoins: 0,
+                towerMilestoneLingyu: 0,
+                isMainlineFirstClear: true,
+                extraLines: new List<string> { "★ 三星速通达成！解锁本关精英挑战模式" },
+                newPets: new List<string>());
+        }
+
+        /// <summary>供自动化双分辨率视觉审计直展 Style A 战斗失利结算页（不修改玩家正式存档）。</summary>
+        public void TriggerDefeatOverlayForAudit()
+        {
+            _resultOpen = true;
+            _busy = true;
+            _adRevived = false;
+            _maxCombo = Math.Max(_maxCombo, 5);
+            ShowDefeatResult();
+        }
+
+        /// <summary>关闭审计结算弹层，恢复战斗界面以继续后续场景审计。</summary>
+        public void HideSettlementOverlayForAudit()
+        {
+            AudioManager.StopSettlementSting();
+            if (_resultRoot != null)
+            {
+                UiKit.ClearChildren(_resultRoot);
+                _resultRoot.gameObject.SetActive(false);
+            }
+            _resultOpen = false;
+            _busy = false;
+        }
+
+        private static Button CreateSettlementSecondaryButton(string name, Transform parent, string label, Action onClick, bool accentJade = false)
+        {
+            Color bg = accentJade ? UiTheme.ObsidianCard : UiTheme.RankRowBg;
+            Color bdr = accentJade ? UiTheme.ChampagneGold : UiTheme.PanelBorder;
+            Color txtCol = accentJade ? UiTheme.PlaqueGoldText : UiTheme.TextMain;
+            var img = UiKit.CreateRoundedPanel(name, parent, bg, bdr, 20, 2.8f, raycast: true);
+            var rt = (RectTransform)img.transform;
+            var lbl = UiKit.CreateText("Label", rt, label, 28, txtCol, TextAnchor.MiddleCenter, useTitleFont: true, bold: false);
+            UiKit.Stretch((RectTransform)lbl.transform, 10f, 4f, 10f, 4f);
+            if (accentJade) UiKit.AddOutline(lbl, UiTheme.Hex(0x09161B), 1.8f);
+            var btn = img.gameObject.AddComponent<Button>();
+            btn.targetGraphic = img;
+            btn.transition = Selectable.Transition.None;
+            img.gameObject.AddComponent<PressScaleFeedback>();
+            btn.onClick.AddListener(() =>
+            {
+                AudioManager.PlayUiClick();
+                onClick?.Invoke();
+            });
+            return btn;
+        }
+
+        private void RenderVictoryCard(
+            BattleResultData raw,
+            int grantedCoins, int grantedExp, int grantedLingyu, int grantedUniv,
+            int grantedTowerMarks, int realmTierLingyu, int realmTierCoins, int towerMilestoneLingyu,
+            bool isMainlineFirstClear, List<string> extraLines, List<string> newPets)
+        {
+            var pd = PlayerData.Instance;
+            var db = BalanceDatabase.Instance;
+
+            UiKit.ClearChildren(_resultRoot);
+            _resultRoot.gameObject.SetActive(true);
+
+            // 1. 深墨青玉电影级暗幕 + 背后缓慢旋转鎏金旭日圣光
+            var scrim = UiKit.CreateImage("Scrim", _resultRoot, UiTheme.Hex(0x061218, 0.80f), raycast: true);
+            UiKit.Stretch((RectTransform)scrim.transform);
+
+            var raysSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/combo/combo_rays.png");
+            if (raysSp != null)
+            {
+                var rays = UiKit.CreateImage("VictorySunRays", _resultRoot, UiTheme.Hex(0xF5D278, 0.42f));
+                rays.sprite = raysSp;
+                if (BattleMaterials.Additive != null) rays.material = BattleMaterials.Additive;
+                var rrt = UiKit.AnchorCenter((RectTransform)rays.transform, 0f, 410f, 1040f, 1040f);
+                rrt.gameObject.AddComponent<ResultAuraSpinner>().DegPerSec = 14f;
+            }
+            var crestHalo = UiKit.CreateImage("VictoryHalo", _resultRoot, UiTheme.Hex(0xFFE494, 0.48f));
+            crestHalo.sprite = UiSprites.SoftGoldHalo();
+            UiKit.AnchorCenter((RectTransform)crestHalo.transform, 0f, 440f, 640f, 640f);
+
+            // 2. Style A「青玉鎏金 × 宣白玉瓷」主卡片壳（900×1124，紧凑黄金节奏零松散留白）
+            const float cardW = 900f;
+            const float cardH = 1124f;
+            var card = UiKit.CreateRoundedPanel("ResultCard", _resultRoot, UiTheme.PanelBg, UiTheme.ChampagneGold, 30, 4.2f, raycast: true, doubleBorder: true);
+            var crt = UiKit.AnchorCenter((RectTransform)card.transform, 0f, -24f, cardW, cardH);
+            UiKit.AddShadow(card, new Color(0.03f, 0.08f, 0.11f, 0.62f), 0, -14);
+
+            // 3. 顶部深墨青玉礼赞冠区（内嵌卡片上半段 + 香槟金底边）
+            const float headerH = 264f;
+            var headerBand = UiKit.CreateRoundedPanel("VictoryHeaderBand", crt, UiTheme.ObsidianBg, UiTheme.ChampagneGold, 26, 2.8f);
+            var hrt = UiKit.AnchorTop((RectTransform)headerBand.transform, 8f, cardW - 16f, headerH);
+
+            var headerTrim = UiKit.CreateImage("HeaderGoldTrim", hrt, UiTheme.Hex(0xD9B66B, 0.85f));
+            UiKit.AnchorBottom((RectTransform)headerTrim.transform, 0f, cardW - 56f, 3f);
+
+            // 灵宠探头庆典插画 + 顶级鎏金「战斗胜利」顶匾骑上沿
+            var peek = UiKit.CreateSpriteImage("VictoryPeek", crt, "subpackages/pkg-scene/images/ui/panel/battle_victory_peek.png", preserveAspect: true);
+            UiKit.AnchorTop((RectTransform)peek.transform, -182f, 332f, 174f);
+
+            var plaque = UiKit.CreateNamePlaque("VictoryPlaque", crt, "战斗胜利", plate: "modal", width: 640f, height: 146f, fontSize: 56);
+            UiKit.AnchorTop(plaque, -56f, 640f, 146f);
+
+            // 4. 拱形三星仪典展示（复用高清鎏金五角星 battle_pet_star.png + 金晕底座 + 依次砸入动效）
+            float bandCursorY = 90f;
+            if (_ctx.Mode != "tower")
+            {
+                var starRowRt = UiKit.CreateRect("VictoryStarArch", hrt);
+                UiKit.AnchorTop(starRowRt, bandCursorY, 380f, 98f);
+                var starSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/battle_pet_star.png");
+                var earnedStarRts = new List<RectTransform>();
+                float[] starXs = { -116f, 0f, 116f };
+                float[] starYs = { -6f, 10f, -6f };
+                float[] starSzs = { 78f, 94f, 78f };
+                for (int i = 0; i < 3; i++)
+                {
+                    bool earned = i < raw.Stars;
+                    if (earned)
+                    {
+                        var glow = UiKit.CreateImage($"StarGlow_{i}", starRowRt, UiTheme.Hex(0xFFD864, 0.62f));
+                        glow.sprite = UiSprites.SoftRadialAura();
+                        UiKit.AnchorCenter((RectTransform)glow.transform, starXs[i], starYs[i], starSzs[i] * 1.72f, starSzs[i] * 1.72f);
+                    }
+                    var st = UiKit.CreateImage($"Star_{i}", starRowRt, earned ? Color.white : new Color(0.58f, 0.68f, 0.72f, 0.42f));
+                    st.sprite = starSp;
+                    st.preserveAspect = true;
+                    var srt = UiKit.AnchorCenter((RectTransform)st.transform, starXs[i], starYs[i], starSzs[i], starSzs[i]);
+                    if (earned) earnedStarRts.Add(srt);
+                }
+                StartCoroutine(AnimateSettlementStarsRoutine(earnedStarRts));
+                bandCursorY += 102f;
+            }
+            else
+            {
+                var towerTag = UiKit.CreateText("TowerClearTag", hrt, $"通天塔 · 第 {Mathf.Max(1, pd.Raw.Tower.RunFloor)} 层破关", 34, UiTheme.PlaqueGoldText, TextAnchor.MiddleCenter, useTitleFont: true, bold: false);
+                UiKit.AnchorTop((RectTransform)towerTag.transform, 118f, 720f, 48f);
+                UiKit.AddOutline(towerTag, UiTheme.Hex(0x09161B), 2.2f);
+                bandCursorY = 194f;
+            }
+
+            // 战报数据黑曜石细胶囊（关卡名 · 回合数 · 最高连击）
+            string stageCaption = _ctrl?.Stage != null ? _ctrl.Stage.Name : "本关";
+            var statPill = UiKit.CreatePill("StatPill", hrt, UiTheme.Hex(0x0B1A20, 0.94f), UiTheme.Hex(0xD9B66B, 0.65f), 1.8f);
+            var sprt = UiKit.AnchorBottom((RectTransform)statPill.transform, 14f, 720f, 44f);
+            var statTxt = UiKit.CreateText("StatText", sprt, $"{stageCaption}   ·   {raw.TurnsUsed} 回合   ·   最高 {_maxCombo} 连击", 23, UiTheme.PlaqueGoldText, TextAnchor.MiddleCenter, bold: true);
+            UiKit.Stretch((RectTransform)statTxt.transform, 16f, 2f, 16f, 2f);
+
+            // 5. 宣白玉瓷战利品陈列区（精致标题分隔线 + 描金奖励卡片 + 高可读提示条）
+            float curY = headerH + 26f;
+
+            // 「◆ 通关战利品 ◆」对称金线饰栏
+            var secRow = UiKit.CreateRect("RewardDivider", crt);
+            UiKit.AnchorTop(secRow, curY, 792f, 38f);
+            var lineL = UiKit.CreateImage("LineL", secRow, UiTheme.Hex(0xC5B38B, 0.72f));
+            UiKit.AnchorCenter((RectTransform)lineL.transform, -220f, 0f, 210f, 2.4f);
+            var lineR = UiKit.CreateImage("LineR", secRow, UiTheme.Hex(0xC5B38B, 0.72f));
+            UiKit.AnchorCenter((RectTransform)lineR.transform, 220f, 0f, 210f, 2.4f);
+            var secTitle = UiKit.CreateText("SecTitle", secRow, "◆ 通关战利品 ◆", 27, UiTheme.TextTitle, TextAnchor.MiddleCenter, useTitleFont: true, bold: false);
+            UiKit.AnchorCenter((RectTransform)secTitle.transform, 0f, 0f, 250f, 38f);
+            curY += 48f;
+
+            var rewardItems = new List<(string icon, string label, int amount, bool doublable, string tag)>();
+            if (grantedTowerMarks > 0) rewardItems.Add(("subpackages/pkg-scene/images/ui/tower/tower_currency_seal.png", "登塔印记", grantedTowerMarks, true, ""));
+            if (grantedCoins > 0) rewardItems.Add(("images/ui/icon/currency_coin.png", "灵宠币", grantedCoins, true, ""));
+            if (grantedExp > 0) rewardItems.Add(("images/ui/icon/currency_exp.png", "历练经验", grantedExp, true, ""));
+            if (grantedLingyu > 0) rewardItems.Add(("images/ui/icon/currency_lingyu.png", "首通灵玉", grantedLingyu, true, isMainlineFirstClear ? "首通" : ""));
+            if (grantedUniv > 0) rewardItems.Add(("images/ui/icon/currency_shard.png", "通用碎片", grantedUniv, true, ""));
+
+            var bodyBox = UiKit.CreateRoundedPanel("BodyBox", crt, UiTheme.RankRowBg, UiTheme.PanelBorder, 24, 2.4f);
+            var bbrt = UiKit.AnchorTop((RectTransform)bodyBox.transform, curY, 816f, 366f);
+
+            var doublableRefs = new List<(Text txt, int baseAmt)>();
+            float boxInnerY = 22f;
+            if (rewardItems.Count > 0)
+            {
+                int n = rewardItems.Count;
+                float chipGap = 16f;
+                float chipW = Mathf.Min(182f, (768f - chipGap * (n - 1)) / Math.Max(1, n));
+                const float chipH = 200f;
+                float totalW = n * chipW + (n - 1) * chipGap;
+                float sx = (816f - totalW) * 0.5f;
+
+                for (int i = 0; i < n; i++)
+                {
+                    var item = rewardItems[i];
+                    var chip = UiKit.CreateRoundedPanel($"Rwd_{i}", bbrt, UiTheme.Hex(0xFAF8F1), UiTheme.ChampagneGold, 20, 2.6f);
+                    var chRt = UiKit.AnchorTopLeft((RectTransform)chip.transform, sx + i * (chipW + chipGap), boxInnerY, chipW, chipH);
+
+                    // 柔光图标底托（玉青浅圆托，让图标轮廓立现）
+                    var icPlate = UiKit.CreateImage("IcPlate", chRt, UiTheme.Hex(0x162C34, 0.10f));
+                    icPlate.sprite = UiSprites.Circle(UiTheme.Hex(0x162C34, 0.11f), UiTheme.Hex(0xD9B66B, 0.45f), 2f, 96);
+                    UiKit.AnchorTop((RectTransform)icPlate.transform, 16f, 92f, 92f);
+
+                    var ic = UiKit.CreateSpriteImage("Ic", chRt, item.icon, preserveAspect: true);
+                    UiKit.AnchorTop((RectTransform)ic.transform, 24f, 76f, 76f);
+
+                    if (!string.IsNullOrEmpty(item.tag))
+                    {
+                        var tagBg = UiKit.CreateRoundedPanel("Tag", chRt, UiTheme.Success, UiTheme.ChampagneGold, 10, 1.5f);
+                        var trt = UiKit.AnchorTopLeft((RectTransform)tagBg.transform, 8f, 8f, 58f, 26f);
+                        var tt = UiKit.CreateText("T", trt, item.tag, 17, Color.white, TextAnchor.MiddleCenter, bold: true);
+                        UiKit.Stretch((RectTransform)tt.transform);
+                    }
+
+                    var valTxt = UiKit.CreateText("Val", chRt, $"+{item.amount}", 32, UiTheme.Hex(0x9A5B0C), TextAnchor.MiddleCenter, bold: true);
+                    UiKit.AnchorTop((RectTransform)valTxt.transform, 114f, chipW - 10f, 40f);
+                    var lblTxt = UiKit.CreateText("Lbl", chRt, item.label, 21, UiTheme.TextMain, TextAnchor.MiddleCenter, bold: true);
+                    UiKit.AnchorTop((RectTransform)lblTxt.transform, 156f, chipW - 10f, 30f);
+                    if (item.doublable) doublableRefs.Add((valTxt, item.amount));
+                }
+                boxInnerY += chipH + 16f;
+            }
+
+            // 额外明细 / Boss 进度 / 三星回合门槛（青玉浅色信息带，清晰克制）
+            var notes = new List<string>();
+            if (newPets.Count > 0)
+                notes.Add($"★ 收服新灵宠：{string.Join("、", newPets.ConvertAll(id => db.GetPet(id)?.Name ?? id))}");
+            for (int i = 0; i < extraLines.Count; i++) notes.Add(extraLines[i]);
+            if (isMainlineFirstClear && BossProgressHints.TryGetValue(_ctrl.Stage.Id, out string bossHint))
+                notes.Add($"◆ {bossHint}");
+            if (_ctx.Mode != "tower" && raw.Stars < 3 && _ctrl.Stage.StarTurnLimit > 0)
+                notes.Add($"提示：{_ctrl.Stage.StarTurnLimit} 回合内通关可获三星评价");
+
+            var noteCard = UiKit.CreateRoundedPanel("NoteBand", bbrt, UiTheme.Hex(0xE4EFEA), UiTheme.Hex(0x9BC7B8), 16, 1.8f);
+            var ncrt = UiKit.AnchorBottom((RectTransform)noteCard.transform, 16f, 768f, 110f);
+            string finalNotes = notes.Count > 0 ? string.Join("\n", notes) : "状态火热！继续征程挑战更高关卡吧！";
+            var noteTxt = UiKit.CreateText("Notes", ncrt, finalNotes, 24, UiTheme.TextTitle, TextAnchor.MiddleCenter, bold: true);
+            UiKit.Stretch((RectTransform)noteTxt.transform, 20f, 8f, 20f, 8f);
+
+            // 6. 底部三层清晰 CTA 区（碧玉双倍广告 > 鎏金主进关 > 玉瓷次操作，全部 >= 84px 触控）
+            int extraMult = Math.Max(1, db.Root.AdRewardMult - 1);
+            bool hasDoubleVal = (grantedCoins + grantedExp + grantedLingyu + grantedUniv + grantedTowerMarks) > 0;
+            if (!_adDoubled && hasDoubleVal && pd.AdRemainingToday("victory_double") > 0)
+            {
+                Button adBtn = null;
+                adBtn = UiKit.CreateButton("DoubleAdBtn", crt, $"看视频 · 奖励 ×{db.Root.AdRewardMult}（今日余 {pd.AdRemainingToday("victory_double")}）",
+                    UiTheme.Success, Color.white, 30, async () =>
+                {
+                    if (_adDoubled || _adBusy) return;
+                    _adBusy = true;
+                    try
+                    {
+                        var extra = new Dictionary<string, object> { ["stage_id"] = _ctrl.Stage.Id, ["mode"] = _ctx.Mode };
+                        bool ok = await PlatformService.ShowPlacementRewardedAdAsync("victory_double", extra);
+                        if (this == null || !gameObject.activeInHierarchy) return;
+                        if (!ok) { UiKit.ShowToast("广告未看完，未发放额外奖励"); return; }
+                        if (!pd.ConsumeAdUsage("victory_double")) { UiKit.ShowToast("今日翻倍次数已用完"); return; }
+                        _adDoubled = true;
+                        if (grantedCoins > 0) pd.AddCoins(grantedCoins * extraMult);
+                        if (grantedExp > 0) pd.AddExp(grantedExp * extraMult);
+                        if (grantedLingyu > 0) pd.AddLingyu(grantedLingyu * extraMult);
+                        if (grantedUniv > 0) pd.AddUniversalShards(grantedUniv * extraMult);
+                        if (grantedTowerMarks > 0) pd.AddTowerCoins(grantedTowerMarks * extraMult);
+                        AudioManager.PlayRewardGet();
+                        SceneFx.SpawnSparkBurst(bbrt, Vector2.zero, UiTheme.Gold, 18);
+                        StartCoroutine(RollUpDoubledRewardsRoutine(doublableRefs, db.Root.AdRewardMult));
+                        if (adBtn != null)
+                        {
+                            adBtn.interactable = false;
+                            var lbl = adBtn.GetComponentInChildren<Text>();
+                            if (lbl != null) lbl.text = $"奖励已翻倍 ×{db.Root.AdRewardMult} ✓";
+                        }
+                        if (noteTxt != null)
+                        {
+                            string baseNote = noteTxt.text;
+                            noteTxt.text = (string.IsNullOrEmpty(baseNote) ? "" : baseNote + "\n")
+                                + $"★ 广告翻倍已到账（总计 ×{db.Root.AdRewardMult}）";
+                        }
+                        UiKit.ShowToast($"奖励已翻倍 ×{db.Root.AdRewardMult}！");
+                    }
+                    finally
+                    {
+                        _adBusy = false;
+                    }
+                }, "images/ui/button/plate_success.png", true);
+                UiKit.AnchorBottom((RectTransform)adBtn.transform, 278f, 676f, 94f);
+            }
+
+            async void GoHomeWithOptionalInterstitial()
+            {
+                AudioManager.StopSettlementSting();
+                if (!_adDoubled && PlatformService.IsMinigame)
+                {
+                    await PlatformService.TryShowInterstitialAsync("victory_home");
+                    if (this == null || !gameObject.activeInHierarchy) return;
+                }
+                _router.OpenHome();
+            }
+
+            if (_ctx.Mode == "tower")
+            {
+                var contBtn = UiKit.CreateButton("TowerNext", crt, "继续下一层", UiTheme.Gold, Color.white, 34, () =>
+                {
+                    AudioManager.StopSettlementSting();
+                    _ctx.OnCustomFinish?.Invoke(true, (double)_ctrl.HeroHp / Math.Max(1, _ctrl.HeroMaxHp));
+                    if (_ctx.OnCustomFinish == null) _router.OpenTower();
+                }, "images/ui/button/plate_gold.png", true);
+                UiKit.AnchorBottom((RectTransform)contBtn.transform, 154f, 676f, 96f);
+
+                var homeBtn = CreateSettlementSecondaryButton("HomeBtn", crt, "返回主页", GoHomeWithOptionalInterstitial);
+                UiKit.AnchorBottom((RectTransform)homeBtn.transform, 42f, 676f, 84f);
+            }
+            else if (_ctx.Mode == "realm")
+            {
+                var backBtn = UiKit.CreateButton("RealmBack", crt, "返回秘境", UiTheme.Gold, Color.white, 34, () =>
+                {
+                    AudioManager.StopSettlementSting();
+                    _router.OpenSecretRealm();
+                }, "images/ui/button/plate_gold.png", true);
+                UiKit.AnchorBottom((RectTransform)backBtn.transform, 154f, 676f, 96f);
+
+                var homeBtn = CreateSettlementSecondaryButton("HomeBtn", crt, "返回主页", GoHomeWithOptionalInterstitial);
+                UiKit.AnchorBottom((RectTransform)homeBtn.transform, 42f, 676f, 84f);
+            }
+            else
+            {
+                StageDef nextStage = pd.IsEliteStageId(_ctrl.Stage.Id)
+                    ? pd.NextUnlockedEliteStage(_ctrl.Stage.Id)
+                    : db.NextMainlineStage(_ctrl.Stage.Id);
+                if (nextStage != null && !pd.IsEliteStageId(nextStage.Id) && !pd.IsUnlocked(nextStage)) nextStage = null;
+
+                if (nextStage != null)
+                {
+                    string nextMode = pd.IsEliteStageId(nextStage.Id) ? "elite" : "mainline";
+                    var nextBtn = UiKit.CreateButton("NextBtn", crt, "下一关", UiTheme.Gold, Color.white, 34, () =>
+                    {
+                        AudioManager.StopSettlementSting();
+                        _router.OpenTeam(nextStage.Id, new BattleLaunchContext { Mode = nextMode, StageId = nextStage.Id });
+                    }, "images/ui/button/plate_gold.png", true);
+                    UiKit.AnchorBottom((RectTransform)nextBtn.transform, 154f, 676f, 96f);
+                }
+
+                var retryBtn = CreateSettlementSecondaryButton("RetryBtn", crt, "再打一次", () =>
+                {
+                    int cost = StaminaService.StageStaminaCost(_ctrl.Stage, false, false, db);
+                    if (!pd.HasStamina(cost)) { _router.OpenOverlay(OverlayKind.Stamina, cost.ToString()); return; }
+                    AudioManager.StopSettlementSting();
+                    _router.OpenBattle(new BattleLaunchContext { Mode = _ctx.Mode, StageId = _ctrl.Stage.Id });
+                });
+                UiKit.AnchorBottom((RectTransform)retryBtn.transform, 42f, 326f, 84f, -175f);
+
+                var homeBtn = CreateSettlementSecondaryButton("HomeBtn", crt, "返回主页", GoHomeWithOptionalInterstitial);
+                UiKit.AnchorBottom((RectTransform)homeBtn.transform, 42f, 326f, 84f, 175f);
+            }
+        }
+
+        private static IEnumerator RollUpDoubledRewardsRoutine(List<(Text txt, int baseAmt)> items, int mult)
+        {
+            if (items == null || items.Count == 0) yield break;
+            float t = 0f;
+            const float dur = 0.55f;
+            while (t < dur)
+            {
+                t += Time.deltaTime;
+                float u = BattleEasings.OutQuad(Mathf.Clamp01(t / dur));
+                for (int i = 0; i < items.Count; i++)
+                {
+                    if (items[i].txt == null) continue;
+                    int cur = Mathf.RoundToInt(Mathf.Lerp(items[i].baseAmt, items[i].baseAmt * mult, u));
+                    items[i].txt.text = $"+{cur}";
+                    items[i].txt.color = UiTheme.TextPositive;
+                }
+                yield return null;
+            }
+            for (int i = 0; i < items.Count; i++)
+            {
+                if (items[i].txt == null) continue;
+                items[i].txt.text = $"+{items[i].baseAmt * mult}";
+            }
+        }
+
+        private void ShowDefeatResult()
+        {
+            var pd = PlayerData.Instance;
+            var db = BalanceDatabase.Instance;
+            long durationMs = Math.Max(0L, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - _battleStartMs);
+            int defeatExp = _ctrl.DefeatExpRefund();
+            _defeatCommitted = false;
+
+            int failStreak = StageFailStreaks.TryGetValue(_ctrl.Stage.Id, out int prevFails) ? prevFails + 1 : 1;
+            StageFailStreaks[_ctrl.Stage.Id] = failStreak;
+
+            void CommitDefeat(Action navigate)
+            {
+                AudioManager.StopSettlementSting();
+                if (!_defeatCommitted)
+                {
+                    _defeatCommitted = true;
+                    if (defeatExp > 0) pd.AddExp(defeatExp);
+                    if (_ctx.Mode == "tower") TowerService.FailTowerFloor();
+                    _ctrl.Finish(false);
+                    AnalyticsService.Instance.TrackLevelFail(_ctrl.Stage.Id, _ctrl.Stage.Name, durationMs, _ctrl.TurnsUsed, "defeat");
+                    _ = CloudSyncManager.Instance.FlushNowAsync("battle-defeat");
+                }
+                navigate?.Invoke();
+            }
+
+            AudioManager.PlayGameOverSting();
+
+            UiKit.ClearChildren(_resultRoot);
+            _resultRoot.gameObject.SetActive(true);
+
+            var scrim = UiKit.CreateImage("Scrim", _resultRoot, UiTheme.Hex(0x061016, 0.80f), raycast: true);
+            UiKit.Stretch((RectTransform)scrim.transform);
+
+            bool isMainlineMode = _ctx.Mode != "tower" && _ctx.Mode != "realm";
+            const float cardW = 900f;
+            float cardH = isMainlineMode ? 1096f : 920f;
+            var card = UiKit.CreateRoundedPanel("ResultCard", _resultRoot, UiTheme.PanelBg, UiTheme.PanelBorder, 30, 4.2f, raycast: true, doubleBorder: true);
+            var crt = UiKit.AnchorCenter((RectTransform)card.transform, 0f, -14f, cardW, cardH);
+            UiKit.AddShadow(card, new Color(0.03f, 0.08f, 0.11f, 0.62f), 0, -14);
+
+            // 1. 顶部玄青玉失利头栏 + 鎏金牌匾「虽败犹荣」+ 灵宠吉祥物 + 战报胶囊
+            const float headerH = 318f;
+            var headerBand = UiKit.CreateRoundedPanel("DefeatHeaderBand", crt, UiTheme.Hex(0x13242E), UiTheme.Hex(0xB89E6A), 26, 2.6f);
+            var hrt = UiKit.AnchorTop((RectTransform)headerBand.transform, 8f, cardW - 16f, headerH);
+
+            var plaque = UiKit.CreateNamePlaque("DefeatPlaque", crt, "虽败犹荣", plate: "modal", width: 600f, height: 140f, fontSize: 52);
+            UiKit.AnchorTop(plaque, -52f, 600f, 140f);
+
+            var mHalo = UiKit.CreateImage("MascotHalo", hrt, UiTheme.Hex(0x7AC4D8, 0.24f));
+            mHalo.sprite = UiSprites.SoftRadialAura();
+            UiKit.AnchorTop((RectTransform)mHalo.transform, 70f, 220f, 220f);
+
+            var mascot = UiKit.CreateSpriteImage("DefeatMascot", hrt, "subpackages/pkg-scene/images/ui/panel/battle_defeat_mascot.png", preserveAspect: true);
+            UiKit.AnchorTop((RectTransform)mascot.transform, 78f, 200f, 174f);
+
+            string expPart = defeatExp > 0 ? $"   ·   保底经验 +{defeatExp}" : "";
+            var statPill = UiKit.CreatePill("DefeatStatPill", hrt, UiTheme.Hex(0x0B1820, 0.94f), UiTheme.Hex(0xB89E6A, 0.58f), 1.8f);
+            var sprt = UiKit.AnchorBottom((RectTransform)statPill.transform, 14f, 740f, 44f);
+            var statTxt = UiKit.CreateText("StatText", sprt, $"战斗 {_ctrl.TurnsUsed} 回合   ·   最高 {_maxCombo} 连击{expPart}", 22, UiTheme.PlaqueGoldText, TextAnchor.MiddleCenter, bold: true);
+            UiKit.Stretch((RectTransform)statTxt.transform, 14f, 2f, 14f, 2f);
+
+            // 2. 宣白玉瓷战术克制提示卡（带左侧青玉饰条，高对比护眼）
+            string stageEl = BalanceDatabase.ElementName(_ctrl.Stage.Element);
+            string counterEl = BalanceDatabase.ElementName(db.CounterElementOf(_ctrl.Stage.Element));
+            double ctrMul = db.Root.Combat.CounterMultiplier;
+            bool offerTeam = isMainlineMode && failStreak >= 2;
+            string tip = _ctx.Mode == "tower"
+                ? $"本轮已中断 · 回塔消耗 1 次重置，从第 {TowerService.CheckpointFloorOf(pd.Raw.Tower.RunFloor)} 层满血重来"
+                : (_ctx.Mode == "realm"
+                    ? "秘境敌方属性集中，消除克制属性灵珠伤害大幅提升"
+                    : (offerTeam
+                        ? $"本关为【{stageEl}】属性，上阵【{counterEl}】系灵宠可造成 ×{ctrMul:0.##} 克制伤害"
+                        : $"战术提示：优先消除克制【{stageEl}】系的【{counterEl}】属性灵珠，伤害更高"));
+            string guideHead = offerTeam ? $"换上 {counterEl} 系灵宠再试一次" : "提升战力 · 轻松过关";
+
+            var tipBox = UiKit.CreateRoundedPanel("TipBox", crt, UiTheme.Hex(0xFAF8F1), UiTheme.PanelBorder, 20, 2.4f);
+            var tbrt = UiKit.AnchorTop((RectTransform)tipBox.transform, headerH + 28f, 816f, 152f);
+            var accentBar = UiKit.CreateImage("TipAccent", tbrt, UiTheme.JadeAccent);
+            UiKit.AnchorTopLeft((RectTransform)accentBar.transform, 16f, 22f, 8f, 108f);
+            var tipTag = UiKit.CreateText("TipTag", tbrt, "◆ 战局复盘建议", 23, UiTheme.TextTitle, TextAnchor.MiddleLeft, useTitleFont: true, bold: false);
+            UiKit.AnchorTopLeft((RectTransform)tipTag.transform, 42f, 18f, 360f, 34f);
+            var tipTxt = UiKit.CreateText("TipBody", tbrt, tip, 25, UiTheme.TextMain, TextAnchor.MiddleLeft, bold: true);
+            UiKit.AnchorTopLeft((RectTransform)tipTxt.transform, 42f, 56f, 746f, 80f);
+
+            // 3. 主线专属：Style A 战力提升快捷引导栏
+            if (isMainlineMode)
+            {
+                var guideBox = UiKit.CreateRoundedPanel("GrowthGuide", crt, UiTheme.RankRowBg, UiTheme.PanelBorder, 22, 2.2f);
+                var gbrt = UiKit.AnchorTop((RectTransform)guideBox.transform, headerH + 200f, 816f, 186f);
+                var gTitle = UiKit.CreateText("GuideHead", gbrt, $"◆ {guideHead} ◆", 25, UiTheme.TextTitle, TextAnchor.MiddleCenter, useTitleFont: true, bold: false);
+                UiKit.AnchorTop((RectTransform)gTitle.transform, 16f, 760f, 36f);
+
+                var shortcuts = new List<(string label, bool primary, Action onTap)>();
+                if (offerTeam)
+                {
+                    shortcuts.Add(("编队换宠", true, () =>
+                    {
+                        AnalyticsService.Instance.TrackTutorialStep("coach_team_pick", new Dictionary<string, object>
+                        {
+                            ["level_name"] = _ctrl.Stage.Id,
+                            ["fails"] = failStreak,
+                        });
+                        CommitDefeat(() => _router.OpenTeam(_ctrl.Stage.Id, _ctx));
+                    }));
+                }
+                shortcuts.Add(("去召唤", false, () => CommitDefeat(() => _router.OpenGacha())));
+                shortcuts.Add(("灵宠养成", false, () => CommitDefeat(() => _router.OpenCodex())));
+                shortcuts.Add(("去商店", false, () => CommitDefeat(() => _router.OpenShop("shard"))));
+
+                int cnt = shortcuts.Count;
+                float gap = 16f;
+                float bw = (768f - gap * (cnt - 1)) / cnt;
+                float sx = (816f - (bw * cnt + gap * (cnt - 1))) * 0.5f;
+                for (int i = 0; i < cnt; i++)
+                {
+                    var sc = shortcuts[i];
+                    var sbtn = sc.primary
+                        ? UiKit.CreateButton($"Guide_{i}", gbrt, sc.label, UiTheme.Gold, Color.white, 26, sc.onTap, "images/ui/button/plate_gold.png", useTitleFont: true, addLabelOutline: true)
+                        : CreateSettlementSecondaryButton($"Guide_{i}", gbrt, sc.label, sc.onTap, accentJade: true);
+                    UiKit.AnchorTopLeft((RectTransform)sbtn.transform, sx + i * (bw + gap), 70f, bw, 88f);
+                }
+            }
+
+            // 4. 碧玉复活 CTA + 底部对称按钮组
+            if (!_adRevived && pd.AdRemainingToday("battle_revive") > 0)
+            {
+                var revBtn = UiKit.CreateButton("ReviveAdBtn", crt, $"看视频复活 · 恢复 50% 生命（余 {pd.AdRemainingToday("battle_revive")}）",
+                    UiTheme.Success, Color.white, 30, async () =>
+                {
+                    if (_adBusy) return;
+                    _adBusy = true;
+                    try
+                    {
+                        var extra = new Dictionary<string, object> { ["stage_id"] = _ctrl.Stage.Id, ["mode"] = _ctx.Mode };
+                        bool ok = await PlatformService.ShowPlacementRewardedAdAsync("battle_revive", extra);
+                        if (this == null || !gameObject.activeInHierarchy) return;
+                        if (!ok) { UiKit.ShowToast("广告未看完，无法复活"); return; }
+                        if (!pd.ConsumeAdUsage("battle_revive")) { UiKit.ShowToast("今日复活次数已用完"); return; }
+                        AudioManager.StopSettlementSting();
+                        _adRevived = true;
+                        _ctrl.ReviveHeroHalf();
+                        _resultRoot.gameObject.SetActive(false);
+                        _resultOpen = false;
+                        _busy = false;
+                        _hud.SnapHpBarsToModel();
+                        _petBar.RefreshSkills();
+                        UiKit.ShowToast("已复活，继续战斗！");
+                    }
+                    finally
+                    {
+                        _adBusy = false;
+                    }
+                }, "images/ui/button/plate_success.png", true);
+                UiKit.AnchorBottom((RectTransform)revBtn.transform, 172f, 676f, 96f);
+            }
+
+            string leftLabel = _ctx.Mode == "tower" ? "返回通天塔" : (_ctx.Mode == "realm" ? "返回秘境" : "重新挑战");
+            Action onLeftTap = () =>
+            {
+                if (isMainlineMode)
+                {
+                    int cost = StaminaService.StageStaminaCost(_ctrl.Stage, false, false, db);
+                    if (!pd.HasStamina(cost)) { _router.OpenOverlay(OverlayKind.Stamina, cost.ToString()); return; }
+                }
+                CommitDefeat(() =>
+                {
+                    if (_ctx.Mode == "tower") _router.OpenTower();
+                    else if (_ctx.Mode == "realm") _router.OpenSecretRealm();
+                    else _router.OpenBattle(new BattleLaunchContext { Mode = _ctx.Mode, StageId = _ctrl.Stage.Id });
+                });
+            };
+
+            if (isMainlineMode)
+            {
+                var leftBtn = CreateSettlementSecondaryButton("LeftBtn", crt, leftLabel, onLeftTap);
+                UiKit.AnchorBottom((RectTransform)leftBtn.transform, 46f, 250f, 88f, -274f);
+
+                var teamBtn = UiKit.CreateButton("TeamBtn", crt, "换队克制", UiTheme.Gold, Color.white, 30, () =>
+                {
+                    AnalyticsService.Instance.TrackTutorialStep("coach_team_pick", new Dictionary<string, object>
+                    {
+                        ["level_name"] = _ctrl.Stage.Id,
+                        ["fails"] = failStreak,
+                    });
+                    CommitDefeat(() => _router.OpenTeam(_ctrl.Stage.Id, _ctx));
+                }, "images/ui/button/plate_gold.png", true);
+                UiKit.AnchorBottom((RectTransform)teamBtn.transform, 46f, 260f, 92f, 0f);
+
+                var homeBtn = CreateSettlementSecondaryButton("HomeBtn", crt, "返回主页", () => CommitDefeat(() => _router.OpenHome()));
+                UiKit.AnchorBottom((RectTransform)homeBtn.transform, 46f, 250f, 88f, 274f);
+            }
+            else
+            {
+                var leftBtn = CreateSettlementSecondaryButton("LeftBtn", crt, leftLabel, onLeftTap, accentJade: true);
+                UiKit.AnchorBottom((RectTransform)leftBtn.transform, 46f, 344f, 88f, -186f);
+
+                var homeBtn = CreateSettlementSecondaryButton("HomeBtn", crt, "返回主页", () => CommitDefeat(() => _router.OpenHome()));
+                UiKit.AnchorBottom((RectTransform)homeBtn.transform, 46f, 344f, 88f, 186f);
+            }
+        }
+
+        private void ExitBattle()
+        {
+            AudioManager.StopSettlementSting();
+            if (_ctx.Mode == "tower") _router.OpenTower();
+            else if (_ctx.Mode == "realm") _router.OpenSecretRealm();
+            else _router.OpenHome();
+        }
+
+        // ════════════ 自动化实机 GPU 审美巡检辅助（全队护盾受击/增益/怪物显性表情 & 血条加血涌升） ════════════
+
+        public void PrepareAuditShieldBuffDebuffShowcase()
+        {
+            if (_ctrl == null || _hud == null) return;
+            _fx?.ClearAllFloats();
+            _ctrl.Statuses.Add(new StatusInstance { Id = "audit_sh", Kind = "shield", Owner = "team", Value = Mathf.RoundToInt(_ctrl.HeroMaxHp * 0.55f), TurnsLeft = 3, Stack = "replace" });
+            _ctrl.Statuses.Add(new StatusInstance { Id = "audit_atk", Kind = "teamDamageBuff", Owner = "team", Value = 1.45, TurnsLeft = 2, Stack = "replace" });
+            _ctrl.Statuses.Add(new StatusInstance { Id = "audit_crit", Kind = "guaranteedCrit", Owner = "team", Value = 1.0, TurnsLeft = 2, Stack = "replace" });
+            _ctrl.Statuses.Add(new StatusInstance { Id = "audit_stun", Kind = "stun", Owner = "enemy", Value = 1.0, TurnsLeft = 1, Stack = "replace" });
+            _ctrl.Statuses.Add(new StatusInstance { Id = "audit_def", Kind = "enemyDefenseBreak", Owner = "enemy", Value = 0.40, TurnsLeft = 3, Stack = "replace" });
+            _ctrl.Statuses.Add(new StatusInstance { Id = "audit_dot", Kind = "dot", Owner = "enemy", Value = 180, TurnsLeft = 2, Stack = "replace" });
+            _hud.RefreshHeroHp(snap: true);
+            _hud.RefreshStatusIcons();
+            // 同步触发一次迎敌面受击六角涟漪 + 护盾格挡飘字，在实机帧中直观验证「打在护盾外壁」效果！
+            _arenaStage?.TriggerTeamShieldHit(420, broken: false, _fx);
+            Vector2 shPt = _arenaStage != null ? _arenaStage.GetTeamShieldImpactPos750() : new Vector2(302f, 220f);
+            _fx?.SpawnHeroHitFloat("盾挡 -420", shPt.x, shPt.y - 24f, shield: true);
+        }
+
+        public void PrepareAuditHealBarShowcase()
+        {
+            if (_ctrl == null || _hud == null) return;
+            _fx?.ClearAllFloats();
+            _ctrl.Statuses.ClearOwner("team");
+            _ctrl.Statuses.ClearOwner("enemy");
+            int halfHp = Mathf.Max(1, Mathf.RoundToInt(_ctrl.HeroMaxHp * 0.52f));
+            _ctrl.SetCarryHeroHp(halfHp);
+            _hud.RefreshHeroHp(snap: true);
+            _hud.RefreshStatusIcons();
+            int healAmt = Mathf.Max(120, Mathf.RoundToInt(_ctrl.HeroMaxHp * 0.32f));
+            _ctrl.ApplyHeal(healAmt);
+            _hud.PlayHeroHealFx(healAmt, _fx);
+        }
+    }
+}

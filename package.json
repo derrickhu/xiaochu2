@@ -1,6 +1,6 @@
 {
   "name": "xiaochu2",
-  "version": "0.1.0",
+  "version": "2.13.0",
   "tapVersion": "1.2.17",
   "type": "module",
   "description": "灵宠消消塔 2 - 转珠消除+灵宠养成小游戏（微信/抖音/Tap/华为快游戏/快手）",
@@ -29,7 +29,17 @@
     "balance:dashboard:stop": "./tools/balance-dashboard/start.sh stop",
     "balance:dashboard:status": "./tools/balance-dashboard/start.sh status",
     "balance:dashboard:install": "./tools/balance-dashboard/start.sh install",
-    "cdn:repair-manifest": "node scripts/repair_cdn_manifest.mjs"
+    "cdn:repair-manifest": "node scripts/repair_cdn_manifest.mjs",
+    "unity:export-balance": "node scripts/export-unity-balance.mjs",
+    "unity:sync-assets": "node scripts/sync-unity-assets.mjs",
+    "unity:sync-assets:all": "node scripts/sync-unity-assets.mjs --all",
+    "unity:prepare": "npm run unity:export-balance && npm run unity:sync-assets",
+    "unity:rebuild-fonts": "python3 tools/subset_ui_fonts.py && npm run unity:sync-assets",
+    "unity:upload-wx-cdn": "node scripts/upload-unity-wx-cdn.mjs",
+    "unity:upload-wx-cdn:dry": "node scripts/upload-unity-wx-cdn.mjs --dry-run",
+    "unity:release-wx": "node scripts/release-unity-wx.mjs",
+    "unity:verify": "node scripts/verify-unity-csharp.mjs",
+    "unity:audit-ui": "node scripts/run-unity-ui-audit.mjs"
   },
   "dependencies": {
     "@gp/analytics-sdk": "file:../game-analysis/packages/analytics-sdk",

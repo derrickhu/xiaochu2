@@ -1,0 +1,19 @@
+{
+  "name": "PetTower.Editor",
+  "rootNamespace": "PetTower.Editor",
+  "references": [
+    "PetTower.Runtime",
+    "UnityEngine.UI"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

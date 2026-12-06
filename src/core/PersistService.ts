@@ -169,6 +169,28 @@ class PersistServiceClass {
     });
   }
 
+  clearAllLocalForGmWipe(extraKeys: readonly string[] = []): void {
+    this.withSuppressedDirtyTracking(() => {
+      for (const key of CLOUD_SYNC_ALLOWLIST) {
+        Platform.removeStorageSync(key);
+      }
+      Platform.removeStorageSync(LEGACY_SAVE_KEY);
+      for (const key of extraKeys) {
+        if (key) Platform.removeStorageSync(key);
+      }
+      Platform.removeStorageSync(CLOUD_SYNC_META_KEY);
+    });
+  }
+
+  resetCloudBaselineClean(): void {
+    this.writeMeta({
+      updatedAt: 0,
+      dirty: false,
+      lastSyncAt: Date.now(),
+      remoteUpdatedAt: 0,
+    });
+  }
+
   exportCloudSnapshot(): PersistSnapshot {
     const meta = this.getCloudSyncMeta();
     const payload: Record<string, string> = {};

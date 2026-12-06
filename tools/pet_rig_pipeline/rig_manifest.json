@@ -1,0 +1,1082 @@
+{
+  "pet_metal": {
+    "archetype": "MeleeCharge",
+    "element": "metal",
+    "facingRight": true,
+    "sourceSize": [
+      512,
+      512
+    ],
+    "groundY": 472.0,
+    "torso_pivot_px": [
+      248.0,
+      344.0
+    ],
+    "eyelidRgb": [
+      183,
+      170,
+      154
+    ],
+    "eyesRelHeadPx": [
+      [
+        48.0,
+        24.0,
+        24.0,
+        18.0
+      ]
+    ],
+    "parts": {
+      "tail": {
+        "artPath": "images/rigs/pet_metal/tail.png",
+        "parent": "torso",
+        "order": 10,
+        "pivot": [
+          0.8452,
+          0.1895
+        ],
+        "sizePx": [
+          84,
+          95
+        ],
+        "offsetPx": [
+          -146.0,
+          -10.0
+        ],
+        "master_pivot_px": [
+          102.0,
+          354.0
+        ]
+      },
+      "arm_back": {
+        "artPath": "images/rigs/pet_metal/arm_back.png",
+        "parent": "torso",
+        "order": 15,
+        "pivot": [
+          0.1328,
+          0.8673
+        ],
+        "sizePx": [
+          128,
+          98
+        ],
+        "offsetPx": [
+          120.0,
+          40.0
+        ],
+        "master_pivot_px": [
+          368.0,
+          304.0
+        ]
+      },
+      "leg_back": {
+        "artPath": "images/rigs/pet_metal/leg_back.png",
+        "parent": "root",
+        "order": 20,
+        "pivot": [
+          0.7547,
+          0.8456
+        ],
+        "sizePx": [
+          159,
+          136
+        ],
+        "offsetPx": [
+          -60.0,
+          96.0
+        ],
+        "master_pivot_px": [
+          196.0,
+          376.0
+        ]
+      },
+      "leg_front": {
+        "artPath": "images/rigs/pet_metal/leg_front.png",
+        "parent": "root",
+        "order": 24,
+        "pivot": [
+          0.2906,
+          0.7969
+        ],
+        "sizePx": [
+          117,
+          128
+        ],
+        "offsetPx": [
+          52.0,
+          96.0
+        ],
+        "master_pivot_px": [
+          308.0,
+          376.0
+        ]
+      },
+      "head": {
+        "artPath": "images/rigs/pet_metal/head.png",
+        "parent": "torso",
+        "order": 40,
+        "pivot": [
+          0.2339,
+          0.3676
+        ],
+        "sizePx": [
+          248,
+          272
+        ],
+        "offsetPx": [
+          44.0,
+          132.0
+        ],
+        "master_pivot_px": [
+          292.0,
+          212.0
+        ]
+      },
+      "arm_front": {
+        "artPath": "images/rigs/pet_metal/arm_front.png",
+        "parent": "torso",
+        "order": 50,
+        "pivot": [
+          0.7673,
+          0.5821
+        ],
+        "sizePx": [
+          159,
+          280
+        ],
+        "offsetPx": [
+          -56.0,
+          120.0
+        ],
+        "master_pivot_px": [
+          192.0,
+          224.0
+        ]
+      },
+      "torso": {
+        "artPath": "images/rigs/pet_metal/torso.png",
+        "parent": "root",
+        "order": 30,
+        "pivot": [
+          0.3721,
+          0.3403
+        ],
+        "sizePx": [
+          215,
+          335
+        ],
+        "offsetPx": [
+          -8.0,
+          128.0
+        ],
+        "master_pivot_px": [
+          248.0,
+          344.0
+        ]
+      }
+    }
+  },
+  "pet_wood": {
+    "archetype": "BowVolley",
+    "element": "wood",
+    "facingRight": true,
+    "sourceSize": [
+      512,
+      512
+    ],
+    "groundY": 480.0,
+    "torso_pivot_px": [
+      258.0,
+      344.0
+    ],
+    "eyelidRgb": [
+      190,
+      208,
+      98
+    ],
+    "eyesRelHeadPx": [
+      [
+        -16.0,
+        50.0,
+        26.0,
+        24.0
+      ],
+      [
+        50.0,
+        52.0,
+        22.0,
+        22.0
+      ]
+    ],
+    "parts": {
+      "tail": {
+        "artPath": "images/rigs/pet_wood/tail.png",
+        "parent": "torso",
+        "order": 10,
+        "pivot": [
+          0.9067,
+          0.2584
+        ],
+        "sizePx": [
+          150,
+          178
+        ],
+        "offsetPx": [
+          -92.0,
+          2.0
+        ],
+        "master_pivot_px": [
+          166.0,
+          342.0
+        ]
+      },
+      "leg_back": {
+        "artPath": "images/rigs/pet_wood/leg_back.png",
+        "parent": "root",
+        "order": 20,
+        "pivot": [
+          0.6565,
+          0.8438
+        ],
+        "sizePx": [
+          131,
+          128
+        ],
+        "offsetPx": [
+          -42.0,
+          112.0
+        ],
+        "master_pivot_px": [
+          214.0,
+          368.0
+        ]
+      },
+      "leg_front": {
+        "artPath": "images/rigs/pet_wood/leg_front.png",
+        "parent": "root",
+        "order": 25,
+        "pivot": [
+          0.314,
+          0.8611
+        ],
+        "sizePx": [
+          121,
+          144
+        ],
+        "offsetPx": [
+          42.0,
+          112.0
+        ],
+        "master_pivot_px": [
+          298.0,
+          368.0
+        ]
+      },
+      "head": {
+        "artPath": "images/rigs/pet_wood/head.png",
+        "parent": "torso",
+        "order": 38,
+        "pivot": [
+          0.6502,
+          0.06
+        ],
+        "sizePx": [
+          243,
+          200
+        ],
+        "offsetPx": [
+          4.0,
+          112.0
+        ],
+        "master_pivot_px": [
+          262.0,
+          232.0
+        ]
+      },
+      "arm_bow": {
+        "artPath": "images/rigs/pet_wood/arm_bow.png",
+        "parent": "torso",
+        "order": 44,
+        "pivot": [
+          0.2479,
+          0.4187
+        ],
+        "sizePx": [
+          234,
+          375
+        ],
+        "offsetPx": [
+          48.0,
+          78.0
+        ],
+        "master_pivot_px": [
+          306.0,
+          266.0
+        ]
+      },
+      "arm_draw": {
+        "artPath": "images/rigs/pet_wood/arm_draw.png",
+        "parent": "torso",
+        "order": 52,
+        "pivot": [
+          0.5512,
+          0.3793
+        ],
+        "sizePx": [
+          127,
+          87
+        ],
+        "offsetPx": [
+          -42.0,
+          76.0
+        ],
+        "master_pivot_px": [
+          216.0,
+          268.0
+        ]
+      },
+      "torso": {
+        "artPath": "images/rigs/pet_wood/torso.png",
+        "parent": "root",
+        "order": 30,
+        "pivot": [
+          0.5193,
+          0.4332
+        ],
+        "sizePx": [
+          181,
+          187
+        ],
+        "offsetPx": [
+          2.0,
+          136.0
+        ],
+        "master_pivot_px": [
+          258.0,
+          344.0
+        ]
+      }
+    }
+  },
+  "pet_water": {
+    "archetype": "DragonBreath",
+    "element": "water",
+    "facingRight": true,
+    "sourceSize": [
+      512,
+      512
+    ],
+    "groundY": 484.0,
+    "torso_pivot_px": [
+      262.0,
+      314.0
+    ],
+    "eyelidRgb": [
+      99,
+      232,
+      249
+    ],
+    "eyesRelHeadPx": [
+      [
+        16.0,
+        32.0,
+        26.0,
+        24.0
+      ]
+    ],
+    "parts": {
+      "wing_far": {
+        "artPath": "images/rigs/pet_water/wing_far.png",
+        "parent": "torso",
+        "order": 10,
+        "pivot": [
+          0.0752,
+          0.3054
+        ],
+        "sizePx": [
+          133,
+          167
+        ],
+        "offsetPx": [
+          98.0,
+          98.0
+        ],
+        "master_pivot_px": [
+          360.0,
+          216.0
+        ]
+      },
+      "tail": {
+        "artPath": "images/rigs/pet_water/tail.png",
+        "parent": "torso",
+        "order": 15,
+        "pivot": [
+          0.8125,
+          0.7366
+        ],
+        "sizePx": [
+          96,
+          186
+        ],
+        "offsetPx": [
+          -54.0,
+          -42.0
+        ],
+        "master_pivot_px": [
+          208.0,
+          356.0
+        ]
+      },
+      "arm_front": {
+        "artPath": "images/rigs/pet_water/arm_front.png",
+        "parent": "torso",
+        "order": 22,
+        "pivot": [
+          0.2022,
+          0.6296
+        ],
+        "sizePx": [
+          89,
+          81
+        ],
+        "offsetPx": [
+          52.0,
+          6.0
+        ],
+        "master_pivot_px": [
+          314.0,
+          308.0
+        ]
+      },
+      "leg_front": {
+        "artPath": "images/rigs/pet_water/leg_front.png",
+        "parent": "torso",
+        "order": 26,
+        "pivot": [
+          0.4922,
+          0.8033
+        ],
+        "sizePx": [
+          128,
+          122
+        ],
+        "offsetPx": [
+          0.0,
+          -54.0
+        ],
+        "master_pivot_px": [
+          262.0,
+          368.0
+        ]
+      },
+      "head": {
+        "artPath": "images/rigs/pet_water/head.png",
+        "parent": "torso",
+        "order": 42,
+        "pivot": [
+          0.4403,
+          0.2341
+        ],
+        "sizePx": [
+          159,
+          205
+        ],
+        "offsetPx": [
+          28.0,
+          68.0
+        ],
+        "master_pivot_px": [
+          290.0,
+          246.0
+        ]
+      },
+      "wing_near": {
+        "artPath": "images/rigs/pet_water/wing_near.png",
+        "parent": "torso",
+        "order": 50,
+        "pivot": [
+          0.8904,
+          0.2456
+        ],
+        "sizePx": [
+          228,
+          228
+        ],
+        "offsetPx": [
+          -30.0,
+          48.0
+        ],
+        "master_pivot_px": [
+          232.0,
+          266.0
+        ]
+      },
+      "torso": {
+        "artPath": "images/rigs/pet_water/torso.png",
+        "parent": "root",
+        "order": 30,
+        "pivot": [
+          0.4336,
+          0.5625
+        ],
+        "sizePx": [
+          143,
+          176
+        ],
+        "offsetPx": [
+          6.0,
+          170.0
+        ],
+        "master_pivot_px": [
+          262.0,
+          314.0
+        ]
+      }
+    }
+  },
+  "pet_fire": {
+    "archetype": "FireStormCast",
+    "element": "fire",
+    "facingRight": true,
+    "sourceSize": [
+      512,
+      512
+    ],
+    "groundY": 486.0,
+    "torso_pivot_px": [
+      292.0,
+      352.0
+    ],
+    "eyelidRgb": [
+      251,
+      178,
+      58
+    ],
+    "eyesRelHeadPx": [
+      [
+        -6.0,
+        46.0,
+        28.0,
+        22.0
+      ],
+      [
+        64.0,
+        52.0,
+        20.0,
+        20.0
+      ]
+    ],
+    "parts": {
+      "scarf_back": {
+        "artPath": "images/rigs/pet_fire/scarf_back.png",
+        "parent": "torso",
+        "order": 8,
+        "pivot": [
+          0.9171,
+          0.1475
+        ],
+        "sizePx": [
+          205,
+          122
+        ],
+        "offsetPx": [
+          -36.0,
+          98.0
+        ],
+        "master_pivot_px": [
+          256.0,
+          254.0
+        ]
+      },
+      "tail": {
+        "artPath": "images/rigs/pet_fire/tail.png",
+        "parent": "torso",
+        "order": 12,
+        "pivot": [
+          0.9139,
+          0.2489
+        ],
+        "sizePx": [
+          209,
+          233
+        ],
+        "offsetPx": [
+          -56.0,
+          -26.0
+        ],
+        "master_pivot_px": [
+          236.0,
+          378.0
+        ]
+      },
+      "arm_front": {
+        "artPath": "images/rigs/pet_fire/arm_front.png",
+        "parent": "torso",
+        "order": 18,
+        "pivot": [
+          0.1462,
+          0.1957
+        ],
+        "sizePx": [
+          130,
+          92
+        ],
+        "offsetPx": [
+          64.0,
+          82.0
+        ],
+        "master_pivot_px": [
+          356.0,
+          270.0
+        ]
+      },
+      "leg_back": {
+        "artPath": "images/rigs/pet_fire/leg_back.png",
+        "parent": "root",
+        "order": 22,
+        "pivot": [
+          0.6277,
+          0.8456
+        ],
+        "sizePx": [
+          94,
+          136
+        ],
+        "offsetPx": [
+          12.0,
+          108.0
+        ],
+        "master_pivot_px": [
+          268.0,
+          378.0
+        ]
+      },
+      "leg_front": {
+        "artPath": "images/rigs/pet_fire/leg_front.png",
+        "parent": "root",
+        "order": 26,
+        "pivot": [
+          0.3366,
+          0.7624
+        ],
+        "sizePx": [
+          101,
+          101
+        ],
+        "offsetPx": [
+          68.0,
+          118.0
+        ],
+        "master_pivot_px": [
+          324.0,
+          368.0
+        ]
+      },
+      "head": {
+        "artPath": "images/rigs/pet_fire/head.png",
+        "parent": "torso",
+        "order": 42,
+        "pivot": [
+          0.473,
+          0.1067
+        ],
+        "sizePx": [
+          222,
+          225
+        ],
+        "offsetPx": [
+          12.0,
+          112.0
+        ],
+        "master_pivot_px": [
+          304.0,
+          240.0
+        ]
+      },
+      "scarf_front": {
+        "artPath": "images/rigs/pet_fire/scarf_front.png",
+        "parent": "torso",
+        "order": 48,
+        "pivot": [
+          0.121,
+          0.8058
+        ],
+        "sizePx": [
+          124,
+          139
+        ],
+        "offsetPx": [
+          60.0,
+          66.0
+        ],
+        "master_pivot_px": [
+          352.0,
+          286.0
+        ]
+      },
+      "torso": {
+        "artPath": "images/rigs/pet_fire/torso.png",
+        "parent": "root",
+        "order": 30,
+        "pivot": [
+          0.5193,
+          0.3495
+        ],
+        "sizePx": [
+          181,
+          186
+        ],
+        "offsetPx": [
+          36.0,
+          134.0
+        ],
+        "master_pivot_px": [
+          292.0,
+          352.0
+        ]
+      }
+    }
+  },
+  "pet_earth": {
+    "archetype": "EarthTwinSlam",
+    "element": "earth",
+    "facingRight": true,
+    "sourceSize": [
+      512,
+      512
+    ],
+    "groundY": 486.0,
+    "torso_pivot_px": [
+      276.0,
+      348.0
+    ],
+    "eyelidRgb": [
+      186,
+      212,
+      152
+    ],
+    "eyesRelHeadPx": [
+      [
+        -18.0,
+        56.0,
+        22.0,
+        16.0
+      ],
+      [
+        38.0,
+        56.0,
+        20.0,
+        16.0
+      ]
+    ],
+    "parts": {
+      "leg_back": {
+        "artPath": "images/rigs/pet_earth/leg_back.png",
+        "parent": "root",
+        "order": 20,
+        "pivot": [
+          0.6385,
+          0.8286
+        ],
+        "sizePx": [
+          130,
+          140
+        ],
+        "offsetPx": [
+          -52.0,
+          110.0
+        ],
+        "master_pivot_px": [
+          204.0,
+          376.0
+        ]
+      },
+      "leg_front": {
+        "artPath": "images/rigs/pet_earth/leg_front.png",
+        "parent": "root",
+        "order": 24,
+        "pivot": [
+          0.4078,
+          0.814
+        ],
+        "sizePx": [
+          103,
+          129
+        ],
+        "offsetPx": [
+          68.0,
+          110.0
+        ],
+        "master_pivot_px": [
+          324.0,
+          376.0
+        ]
+      },
+      "head": {
+        "artPath": "images/rigs/pet_earth/head.png",
+        "parent": "torso",
+        "order": 38,
+        "pivot": [
+          0.5235,
+          0.1761
+        ],
+        "sizePx": [
+          170,
+          159
+        ],
+        "offsetPx": [
+          0.0,
+          124.0
+        ],
+        "master_pivot_px": [
+          276.0,
+          224.0
+        ]
+      },
+      "arm_back": {
+        "artPath": "images/rigs/pet_earth/arm_back.png",
+        "parent": "torso",
+        "order": 46,
+        "pivot": [
+          0.8385,
+          0.2607
+        ],
+        "sizePx": [
+          192,
+          257
+        ],
+        "offsetPx": [
+          -86.0,
+          80.0
+        ],
+        "master_pivot_px": [
+          190.0,
+          268.0
+        ]
+      },
+      "arm_front": {
+        "artPath": "images/rigs/pet_earth/arm_front.png",
+        "parent": "torso",
+        "order": 48,
+        "pivot": [
+          0.1849,
+          0.1518
+        ],
+        "sizePx": [
+          146,
+          191
+        ],
+        "offsetPx": [
+          88.0,
+          66.0
+        ],
+        "master_pivot_px": [
+          364.0,
+          282.0
+        ]
+      },
+      "torso": {
+        "artPath": "images/rigs/pet_earth/torso.png",
+        "parent": "root",
+        "order": 30,
+        "pivot": [
+          0.4949,
+          0.3209
+        ],
+        "sizePx": [
+          198,
+          215
+        ],
+        "offsetPx": [
+          20.0,
+          138.0
+        ],
+        "master_pivot_px": [
+          276.0,
+          348.0
+        ]
+      }
+    }
+  },
+  "boss_main": {
+    "archetype": "BossClubSlam",
+    "element": "wood",
+    "facingRight": false,
+    "sourceSize": [
+      512,
+      512
+    ],
+    "groundY": 492.0,
+    "torso_pivot_px": [
+      278.0,
+      358.0
+    ],
+    "eyelidRgb": [
+      242,
+      178,
+      126
+    ],
+    "eyesRelHeadPx": [
+      [
+        -36.0,
+        48.0,
+        22.0,
+        14.0
+      ],
+      [
+        18.0,
+        48.0,
+        22.0,
+        14.0
+      ]
+    ],
+    "parts": {
+      "leg_front": {
+        "artPath": "images/rigs/boss_main/leg_front.png",
+        "parent": "root",
+        "order": 20,
+        "pivot": [
+          0.5607,
+          0.8021
+        ],
+        "sizePx": [
+          107,
+          96
+        ],
+        "offsetPx": [
+          -36.0,
+          84.0
+        ],
+        "master_pivot_px": [
+          220.0,
+          408.0
+        ]
+      },
+      "leg_back": {
+        "artPath": "images/rigs/boss_main/leg_back.png",
+        "parent": "root",
+        "order": 24,
+        "pivot": [
+          0.4615,
+          0.819
+        ],
+        "sizePx": [
+          104,
+          105
+        ],
+        "offsetPx": [
+          90.0,
+          84.0
+        ],
+        "master_pivot_px": [
+          346.0,
+          408.0
+        ]
+      },
+      "head": {
+        "artPath": "images/rigs/boss_main/head.png",
+        "parent": "torso",
+        "order": 40,
+        "pivot": [
+          0.4813,
+          0.1401
+        ],
+        "sizePx": [
+          187,
+          207
+        ],
+        "offsetPx": [
+          -8.0,
+          112.0
+        ],
+        "master_pivot_px": [
+          270.0,
+          246.0
+        ]
+      },
+      "arm_front": {
+        "artPath": "images/rigs/boss_main/arm_front.png",
+        "parent": "torso",
+        "order": 50,
+        "pivot": [
+          0.8125,
+          0.3472
+        ],
+        "sizePx": [
+          128,
+          144
+        ],
+        "offsetPx": [
+          -86.0,
+          94.0
+        ],
+        "master_pivot_px": [
+          192.0,
+          264.0
+        ]
+      },
+      "club": {
+        "artPath": "images/rigs/boss_main/club.png",
+        "parent": "arm_front",
+        "order": 36,
+        "pivot": [
+          0.2588,
+          0.279
+        ],
+        "sizePx": [
+          255,
+          233
+        ],
+        "offsetPx": [
+          -66.0,
+          58.0
+        ],
+        "master_pivot_px": [
+          126.0,
+          206.0
+        ]
+      },
+      "arm_back": {
+        "artPath": "images/rigs/boss_main/arm_back.png",
+        "parent": "torso",
+        "order": 45,
+        "pivot": [
+          0.1901,
+          0.6316
+        ],
+        "sizePx": [
+          142,
+          228
+        ],
+        "offsetPx": [
+          58.0,
+          102.0
+        ],
+        "master_pivot_px": [
+          336.0,
+          256.0
+        ]
+      },
+      "torso": {
+        "artPath": "images/rigs/boss_main/torso.png",
+        "parent": "root",
+        "order": 30,
+        "pivot": [
+          0.516,
+          0.3761
+        ],
+        "sizePx": [
+          219,
+          226
+        ],
+        "offsetPx": [
+          22.0,
+          134.0
+        ],
+        "master_pivot_px": [
+          278.0,
+          358.0
+        ]
+      }
+    }
+  }
+}

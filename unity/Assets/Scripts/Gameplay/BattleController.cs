@@ -1,0 +1,1031 @@
+using System;
+using System.Collections.Generic;
+using PetTower.Data;
+
+namespace PetTower.Gameplay
+{
+    public enum BattleState
+    {
+        PlayerTurn,
+        Resolving,
+        PetAttack,
+        EnemyTurn,
+        Victory,
+        Defeat,
+    }
+
+    public sealed class TeamPetUnit
+    {
+        public PetDef Def;
+        public int Level;
+        public int Star;
+        public SkillDef Skill;
+        public int Atk;
+        public double CritRate;
+        public double CritDamage;
+        public int ChargeMax;
+        public int Charge;
+    }
+
+    public sealed class EnemyChargeState
+    {
+        public double Mult;
+        public string SkillId;
+        public string ReleaseVfx;
+    }
+
+    public sealed class EnemyUnit
+    {
+        public EnemyDef Def;
+        public int MaxHp;
+        public int Hp;
+        public int Atk;
+        public int DefVal;
+        public int BaseAtk;
+        public int AttackCountdown;
+        public int AttackInterval;
+        public List<string> SkillIds = new List<string>();
+        public List<int> SkillCds = new List<int>();
+        public int SkillRotation;
+        public int PhaseIndex;
+        public EnemyChargeState Charging;
+        public double DmgReduction;
+        public int DmgReductionTurns;
+    }
+
+    public sealed class PetAttackEvent
+    {
+        public int PetIndex;
+        public string Element;
+        public int Damage;
+        public bool IsCrit;
+        public int Counter; // 1 | 0 | -1
+        public bool Voided;
+        public bool Pierced;
+    }
+
+    public sealed class TurnResolution
+    {
+        public int Combo;
+        public double ComboMul;
+        public List<PetAttackEvent> Attacks = new List<PetAttackEvent>();
+        public int Heal;
+        public List<GateUnmet> GateUnmet = new List<GateUnmet>();
+        public bool AnyGateBroken;
+    }
+
+    public sealed class EnemyActResult
+    {
+        public string Action = "idle";
+        public int Damage;
+        public int Absorbed;
+        public bool HeroDead;
+        public int Healed;
+        public string SkillName;
+        public int BoardSealCount;
+        public string SealedOrb;
+        public int? SealedPetIndex;
+        public bool StunnedSkip;
+        public string PhaseLabel;
+        public List<DotTick> DotTicks;
+        public double Value;
+        public int Turns;
+        public string AbsorbElement;
+    }
+
+    public sealed class BattleResultData
+    {
+        public bool Win;
+        public int Stars;
+        public int Coins;
+        public int Exp;
+        public int Universal;
+        public int TurnsUsed;
+        public bool NoDamage;
+        public List<string> BossDropPets = new List<string>();
+    }
+
+    /// <summary>
+    /// 战斗状态机与回合结算控制器（1:1 对齐 src/game/battle/BattleController.ts）。
+    /// </summary>
+    public sealed class BattleController
+    {
+        public StageDef Stage { get; }
+        public List<TeamPetUnit> Team { get; } = new List<TeamPetUnit>();
+        public int TeamRcvTotal { get; }
+        public HashSet<string> TeamElementSet { get; } = new HashSet<string>();
+
+        public int SealOrbCount { get; }
+        public int SealColumnCount { get; }
+        public bool NoHeartHeal { get; }
+        public HashSet<string> BannedElements { get; }
+        public List<string> MechanicHints { get; }
+        public CompPenalty CompPenalty { get; }
+
+        public BattleState State { get; private set; } = BattleState.PlayerTurn;
+        public int HeroMaxHp { get; }
+        public int HeroHp { get; private set; }
+
+        public void SetCarryHeroHp(int hp)
+        {
+            HeroHp = Math.Max(1, Math.Min(HeroMaxHp, hp));
+        }
+
+        public void ReviveHeroHalf()
+        {
+            HeroHp = Math.Max(1, (int)Math.Floor(HeroMaxHp * 0.5));
+            State = BattleState.PlayerTurn;
+        }
+
+        public void ReviveHeroFull()
+        {
+            HeroHp = HeroMaxHp;
+            State = BattleState.PlayerTurn;
+        }
+
+        public void ApplyCarriedSkillCharges(Dictionary<string, int> carried)
+        {
+            if (carried == null || carried.Count == 0) return;
+            for (int i = 0; i < Team.Count; i++)
+            {
+                if (carried.TryGetValue(Team[i].Def.Id, out int c))
+                {
+                    Team[i].Charge = Math.Max(0, Math.Min(Team[i].Charge, c));
+                }
+            }
+        }
+
+        public Dictionary<string, int> SnapshotSkillCharges()
+        {
+            var dict = new Dictionary<string, int>(Team.Count);
+            for (int i = 0; i < Team.Count; i++) dict[Team[i].Def.Id] = Team[i].Charge;
+            return dict;
+        }
+        public int PassiveRegenPerTurn { get; }
+        public double TeamDamageMult { get; }
+        public LeaderSkillInfo LeaderSkill { get; }
+        public double LeaderComboBonus { get; }
+        public double TeamDamageReduction { get; }
+        public double TeamHealBonus { get; }
+
+        public int WaveIndex { get; private set; }
+        public int TotalWaves => Stage.Waves.Count;
+        public EnemyUnit Enemy { get; private set; }
+        public int TurnsUsed { get; private set; }
+        public bool TookDamage { get; private set; }
+        public bool UndyingTriggered { get; set; }
+        public bool NoviceMercy { get; }
+        public int GuardianSavesLeft { get; private set; }
+        public int LastCombo { get; private set; }
+
+        public BattleStatusStore Statuses { get; } = new BattleStatusStore();
+        public TowerRunModifiers RunMods { get; }
+        public int RevengeStacks => _revengeStacks;
+
+        private readonly BalanceDatabase _db;
+        private readonly LeaderTurnMods _leaderTurnMods;
+        private readonly List<TeamMemberSpec> _memberSpecs = new List<TeamMemberSpec>();
+        private readonly Func<double> _rng;
+        private readonly int _teamAtkTotal;
+        private int _revengeStacks;
+
+        private static readonly System.Random SharedRand = new System.Random();
+
+        public BattleController(
+            string stageId,
+            IReadOnlyList<string> teamIds = null,
+            Func<double> rng = null,
+            Func<string, (int level, int star)> levelStarOf = null,
+            BalanceDatabase db = null,
+            TowerRunModifiers runMods = null)
+        {
+            _db = db ?? BalanceDatabase.Instance;
+            Stage = _db.GetStage(stageId) ?? throw new ArgumentException($"未知关卡: {stageId}");
+            _rng = rng ?? (() => SharedRand.NextDouble());
+            RunMods = runMods ?? TowerRunModifiers.Empty();
+
+            NoviceMercy = _db.HasNoviceMercy(Stage.Id);
+            GuardianSavesLeft = NoviceMercy ? _db.Root.Growth.NoviceMercy.GuardianSavesPerBattle : 0;
+
+            var ids = teamIds != null && teamIds.Count > 0 ? teamIds : _db.Root.Defaults.Team;
+            for (int i = 0; i < ids.Count; i++)
+            {
+                var def = _db.GetPet(ids[i]);
+                if (def == null) continue;
+                var ls = levelStarOf != null
+                    ? levelStarOf(def.Id)
+                    : (_db.Root.Defaults.InitialPetLevel, _db.Root.Defaults.InitialPetStar);
+                _memberSpecs.Add(new TeamMemberSpec { Def = def, Level = ls.Item1, Star = ls.Item2 });
+                TeamElementSet.Add(def.Element);
+            }
+
+            int atkSum = 0;
+            for (int i = 0; i < _memberSpecs.Count; i++)
+            {
+                var m = _memberSpecs[i];
+                var attribs = Formulas.ComputePetCombatAttribs(m.Def.Role, m.Def.Rarity, m.Star, m.Level, _db);
+                var skill = SkillEngine.SkillForPet(m.Def, m.Star, m.Level, _db);
+                int effCd = Math.Max(1, skill.Cd - RunMods.SkillCdReduce);
+                int chargeMax = Formulas.ChargeMaxForCd(effCd, _db);
+                int petAtk = (int)Math.Floor(Formulas.PetAtkInTeam(_memberSpecs, m, _db) * RunMods.AtkMult);
+                atkSum += petAtk;
+                Team.Add(new TeamPetUnit
+                {
+                    Def = m.Def,
+                    Level = m.Level,
+                    Star = m.Star,
+                    Skill = skill,
+                    Atk = petAtk,
+                    CritRate = attribs.CritRate + RunMods.CritRateAdd,
+                    CritDamage = attribs.CritDamage + RunMods.CritDamageAdd,
+                    ChargeMax = chargeMax,
+                    Charge = Formulas.StartChargeFor(chargeMax, RunMods.FloorStartCdReduce, _db),
+                });
+            }
+            _teamAtkTotal = atkSum;
+
+            HeroMaxHp = (int)Math.Floor(Formulas.TeamMaxHp(_memberSpecs, _db) * RunMods.HpMult);
+            HeroHp = HeroMaxHp;
+            TeamRcvTotal = Formulas.TeamRcv(_memberSpecs, _db);
+
+            var fx = Formulas.TeamEffectAggregate(_memberSpecs, _db);
+            PassiveRegenPerTurn = (int)Math.Floor(HeroMaxHp * fx.RegenPct);
+            TeamDamageMult = fx.TeamDamageMult;
+            LeaderSkill = Formulas.TeamLeaderSkill(_memberSpecs);
+            LeaderComboBonus = Formulas.LeaderComboBonus(_memberSpecs);
+            _leaderTurnMods = Formulas.TeamLeaderTurnMods(_memberSpecs);
+            TeamDamageReduction = fx.DamageReduction + RunMods.DamageReductionAdd;
+            TeamHealBonus = fx.HealBonus + RunMods.HealBonusAdd;
+
+            int startShield = (int)Math.Floor(HeroMaxHp * fx.StartShieldPct);
+            if (startShield > 0)
+            {
+                Statuses.Add(new StatusInstance
+                {
+                    Id = "team_shield", Kind = "shield", Owner = "team",
+                    Value = startShield, SourceSkillId = "passive_start_shield", Stack = "add",
+                });
+            }
+
+            var mech = Formulas.ResolveMechanics(Stage.Mechanics, _db);
+            SealOrbCount = mech.SealOrbs;
+            SealColumnCount = mech.SealColumns;
+            NoHeartHeal = mech.NoHeartHeal;
+            BannedElements = mech.BannedElements;
+            MechanicHints = mech.Hints;
+            CompPenalty = mech.CompPenalty
+                ? Formulas.EvaluateCompPenalty(TeamElementSet.Count, _db)
+                : new CompPenalty();
+
+            Enemy = SpawnWaveEnemy(0);
+            ApplyCompPenaltyToEnemy();
+        }
+
+        public int Shield => (int)(Statuses.Get("team", "shield")?.Value ?? 0);
+        public bool IsFinished => State == BattleState.Victory || State == BattleState.Defeat;
+        public int? SealedPetIndex => Statuses.SealedPetIndex();
+
+        public double DragTimeLimit
+        {
+            get
+            {
+                var c = _db.Root.Combat;
+                double t = c.DragTimeLimit + Statuses.DragTimeDelta() + RunMods.DragTimeAdd;
+                return Math.Min(c.DragTimeMax, Math.Max(c.DragTimeMin, t));
+            }
+        }
+
+        public void BeginResolve()
+        {
+            State = BattleState.Resolving;
+            TurnsUsed++;
+        }
+
+        public void CancelResolve() => State = BattleState.PlayerTurn;
+
+        public void RefundFruitlessTurn()
+        {
+            TurnsUsed = Math.Max(0, TurnsUsed - 1);
+            State = BattleState.PlayerTurn;
+        }
+
+        public bool ConsumeGuardianSave()
+        {
+            if (GuardianSavesLeft <= 0) return false;
+            GuardianSavesLeft--;
+            Statuses.CleanseTeamDebuffs();
+            HeroHp = Math.Max(1, (int)Math.Floor(HeroMaxHp * _db.Root.Growth.NoviceMercy.GuardianRestorePct));
+            return true;
+        }
+
+        public TurnResolution ResolveTurn(IReadOnlyList<MatchGroup> groups)
+        {
+            State = BattleState.PetAttack;
+            int combo = groups.Count;
+            double comboMul = Formulas.ComboMultiplier(combo, LeaderComboBonus, _db);
+            var res = new TurnResolution { Combo = combo, ComboMul = comboMul };
+
+            // 首消统计（硬闸门与连锋令只认 waveIndex == 0）
+            var firstElements = new HashSet<string>();
+            int firstCombo = 0;
+            for (int i = 0; i < groups.Count; i++)
+            {
+                var g = groups[i];
+                if (g.WaveIndex != 0) continue;
+                firstCombo++;
+                if (g.Orb == "heart" || BannedElements.Contains(g.Orb)) continue;
+                if (TeamElementSet.Contains(g.Orb)) firstElements.Add(g.Orb);
+            }
+
+            var gates = Statuses.GetGateSnapshot();
+            var verdict = Formulas.EvaluateTurnGates(gates, firstElements.Count, firstCombo);
+            res.GateUnmet = verdict.Unmet;
+            bool hadHardGate = gates.ElementNeed > 0 || gates.ComboNeed > 0;
+            bool hardGateSatisfied = hadHardGate && verdict.Unmet.Count == 0;
+
+            // 心火：先数本回合心珠总数
+            int heartOrbsTotal = 0;
+            for (int i = 0; i < groups.Count; i++)
+            {
+                if (groups[i].Orb == "heart") heartOrbsTotal += groups[i].Cells.Count;
+            }
+
+            double dmgBuffMult = Statuses.Get("team", "teamDamageBuff")?.Value ?? 1.0;
+            double baseTeamMult = dmgBuffMult * TeamDamageMult * Statuses.TeamAtkDebuffMult();
+            double leaderComboMult = _leaderTurnMods.ComboStepThreshold > 0 && firstCombo >= _leaderTurnMods.ComboStepThreshold
+                ? _leaderTurnMods.ComboStepMult
+                : 1.0;
+
+            double runDamageMult = 1.0;
+            if (RunMods.LastStandMult > 1.0 && HeroHp <= HeroMaxHp * TowerRunModifiers.LastStandHpPct)
+                runDamageMult *= RunMods.LastStandMult;
+            double enemyHpPct = (double)Enemy.Hp / Math.Max(1, Enemy.MaxHp);
+            if (RunMods.HunterMult > 1.0 && enemyHpPct > TowerRunModifiers.HunterHpPct)
+                runDamageMult *= RunMods.HunterMult;
+            if (RunMods.ReaperMult > 1.0 && enemyHpPct < TowerRunModifiers.ReaperHpPct)
+                runDamageMult *= RunMods.ReaperMult;
+            if (RunMods.RevengePerStack > 0.0 && _revengeStacks > 0)
+                runDamageMult *= 1.0 + RunMods.RevengePerStack * _revengeStacks;
+
+            if (!string.IsNullOrEmpty(_leaderTurnMods.HpCondMode))
+            {
+                double pct = (double)HeroHp / Math.Max(1, HeroMaxHp);
+                bool met = _leaderTurnMods.HpCondMode == "high"
+                    ? pct >= _leaderTurnMods.HpCondThreshold
+                    : pct <= _leaderTurnMods.HpCondThreshold;
+                if (met) runDamageMult *= _leaderTurnMods.HpCondMult;
+            }
+
+            double comboMasterMult = RunMods.ComboMasterMult > 1.0 && combo >= TowerRunModifiers.ComboMasterThreshold
+                ? RunMods.ComboMasterMult
+                : 1.0;
+            double heartFireMult = 1.0 + RunMods.HeartFirePerOrb * heartOrbsTotal;
+            double totalRunMult = runDamageMult * comboMasterMult * heartFireMult * leaderComboMult;
+
+            int healOrbs = 0;
+            int effDef = EnemyDefEffective();
+            bool guaranteedCrit = Statuses.HasGuaranteedCrit();
+            bool firstAttackPending = RunMods.FirstMatchCrit;
+
+            for (int gi = 0; gi < groups.Count; gi++)
+            {
+                var g = groups[gi];
+                if (g.Orb == "heart")
+                {
+                    healOrbs += g.Cells.Count;
+                    continue;
+                }
+                if (BannedElements.Contains(g.Orb)) continue;
+
+                double elLeaderMult = _leaderTurnMods.ElementMultElement == g.Orb ? _leaderTurnMods.ElementMultValue : 1.0;
+                double bigMatchMult = _leaderTurnMods.BigMatchCount > 0 && g.Cells.Count >= _leaderTurnMods.BigMatchCount
+                    ? _leaderTurnMods.BigMatchMult
+                    : 1.0;
+                double elBuff = Statuses.ElementBuffMult(g.Orb) * RunMods.ElementMultOf(g.Orb);
+                bool thunderPending = verdict.TurnMult > 0
+                    && RunMods.ThunderTrueDamagePct > 0.0
+                    && g.Cells.Count >= TowerRunModifiers.BigMatchCount;
+
+                for (int pi = 0; pi < Team.Count; pi++)
+                {
+                    var pet = Team[pi];
+                    if (pet.Def.Element != g.Orb) continue;
+                    bool isCrit = guaranteedCrit || firstAttackPending || _rng() < pet.CritRate;
+                    firstAttackPending = false;
+                    double raw = Formulas.CalcDamage(new DamageInput
+                    {
+                        Atk = pet.Atk,
+                        MatchCount = g.Cells.Count,
+                        Combo = combo,
+                        AttackerElement = g.Orb,
+                        DefenderElement = Enemy.Def.Element,
+                        DefenderDef = effDef,
+                        IsCrit = isCrit,
+                        CritDamage = pet.CritDamage,
+                        BuffMult = baseTeamMult * elBuff * totalRunMult * elLeaderMult * bigMatchMult,
+                        ComboBonus = LeaderComboBonus,
+                    }, _db)
+                        * ElementTraitDamageMult(pet.Def, Enemy.Def.Element)
+                        * Formulas.KillerMult(pet.Def, Enemy.Def.Element, _db);
+
+                    int damage = Math.Max(1, (int)Math.Floor(
+                        raw * (1.0 - Enemy.DmgReduction) * Statuses.ElementAbsorbMult(g.Orb) * verdict.TurnMult));
+                    if (thunderPending)
+                    {
+                        damage += (int)Math.Floor(_teamAtkTotal * RunMods.ThunderTrueDamagePct);
+                        thunderPending = false;
+                    }
+                    var voidOutcome = Formulas.ApplyDamageVoid(damage, g.Cells.Count, gates.VoidThreshold, _db);
+                    damage = Math.Max(1, voidOutcome.Damage);
+                    if (voidOutcome.Pierced) res.AnyGateBroken = true;
+
+                    res.Attacks.Add(new PetAttackEvent
+                    {
+                        PetIndex = pi,
+                        Element = g.Orb,
+                        Damage = damage,
+                        IsCrit = isCrit,
+                        Counter = Formulas.CounterRelation(g.Orb, Enemy.Def.Element, _db),
+                        Voided = voidOutcome.Voided,
+                        Pierced = voidOutcome.Pierced,
+                    });
+                }
+            }
+
+            int heartHeal = (healOrbs > 0 && !NoHeartHeal)
+                ? (int)Math.Floor(Formulas.CalcHeal(TeamRcvTotal, healOrbs, combo, TeamHealBonus, _db) * Statuses.HeartHealMult())
+                : 0;
+            res.Heal = heartHeal + PassiveRegenPerTurn;
+
+            if (hardGateSatisfied) res.AnyGateBroken = true;
+            _revengeStacks = 0;
+            AwardSkillCharge(groups);
+            LastCombo = firstCombo;
+            return res;
+        }
+
+        public int ApplyHeal(int heal)
+        {
+            int before = HeroHp;
+            HeroHp = Math.Min(HeroMaxHp, HeroHp + Math.Max(0, heal));
+            return HeroHp - before;
+        }
+
+        public bool ApplyPetAttack(int damage)
+        {
+            bool dead = DamageEnemy(damage);
+            if (dead && RunMods.KillHealPct > 0.0)
+            {
+                ApplyHeal((int)Math.Floor(HeroMaxHp * RunMods.KillHealPct));
+            }
+            return dead;
+        }
+
+        public bool DamageEnemy(int amount)
+        {
+            int next = Enemy.Hp - amount;
+            if (next <= 0 && Statuses.ConsumeUndying())
+            {
+                Enemy.Hp = 1;
+                UndyingTriggered = true;
+                return false;
+            }
+            Enemy.Hp = Math.Max(0, next);
+            return Enemy.Hp <= 0;
+        }
+
+        public (int damage, int absorbed, bool heroDead) ApplyEnemyDamage(int raw)
+        {
+            int reduced = Formulas.ApplyDamageReduction(raw, TeamDamageReduction, _db);
+            int absorbed = Statuses.ConsumeShield(reduced);
+            int damage = reduced - absorbed;
+            HeroHp = Math.Max(0, HeroHp - damage);
+            if (damage > 0) TookDamage = true;
+            if (RunMods.RevengePerStack > 0.0 && reduced > 0)
+            {
+                _revengeStacks = Math.Min(TowerRunModifiers.RevengeMaxStack, _revengeStacks + 1);
+            }
+            return (damage, absorbed, HeroHp <= 0);
+        }
+
+        public (int damage, int absorbed, bool heroDead)? ApplyCounterStrike(int hits)
+        {
+            double mult = Statuses.CounterStrikeMult();
+            if (mult <= 0.0 || hits <= 0) return null;
+            return ApplyEnemyDamage((int)Math.Floor(Enemy.Atk * mult * hits));
+        }
+
+        public bool HasNextWave() => WaveIndex + 1 < TotalWaves;
+
+        public EnemyUnit NextWave()
+        {
+            WaveIndex++;
+            Statuses.ClearOwner("enemy");
+            Enemy = SpawnWaveEnemy(WaveIndex);
+            ApplyCompPenaltyToEnemy();
+            return Enemy;
+        }
+
+        public void BeginEnemyTurn() => State = BattleState.EnemyTurn;
+        public void BeginPlayerTurn() => State = BattleState.PlayerTurn;
+
+        public bool CanCastSkill(int petIndex)
+        {
+            if (petIndex < 0 || petIndex >= Team.Count) return false;
+            var pet = Team[petIndex];
+            return State == BattleState.PlayerTurn
+                && pet.Charge >= pet.ChargeMax
+                && Statuses.SealedPetIndex() != petIndex;
+        }
+
+        public SkillResult CastSkill(int petIndex)
+        {
+            if (!CanCastSkill(petIndex)) throw new InvalidOperationException($"技能未就绪: petIndex={petIndex}");
+            var pet = Team[petIndex];
+            pet.Charge = 0;
+            var caster = new SkillCaster
+            {
+                Kind = "pet",
+                Atk = pet.Atk,
+                Element = pet.Def.Element,
+                PetIndex = petIndex,
+                PetDef = pet.Def,
+                CritRate = pet.CritRate,
+                CritDamage = pet.CritDamage,
+            };
+            var result = SkillEngine.RunSkill(pet.Skill, caster, BuildRuntimeContext(), _db);
+            if (result == null) throw new InvalidOperationException($"技能未触发: {pet.Skill.Id}");
+            ApplySkillResult(result);
+            int dmg = 0;
+            for (int i = 0; i < result.DamageEvents.Count; i++)
+                if (result.DamageEvents[i].Target == "enemy") dmg += result.DamageEvents[i].Amount;
+            int heal = 0;
+            for (int i = 0; i < result.HealEvents.Count; i++)
+                if (result.HealEvents[i].Target == "team") heal += result.HealEvents[i].Amount;
+            result.TotalDamage = dmg;
+            result.TotalHeal = heal;
+            result.EnemyDead = Enemy.Hp <= 0;
+            return result;
+        }
+
+        public EnemyActResult EnemyAct()
+        {
+            bool stunnedBefore = Statuses.IsStunned("enemy");
+            var res = RunEnemyTurnAction();
+            if (stunnedBefore && res.Action == "idle") res.StunnedSkip = true;
+
+            var ticks = Statuses.TickTurnEnd();
+            for (int i = 0; i < ticks.Count; i++)
+            {
+                if (ticks[i].Owner == "enemy") DamageEnemy(ticks[i].Amount);
+                else
+                {
+                    HeroHp = Math.Max(0, HeroHp - ticks[i].Amount);
+                    if (ticks[i].Amount > 0) TookDamage = true;
+                }
+            }
+            if (ticks.Count > 0) res.DotTicks = ticks;
+            SyncEnemyStatusMirrors();
+            if (HeroHp <= 0) res.HeroDead = true;
+            return res;
+        }
+
+        public int DefeatExpRefund()
+        {
+            var drops = Formulas.StageDrops(Stage.DropTableId, Stage.EffectiveChapter, 1, Stage.Type, _db);
+            return (int)Math.Floor(drops.Exp * _db.Root.Economy.Defeat.ExpRefundPct);
+        }
+
+        public BattleResultData Finish(bool win)
+        {
+            State = win ? BattleState.Victory : BattleState.Defeat;
+            if (!win)
+            {
+                return new BattleResultData { Win = false, TurnsUsed = TurnsUsed, NoDamage = !TookDamage };
+            }
+            int stars = Formulas.StarsFromTurns(TurnsUsed, Stage.StarTurnLimit);
+            int coins = Formulas.StageCoinReward(Stage.EffectiveChapter, stars, Stage.Type, _db);
+            var drops = Formulas.StageDrops(Stage.DropTableId, Stage.EffectiveChapter, stars, Stage.Type, _db);
+            var bossDrops = new List<string>();
+            var seen = new HashSet<string>();
+            for (int i = 0; i < Stage.Waves.Count; i++)
+            {
+                string id = Stage.Waves[i].BossDropPetId;
+                if (!string.IsNullOrEmpty(id) && seen.Add(id)) bossDrops.Add(id);
+            }
+            return new BattleResultData
+            {
+                Win = true,
+                Stars = stars,
+                Coins = coins,
+                Exp = drops.Exp,
+                Universal = drops.Universal,
+                TurnsUsed = TurnsUsed,
+                NoDamage = !TookDamage,
+                BossDropPets = bossDrops,
+            };
+        }
+
+        private EnemyActResult RunEnemyTurnAction()
+        {
+            if (Enemy.Hp <= 0) return new EnemyActResult();
+
+            // 1. Boss 转阶段
+            var phases = Enemy.Def.Phases;
+            if (phases != null && Enemy.PhaseIndex < phases.Count)
+            {
+                var nextPhase = phases[Enemy.PhaseIndex];
+                if (Enemy.Hp <= Enemy.MaxHp * nextPhase.HpThreshold)
+                {
+                    Enemy.PhaseIndex++;
+                    if (nextPhase.AtkMult.HasValue) Enemy.Atk = (int)Math.Floor(Enemy.BaseAtk * nextPhase.AtkMult.Value);
+                    if (nextPhase.AttackInterval.HasValue) Enemy.AttackInterval = nextPhase.AttackInterval.Value;
+                    if (nextPhase.AddSkillIds != null)
+                    {
+                        for (int i = 0; i < nextPhase.AddSkillIds.Count; i++)
+                        {
+                            string sid = nextPhase.AddSkillIds[i];
+                            if (!Enemy.SkillIds.Contains(sid))
+                            {
+                                Enemy.SkillIds.Add(sid);
+                                Enemy.SkillCds.Add(0);
+                            }
+                        }
+                    }
+                    Enemy.Charging = null;
+                    var phaseRes = new EnemyActResult { Action = "phaseShift", PhaseLabel = nextPhase.Label };
+                    if (!string.IsNullOrEmpty(nextPhase.OnEnterSkillId))
+                    {
+                        var sk = SkillEngine.SkillForEnemy(nextPhase.OnEnterSkillId, _db);
+                        var fired = SkillEngine.RunSkill(sk, MakeEnemyCaster(), BuildRuntimeContext(), _db);
+                        if (fired != null)
+                        {
+                            var heroHit = fired.DamageEvents.Find(e => e.Target == "hero");
+                            if (heroHit != null)
+                            {
+                                var hit = ApplyEnemyDamage(heroHit.Amount);
+                                phaseRes.Damage = hit.damage;
+                                phaseRes.Absorbed = hit.absorbed;
+                                phaseRes.HeroDead = hit.heroDead;
+                                // 其余非伤害效果照常结算
+                                fired.DamageEvents.RemoveAll(e => e.Target == "hero");
+                            }
+                            ApplySkillResult(fired);
+                            phaseRes.SkillName = sk.Name;
+                        }
+                    }
+                    return phaseRes;
+                }
+            }
+
+            // 2. 眩晕跳过
+            if (Statuses.IsStunned("enemy")) return new EnemyActResult();
+
+            // 3. 蓄力释放
+            if (Enemy.Charging != null)
+            {
+                var ch = Enemy.Charging;
+                Enemy.Charging = null;
+                Enemy.AttackCountdown = Enemy.AttackInterval;
+                var sk = SkillEngine.SkillForEnemy(ch.SkillId, _db);
+                var sr = SkillEngine.RunChargedAttack(sk, MakeEnemyCaster(), ch.Mult, ch.ReleaseVfx);
+                int raw = sr.DamageEvents.Count > 0 ? sr.DamageEvents[0].Amount : 0;
+                var hit = ApplyEnemyDamage(raw);
+                return new EnemyActResult
+                {
+                    Action = "chargedAttack", Damage = hit.damage, Absorbed = hit.absorbed, HeroDead = hit.heroDead,
+                    SkillName = sk?.Name,
+                };
+            }
+
+            // 4. 技能冷却与轮转
+            for (int i = 0; i < Enemy.SkillCds.Count; i++)
+                if (Enemy.SkillCds[i] > 0) Enemy.SkillCds[i]--;
+
+            int n = Enemy.SkillIds.Count;
+            for (int k = 0; k < n; k++)
+            {
+                int idx = (Enemy.SkillRotation + k) % n;
+                if (Enemy.SkillCds[idx] > 0) continue;
+                var sk = SkillEngine.SkillForEnemy(Enemy.SkillIds[idx], _db);
+                var sr = SkillEngine.RunSkill(sk, MakeEnemyCaster(), BuildRuntimeContext(), _db);
+                if (sr == null) continue;
+                Enemy.SkillCds[idx] = sk.Cd;
+                Enemy.SkillRotation = (idx + 1) % n;
+
+                bool wasted = Enemy.DmgReduction > 0 && sr.StatusEvents.Exists(e => e.Status == "enemyDamageReduction" && e.Stack == "ignoreIfPresent");
+                if (wasted) return StrikeBasic();
+                return MapEnemySkillResult(sr);
+            }
+
+            return StrikeBasic();
+        }
+
+        /// <summary>预测敌方某技能当前回合是否真正满足触发条件（用于 HUD 准确倒计时，不改状态）。</summary>
+        public bool CanEnemySkillFire(string skillId)
+        {
+            if (Enemy == null || string.IsNullOrEmpty(skillId)) return false;
+            var sk = SkillEngine.SkillForEnemy(skillId, _db);
+            if (sk == null) return false;
+            var sr = SkillEngine.RunSkill(sk, MakeEnemyCaster(), BuildRuntimeContext(), _db);
+            if (sr == null) return false;
+            if (Enemy.DmgReduction > 0 && sr.StatusEvents.Exists(e => e.Status == "enemyDamageReduction" && e.Stack == "ignoreIfPresent"))
+                return false;
+            return true;
+        }
+
+        /// <summary>预测敌方下一个可释放技能名称及倒计时（0 表示下回合立刻释放）。</summary>
+        public (string name, int turns)? NextSkillCountdown()
+        {
+            if (Enemy == null || Enemy.SkillIds == null || Enemy.SkillIds.Count == 0 || Enemy.SkillCds == null)
+                return null;
+            int n = Enemy.SkillIds.Count;
+            int bestTurns = int.MaxValue;
+            string bestName = null;
+            for (int k = 0; k < n; k++)
+            {
+                int idx = (Enemy.SkillRotation + k) % n;
+                if (idx >= Enemy.SkillCds.Count) continue;
+                string sid = Enemy.SkillIds[idx];
+                if (!CanEnemySkillFire(sid)) continue;
+                int cd = Math.Max(0, Enemy.SkillCds[idx] - 1);
+                if (cd < bestTurns)
+                {
+                    bestTurns = cd;
+                    bestName = SkillEngine.SkillForEnemy(sid, _db)?.Name ?? sid;
+                }
+            }
+            if (bestName == null) return null;
+            return (bestName, bestTurns);
+        }
+
+        /// <summary>GM 快捷跳过当前波次（仅 DevTools / Editor 允许入口调用）。</summary>
+        public void ForceKillCurrentEnemyForGm()
+        {
+            if (Enemy == null) return;
+            Statuses.Remove("enemy", "undying");
+            Enemy.Hp = 0;
+        }
+
+        private EnemyActResult StrikeBasic()
+        {
+            Enemy.AttackCountdown--;
+            if (Enemy.AttackCountdown > 0) return new EnemyActResult();
+            Enemy.AttackCountdown = Enemy.AttackInterval;
+            var hit = ApplyEnemyDamage(Enemy.Atk);
+            return new EnemyActResult { Action = "attack", Damage = hit.damage, Absorbed = hit.absorbed, HeroDead = hit.heroDead };
+        }
+
+        private EnemyActResult FollowUpBasicAttack(EnemyActResult baseRes)
+        {
+            Enemy.AttackCountdown--;
+            if (Enemy.AttackCountdown > 0) return baseRes;
+            Enemy.AttackCountdown = Enemy.AttackInterval;
+            var hit = ApplyEnemyDamage(Enemy.Atk);
+            baseRes.Damage = hit.damage;
+            baseRes.Absorbed = hit.absorbed;
+            baseRes.HeroDead = hit.heroDead;
+            return baseRes;
+        }
+
+        private EnemyActResult MapEnemySkillResult(SkillResult sr)
+        {
+            var heroHit = sr.DamageEvents.Find(e => e.Target == "hero");
+            if (heroHit != null)
+            {
+                var hit = ApplyEnemyDamage(heroHit.Amount);
+                return new EnemyActResult
+                {
+                    Action = sr.Action == "chargedAttack" ? "chargedAttack" : "attack",
+                    Damage = hit.damage, Absorbed = hit.absorbed, HeroDead = hit.heroDead, SkillName = sr.Skill.Name,
+                };
+            }
+
+            ApplySkillResult(sr);
+            var res = new EnemyActResult { Action = sr.Action, SkillName = sr.Skill.Name };
+
+            var heal = sr.HealEvents.Find(e => e.Target == "enemy");
+            if (heal != null) { res.Action = "heal"; res.Healed = heal.Amount; return FollowUpBasicAttack(res); }
+
+            if (sr.StatusEvents.Exists(e => e.Status == "charge")) { res.Action = "charge"; return res; }
+            var poisonEv = sr.StatusEvents.Find(e => e.Status == "dot" && e.Target == "team");
+            if (poisonEv != null)
+            {
+                res.Action = "poison";
+                res.Value = poisonEv.Value;
+                res.Turns = poisonEv.Turns ?? 0;
+                return res;
+            }
+            if (sr.StatusEvents.Exists(e => e.Status == "enemyDamageReduction")) { res.Action = "shield"; return FollowUpBasicAttack(res); }
+
+            var sealRand = sr.BoardRequests.Find(b => b.Type == "sealRandom");
+            if (sealRand != null) { res.Action = "sealOrbs"; res.BoardSealCount = sealRand.Count; return res; }
+
+            var sealEl = sr.BoardRequests.Find(b => b.Type == "sealElement");
+            if (sealEl != null) { res.Action = "counterSeal"; res.SealedOrb = sealEl.Element; return res; }
+
+            var skillSeal = sr.StatusEvents.Find(e => e.Status == "skillSeal");
+            if (skillSeal != null) { res.Action = "skillSeal"; res.SealedPetIndex = (int)skillSeal.Value; res.Turns = skillSeal.Turns ?? 0; return res; }
+
+            var primaryStatus = sr.StatusEvents.Find(e =>
+                e.Status == "timeSqueeze" || e.Status == "healBlock" || e.Status == "atkDebuff"
+                || e.Status == "elementAbsorb" || e.Status == "counterStrike" || e.Status == "resolve"
+                || e.Status == "elementGate" || e.Status == "comboGate" || e.Status == "damageVoid"
+                || e.Status == "undying");
+            if (primaryStatus != null)
+            {
+                res.Action = primaryStatus.Status;
+                res.Value = primaryStatus.Value;
+                res.Turns = primaryStatus.Turns ?? 0;
+                res.AbsorbElement = primaryStatus.Element;
+            }
+
+            bool selfPosture = sr.StatusEvents.Exists(e =>
+                e.Status == "resolve" || e.Status == "elementGate" || e.Status == "comboGate"
+                || e.Status == "damageVoid" || e.Status == "undying" || e.Status == "elementAbsorb" || e.Status == "counterStrike");
+            return selfPosture ? FollowUpBasicAttack(res) : res;
+        }
+
+        private void ApplySkillResult(SkillResult result)
+        {
+            for (int i = 0; i < result.DamageEvents.Count; i++)
+            {
+                var e = result.DamageEvents[i];
+                if (e.Target == "enemy") DamageEnemy(e.Amount);
+                else ApplyEnemyDamage(e.Amount);
+            }
+            for (int i = 0; i < result.HealEvents.Count; i++)
+            {
+                var e = result.HealEvents[i];
+                if (e.Target == "team") ApplyHeal(e.Amount);
+                else Enemy.Hp = Math.Min(Enemy.MaxHp, Enemy.Hp + e.Amount);
+            }
+            for (int i = 0; i < result.StatusEvents.Count; i++)
+            {
+                var e = result.StatusEvents[i];
+                if (e.Status == "charge")
+                {
+                    Enemy.Charging = new EnemyChargeState { Mult = e.Value, SkillId = result.Skill.Id, ReleaseVfx = e.Vfx };
+                    continue;
+                }
+                if (e.Status == "enrage") Enemy.Atk = (int)Math.Floor(Enemy.Atk * e.Value);
+                string owner = (e.Status == "enemyDamageReduction" || e.Status == "stun" || e.Status == "enemyDefenseBreak" || e.Status == "enrage")
+                    ? "enemy"
+                    : e.Target;
+                Statuses.Add(new StatusInstance
+                {
+                    Id = $"{owner}_{e.Status}",
+                    Kind = e.Status,
+                    Owner = owner,
+                    Value = e.Value,
+                    TurnsLeft = e.Turns,
+                    SourceSkillId = result.Skill.Id,
+                    Stack = e.Stack,
+                    Element = e.Element,
+                });
+            }
+            if (result.TeamCdDelta > 0)
+            {
+                for (int i = 0; i < Team.Count; i++)
+                {
+                    if (result.Caster.PetIndex.HasValue && i == result.Caster.PetIndex.Value) continue;
+                    int gain = Formulas.HasteChargeGain(Team[i].ChargeMax, result.TeamCdDelta, _db);
+                    Team[i].Charge = Math.Min(Team[i].ChargeMax, Team[i].Charge + gain);
+                }
+            }
+            if (result.CleanseTeam) Statuses.CleanseTeamDebuffs();
+            if (result.EnemyAttackDelay > 0) Enemy.AttackCountdown += result.EnemyAttackDelay;
+            SyncEnemyStatusMirrors();
+        }
+
+        private void AwardSkillCharge(IReadOnlyList<MatchGroup> groups)
+        {
+            for (int pi = 0; pi < Team.Count; pi++)
+            {
+                var pet = Team[pi];
+                int same = 0, other = 0;
+                for (int gi = 0; gi < groups.Count; gi++)
+                {
+                    var g = groups[gi];
+                    if (g.Orb != "heart" && BannedElements.Contains(g.Orb)) continue;
+                    if (g.Orb == pet.Def.Element) same += g.Cells.Count;
+                    else other += g.Cells.Count;
+                }
+                int gain = Formulas.TurnChargeGain(same, other, _db);
+                pet.Charge = Math.Min(pet.ChargeMax, pet.Charge + gain);
+            }
+        }
+
+        private EnemyUnit SpawnWaveEnemy(int waveIndex)
+        {
+            var wave = Stage.Waves[waveIndex];
+            var def = wave.Def;
+            var stats = Formulas.EnemyStatsForStage(def, Stage, _db);
+            var skillIds = def.SkillIds != null ? new List<string>(def.SkillIds) : new List<string>();
+            var skillCds = new List<int>(skillIds.Count);
+            for (int i = 0; i < skillIds.Count; i++)
+            {
+                var sk = SkillEngine.SkillForEnemy(skillIds[i], _db);
+                skillCds.Add(sk != null ? sk.Cd : 3);
+            }
+            return new EnemyUnit
+            {
+                Def = def,
+                MaxHp = stats.Hp,
+                Hp = stats.Hp,
+                Atk = stats.Atk,
+                DefVal = stats.Def,
+                BaseAtk = stats.Atk,
+                AttackCountdown = _db.Root.Growth.Enemy.InitialAttackCountdown,
+                AttackInterval = def.AttackInterval,
+                SkillIds = skillIds,
+                SkillCds = skillCds,
+            };
+        }
+
+        private void ApplyCompPenaltyToEnemy()
+        {
+            if (Math.Abs(CompPenalty.EnemyAtkMult - 1.0) > 1e-6)
+            {
+                Enemy.Atk = (int)Math.Floor(Enemy.Atk * CompPenalty.EnemyAtkMult);
+            }
+            if (CompPenalty.EnemyReduction > 0)
+            {
+                Statuses.Add(new StatusInstance
+                {
+                    Id = "enemy_comp_penalty",
+                    Kind = "enemyDamageReduction",
+                    Owner = "enemy",
+                    Value = CompPenalty.EnemyReduction,
+                    SourceSkillId = "rule_comp_penalty",
+                    Stack = "max",
+                });
+                SyncEnemyStatusMirrors();
+            }
+        }
+
+        public double EnemyDefBreakPct() => Math.Min(0.9, Statuses.DefenseBreakPct("enemy") + RunMods.EnemyDefBreak);
+
+        public int EnemyDefEffective()
+        {
+            double brk = EnemyDefBreakPct();
+            return brk > 0 ? (int)Math.Floor(Enemy.DefVal * (1.0 - brk)) : Enemy.DefVal;
+        }
+
+        private void SyncEnemyStatusMirrors()
+        {
+            var r = Statuses.Get("enemy", "enemyDamageReduction");
+            Enemy.DmgReduction = r?.Value ?? 0.0;
+            Enemy.DmgReductionTurns = r?.TurnsLeft ?? 0;
+        }
+
+        private SkillCaster MakeEnemyCaster() => new SkillCaster
+        {
+            Kind = "enemy",
+            Atk = Enemy.Atk,
+            Element = Enemy.Def.Element,
+        };
+
+        private SkillRuntimeContext BuildRuntimeContext()
+        {
+            int teamAtkTotal = 0;
+            for (int i = 0; i < Team.Count; i++) teamAtkTotal += Team[i].Atk;
+            double dmgBuff = Statuses.Get("team", "teamDamageBuff")?.Value ?? 1.0;
+            return new SkillRuntimeContext
+            {
+                Enemy = new SkillRuntimeEnemy
+                {
+                    Hp = Enemy.Hp, MaxHp = Enemy.MaxHp, Atk = Enemy.Atk,
+                    Def = EnemyDefEffective(), Element = Enemy.Def.Element,
+                },
+                HeroHp = HeroHp,
+                HeroMaxHp = HeroMaxHp,
+                TeamRcvTotal = TeamRcvTotal,
+                TeamAtkTotal = teamAtkTotal,
+                TeamDamageBuffMult = dmgBuff * TeamDamageMult * Statuses.TeamAtkDebuffMult(),
+                EnemyDamageReduction = Enemy.DmgReduction,
+                TeamHealBonus = TeamHealBonus,
+                EnemyEnraged = Statuses.Get("enemy", "enrage") != null,
+                EnemyResolute = Statuses.IsResolute(),
+                EnemyUndying = Statuses.UndyingThreshold() > 0,
+                TeamSize = Team.Count,
+                TeamResists = Formulas.TeamResists(_memberSpecs, _db),
+                LastCombo = LastCombo,
+                Rng = _rng,
+            };
+        }
+
+        private static double ElementTraitDamageMult(PetDef pet, string defender)
+        {
+            double mult = 1.0;
+            if (pet.SkillTraits == null) return mult;
+            for (int i = 0; i < pet.SkillTraits.Count; i++)
+            {
+                var t = pet.SkillTraits[i];
+                if (t.Type == "elementDamageBonus" && t.Element == pet.Element && t.Vs == defender)
+                    mult *= 1.0 + t.Pct;
+            }
+            return mult;
+        }
+    }
+}

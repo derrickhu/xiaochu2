@@ -1,0 +1,1928 @@
+using System;
+using System.Collections;
+using PetTower.Core;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+
+namespace PetTower.UI
+{
+    /// <summary>
+    /// 全局视觉主题 Token（2026 新国风「青玉鎏金 × 宣白玉瓷」双模态色板）：
+    /// - 功能外壳/HUD/底栏/牌匾：深墨青玉 (#11222A / #162C34) + 哑光香槟金 (#D9B66B) + 碧玉点缀 (#3EC9A7)
+    /// - 阅读型弹窗/详情/列表：温润宣白玉瓷 (#F7F5EE / #ECE8DC) + 淡金墨青细框 + 墨青正文 (#1B2A30, CR ≥ 12)
+    /// </summary>
+    public static class UiTheme
+    {
+        public static readonly Color BgFallback = Hex(0x102026);
+        public static readonly Color Parchment = Hex(0xECE8DC);
+        public static readonly Color PanelBg = Hex(0xEFECE2);
+        public static readonly Color PanelBgAlt = Hex(0xE3DEC9);
+        public static readonly Color PanelBorder = Hex(0xC5B38B);
+        public static readonly Color PanelBorderSoft = Hex(0xD2C6AA);
+        public static readonly Color RankPanelBg = Hex(0xECE8DC);
+        public static readonly Color RankPanelBorder = Hex(0xC5B38B);
+        public static readonly Color RankRowBg = Hex(0xF3F0E6);
+        public static readonly Color RankRowSelfBg = Hex(0xE5DBBE);
+
+        public static readonly Color ObsidianBg = Hex(0x11222A);
+        public static readonly Color ObsidianCard = Hex(0x162C34);
+        public static readonly Color ChampagneGold = Hex(0xD9B66B);
+        public static readonly Color JadeAccent = Hex(0x3EC9A7);
+        public static readonly Color PlaqueGoldText = Hex(0xF8E8BE);
+
+        public static readonly Color TextMain = Hex(0x1B2A30);
+        public static readonly Color TextSub = Hex(0x52676C);
+        public static readonly Color TextTitle = Hex(0x185A50);
+        public static readonly Color TextInverse = Hex(0xF7F5EE);
+        public static readonly Color TextPositive = Hex(0x1E7D5A);
+        public static readonly Color TextDisabled = Hex(0x7C8A8E);
+        public static readonly Color TextSeal = Hex(0xA83A28);
+        public static readonly Color BattlePlaqueText = Hex(0x1B2A30);
+        public static readonly Color WarmCtaText = Hex(0xFFF9EC);
+        public static readonly Color CardNameText = Hex(0x1B2A30);
+        public static readonly Color CardNameStroke = Hex(0xF7F5EE);
+        public static readonly Color NavText = Hex(0xD6E8E4);
+        public static readonly Color NavTextActive = Hex(0xFBEAC0);
+
+        public static readonly Color Gold = Hex(0xD9A243);
+        public static readonly Color GoldDeep = Hex(0xB27A22);
+        public static readonly Color Success = Hex(0x2B957A);
+        public static readonly Color SuccessBorder = Hex(0x186858);
+        public static readonly Color Danger = Hex(0xC94C38);
+        public static readonly Color DangerBorder = Hex(0x8F2F1E);
+        public static readonly Color Recruit = Hex(0x8E64CE);
+        public static readonly Color DisabledBg = Hex(0xBAC4C4);
+        public static readonly Color TrackBg = Hex(0xD6D2C4);
+        public static readonly Color TrackFill = Hex(0x2B957A);
+        public static readonly Color DarkOverlay = new Color(0.04f, 0.08f, 0.11f, 0.68f);
+
+        private static Font _bodyFont;
+        private static Font _mediumFont;
+        private static Font _titleFont;
+
+        /// <summary>L3 强调/按钮/核心数值字体：思源柔黑 Bold 免费商用子集（圆润 Q 萌且小字超清，0 缺字）。</summary>
+        public static Font BodyFont
+        {
+            get
+            {
+                if (_bodyFont == null)
+                    _bodyFont = AssetLoader.LoadFont("subpackages/pkg-shop/fonts/NotoSansSC-Bold-Subset.ttf");
+                return _bodyFont;
+            }
+        }
+
+        /// <summary>L3 正文说明字体：思源柔黑 Medium 免费商用子集（护眼柔和圆角，0 缺字）。</summary>
+        public static Font MediumFont
+        {
+            get
+            {
+                if (_mediumFont == null)
+                    _mediumFont = AssetLoader.LoadFont("subpackages/pkg-shop/fonts/NotoSansSC-Med-Subset.ttf");
+                return _mediumFont;
+            }
+        }
+
+        /// <summary>L2 Q萌标题/牌匾/招式/结算字体：站酷快乐体 + 思源柔黑 Heavy 数字无缝合体（免费商用 OFL，0 缺字）。</summary>
+        public static Font TitleFont
+        {
+            get
+            {
+                if (_titleFont == null)
+                    _titleFont = AssetLoader.LoadFont("subpackages/pkg-shop/fonts/QCute-Title-Subset.ttf");
+                return _titleFont;
+            }
+        }
+
+        /// <summary>L4 玩家动态昵称专用字体：微信真机优先 WX.GetWXFont 避免生僻字空白，否则回落 MediumFont。</summary>
+        public static Font NicknameFont => AssetLoader.WxFallbackFont ?? MediumFont;
+
+        private static bool _glyphsPrewarmed;
+
+        /// <summary>启动期预热高频 UI 汉字与数字进 Unity 动态字体图集，消除首次开窗/点按钮时的图集重建卡顿。</summary>
+        public static void PrewarmCommonGlyphs()
+        {
+            if (_glyphsPrewarmed) return;
+            _glyphsPrewarmed = true;
+            const string commonUi =
+                "0123456789+-×/%:.,!·★◆✓()" +
+                "首页编队召唤图鉴商店通天塔秘境排行签到日常设置游戏圈关卡详情出战普通精英" +
+                "体力灵玉灵宠币经验碎片领取已领取确认取消关闭返回主页下一关再打一次" +
+                "战斗胜利虽败犹荣暴击克制总伤害连击第章回波层星级阶品攻血防";
+            BodyFont?.RequestCharactersInTexture(commonUi, 28, FontStyle.Normal);
+            BodyFont?.RequestCharactersInTexture(commonUi, 28, FontStyle.Bold);
+            MediumFont?.RequestCharactersInTexture(commonUi, 24, FontStyle.Normal);
+            TitleFont?.RequestCharactersInTexture(commonUi, 48, FontStyle.Normal);
+        }
+
+        public static Color Hex(int rgb, float alpha = 1f)
+        {
+            float r = ((rgb >> 16) & 0xFF) / 255f;
+            float g = ((rgb >> 8) & 0xFF) / 255f;
+            float b = (rgb & 0xFF) / 255f;
+            return new Color(r, g, b, alpha);
+        }
+
+        public static Color ElementColor(string element)
+        {
+            switch (element)
+            {
+                case "metal": return Hex(0xE8B838);
+                case "wood": return Hex(0x4CB86A);
+                case "water": return Hex(0x4A98EE);
+                case "fire": return Hex(0xEB6042);
+                case "earth": return Hex(0xC48446);
+                case "heart": return Hex(0xF56898);
+                default: return Hex(0xCCCCCC);
+            }
+        }
+
+        public static Color RarityColor(int rarity)
+        {
+            switch (rarity)
+            {
+                case 2: return Hex(0x4AA3FF);
+                case 3: return Hex(0xB06BFF);
+                case 4: return Hex(0xFFB43D);
+                default: return Hex(0x6AA84F);
+            }
+        }
+
+        public static string RarityCode(int rarity)
+        {
+            switch (rarity)
+            {
+                case 2: return "SR";
+                case 3: return "SSR";
+                case 4: return "UR";
+                default: return "R";
+            }
+        }
+    }
+
+    public sealed class PressScaleFeedback : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IPointerExitHandler
+    {
+        public float PressedScale = 0.94f;
+        private Vector3 _baseScale = Vector3.one;
+
+        private void Awake() => _baseScale = transform.localScale;
+        public void OnPointerDown(PointerEventData eventData) => transform.localScale = _baseScale * PressedScale;
+        public void OnPointerUp(PointerEventData eventData) => transform.localScale = _baseScale;
+        public void OnPointerExit(PointerEventData eventData) => transform.localScale = _baseScale;
+        private void OnDisable() => transform.localScale = _baseScale;
+    }
+
+    /// <summary>
+    /// 滚动列表内安全点击组件（1:1 对齐 bindPointerTap + blockTap: () => scroll.moved）：
+    /// 不实现 IDragHandler，所有拖拽事件零阻碍冒泡至父级 ScrollRect；
+    /// 若手指/鼠标拖拽位移超过 16px 则屏蔽点击，杜绝滑动误触进详情或误购买。
+    /// </summary>
+    public sealed class ScrollSafeClickable : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IPointerExitHandler, IPointerClickHandler
+    {
+        public Action OnClick;
+        public bool PressScale = true;
+        public float PressedScale = 0.96f;
+        public bool PlayClickSfx = true;
+        public float DragCancelPx = 16f;
+
+        private Vector3 _baseScale = Vector3.one;
+        private Vector2 _downPos;
+        private bool _pressed;
+
+        private void Awake() => _baseScale = transform.localScale;
+
+        public void OnPointerDown(PointerEventData eventData)
+        {
+            _downPos = eventData.position;
+            _pressed = true;
+            if (PressScale) transform.localScale = _baseScale * PressedScale;
+        }
+
+        public void OnPointerUp(PointerEventData eventData)
+        {
+            _pressed = false;
+            transform.localScale = _baseScale;
+        }
+
+        public void OnPointerExit(PointerEventData eventData)
+        {
+            if (_pressed)
+            {
+                _pressed = false;
+                transform.localScale = _baseScale;
+            }
+        }
+
+        public void OnPointerClick(PointerEventData eventData)
+        {
+            transform.localScale = _baseScale;
+            if (eventData.dragging) return;
+            if (Vector2.Distance(_downPos, eventData.position) > DragCancelPx) return;
+            if (PlayClickSfx) AudioManager.PlaySfx("ui_click", 0.75f);
+            OnClick?.Invoke();
+        }
+
+        private void OnDisable()
+        {
+            _pressed = false;
+            transform.localScale = _baseScale;
+        }
+    }
+
+    /// <summary>首帧与重建后强制刷新 ScrollRect 布局并归顶，杜绝内容高度未算完导致无法拖动或位置偏移。</summary>
+    public sealed class ScrollViewAutoRefit : MonoBehaviour
+    {
+        public ScrollRect ScrollRect;
+        public RectTransform Content;
+        private bool _initialized;
+
+        private void Start()
+        {
+            if (!_initialized)
+            {
+                _initialized = true;
+                Rebuild(snapToTop: true);
+            }
+        }
+
+        public void Rebuild(bool snapToTop = true)
+        {
+            if (Content == null) return;
+            LayoutRebuilder.ForceRebuildLayoutImmediate(Content);
+            if (snapToTop && ScrollRect != null)
+            {
+                ScrollRect.StopMovement();
+                ScrollRect.verticalNormalizedPosition = 1f;
+            }
+        }
+    }
+
+    /// <summary>1:1 对齐 skinShowcase.ts makeMoonStage 动画：光晕旋转 + 光环呼吸 + 星点交替闪烁 + 立绘轻浮。</summary>
+    public sealed class MoonStageAnimator : MonoBehaviour
+    {
+        public RectTransform Rays;
+        public RectTransform Ring;
+        public Image RingImage;
+        public CanvasGroup StarsA;
+        public CanvasGroup StarsB;
+        public RectTransform ArtRoot;
+        private float _t;
+        private Vector2 _artBasePos;
+        private bool _hasBase;
+
+        private void Update()
+        {
+            float dt = Time.unscaledDeltaTime;
+            _t += dt;
+            if (Rays != null) Rays.Rotate(0f, 0f, -dt * 7.0f);
+            if (Ring != null) Ring.Rotate(0f, 0f, dt * 14.3f);
+            if (RingImage != null)
+            {
+                var c = RingImage.color;
+                c.a = 0.42f + Mathf.Sin(_t * 1.6f) * 0.12f;
+                RingImage.color = c;
+            }
+            float v = (Mathf.Sin(_t * 2.2f) + 1f) * 0.5f;
+            if (StarsA != null) StarsA.alpha = 0.20f + v * 0.80f;
+            if (StarsB != null) StarsB.alpha = 1.00f - v * 0.80f;
+            if (ArtRoot != null)
+            {
+                if (!_hasBase) { _artBasePos = ArtRoot.anchoredPosition; _hasBase = true; }
+                ArtRoot.anchoredPosition = new Vector2(_artBasePos.x, _artBasePos.y + Mathf.Sin(_t * 1.4f) * 5.5f);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 1:1 对齐 SceneBackground.ts makeCoverBackground：
+    /// 始终以 Math.max(containerW / texW, containerH / texH) 等比居中铺满，杜绝 2:3 场景图在 9:16 屏被纵向压扁。
+    /// </summary>
+    public sealed class CoverAspectFitter : MonoBehaviour
+    {
+        private Image _img;
+        private RectTransform _rt;
+        private Vector2 _lastParentSize;
+        private Sprite _lastSprite;
+
+        private void Awake()
+        {
+            _img = GetComponent<Image>();
+            _rt = (RectTransform)transform;
+        }
+
+        private void LateUpdate() => Fit();
+
+        public void Fit()
+        {
+            if (_img == null) _img = GetComponent<Image>();
+            if (_rt == null) _rt = (RectTransform)transform;
+            if (_img == null || _img.sprite == null) return;
+            if (_img.sprite == UiSprites.TransparentSprite)
+            {
+                UiKit.Stretch(_rt);
+                _lastSprite = _img.sprite;
+                return;
+            }
+            var parentRt = _rt.parent as RectTransform;
+            if (parentRt == null) return;
+
+            Vector2 pSize = parentRt.rect.size;
+            if (pSize.x < 1f || pSize.y < 1f) pSize = new Vector2(PortraitViewport.DesignW, PortraitViewport.DesignH);
+            if (_lastSprite == _img.sprite && Vector2.SqrMagnitude(pSize - _lastParentSize) < 0.25f) return;
+
+            _lastSprite = _img.sprite;
+            _lastParentSize = pSize;
+            float tw = Mathf.Max(1f, _img.sprite.rect.width);
+            float th = Mathf.Max(1f, _img.sprite.rect.height);
+            float scale = Mathf.Max(pSize.x / tw, pSize.y / th);
+            _rt.anchorMin = _rt.anchorMax = new Vector2(0.5f, 0.5f);
+            _rt.pivot = new Vector2(0.5f, 0.5f);
+            _rt.anchoredPosition = Vector2.zero;
+            _rt.sizeDelta = new Vector2(tw * scale, th * scale);
+        }
+    }
+
+    /// <summary>1:1 对齐 SettingsPanel.ts 连续音量滑条（支持拖滑 + 点按轨道定位）。</summary>
+    public sealed class UiDragSlider : MonoBehaviour, IPointerDownHandler, IDragHandler, IPointerUpHandler
+    {
+        public RectTransform TrackRect;
+        public Image FillImage;
+        public RectTransform KnobRect;
+        public Text PctText;
+        public float Value;
+        public Action<float> OnChanged;
+        public bool PreviewSfx;
+
+        public void SetValue(float v, bool notify = false)
+        {
+            float clamped = Mathf.Clamp01(v);
+            bool changed = Mathf.Abs(clamped - Value) >= 0.001f;
+            Value = clamped;
+            Paint();
+            if (notify && changed) OnChanged?.Invoke(Value);
+        }
+
+        private void Paint()
+        {
+            if (TrackRect == null) return;
+            float w = TrackRect.rect.width > 1f ? TrackRect.rect.width : TrackRect.sizeDelta.x;
+            float h = TrackRect.rect.height > 1f ? TrackRect.rect.height : TrackRect.sizeDelta.y;
+            if (FillImage != null)
+            {
+                var frt = (RectTransform)FillImage.transform;
+                float fw = Value <= 0.001f ? 0f : Mathf.Max(h, w * Value);
+                frt.sizeDelta = new Vector2(fw, h);
+                FillImage.enabled = fw > 0.5f;
+            }
+            if (KnobRect != null)
+            {
+                KnobRect.anchoredPosition = new Vector2(-w * 0.5f + w * Value, 0f);
+            }
+            if (PctText != null)
+            {
+                PctText.text = $"{Mathf.RoundToInt(Value * 100f)}%";
+            }
+        }
+
+        public void OnPointerDown(PointerEventData eventData) => UpdateFromPointer(eventData);
+        public void OnDrag(PointerEventData eventData) => UpdateFromPointer(eventData);
+
+        public void OnPointerUp(PointerEventData eventData)
+        {
+            if (PreviewSfx) AudioManager.PlaySfx("ui_click", 0.75f);
+        }
+
+        private void UpdateFromPointer(PointerEventData eventData)
+        {
+            if (TrackRect == null) return;
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(TrackRect, eventData.position, eventData.pressEventCamera, out var local))
+                return;
+            float w = TrackRect.rect.width > 1f ? TrackRect.rect.width : TrackRect.sizeDelta.x;
+            float t = Mathf.Clamp01((local.x + w * 0.5f) / Mathf.Max(1f, w));
+            SetValue(t, notify: true);
+        }
+    }
+
+    public static class UiKit
+    {
+        /// <summary>原版设计宽 750 -> Unity 标准 1080 换算系数（1.44）。</summary>
+        public const float Scale750 = 1080f / 750f;
+        public static float S(float px750) => px750 * Scale750;
+
+        private static Sprite _whiteSprite;
+
+        public static Sprite WhiteSprite
+        {
+            get
+            {
+                if (_whiteSprite == null)
+                {
+                    var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false)
+                    {
+                        hideFlags = HideFlags.HideAndDontSave,
+                        wrapMode = TextureWrapMode.Clamp,
+                        filterMode = FilterMode.Point,
+                    };
+                    var pixels = new[] { Color.white, Color.white, Color.white, Color.white };
+                    tex.SetPixels(pixels);
+                    tex.Apply(false, true);
+                    _whiteSprite = Sprite.Create(tex, new Rect(0, 0, 2, 2), new Vector2(0.5f, 0.5f), 100f);
+                    _whiteSprite.hideFlags = HideFlags.HideAndDontSave;
+                }
+                return _whiteSprite;
+            }
+        }
+
+        public static RectTransform CreateRect(string name, Transform parent)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            return (RectTransform)go.transform;
+        }
+
+        public static RectTransform Stretch(RectTransform rt, float left = 0, float bottom = 0, float right = 0, float top = 0)
+        {
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = new Vector2(left, bottom);
+            rt.offsetMax = new Vector2(-right, -top);
+            return rt;
+        }
+
+        public static RectTransform AnchorTop(RectTransform rt, float yOffset, float width, float height, float xOffset = 0f)
+        {
+            rt.anchorMin = new Vector2(0.5f, 1f);
+            rt.anchorMax = new Vector2(0.5f, 1f);
+            rt.pivot = new Vector2(0.5f, 1f);
+            rt.anchoredPosition = new Vector2(xOffset, -yOffset);
+            rt.sizeDelta = new Vector2(width, height);
+            return rt;
+        }
+
+        public static RectTransform AnchorTopLeft(RectTransform rt, float x, float yFromTop, float width, float height)
+        {
+            rt.anchorMin = new Vector2(0f, 1f);
+            rt.anchorMax = new Vector2(0f, 1f);
+            rt.pivot = new Vector2(0f, 1f);
+            rt.anchoredPosition = new Vector2(x, -yFromTop);
+            rt.sizeDelta = new Vector2(width, height);
+            return rt;
+        }
+
+        public static RectTransform AnchorTopRight(RectTransform rt, float rightMargin, float yFromTop, float width, float height)
+        {
+            rt.anchorMin = new Vector2(1f, 1f);
+            rt.anchorMax = new Vector2(1f, 1f);
+            rt.pivot = new Vector2(1f, 1f);
+            rt.anchoredPosition = new Vector2(-rightMargin, -yFromTop);
+            rt.sizeDelta = new Vector2(width, height);
+            return rt;
+        }
+
+        public static RectTransform AnchorBottom(RectTransform rt, float yOffset, float width, float height, float xOffset = 0f)
+        {
+            rt.anchorMin = new Vector2(0.5f, 0f);
+            rt.anchorMax = new Vector2(0.5f, 0f);
+            rt.pivot = new Vector2(0.5f, 0f);
+            rt.anchoredPosition = new Vector2(xOffset, yOffset);
+            rt.sizeDelta = new Vector2(width, height);
+            return rt;
+        }
+
+        public static RectTransform AnchorBottomLeft(RectTransform rt, float x, float yFromBottom, float width, float height)
+        {
+            rt.anchorMin = new Vector2(0f, 0f);
+            rt.anchorMax = new Vector2(0f, 0f);
+            rt.pivot = new Vector2(0f, 0f);
+            rt.anchoredPosition = new Vector2(x, yFromBottom);
+            rt.sizeDelta = new Vector2(width, height);
+            return rt;
+        }
+
+        public static RectTransform AnchorBottomRight(RectTransform rt, float rightMargin, float yFromBottom, float width, float height)
+        {
+            rt.anchorMin = new Vector2(1f, 0f);
+            rt.anchorMax = new Vector2(1f, 0f);
+            rt.pivot = new Vector2(1f, 0f);
+            rt.anchoredPosition = new Vector2(-rightMargin, yFromBottom);
+            rt.sizeDelta = new Vector2(width, height);
+            return rt;
+        }
+
+        public static RectTransform AnchorCenter(RectTransform rt, float x, float y, float width, float height)
+        {
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = new Vector2(x, y);
+            rt.sizeDelta = new Vector2(width, height);
+            return rt;
+        }
+
+        public static Image CreateImage(string name, Transform parent, Color color, bool raycast = false)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Image));
+            go.transform.SetParent(parent, false);
+            var img = go.GetComponent<Image>();
+            img.color = color;
+            img.raycastTarget = raycast;
+            return img;
+        }
+
+        /// <summary>创建抗锯齿圆角金边宣纸面板（替代裸直角矩形）。</summary>
+        public static Image CreateRoundedPanel(
+            string name,
+            Transform parent,
+            Color? fill = null,
+            Color? border = null,
+            int radius = 24,
+            float borderWidth = 3f,
+            bool raycast = false,
+            bool doubleBorder = false)
+        {
+            var img = CreateImage(name, parent, Color.white, raycast);
+            img.sprite = UiSprites.RoundedPanel(
+                fill ?? UiTheme.PanelBg,
+                border ?? UiTheme.PanelBorder,
+                radius,
+                borderWidth,
+                doubleBorder ? (Color?)UiTheme.PanelBorderSoft : null,
+                doubleBorder ? 5.5f : 0f);
+            img.type = Image.Type.Sliced;
+            return img;
+        }
+
+        /// <summary>创建抗锯齿胶囊条。</summary>
+        public static Image CreatePill(
+            string name,
+            Transform parent,
+            Color fill,
+            Color border,
+            float borderWidth = 2.6f,
+            bool raycast = false,
+            Color? innerBorder = null)
+        {
+            var img = CreateImage(name, parent, Color.white, raycast);
+            img.sprite = UiSprites.Pill(fill, border, borderWidth, innerBorder);
+            img.type = Image.Type.Sliced;
+            return img;
+        }
+
+        public static Image CreateFilledImage(string name, Transform parent, Color color, float initialFill = 1f)
+        {
+            var img = CreateImage(name, parent, color, raycast: false);
+            img.sprite = WhiteSprite;
+            img.type = Image.Type.Filled;
+            img.fillMethod = Image.FillMethod.Horizontal;
+            img.fillOrigin = (int)Image.OriginHorizontal.Left;
+            img.fillAmount = Mathf.Clamp01(initialFill);
+            return img;
+        }
+
+        /// <summary>
+        /// 异步 CDN 图片无闪白加载器：
+        /// 1. 未加载完成时恒使用 UiSprites.TransparentSprite（或主题圆角占位图），杜绝 Unity sprite==null 白块；
+        /// 2. 外部紧接着赋值 img.color（如暗态/滤色）时，透明像素乘任何颜色仍为全透明，且下载完毕后保留调用方预期色值不回写死白；
+        /// 3. 贴图到达后以 0.18s Cubic Ease-Out 柔和淡入，顺其自然过渡无生硬闪现。
+        /// </summary>
+        public sealed class AsyncSpriteFade : MonoBehaviour
+        {
+            private Image _img;
+            private float _elapsed;
+            private float _duration;
+            private float _targetAlpha;
+            private bool _fading;
+
+            public void BeginFade(Image img, float targetAlpha, float duration)
+            {
+                _img = img;
+                _targetAlpha = Mathf.Clamp01(targetAlpha);
+                _duration = Mathf.Max(0.05f, duration);
+                _elapsed = 0f;
+                if (_img == null || _targetAlpha <= 0.02f)
+                {
+                    _fading = false;
+                    return;
+                }
+                var c = _img.color;
+                c.a = 0f;
+                _img.color = c;
+                _fading = true;
+            }
+
+            private void Update()
+            {
+                if (!_fading || _img == null) return;
+                _elapsed += Time.unscaledDeltaTime;
+                float t = Mathf.Clamp01(_elapsed / _duration);
+                float ease = 1f - (1f - t) * (1f - t) * (1f - t);
+                var c = _img.color;
+                c.a = _targetAlpha * ease;
+                _img.color = c;
+                if (t >= 1f)
+                {
+                    c.a = _targetAlpha;
+                    _img.color = c;
+                    _fading = false;
+                }
+            }
+        }
+
+        public static Image CreateSpriteImage(
+            string name,
+            Transform parent,
+            string logicalPath,
+            bool preserveAspect = true,
+            bool raycast = false,
+            bool sliced = false,
+            Sprite placeholderSprite = null,
+            float fadeInSec = 0.18f)
+        {
+            var img = CreateImage(name, parent, Color.white, raycast);
+            img.preserveAspect = !sliced && preserveAspect;
+            if (sliced) img.type = Image.Type.Sliced;
+            var sp = AssetLoader.LoadSpriteSync(logicalPath);
+            if (sp != null)
+            {
+                img.sprite = sp;
+                if (sliced) ApplySmartNineSlice(img);
+            }
+            else
+            {
+                // 关键防白块机制：严禁保留 sprite == null（否则任何 .color 赋值都会瞬间变刺眼白块！）
+                Sprite ph = placeholderSprite ?? UiSprites.TransparentSprite;
+                img.sprite = ph;
+                if (placeholderSprite != null && placeholderSprite.border != Vector4.zero)
+                {
+                    img.type = Image.Type.Sliced;
+                }
+                bool usingTransparentPlaceholder = placeholderSprite == null;
+                AssetLoader.LoadSpriteAsync(logicalPath, loaded =>
+                {
+                    if (img == null || loaded == null) return;
+                    // 保留调用方在 CreateSpriteImage 之后设置的期望色调/透明度（不强行覆写 Color.white）
+                    Color intended = img.color;
+                    img.sprite = loaded;
+                    img.preserveAspect = !sliced && preserveAspect;
+                    if (sliced) ApplySmartNineSlice(img);
+                    else img.type = Image.Type.Simple;
+
+                    var fitter = img.GetComponent<CoverAspectFitter>();
+                    if (fitter != null) fitter.Fit();
+
+                    if (usingTransparentPlaceholder && fadeInSec > 0.01f && intended.a > 0.02f)
+                    {
+                        var fader = img.GetComponent<AsyncSpriteFade>() ?? img.gameObject.AddComponent<AsyncSpriteFade>();
+                        fader.BeginFade(img, intended.a, fadeInSec);
+                    }
+                });
+            }
+            return img;
+        }
+
+        /// <summary>
+        /// 统一九宫格自适应配置：当目标尺寸小于贴图原高时自动调整 pixelsPerUnitMultiplier，
+        /// 保证两端雕花/圆角严格 1:1 比例不压扁、不拉伸、零锯齿。
+        /// </summary>
+        public static void ApplySmartNineSlice(Image img, float targetHeight = 0f, float targetWidth = 0f)
+        {
+            if (img == null || img.sprite == null) return;
+            var sp = img.sprite;
+            if (sp.border == Vector4.zero)
+            {
+                img.type = Image.Type.Simple;
+                return;
+            }
+            img.type = Image.Type.Sliced;
+            var fitter = img.GetComponent<SmartNineSliceFitter>() ?? img.gameObject.AddComponent<SmartNineSliceFitter>();
+            fitter.Fit(targetWidth, targetHeight);
+        }
+
+        /// <summary>九宫格尺寸自适应组件：监听 RectTransform 尺寸变化并动态对齐 pixelsPerUnitMultiplier。</summary>
+        private sealed class SmartNineSliceFitter : MonoBehaviour
+        {
+            private Image _img;
+
+            private void Awake() => _img = GetComponent<Image>();
+            private void OnEnable() => Fit(0f, 0f);
+            private void OnRectTransformDimensionsChange() => Fit(0f, 0f);
+
+            public void Fit(float overrideW, float overrideH)
+            {
+                if (_img == null) _img = GetComponent<Image>();
+                if (_img == null || _img.sprite == null || _img.sprite.border == Vector4.zero) return;
+                var sp = _img.sprite;
+                var rt = _img.rectTransform;
+                float w = overrideW > 1f ? overrideW : (rt != null ? rt.rect.width : 0f);
+                float h = overrideH > 1f ? overrideH : (rt != null ? rt.rect.height : 0f);
+                float mult = 1f;
+                if (h > 1f && sp.rect.height > h)
+                {
+                    mult = Mathf.Max(mult, sp.rect.height / h);
+                }
+                float horizBorder = sp.border.x + sp.border.z;
+                if (w > 1f && horizBorder > 0f && horizBorder / mult > w * 0.65f)
+                {
+                    mult = Mathf.Max(mult, horizBorder / (w * 0.65f));
+                }
+                float vertBorder = sp.border.y + sp.border.w;
+                if (h > 1f && vertBorder > 0f && vertBorder / mult > h * 0.65f)
+                {
+                    mult = Mathf.Max(mult, vertBorder / (h * 0.65f));
+                }
+                _img.pixelsPerUnitMultiplier = Mathf.Clamp(mult, 1f, 6f);
+            }
+        }
+
+        private static string SanitizeTitleFontText(string s)
+        {
+            return string.IsNullOrEmpty(s) ? "" : s;
+        }
+
+        /// <summary>1:1 原版等比 Cover 铺满背景图（内嵌 0ms 墨青氛围托底 + 异步平滑淡入，永不闪白屏、永不拉伸变形）。</summary>
+        public static Image CreateCoverBackground(string name, Transform parent, string logicalPath)
+        {
+            var clip = new GameObject(name + "_Clip", typeof(RectTransform), typeof(RectMask2D));
+            clip.transform.SetParent(parent, false);
+            Stretch((RectTransform)clip.transform);
+
+            // 0ms 即时青墨底板 + 顶部柔和天光羽化：即便 CDN 底图尚未到达也呈现和谐国风墨青苍穹，彻底消灭白屏/死黑突变
+            var baseFill = CreateImage("AmbientBase", clip.transform, UiTheme.Hex(0x0A1B23, 1f));
+            baseFill.sprite = WhiteSprite;
+            Stretch((RectTransform)baseFill.transform);
+
+            var sheen = CreateImage("AmbientSheen", clip.transform, UiTheme.Hex(0x1B4C52, 0.58f));
+            sheen.sprite = UiSprites.TopDownFadeGradient();
+            Stretch((RectTransform)sheen.transform);
+
+            var img = CreateSpriteImage(name, clip.transform, logicalPath, preserveAspect: false, raycast: false, fadeInSec: 0.22f);
+            var fitter = img.gameObject.AddComponent<CoverAspectFitter>();
+            fitter.Fit();
+            return img;
+        }
+
+        public static Text CreateText(
+            string name,
+            Transform parent,
+            string content,
+            int fontSize,
+            Color color,
+            TextAnchor align = TextAnchor.MiddleCenter,
+            bool useTitleFont = false,
+            bool bold = false)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Text));
+            go.transform.SetParent(parent, false);
+            var txt = go.GetComponent<Text>();
+            // 真字重分流（杜绝 Unity 假加粗发糊）：TitleFont=思源宋特粗，bold=思源黑Bold，normal=思源黑Medium
+            // 同时将片假名中点 ・(U+30FB) 归一为标准间隔号 ·(U+00B7)，杜绝任何缺字豆腐块
+            txt.font = useTitleFont ? UiTheme.TitleFont : (bold ? UiTheme.BodyFont : UiTheme.MediumFont);
+            txt.text = (content ?? "").Replace('・', '·');
+            txt.fontSize = fontSize;
+            txt.color = color;
+            txt.alignment = align;
+            txt.fontStyle = FontStyle.Normal;
+            txt.horizontalOverflow = HorizontalWrapMode.Wrap;
+            txt.verticalOverflow = VerticalWrapMode.Overflow;
+            txt.raycastTarget = false;
+            return txt;
+        }
+
+        public static Outline AddOutline(Graphic g, Color color, float dist = 2f)
+        {
+            var o = g.gameObject.AddComponent<Outline>();
+            o.effectColor = color;
+            o.effectDistance = new Vector2(dist, -dist);
+            return o;
+        }
+
+        public static Shadow AddShadow(Graphic g, Color? color = null, float x = 0f, float y = -3f)
+        {
+            var s = g.gameObject.AddComponent<Shadow>();
+            s.effectColor = color ?? new Color(0.18f, 0.11f, 0.04f, 0.35f);
+            s.effectDistance = new Vector2(x, y);
+            return s;
+        }
+
+        /// <summary>创建贴图按钮（用于不带默认文楷文案的专属贴图钮，如重掷/图鉴领奖/切章箭头）。</summary>
+        public static Button CreateSpriteButton(string name, Transform parent, string spritePath, Action onClick, bool sliced = false, bool? preserveAspect = null, bool playSfx = true, Sprite placeholderSprite = null)
+        {
+            bool keepAspect = preserveAspect ?? !sliced;
+            var img = CreateSpriteImage(name, parent, spritePath, preserveAspect: keepAspect, raycast: true, sliced: sliced, placeholderSprite: placeholderSprite);
+            var btn = img.gameObject.AddComponent<Button>();
+            btn.targetGraphic = img;
+            btn.transition = Selectable.Transition.None;
+            img.gameObject.AddComponent<PressScaleFeedback>();
+            btn.onClick.AddListener(() =>
+            {
+                if (playSfx) AudioManager.PlayUiClick(0.75f);
+                onClick?.Invoke();
+            });
+            return btn;
+        }
+
+        /// <summary>通用按钮：支持 plate 贴图（平铺拉伸零切缝）或圆角金边面板。</summary>
+        public static Button CreateButton(
+            string name,
+            Transform parent,
+            string label,
+            Color bgColor,
+            Color textColor,
+            int fontSize,
+            Action onClick,
+            string plateSpritePath = null,
+            bool useTitleFont = false,
+            bool addLabelOutline = true,
+            int cornerRadius = 22)
+        {
+            Image img;
+            if (!string.IsNullOrEmpty(plateSpritePath))
+            {
+                var sp = AssetLoader.LoadSpriteSync(plateSpritePath);
+                if (sp != null)
+                {
+                    img = CreateImage(name, parent, Color.white, raycast: true);
+                    img.sprite = sp;
+                    if (sp.border != Vector4.zero) ApplySmartNineSlice(img);
+                    else img.type = Image.Type.Simple;
+                }
+                else
+                {
+                    img = CreateRoundedPanel(name, parent, bgColor, Darken(bgColor, 0.72f), cornerRadius, 2.8f, raycast: true);
+                }
+            }
+            else if (bgColor.a <= 0.01f)
+            {
+                img = CreateImage(name, parent, bgColor, raycast: true);
+            }
+            else
+            {
+                img = CreateRoundedPanel(name, parent, bgColor, Darken(bgColor, 0.74f), cornerRadius, 2.6f, raycast: true);
+            }
+
+            var btn = img.gameObject.AddComponent<Button>();
+            btn.targetGraphic = img;
+            btn.transition = Selectable.Transition.None;
+            img.gameObject.AddComponent<PressScaleFeedback>();
+            btn.onClick.AddListener(() =>
+            {
+                AudioManager.PlaySfx("ui_click", 0.75f);
+                onClick?.Invoke();
+            });
+
+            if (!string.IsNullOrEmpty(label))
+            {
+                var txt = CreateText("Label", img.transform, label, fontSize, textColor, TextAnchor.MiddleCenter, useTitleFont, bold: !useTitleFont);
+                Stretch((RectTransform)txt.transform, 10, 4, 10, 4);
+                if (addLabelOutline) AddOutline(txt, new Color(0.18f, 0.10f, 0.03f, 0.62f), 1.6f);
+            }
+            return btn;
+        }
+
+        /// <summary>
+        /// 1:1 复刻 src/ui/ActionButton.ts：
+        /// - variant = "success" | "gold" | "cream"
+        /// - 直接整图平铺 plate_*.png（Image.Type.Simple，零九宫格切缝）
+        /// - success 绿钮白字配 #2F6A28 描边；gold 金钮白字配 #A85A18 描边；cream 米钮深棕 #5C3D24 无重描边
+        /// - 原生支持单行与双行（主标题 + 副标题）排版与禁用灰态
+        /// </summary>
+        public static Button CreateActionButton(
+            string name,
+            Transform parent,
+            string title,
+            string subtitle,
+            float width,
+            float height,
+            string variant,
+            Action onClick,
+            bool enabled = true,
+            int? fontSize = null,
+            bool playDefaultClick = true)
+        {
+            string platePath = variant == "success"
+                ? "images/ui/button/plate_success.png"
+                : (variant == "gold" ? "images/ui/button/plate_gold.png" : "images/ui/button/plate_cream.png");
+
+            var img = CreateImage(name, parent, enabled ? Color.white : new Color(0.86f, 0.83f, 0.78f, 0.62f), raycast: true);
+            var sp = AssetLoader.LoadSpriteSync(platePath);
+            if (sp != null)
+            {
+                img.sprite = sp;
+                if (sp.border != Vector4.zero) ApplySmartNineSlice(img, height, width);
+                else img.type = Image.Type.Simple;
+            }
+            else
+            {
+                Color fallback = variant == "success" ? UiTheme.Success : (variant == "gold" ? UiTheme.Gold : UiTheme.PanelBg);
+                img.sprite = UiSprites.Pill(fallback, UiTheme.PanelBorder, 3f);
+                img.type = Image.Type.Sliced;
+            }
+            var rt = (RectTransform)img.transform;
+            rt.sizeDelta = new Vector2(width, height);
+
+            var btn = img.gameObject.AddComponent<Button>();
+            btn.targetGraphic = img;
+            btn.transition = Selectable.Transition.None;
+            // 对齐 ActionButton.ts：禁用态依然允许触发 onClick 以弹 Toast 提示原因（经验/碎片不足）
+            btn.interactable = true;
+            if (enabled)
+            {
+                img.gameObject.AddComponent<PressScaleFeedback>();
+            }
+            btn.onClick.AddListener(() =>
+            {
+                if (enabled && playDefaultClick) AudioManager.PlayUiClick(0.75f);
+                onClick?.Invoke();
+            });
+
+            bool isCream = variant == "cream";
+            bool isGold = variant == "gold";
+            Color disabledTitle = UiTheme.Hex(0x637276);
+            Color disabledSub = UiTheme.Hex(0x738286);
+            // 新版丝缎按钮高对比配色：朱金 CTA / 翡翠玉 CTA 均配暖白字+深墨描边 (CR>7.5)；宣白玉瓷次钮配墨青深字 (CR>12)
+            Color titleCol = !enabled
+                ? disabledTitle
+                : (isCream ? UiTheme.TextMain : UiTheme.Hex(0xFFFBF0));
+            Color strokeCol = variant == "success"
+                ? UiTheme.Hex(0x0B2B25)
+                : (isGold ? UiTheme.Hex(0x42160C) : UiTheme.Hex(0xF7F5EE));
+            bool hasSub = !string.IsNullOrEmpty(subtitle);
+            int tSize = fontSize ?? (hasSub ? 32 : 36);
+
+            if (!hasSub)
+            {
+                var t = CreateText("Title", rt, title, tSize, titleCol, TextAnchor.MiddleCenter, useTitleFont: true, bold: false);
+                Stretch((RectTransform)t.transform, 24, 4, 24, 4);
+                if (enabled && !isCream)
+                {
+                    AddOutline(t, strokeCol, 2.0f);
+                    AddShadow(t, new Color(0f, 0f, 0f, 0.42f), 0f, -2f);
+                }
+            }
+            else
+            {
+                var t = CreateText("Title", rt, title, tSize, titleCol, TextAnchor.MiddleCenter, useTitleFont: true, bold: false);
+                AnchorCenter((RectTransform)t.transform, 0f, height * 0.14f, width - 48f, height * 0.48f);
+                if (enabled && !isCream)
+                {
+                    AddOutline(t, strokeCol, 2.0f);
+                    AddShadow(t, new Color(0f, 0f, 0f, 0.42f), 0f, -2f);
+                }
+
+                Color subCol = !enabled
+                    ? disabledSub
+                    : (isCream ? UiTheme.TextSub : UiTheme.Hex(0xFBEAC0));
+                var s = CreateText("Sub", rt, subtitle, Mathf.Max(20, Mathf.RoundToInt(tSize * 0.62f)), subCol, TextAnchor.MiddleCenter, useTitleFont: false, bold: true);
+                AnchorCenter((RectTransform)s.transform, 0f, -height * 0.22f, width - 56f, height * 0.34f);
+                if (enabled && !isCream) AddOutline(s, new Color(strokeCol.r, strokeCol.g, strokeCol.b, 0.90f), 1.6f);
+            }
+
+            return btn;
+        }
+
+        /// <summary>
+        /// 1:1 复刻 src/ui/WarmGoldCtaButton.ts（通天塔 / 秘境 / 排行榜主 CTA）：
+        /// 使用 tower_btn_cta.png 暖金卷轴底板 + 深棕 #4B3212 书法字（无白描边）。
+        /// </summary>
+        public static Button CreateWarmGoldCtaButton(
+            string name,
+            Transform parent,
+            string title,
+            float width,
+            float height,
+            Action onClick,
+            bool enabled = true,
+            int? fontSize = null)
+        {
+            var ctaPlaceholder = UiSprites.Pill(
+                enabled ? UiTheme.Hex(0xD4A244) : UiTheme.Hex(0x526468),
+                enabled ? UiTheme.Hex(0xFCE8AF) : UiTheme.Hex(0x7B8D90),
+                3.0f);
+            var img = CreateSpriteImage(
+                name,
+                parent,
+                "subpackages/pkg-scene/images/ui/tower/tower_btn_cta.png",
+                preserveAspect: false,
+                raycast: enabled,
+                sliced: false,
+                placeholderSprite: ctaPlaceholder);
+            if (!enabled) img.color = new Color(0.76f, 0.72f, 0.66f, 0.72f);
+            var rt = (RectTransform)img.transform;
+            rt.sizeDelta = new Vector2(width, height);
+
+            var btn = img.gameObject.AddComponent<Button>();
+            btn.targetGraphic = img;
+            btn.transition = Selectable.Transition.None;
+            btn.interactable = enabled;
+            if (enabled)
+            {
+                img.gameObject.AddComponent<PressScaleFeedback>();
+                btn.onClick.AddListener(() =>
+                {
+                    AudioManager.PlaySfx("ui_click", 0.78f);
+                    onClick?.Invoke();
+                });
+            }
+
+            int fs = fontSize ?? Mathf.Clamp(Mathf.RoundToInt(height * 0.40f), 32, 44);
+            var txt = CreateText("Label", rt, title, fs, enabled ? UiTheme.WarmCtaText : UiTheme.TextDisabled, TextAnchor.MiddleCenter, useTitleFont: true, bold: false);
+            Stretch((RectTransform)txt.transform, 32, 4, 32, 6);
+            if (enabled)
+            {
+                AddOutline(txt, UiTheme.Hex(0x3B1E08), 2.0f);
+                AddShadow(txt, new Color(0f, 0f, 0f, 0.40f), 0f, -2f);
+            }
+            return btn;
+        }
+
+        /// <summary>
+        /// 1:1 复刻 src/ui/CloseButton.ts：无外框红方块的清雅墨褐 #7A6A52 细线叉号（大方触控区 84×84）。
+        /// </summary>
+        public static Button CreateCloseButton(Transform parent, Action onClick)
+        {
+            var hit = CreateImage("CloseBtn", parent, new Color(0, 0, 0, 0), raycast: true);
+            var rt = (RectTransform)hit.transform;
+            rt.sizeDelta = new Vector2(84f, 84f);
+
+            const float armLen = 36f;
+            const float thickness = 5.5f;
+            Color ink = UiTheme.TextSub;
+
+            var bar1 = CreateImage("Arm1", rt, ink, raycast: false);
+            bar1.sprite = WhiteSprite;
+            var r1 = AnchorCenter((RectTransform)bar1.transform, 0f, 0f, armLen, thickness);
+            r1.localEulerAngles = new Vector3(0f, 0f, 45f);
+
+            var bar2 = CreateImage("Arm2", rt, ink, raycast: false);
+            bar2.sprite = WhiteSprite;
+            var r2 = AnchorCenter((RectTransform)bar2.transform, 0f, 0f, armLen, thickness);
+            r2.localEulerAngles = new Vector3(0f, 0f, -45f);
+
+            var btn = hit.gameObject.AddComponent<Button>();
+            btn.targetGraphic = hit;
+            btn.transition = Selectable.Transition.None;
+            hit.gameObject.AddComponent<PressScaleFeedback>();
+            btn.onClick.AddListener(() =>
+            {
+                AudioManager.PlaySfx("ui_back", 0.75f);
+                onClick?.Invoke();
+            });
+            return btn;
+        }
+
+        /// <summary>
+        /// 1:1 复刻 src/ui/BackButton.ts：72×120（1080 宽下 104×173）垂穗青玉返回钮，以玉环中心 (0.5, 0.396) 对齐顶栏中线。
+        /// </summary>
+        public static Button CreateBackButton(Transform parent, Action onClick, float? headerCenterY = null)
+        {
+            float cy = headerCenterY ?? (PortraitViewport.TopSafeInsetDesign + 68f);
+            const float w = 104f;
+            const float h = 173f;
+            float topY = Mathf.Max(PortraitViewport.TopSafeInsetDesign + 4f, cy - h * 0.396f);
+
+            var hit = CreateImage("BackBtn", parent, new Color(0, 0, 0, 0), raycast: true);
+            var rt = AnchorTopLeft((RectTransform)hit.transform, 14f, topY, w, h);
+
+            var icon = CreateSpriteImage("Icon", rt, "images/ui/icon/btn_back.png", preserveAspect: true);
+            Stretch((RectTransform)icon.transform);
+
+            var btn = hit.gameObject.AddComponent<Button>();
+            btn.targetGraphic = hit;
+            btn.transition = Selectable.Transition.None;
+            hit.gameObject.AddComponent<PressScaleFeedback>();
+            btn.onClick.AddListener(() =>
+            {
+                AudioManager.PlaySfx("ui_back", 0.75f);
+                onClick?.Invoke();
+            });
+            return btn;
+        }
+
+        /// <summary>
+        /// 1:1 复刻 src/ui/NamePlaque.ts：
+        /// - modal（modal_title.png）：高 170，宽 662~806，字 63，书法非粗体 + #FFF5DF 柔描边
+        /// - scene（scene_title.png）：高 138，宽 547~662，字 49，书法非粗体 + #FFF5DF 柔描边
+        /// - banner（text_banner.png）：高 104，宽 461~605，字 35，#3F2408 书法无描边
+        /// </summary>
+        public static RectTransform CreateNamePlaque(
+            string name,
+            Transform parent,
+            string title,
+            string plate = "banner",
+            float? width = null,
+            float? height = null,
+            int? fontSize = null,
+            bool disabled = false)
+        {
+            string path;
+            Color textCol;
+            bool stroke;
+            float defW;
+            float defH;
+            int defFs;
+            switch (plate)
+            {
+                case "modal":
+                    path = "subpackages/pkg-scene/images/ui/plaque/modal_title.png";
+                    textCol = UiTheme.PlaqueGoldText;
+                    stroke = true;
+                    defW = 680f;
+                    defH = 152f;
+                    defFs = 50;
+                    break;
+                case "scene":
+                    path = "subpackages/pkg-scene/images/ui/plaque/scene_title.png";
+                    textCol = UiTheme.PlaqueGoldText;
+                    stroke = true;
+                    defW = 580f;
+                    defH = 128f;
+                    defFs = 44;
+                    break;
+                case "title":
+                    path = "images/ui/plaque/title.png";
+                    textCol = UiTheme.PlaqueGoldText;
+                    stroke = true;
+                    defW = 580f;
+                    defH = 112f;
+                    defFs = 40;
+                    break;
+                default:
+                    path = "images/ui/plaque/text_banner.png";
+                    textCol = UiTheme.BattlePlaqueText;
+                    stroke = false;
+                    defW = 530f;
+                    defH = 100f;
+                    defFs = 34;
+                    break;
+            }
+            float w = width ?? defW;
+            float h = height ?? defH;
+            int fs = fontSize ?? defFs;
+
+            var plaquePlaceholder = UiSprites.RoundedPanel(
+                new Color(UiTheme.ObsidianBg.r, UiTheme.ObsidianBg.g, UiTheme.ObsidianBg.b, 0.94f),
+                UiTheme.ChampagneGold,
+                22,
+                2.8f);
+            var img = CreateSpriteImage(name, parent, path, preserveAspect: false, raycast: false, sliced: true, placeholderSprite: plaquePlaceholder);
+            if (disabled) img.color = new Color(0.75f, 0.72f, 0.68f, 0.88f);
+            var rt = (RectTransform)img.transform;
+            rt.sizeDelta = new Vector2(w, h);
+
+            var txt = CreateText("TitleText", rt, title, fs, disabled ? UiTheme.TextDisabled : textCol, TextAnchor.MiddleCenter, useTitleFont: true, bold: false);
+            Stretch((RectTransform)txt.transform, 48, 8, 48, 8);
+            if (stroke)
+            {
+                AddOutline(txt, UiTheme.Hex(0x09161C), 2.2f);
+                AddShadow(txt, new Color(0f, 0f, 0f, 0.45f), 0f, -2f);
+            }
+            return rt;
+        }
+
+        /// <summary>
+        /// 1:1 复刻 src/ui/ProgressBar.ts（带 progress_frame.png 雕花外框）：
+        /// 用于体力弹窗、召唤保底条、召唤对比条。
+        /// </summary>
+        public static RectTransform CreateFramedProgressBar(
+            string name,
+            Transform parent,
+            float width,
+            float height,
+            float ratio,
+            Color fillColor,
+            out Image fillImage)
+        {
+            var root = CreateRect(name, parent);
+            root.sizeDelta = new Vector2(width, height);
+
+            // 九宫格端头按高度 1:1 渲染（~0.88×height），内槽紧贴雕花内沿无缝隙
+            float insetX = Mathf.Min(width * 0.25f, Mathf.Max(22f, height * 0.88f));
+            float insetY = Mathf.Max(5f, height * 0.14f);
+
+            var track = CreatePill("Track", root, UiTheme.Hex(0x3D2E20, 0.22f), Color.clear, 0f);
+            Stretch((RectTransform)track.transform, insetX, insetY, insetX, insetY);
+
+            var fillClip = CreateRect("FillClip", root);
+            Stretch(fillClip, insetX + 2f, insetY + 2f, insetX + 2f, insetY + 2f);
+
+            fillImage = CreateFilledImage("Fill", fillClip, fillColor, Mathf.Clamp01(ratio));
+            Stretch((RectTransform)fillImage.transform);
+
+            var frame = CreateSpriteImage("Frame", root, "images/ui/bar/progress_frame.png", preserveAspect: false, sliced: true);
+            Stretch((RectTransform)frame.transform);
+            ApplySmartNineSlice(frame, height, width);
+
+            return root;
+        }
+
+        /// <summary>1:1 复刻 SettingsPanel.ts 音量滑条（标签 + % + 圆钮 -/+ + 连续可拖轨道 + 奶油金边圆钮）。</summary>
+        public static UiDragSlider CreateVolumeSlider(
+            string name,
+            Transform parent,
+            string label,
+            float initialValue,
+            Action<float> onChanged,
+            bool previewSfx = false)
+        {
+            const float sliderW = 432f;
+            const float sliderH = 44f;
+            const float knobD = 54f;
+
+            var root = CreateRect(name, parent);
+            root.sizeDelta = new Vector2(680f, 132f);
+
+            var title = CreateText("Label", root, label, 32, UiTheme.TextMain, TextAnchor.MiddleLeft, false, true);
+            AnchorTopLeft((RectTransform)title.transform, 38f, 4f, 220f, 44f);
+
+            var pct = CreateText("Pct", root, $"{Mathf.RoundToInt(initialValue * 100f)}%", 28, UiTheme.TextSub, TextAnchor.MiddleRight, false, true);
+            AnchorTopRight((RectTransform)pct.transform, 38f, 4f, 140f, 44f);
+
+            // 轨道宿主（放宽竖向热区方便手指拖动）
+            var hitArea = CreateImage("TrackHit", root, new Color(0, 0, 0, 0), raycast: true);
+            var hrt = AnchorBottom((RectTransform)hitArea.transform, 6f, sliderW + 24f, 84f);
+
+            var trackImg = CreatePill("TrackBg", hrt, UiTheme.TrackBg, UiTheme.PanelBorderSoft, 1.8f);
+            var trt = AnchorCenter((RectTransform)trackImg.transform, 0f, 0f, sliderW, sliderH);
+
+            var fillImg = CreatePill("TrackFill", trt, UiTheme.TrackFill, Color.clear, 0f);
+            var frt = (RectTransform)fillImg.transform;
+            frt.anchorMin = frt.anchorMax = new Vector2(0f, 0.5f);
+            frt.pivot = new Vector2(0f, 0.5f);
+            frt.anchoredPosition = Vector2.zero;
+            frt.sizeDelta = new Vector2(sliderW * Mathf.Clamp01(initialValue), sliderH);
+
+            var knobOuter = CreateImage("Knob", trt, Color.white);
+            knobOuter.sprite = UiSprites.Circle(UiTheme.Hex(0xFFF6E4), UiTheme.PanelBorder, 4f, 64);
+            var krt = AnchorCenter((RectTransform)knobOuter.transform, 0f, 0f, knobD, knobD);
+            var knobDot = CreateImage("Dot", krt, Color.white);
+            knobDot.sprite = UiSprites.Circle(UiTheme.TrackFill, Color.clear, 0f, 32);
+            AnchorCenter((RectTransform)knobDot.transform, 0f, 0f, 16f, 16f);
+
+            var slider = hitArea.gameObject.AddComponent<UiDragSlider>();
+            slider.TrackRect = trt;
+            slider.FillImage = fillImg;
+            slider.KnobRect = krt;
+            slider.PctText = pct;
+            slider.OnChanged = onChanged;
+            slider.PreviewSfx = previewSfx;
+            slider.SetValue(initialValue, notify: false);
+
+            // 左右圆角 − / + 5% 步进按钮
+            Action<string, float, Action> addStepBtn = (sym, xOff, cb) =>
+            {
+                var bg = CreateImage("Step_" + sym, root, Color.white, raycast: true);
+                bg.sprite = UiSprites.Circle(UiTheme.PanelBg, UiTheme.PanelBorder, 3f, 64);
+                var brt = AnchorBottom((RectTransform)bg.transform, 18f, 60f, 60f, xOff);
+                var t = CreateText("T", brt, sym, 36, UiTheme.TextMain, TextAnchor.MiddleCenter, false, true);
+                Stretch((RectTransform)t.transform);
+                var b = bg.gameObject.AddComponent<Button>();
+                b.targetGraphic = bg;
+                b.transition = Selectable.Transition.None;
+                bg.gameObject.AddComponent<PressScaleFeedback>();
+                b.onClick.AddListener(() => cb());
+            };
+
+            addStepBtn("−", -(sliderW * 0.5f + 56f), () =>
+            {
+                slider.SetValue(slider.Value - 0.05f, notify: true);
+                if (previewSfx) AudioManager.PlaySfx("ui_click", 0.75f);
+            });
+            addStepBtn("+", sliderW * 0.5f + 56f, () =>
+            {
+                slider.SetValue(slider.Value + 0.05f, notify: true);
+                if (previewSfx) AudioManager.PlaySfx("ui_click", 0.75f);
+            });
+
+            return slider;
+        }
+
+        /// <summary>斜盖绿色「已领取」印章（rot = -16°，1:1 对齐 CheckinPanel / DailyQuestPanel）。</summary>
+        public static RectTransform CreateClaimedStamp(Transform parent, string label = "已领取", float width = 126f, float height = 46f)
+        {
+            var stamp = CreateRoundedPanel("ClaimedStamp", parent, new Color(0.85f, 0.94f, 0.82f, 0.82f), UiTheme.Hex(0x5A9A4A), 12, 3.5f);
+            var rt = (RectTransform)stamp.transform;
+            rt.sizeDelta = new Vector2(width, height);
+            rt.localEulerAngles = new Vector3(0f, 0f, 16f);
+            var txt = CreateText("Lbl", rt, label, 24, UiTheme.Hex(0x3D7A36), TextAnchor.MiddleCenter, false, true);
+            Stretch((RectTransform)txt.transform);
+            return rt;
+        }
+
+        /// <summary>用真实 Q 版星标贴图（battle_pet_star.png）渲染一排星级。</summary>
+        public static RectTransform CreateStarRow(Transform parent, int stars, int maxStars = 3, float starSize = 32f, float gap = 5f, bool darkBg = false)
+        {
+            var row = CreateRect("StarRow", parent);
+            float totalW = maxStars * starSize + Mathf.Max(0, maxStars - 1) * gap;
+            row.sizeDelta = new Vector2(totalW, starSize);
+            var starSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/battle_pet_star.png");
+            float startX = -totalW * 0.5f + starSize * 0.5f;
+            Color dimCol = darkBg ? new Color(0.62f, 0.72f, 0.74f, 0.52f) : new Color(0.22f, 0.19f, 0.16f, 0.45f);
+            for (int i = 0; i < maxStars; i++)
+            {
+                bool lit = i < stars;
+                if (starSp != null)
+                {
+                    var img = CreateImage($"Star_{i}", row, lit ? Color.white : dimCol);
+                    img.sprite = starSp;
+                    img.preserveAspect = true;
+                    AnchorCenter((RectTransform)img.transform, startX + i * (starSize + gap), 0f, starSize, starSize);
+                }
+                else
+                {
+                    var t = CreateText($"Star_{i}", row, lit ? "★" : "☆", Mathf.RoundToInt(starSize), lit ? UiTheme.Hex(0xFFE066) : UiTheme.TextSub);
+                    AnchorCenter((RectTransform)t.transform, startX + i * (starSize + gap), 0f, starSize, starSize);
+                }
+            }
+            return row;
+        }
+
+        public static void ShowToast(string message, float duration = 1.6f)
+        {
+            if (PortraitViewport.FloatLayer == null || string.IsNullOrEmpty(message)) return;
+            var bg = CreatePill("Toast", PortraitViewport.FloatLayer, new Color(0.18f, 0.13f, 0.08f, 0.92f), UiTheme.PanelBorder, 2.4f, raycast: false);
+            var rt = AnchorCenter((RectTransform)bg.transform, 0, 260, 780, 86);
+            var txt = CreateText("Text", rt, message, 30, UiTheme.TextInverse, TextAnchor.MiddleCenter, false, true);
+            Stretch((RectTransform)txt.transform, 28, 8, 28, 8);
+            GameCoroutineRunner.Run(FadeAndDestroy(bg.gameObject, duration));
+        }
+
+        private static IEnumerator FadeAndDestroy(GameObject go, float duration)
+        {
+            var cg = go.AddComponent<CanvasGroup>();
+            yield return new WaitForSeconds(Mathf.Max(0.2f, duration - 0.3f));
+            float t = 0f;
+            while (t < 0.3f && go != null)
+            {
+                t += Time.deltaTime;
+                cg.alpha = 1f - t / 0.3f;
+                yield return null;
+            }
+            if (go != null) UnityEngine.Object.Destroy(go);
+        }
+
+        // ═══════════ 统一零缺陷滚动容器 & 1:1 线上组件工厂 ═══════════
+
+        /// <summary>
+        /// 创建标准单列竖向滚动视图（彻底根治：视口无射线无法拖动、Content 默认 +100px 宽溢出裁切、childControlHeight=false 重叠塌陷）。
+        /// </summary>
+        public static (ScrollRect scrollRect, RectTransform scrollRt, RectTransform contentRt) CreateVerticalScrollView(
+            string name,
+            Transform parent,
+            float left,
+            float bottom,
+            float right,
+            float top,
+            float spacing = 18f,
+            RectOffset padding = null)
+        {
+            var scrollGo = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(RectMask2D), typeof(ScrollRect), typeof(ScrollViewAutoRefit));
+            scrollGo.transform.SetParent(parent, false);
+            var hitImg = scrollGo.GetComponent<Image>();
+            hitImg.color = new Color(0f, 0f, 0f, 0f);
+            hitImg.raycastTarget = true;
+            var scrollRt = Stretch((RectTransform)scrollGo.transform, left, bottom, right, top);
+
+            var contentGo = new GameObject("Content", typeof(RectTransform), typeof(Image), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
+            contentGo.transform.SetParent(scrollRt, false);
+            var cImg = contentGo.GetComponent<Image>();
+            cImg.color = new Color(0f, 0f, 0f, 0f);
+            cImg.raycastTarget = true;
+
+            var contentRt = (RectTransform)contentGo.transform;
+            contentRt.anchorMin = new Vector2(0f, 1f);
+            contentRt.anchorMax = new Vector2(1f, 1f);
+            contentRt.pivot = new Vector2(0.5f, 1f);
+            contentRt.offsetMin = Vector2.zero;
+            contentRt.offsetMax = Vector2.zero;
+            contentRt.anchoredPosition = Vector2.zero;
+            contentRt.sizeDelta = Vector2.zero;
+
+            var vlg = contentGo.GetComponent<VerticalLayoutGroup>();
+            vlg.spacing = spacing;
+            vlg.padding = padding ?? new RectOffset(0, 0, 8, 28);
+            vlg.childAlignment = TextAnchor.UpperCenter;
+            vlg.childControlWidth = true;
+            vlg.childControlHeight = true;
+            vlg.childForceExpandWidth = true;
+            vlg.childForceExpandHeight = false;
+
+            var fitter = contentGo.GetComponent<ContentSizeFitter>();
+            fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            var sr = ConfigureVerticalScrollRect(scrollGo, scrollRt, contentRt);
+            return (sr, scrollRt, contentRt);
+        }
+
+        /// <summary>
+        /// 创建标准网格竖向滚动视图（网格严格水平居中 UpperCenter，视口全区可拖可滚轮，Content 零溢出）。
+        /// </summary>
+        public static (ScrollRect scrollRect, RectTransform scrollRt, RectTransform contentRt) CreateGridScrollView(
+            string name,
+            Transform parent,
+            float left,
+            float bottom,
+            float right,
+            float top,
+            int columns,
+            Vector2 cellSize,
+            Vector2 spacing,
+            RectOffset padding = null)
+        {
+            var scrollGo = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(RectMask2D), typeof(ScrollRect), typeof(ScrollViewAutoRefit));
+            scrollGo.transform.SetParent(parent, false);
+            var hitImg = scrollGo.GetComponent<Image>();
+            hitImg.color = new Color(0f, 0f, 0f, 0f);
+            hitImg.raycastTarget = true;
+            var scrollRt = Stretch((RectTransform)scrollGo.transform, left, bottom, right, top);
+
+            var contentGo = new GameObject("Content", typeof(RectTransform), typeof(Image), typeof(GridLayoutGroup), typeof(ContentSizeFitter));
+            contentGo.transform.SetParent(scrollRt, false);
+            var cImg = contentGo.GetComponent<Image>();
+            cImg.color = new Color(0f, 0f, 0f, 0f);
+            cImg.raycastTarget = true;
+
+            var contentRt = (RectTransform)contentGo.transform;
+            contentRt.anchorMin = new Vector2(0f, 1f);
+            contentRt.anchorMax = new Vector2(1f, 1f);
+            contentRt.pivot = new Vector2(0.5f, 1f);
+            contentRt.offsetMin = Vector2.zero;
+            contentRt.offsetMax = Vector2.zero;
+            contentRt.anchoredPosition = Vector2.zero;
+            contentRt.sizeDelta = Vector2.zero;
+
+            var grid = contentGo.GetComponent<GridLayoutGroup>();
+            grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            grid.constraintCount = Mathf.Max(1, columns);
+            grid.cellSize = cellSize;
+            grid.spacing = spacing;
+            grid.padding = padding ?? new RectOffset(0, 0, 8, 28);
+            grid.childAlignment = TextAnchor.UpperCenter;
+
+            var fitter = contentGo.GetComponent<ContentSizeFitter>();
+            fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            var sr = ConfigureVerticalScrollRect(scrollGo, scrollRt, contentRt);
+            return (sr, scrollRt, contentRt);
+        }
+
+        /// <summary>
+        /// 创建零 LayoutGroup / 零 ContentSizeFitter / 零 ForceRebuildLayoutImmediate 的高性能手动定位滚动视图：
+        /// 由调用方直接计算精确 contentHeight 并用 AnchorTopLeft 放置子项，配合分帧实例化彻底消除百张卡片点击瞬间 1~2s 卡顿。
+        /// </summary>
+        public static (ScrollRect scrollRect, RectTransform scrollRt, RectTransform contentRt) CreateManualScrollView(
+            string name,
+            Transform parent,
+            float left,
+            float bottom,
+            float right,
+            float top,
+            float contentHeight)
+        {
+            var scrollGo = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(RectMask2D), typeof(ScrollRect));
+            scrollGo.transform.SetParent(parent, false);
+            var hitImg = scrollGo.GetComponent<Image>();
+            hitImg.color = new Color(0f, 0f, 0f, 0f);
+            hitImg.raycastTarget = true;
+            var scrollRt = Stretch((RectTransform)scrollGo.transform, left, bottom, right, top);
+
+            var contentGo = new GameObject("Content", typeof(RectTransform), typeof(Image));
+            contentGo.transform.SetParent(scrollRt, false);
+            var cImg = contentGo.GetComponent<Image>();
+            cImg.color = new Color(0f, 0f, 0f, 0f);
+            cImg.raycastTarget = true;
+
+            var contentRt = (RectTransform)contentGo.transform;
+            contentRt.anchorMin = new Vector2(0f, 1f);
+            contentRt.anchorMax = new Vector2(1f, 1f);
+            contentRt.pivot = new Vector2(0.5f, 1f);
+            contentRt.offsetMin = Vector2.zero;
+            contentRt.offsetMax = Vector2.zero;
+            contentRt.anchoredPosition = Vector2.zero;
+            contentRt.sizeDelta = new Vector2(0f, Mathf.Max(1f, contentHeight));
+
+            var sr = ConfigureVerticalScrollRect(scrollGo, scrollRt, contentRt);
+            sr.StopMovement();
+            sr.verticalNormalizedPosition = 1f;
+            return (sr, scrollRt, contentRt);
+        }
+
+        private static ScrollRect ConfigureVerticalScrollRect(GameObject scrollGo, RectTransform scrollRt, RectTransform contentRt)
+        {
+            var sr = scrollGo.GetComponent<ScrollRect>();
+            sr.viewport = scrollRt;
+            sr.content = contentRt;
+            sr.horizontal = false;
+            sr.vertical = true;
+            sr.movementType = ScrollRect.MovementType.Elastic;
+            sr.elasticity = 0.08f;
+            sr.inertia = true;
+            sr.decelerationRate = 0.135f;
+            sr.scrollSensitivity = 48f;
+
+            var refit = scrollGo.GetComponent<ScrollViewAutoRefit>();
+            if (refit != null)
+            {
+                refit.ScrollRect = sr;
+                refit.Content = contentRt;
+            }
+            return sr;
+        }
+
+        /// <summary>设置竖向滚动子项高度（同时写 LayoutElement 与 RectTransform，保证任何时机都零塌陷）。</summary>
+        public static LayoutElement SetLayoutHeight(Component target, float height)
+        {
+            var rt = (RectTransform)target.transform;
+            rt.sizeDelta = new Vector2(rt.sizeDelta.x, height);
+            var le = target.GetComponent<LayoutElement>();
+            if (le == null) le = target.gameObject.AddComponent<LayoutElement>();
+            le.minHeight = height;
+            le.preferredHeight = height;
+            le.flexibleHeight = 0f;
+            return le;
+        }
+
+        /// <summary>填充完滚动项后立即刷新布局并归顶。</summary>
+        public static void FinalizeScrollLayout(ScrollRect sr, bool snapToTop = true)
+        {
+            if (sr == null || sr.content == null) return;
+            var refit = sr.GetComponent<ScrollViewAutoRefit>();
+            if (refit != null)
+            {
+                refit.Rebuild(snapToTop);
+                return;
+            }
+            Canvas.ForceUpdateCanvases();
+            LayoutRebuilder.ForceRebuildLayoutImmediate(sr.content);
+            if (snapToTop)
+            {
+                sr.StopMovement();
+                sr.verticalNormalizedPosition = 1f;
+            }
+        }
+
+        /// <summary>为滚动列表内的卡片/按钮挂载防误触点击组件（不截获拖拽事件）。</summary>
+        public static ScrollSafeClickable AttachScrollSafeClick(GameObject go, Action onClick, bool pressScale = true, bool playSfx = true)
+        {
+            var c = go.GetComponent<ScrollSafeClickable>();
+            if (c == null) c = go.AddComponent<ScrollSafeClickable>();
+            c.OnClick = onClick;
+            c.PressScale = pressScale;
+            c.PlayClickSfx = playSfx;
+            return c;
+        }
+
+        /// <summary>1:1 复刻 src/ui/RoleVisual.ts makeRoleBadge：深宝石底 + 亮描边 + 白字深描边定位胶囊。</summary>
+        public static RectTransform CreateRoleBadge(Transform parent, string role, float height = 38f, int fontSize = 21, float alpha = 1f)
+        {
+            string label;
+            Color bg;
+            Color border;
+            switch (role)
+            {
+                case "healer":
+                    label = "治疗";
+                    bg = UiTheme.Hex(0x1A4A2A, 0.94f * alpha);
+                    border = UiTheme.Hex(0x52C97A, alpha);
+                    break;
+                case "tank":
+                    label = "坦克";
+                    bg = UiTheme.Hex(0x1A3560, 0.94f * alpha);
+                    border = UiTheme.Hex(0x5A9FD4, alpha);
+                    break;
+                case "support":
+                    label = "辅助";
+                    bg = UiTheme.Hex(0x3C1860, 0.94f * alpha);
+                    border = UiTheme.Hex(0x9B7BFF, alpha);
+                    break;
+                default:
+                    label = "输出";
+                    bg = UiTheme.Hex(0x5A2010, 0.94f * alpha);
+                    border = UiTheme.Hex(0xFF6B4A, alpha);
+                    break;
+            }
+            float w = Mathf.Max(height * 2.2f, label.Length * fontSize * 1.15f + 34f);
+            var pill = CreatePill("RoleBadge", parent, bg, border, 2.2f);
+            var rt = (RectTransform)pill.transform;
+            rt.sizeDelta = new Vector2(w, height);
+            var txt = CreateText("L", rt, label, fontSize, new Color(1f, 1f, 1f, alpha), TextAnchor.MiddleCenter, false, true);
+            Stretch((RectTransform)txt.transform, 4, 0, 4, 0);
+            AddOutline(txt, UiTheme.Hex(0x2D180C, 0.85f * alpha), 1.6f);
+            return rt;
+        }
+
+        /// <summary>1:1 复刻 src/ui/RarityVisual.ts makeRarityBadge：按目标高度等比还原稀有度角标。</summary>
+        public static RectTransform CreateRarityBadge(Transform parent, int rarity, float targetHeight)
+        {
+            var sp = AssetLoader.LoadSpriteSync(AssetLoader.RarityBadgePath(rarity));
+            float w = targetHeight * 1.5f;
+            if (sp != null && sp.rect.height > 1f)
+            {
+                w = targetHeight * (sp.rect.width / sp.rect.height);
+            }
+            var img = CreateSpriteImage("RarityBadge", parent, AssetLoader.RarityBadgePath(rarity), preserveAspect: true);
+            var rt = (RectTransform)img.transform;
+            rt.sizeDelta = new Vector2(w, targetHeight);
+            return rt;
+        }
+
+        /// <summary>1:1 复刻 src/ui/SkillIcon.ts makeSkillIcon：正圆技能图标（锁定态灰显叠白锁）。</summary>
+        public static RectTransform CreateSkillCircleIcon(
+            Transform parent,
+            string spritePath,
+            float size,
+            bool locked = false,
+            Color? fallbackFill = null,
+            string fallbackGlyph = null)
+        {
+            var root = CreateRect("SkillIcon", parent);
+            root.sizeDelta = new Vector2(size, size);
+
+            var sp = !string.IsNullOrEmpty(spritePath) ? AssetLoader.LoadSpriteSync(spritePath) : null;
+            if (sp != null)
+            {
+                // 圆形底框 + 技能图
+                var rim = CreateImage("Rim", root, Color.white);
+                rim.sprite = UiSprites.Circle(UiTheme.Hex(0x2B2016), locked ? UiTheme.Hex(0xB0B0B0) : UiTheme.PanelBorder, 3f, 96);
+                Stretch((RectTransform)rim.transform);
+
+                var ic = CreateImage("Art", root, locked ? new Color(0.55f, 0.55f, 0.55f, 0.72f) : Color.white);
+                ic.sprite = sp;
+                ic.preserveAspect = true;
+                Stretch((RectTransform)ic.transform, 3, 3, 3, 3);
+            }
+            else
+            {
+                Color bg = fallbackFill ?? (locked ? UiTheme.Hex(0x8A8A8A) : UiTheme.PanelBgAlt);
+                if (locked) bg.a = 0.75f;
+                var circle = CreateImage("Circle", root, Color.white);
+                circle.sprite = UiSprites.Circle(bg, locked ? UiTheme.Hex(0xB0B0B0) : UiTheme.PanelBorder, 3.5f, 96);
+                Stretch((RectTransform)circle.transform);
+                if (!string.IsNullOrEmpty(fallbackGlyph))
+                {
+                    var g = CreateText("Glyph", root, fallbackGlyph.Substring(0, 1),
+                        Mathf.RoundToInt(size * (locked ? 0.36f : 0.42f)),
+                        locked ? new Color(0.86f, 0.86f, 0.86f, 0.65f) : Color.white,
+                        TextAnchor.MiddleCenter, false, true);
+                    Stretch((RectTransform)g.transform);
+                }
+            }
+
+            if (locked)
+            {
+                var lockImg = CreateImage("Lock", root, new Color(1f, 1f, 1f, 0.92f));
+                lockImg.sprite = UiSprites.PadlockIcon();
+                AnchorCenter((RectTransform)lockImg.transform, 0f, 0f, size * 0.54f, size * 0.54f);
+            }
+            return root;
+        }
+
+        /// <summary>1:1 复刻 skinShowcase.ts makeMoonStage：靛蓝夜幕 + 满月 + 旋转射线光环 + 闪烁星点 + 银双框。</summary>
+        public static (RectTransform root, RectTransform artRoot) CreateMoonStage(
+            Transform parent,
+            float width,
+            float height,
+            int radius = 32,
+            bool rich = false)
+        {
+            var bg = CreateRoundedPanel("MoonStage", parent, UiTheme.Hex(0x1B2150), UiTheme.Hex(0xD7DEEF), radius, 4f, doubleBorder: false);
+            var root = (RectTransform)bg.transform;
+            root.sizeDelta = new Vector2(width, height);
+
+            var clipGo = new GameObject("Clip", typeof(RectTransform), typeof(RectMask2D));
+            clipGo.transform.SetParent(root, false);
+            var clipRt = Stretch((RectTransform)clipGo.transform, 4, 4, 4, 4);
+
+            // 中央靛蓝抬亮光晕 + 脚底柔影
+            var lift = CreateImage("Lift", clipRt, Color.white);
+            lift.sprite = UiSprites.Circle(UiTheme.Hex(0x34437F, 0.55f), Color.clear, 0f, 128);
+            AnchorCenter((RectTransform)lift.transform, 0f, height * 0.08f, width * 0.92f, height * 0.76f);
+
+            var floor = CreateImage("Floor", clipRt, Color.white);
+            floor.sprite = UiSprites.Circle(UiTheme.Hex(0x34437F, 0.38f), Color.clear, 0f, 64);
+            AnchorCenter((RectTransform)floor.transform, 0f, -height * 0.36f, width * 0.82f, height * 0.16f);
+
+            // 右上满月（三层柔辉）
+            float moonX = width * 0.26f;
+            float moonY = height * 0.33f;
+            float moonD = Mathf.Max(44f, Mathf.Min(width, height) * 0.20f);
+            var moonHalo2 = CreateImage("MoonH2", clipRt, Color.white);
+            moonHalo2.sprite = UiSprites.Circle(UiTheme.Hex(0xF5F1DC, 0.12f), Color.clear, 0f, 64);
+            AnchorCenter((RectTransform)moonHalo2.transform, moonX, moonY, moonD * 2.0f, moonD * 2.0f);
+
+            var moonHalo1 = CreateImage("MoonH1", clipRt, Color.white);
+            moonHalo1.sprite = UiSprites.Circle(UiTheme.Hex(0xF5F1DC, 0.24f), Color.clear, 0f, 64);
+            AnchorCenter((RectTransform)moonHalo1.transform, moonX, moonY, moonD * 1.45f, moonD * 1.45f);
+
+            var moonCore = CreateImage("Moon", clipRt, Color.white);
+            moonCore.sprite = UiSprites.Circle(UiTheme.Hex(0xF5F1DC, 0.95f), Color.clear, 0f, 64);
+            AnchorCenter((RectTransform)moonCore.transform, moonX, moonY, moonD, moonD);
+
+            // 旋转射线 & 光环
+            float glowD = Mathf.Min(width, height) * 0.98f;
+            var rays = CreateSpriteImage("Rays", clipRt, "subpackages/pkg-scene/images/ui/fx/fx_gacha_rays.png", preserveAspect: true);
+            rays.color = UiTheme.Hex(0xBCD0FF, rich ? 0.38f : 0.32f);
+            var raysRt = AnchorCenter((RectTransform)rays.transform, 0f, height * 0.03f, glowD, glowD);
+
+            float ringD = Mathf.Min(width, height) * 0.86f;
+            var ring = CreateSpriteImage("Ring", clipRt, "subpackages/pkg-fx/images/ui/fx/fx_aura_ring.png", preserveAspect: true);
+            ring.color = UiTheme.Hex(0xBCD0FF, 0.50f);
+            var ringRt = AnchorCenter((RectTransform)ring.transform, 0f, height * 0.03f, ringD, ringD);
+
+            // 交替闪烁星点 A/B
+            var starsAGo = new GameObject("StarsA", typeof(RectTransform), typeof(CanvasGroup));
+            starsAGo.transform.SetParent(clipRt, false);
+            var starsARt = Stretch((RectTransform)starsAGo.transform);
+            var starsBGo = new GameObject("StarsB", typeof(RectTransform), typeof(CanvasGroup));
+            starsBGo.transform.SetParent(clipRt, false);
+            var starsBRt = Stretch((RectTransform)starsBGo.transform);
+
+            int starCount = rich ? 18 : 10;
+            for (int i = 0; i < starCount; i++)
+            {
+                float sx = (((i * 97) % 100) / 100f - 0.5f) * width * 0.86f;
+                float sy = (((i * 61 + 23) % 100) / 100f - 0.5f) * height * 0.84f;
+                float sz = (5f + (i * 7) % 8);
+                var host = (i % 2 == 0) ? starsARt : starsBRt;
+                var dot = CreateImage($"S{i}", host, Color.white);
+                dot.sprite = UiSprites.Circle(Color.white, Color.clear, 0f, 16);
+                AnchorCenter((RectTransform)dot.transform, sx, sy, sz, sz);
+            }
+
+            // 角色立绘容器
+            var artRoot = CreateRect("ArtRoot", clipRt);
+            Stretch(artRoot);
+
+            // 内细银边
+            var innerFrame = CreateRoundedPanel("InnerRim", root, Color.clear, UiTheme.Hex(0xD7DEEF, 0.48f), Mathf.Max(8, radius - 6), 2f);
+            Stretch((RectTransform)innerFrame.transform, 6, 6, 6, 6);
+
+            var anim = root.gameObject.AddComponent<MoonStageAnimator>();
+            anim.Rays = raysRt;
+            anim.Ring = ringRt;
+            anim.RingImage = ring;
+            anim.StarsA = starsAGo.GetComponent<CanvasGroup>();
+            anim.StarsB = starsBGo.GetComponent<CanvasGroup>();
+            anim.ArtRoot = artRoot;
+
+            return (root, artRoot);
+        }
+
+        /// <summary>1:1 复刻 PetDetailScene / skinShowcase makeWarmStage：暖金奶油亮底 + 椭圆背光 + 脚影 + 双金框。</summary>
+        public static (RectTransform root, RectTransform artRoot) CreateWarmStage(
+            Transform parent,
+            float width,
+            float height,
+            int radius = 32)
+        {
+            var bg = CreateRoundedPanel("WarmStage", parent, UiTheme.Hex(0xF5E8D0), UiTheme.Hex(0xD9B26A), radius, 7f, doubleBorder: false);
+            var root = (RectTransform)bg.transform;
+            root.sizeDelta = new Vector2(width, height);
+
+            var clipGo = new GameObject("Clip", typeof(RectTransform), typeof(RectMask2D));
+            clipGo.transform.SetParent(root, false);
+            var clipRt = Stretch((RectTransform)clipGo.transform, 7, 7, 7, 7);
+
+            // 中央暖白椭圆背光
+            var glow = CreateImage("CenterGlow", clipRt, Color.white);
+            glow.sprite = UiSprites.Circle(UiTheme.Hex(0xFFF6E2, 0.92f), Color.clear, 0f, 128);
+            AnchorCenter((RectTransform)glow.transform, 0f, height * 0.06f, width * 0.82f, height * 0.84f);
+
+            // 脚下柔影
+            var floor = CreateImage("FloorShadow", clipRt, Color.white);
+            floor.sprite = UiSprites.Circle(UiTheme.Hex(0xE8D3AD, 0.65f), Color.clear, 0f, 64);
+            AnchorCenter((RectTransform)floor.transform, 0f, -height * 0.28f, width * 0.68f, height * 0.12f);
+
+            var artRoot = CreateRect("ArtRoot", clipRt);
+            Stretch(artRoot);
+
+            // 内浅金细框
+            var innerRim = CreateRoundedPanel("InnerRim", root, Color.clear, UiTheme.Hex(0xFFF1CF, 0.85f), Mathf.Max(8, radius - 8), 2.5f);
+            Stretch((RectTransform)innerRim.transform, 10, 10, 10, 10);
+
+            return (root, artRoot);
+        }
+
+        /// <summary>1:1 复刻 skinShowcase.ts makeLimitedTag：朱红底 + 金边「限定」标签。</summary>
+        public static RectTransform CreateLimitedTag(Transform parent, string label = "限定", int fontSize = 24)
+        {
+            float w = Mathf.Max(92f, label.Length * fontSize * 1.05f + 36f);
+            float h = 46f;
+            var bg = CreateRoundedPanel("LimitedTag", parent, UiTheme.Hex(0xC8463A), UiTheme.Hex(0xF0CF7A), 14, 2.6f);
+            var rt = (RectTransform)bg.transform;
+            rt.sizeDelta = new Vector2(w, h);
+            var txt = CreateText("T", rt, label, fontSize, Color.white, TextAnchor.MiddleCenter, useTitleFont: true, bold: false);
+            Stretch((RectTransform)txt.transform, 8, 2, 8, 2);
+            return rt;
+        }
+
+        /// <summary>平滑线性胶囊进度条（无外框，供详情经验条与三维属性条复用）。</summary>
+        public static (RectTransform root, Image fillImg) CreateLinearProgressBar(
+            Transform parent,
+            float width,
+            float height,
+            float ratio,
+            Color fillColor,
+            Color? trackColor = null)
+        {
+            var bg = CreatePill("ProgressBar", parent, trackColor ?? UiTheme.Hex(0xE8DCC4), UiTheme.Hex(0xC9A063, 0.45f), 1.6f);
+            var rt = (RectTransform)bg.transform;
+            rt.sizeDelta = new Vector2(width, height);
+
+            var clip = new GameObject("Clip", typeof(RectTransform), typeof(RectMask2D));
+            clip.transform.SetParent(rt, false);
+            var crt = Stretch((RectTransform)clip.transform, 2f, 2f, 2f, 2f);
+
+            var fill = CreateFilledImage("Fill", crt, fillColor, Mathf.Clamp01(ratio));
+            Stretch((RectTransform)fill.transform);
+            return (rt, fill);
+        }
+
+        /// <summary>自上而下平滑渐变遮罩带（用于立绘底部信息条托底）。</summary>
+        public static RectTransform CreateVerticalGradient(Transform parent, Color color, float bottomAlpha, int steps = 8)
+        {
+            var root = CreateRect("GradBand", parent);
+            int n = Mathf.Max(2, steps);
+            for (int i = 0; i < n; i++)
+            {
+                float t = (i + 1f) / n;
+                // top = 1, bottom = 0 in anchorY
+                float yMax = 1f - (float)i / n;
+                float yMin = 1f - (float)(i + 1) / n;
+                var strip = CreateImage($"G{i}", root, new Color(color.r, color.g, color.b, bottomAlpha * t));
+                var srt = (RectTransform)strip.transform;
+                srt.anchorMin = new Vector2(0f, yMin);
+                srt.anchorMax = new Vector2(1f, yMax);
+                srt.offsetMin = Vector2.zero;
+                srt.offsetMax = Vector2.zero;
+            }
+            return root;
+        }
+
+        /// <summary>1:1 复刻 ShopInfoPopup.ts 金线菱形分隔线。</summary>
+        public static RectTransform CreateDiamondDivider(Transform parent, float width)
+        {
+            var root = CreateRect("Divider", parent);
+            root.sizeDelta = new Vector2(width, 20f);
+            Color gold = UiTheme.Hex(0xC9A06A);
+            float armW = Mathf.Max(20f, (width - 36f) * 0.5f);
+
+            var left = CreateImage("L", root, gold);
+            left.sprite = WhiteSprite;
+            AnchorCenter((RectTransform)left.transform, -(armW * 0.5f + 16f), 0f, armW, 2.5f);
+
+            var right = CreateImage("R", root, gold);
+            right.sprite = WhiteSprite;
+            AnchorCenter((RectTransform)right.transform, armW * 0.5f + 16f, 0f, armW, 2.5f);
+
+            var dia = CreateImage("D", root, gold);
+            dia.sprite = WhiteSprite;
+            var drt = AnchorCenter((RectTransform)dia.transform, 0f, 0f, 12f, 12f);
+            drt.localEulerAngles = new Vector3(0f, 0f, 45f);
+            return root;
+        }
+
+        /// <summary>按中英文混排估算自动换行高度，避免动态文本卡片被裁切。</summary>
+        public static float EstimateWrappedTextHeight(string text, int fontSize, float maxWidth, float lineHeightFactor = 1.42f)
+        {
+            if (string.IsNullOrEmpty(text)) return fontSize * lineHeightFactor;
+            float safeW = Mathf.Max(fontSize * 2f, maxWidth);
+            int totalLines = 0;
+            var paras = text.Split('\n');
+            for (int p = 0; p < paras.Length; p++)
+            {
+                float lineW = 0f;
+                int lines = 1;
+                string s = paras[p];
+                for (int i = 0; i < s.Length; i++)
+                {
+                    char ch = s[i];
+                    float cw = ch <= 0x7F ? fontSize * 0.58f : fontSize * 1.04f;
+                    if (lineW + cw > safeW && lineW > 0f)
+                    {
+                        lines++;
+                        lineW = cw;
+                    }
+                    else
+                    {
+                        lineW += cw;
+                    }
+                }
+                totalLines += lines;
+            }
+            return Mathf.Max(1, totalLines) * fontSize * lineHeightFactor;
+        }
+
+        public static void ClearChildren(Transform parent)
+        {
+            if (parent == null) return;
+            for (int i = parent.childCount - 1; i >= 0; i--)
+            {
+                UnityEngine.Object.Destroy(parent.GetChild(i).gameObject);
+            }
+        }
+
+        private static Color Darken(Color c, float factor) =>
+            new Color(c.r * factor, c.g * factor, c.b * factor, c.a);
+    }
+}

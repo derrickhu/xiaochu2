@@ -1,0 +1,10 @@
+{
+  "name": "com.studio.test-harness",
+  "version": "2.3.0",
+  "displayName": "Studio Test Harness (4-Layer Aesthetic, Ergonomic & Skeletal Rig TDD v2.3)",
+  "description": "Cross-project 4-layer deterministic UI layout, focal-art occlusion, real-pixel WCAG contrast & palette/stage contrast, motion vitality, dual-resolution capture, L4 6-dim UX critic gate, and TDD closure runner for Unity/Tuanjie games.",
+  "unity": "2022.3",
+  "dependencies": {
+    "com.unity.ugui": "1.0.0"
+  }
+}

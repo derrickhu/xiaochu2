@@ -1,0 +1,55 @@
+{
+  "gameName": "灵宠消消塔",
+  "theme": "jade_gold",
+  "ageRating": "8+",
+  "kvPath": "Assets/Resources/Art/images/ui/loading/loading_splash.jpg",
+  "logoPath": "Assets/Resources/Art/images/ui/logo/title.png",
+  "logoLayout": {
+    "maxWidth": 692,
+    "maxHeight": 250,
+    "centerY": 300,
+    "glowColor": [255, 248, 224],
+    "glowOpacity": 0.46,
+    "shadowOpacity": 0.46
+  },
+  "badgeLayout": {
+    "left": 146,
+    "top": 94,
+    "width": 96
+  },
+  "barLayout": {
+    "designWidth": 720,
+    "designHeight": 1280,
+    "barW": 400,
+    "barH": 12,
+    "barBottom": 246,
+    "textH": 22,
+    "barFillHex": "#E8B84E",
+    "textColorHex": "#F5ECD6",
+    "completeText": "进入灵兽世界"
+  },
+  "compliance": {
+    "copyrightOwner": "深圳幸运呱科技有限公司",
+    "softcopyrightNo": "2026SR0617816",
+    "softcopyrightVersion": "V1.0.0",
+    "softcopyrightCertNo": "软著登字第17832097号",
+    "icpFilingNo": "",
+    "publisher": "",
+    "isbn": "",
+    "approvalNo": "",
+    "ipNotice": ""
+  },
+  "fonts": {
+    "titleFont": "Assets/Resources/Art/subpackages/pkg-shop/fonts/MaShanZheng-Subset.ttf",
+    "bodyFont": "/System/Library/Fonts/Supplemental/Songti.ttc",
+    "metaFont": "/System/Library/Fonts/Hiragino Sans GB.ttc"
+  },
+  "outputs": {
+    "unityCover": "Assets/Resources/Art/images/ui/loading/loading_cover.jpg",
+    "unityBarFill": "Assets/Resources/Art/images/ui/loading/bar_fill.png",
+    "unityBarHead": "Assets/Resources/Art/images/ui/loading/bar_head_glow.png",
+    "wechatCover": "wechat-minigame/minigame/images/background.jpg",
+    "gameJs": "wechat-minigame/minigame/game.js"
+  },
+  "versionSource": "ProjectSettings/ProjectSettings.asset"
+}

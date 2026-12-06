@@ -1,0 +1,9 @@
+<linker>
+  <!-- Preserve all PetTower DTOs, Newtonsoft.Json serializers, [JsonExtensionData], and reflection targets under IL2CPP WebGL stripping -->
+  <assembly fullname="PetTower.Runtime" preserve="all" />
+  <assembly fullname="Newtonsoft.Json" preserve="all" />
+  <assembly fullname="System.Runtime.Serialization" preserve="all" />
+  <assembly fullname="UnityEngine.UI">
+    <type fullname="UnityEngine.UI.CanvasScaler" preserve="all" />
+  </assembly>
+</linker>

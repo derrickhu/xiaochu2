@@ -1,0 +1,1240 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading.Tasks;
+using Gp.PublishSdk;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+using UnityEngine.Networking;
+
+namespace PetTower.Core
+{
+    public enum MinigamePlatform
+    {
+        Unknown,
+        WeChat,
+        Douyin,
+        TapTap,
+        Huawei,
+        Kuaishou,
+    }
+
+    public sealed class HttpResponseData
+    {
+        public int StatusCode;
+        public string RawText;
+        public string Error;
+    }
+
+    public sealed class DeviceInfoData
+    {
+        public string Brand = "";
+        public string Model = "";
+        public string System = "";
+        public string SdkVersion = "";
+        public int ScreenWidth;
+        public int ScreenHeight;
+        public string Network = "unknown";
+    }
+
+    public sealed class HostProfileData
+    {
+        [JsonProperty("name")] public string Name = "";
+        [JsonProperty("avatarUrl")] public string AvatarUrl = "";
+    }
+
+    public sealed class HuaweiAccountData
+    {
+        public string PlayerId = "";
+        public string DisplayName = "";
+    }
+
+    /// <summary>
+    /// 宿主抽象接口：运行时接 Unity / WeChat / Douyin / Kuaishou / TapTap / Huawei，EditMode 单元测试可注入纯内存 Mock。
+    /// </summary>
+    public interface IPlatformHost
+    {
+        MinigamePlatform Platform { get; }
+        bool CanUseBackend { get; }
+        bool IsDevtools { get; }
+        bool IsMinigame { get; }
+        bool IsHarmonyOS { get; }
+        string GetStorageSync(string key);
+        void SetStorageSync(string key, string value);
+        void RemoveStorageSync(string key);
+        Task<string> LoginCodeAsync();
+        Task<HuaweiAccountData> LoginHuaweiAccountAsync();
+        Task<HttpResponseData> PostJsonAsync(string url, string jsonBody, Dictionary<string, string> headers, int timeoutMs);
+        Task<bool> ShowRewardedAdAsync(string placementId, string adUnitId);
+        Task<bool> ShowInterstitialAdAsync(string placementId, string adUnitId);
+        Task<bool> RequestSubscribeMessageAsync(string[] tmplIds);
+        DeviceInfoData GetDeviceInfo();
+        string GetClientFingerprint();
+        void InitHostSdk();
+        Task InitHostSdkAsync();
+        void ConfigureShare(string title, string timelineTitle, string imagePath, string query);
+        void ShareAppMessage(string title, string imagePath, string query);
+        void VibrateShort(string type);
+        void VibrateLong();
+        bool IsLaunchedFromSidebar();
+        void NavigateToSidebar(Action onOk, Action<string> onFail);
+        bool IsDesktopShortcutAvailable();
+        bool IsDesktopShortcutAdded();
+        void AddDesktopShortcut(Action onOk, Action<string> onFail);
+        Task<HostProfileData> FetchHostProfileAsync();
+        INativeOverlayHandle BindUserInfoButton(float screenX, float screenY, float screenW, float screenH, Action<HostProfileData> onAuthorized);
+        void ReportDouyinImRank(int floor);
+        void CopyToClipboard(string text, Action onDone = null, Action onFail = null);
+        void HideLoadingPage();
+    }
+
+    /// <summary>
+    /// 多平台命名空间与宿主服务（严格对齐 src/config/gameKeyScope.ts 与 src/core/PlatformService.ts）。
+    /// </summary>
+    public static class PlatformService
+    {
+        public const string BaseGameKey = "petTower";
+        private const float InterstitialBootGraceSec = 30f;
+        private const float InterstitialCooldownSec = 60f;
+
+        private static IPlatformHost _host;
+        private static float _bootRealtime;
+        private static float _lastInterstitialAt = -999f;
+        private static bool _interstitialShowing;
+
+        public static IPlatformHost Host
+        {
+            get
+            {
+                if (_host == null) _host = new UnityPlatformHost();
+                return _host;
+            }
+            set => _host = value ?? new UnityPlatformHost();
+        }
+
+        public static MinigamePlatform Platform => Host.Platform;
+        public static bool CanUseBackend => Host.CanUseBackend;
+        public static bool IsDevtools => Host.IsDevtools;
+        public static bool IsMinigame => Host.IsMinigame;
+        public static bool IsHarmonyOS => Host.IsHarmonyOS;
+
+        /// <summary>GM 双轨四层封锁判据：本地开发工具 OR 经分远程白名单授权（默认 fail-closed）。广告跳过仍仅认 IsDevtools。</summary>
+        public static bool IsGmAllowed => Host.IsDevtools || Backend.GameManageService.Instance.RemoteGmEnabled;
+
+        public static string BackendPlatformCode => ToBackendPlatformCode(Platform);
+        public static string AnalyticsPlatformName => ToAnalyticsPlatformName(Platform);
+
+        public static string ToBackendPlatformCode(MinigamePlatform p)
+        {
+            switch (p)
+            {
+                case MinigamePlatform.WeChat: return "wx";
+                case MinigamePlatform.Douyin: return "dy";
+                case MinigamePlatform.TapTap: return "tap";
+                case MinigamePlatform.Huawei: return "hw";
+                case MinigamePlatform.Kuaishou: return "ks";
+                default: return "anon";
+            }
+        }
+
+        public static string ToAnalyticsPlatformName(MinigamePlatform p)
+        {
+            switch (p)
+            {
+                case MinigamePlatform.WeChat: return "wechat";
+                case MinigamePlatform.Douyin: return "douyin";
+                case MinigamePlatform.TapTap: return "taptap";
+                case MinigamePlatform.Huawei: return "huawei";
+                case MinigamePlatform.Kuaishou: return "kuaishou";
+                default: return IsMinigame ? "unknown" : "h5";
+            }
+        }
+
+        public static string GetPlatformScope(MinigamePlatform p)
+        {
+            switch (p)
+            {
+                case MinigamePlatform.Douyin: return "tt";
+                case MinigamePlatform.TapTap: return "tap";
+                case MinigamePlatform.Huawei: return "hw";
+                case MinigamePlatform.Kuaishou: return "ks";
+                default: return null;
+            }
+        }
+
+        public static string GetScopedGameKey(MinigamePlatform? platformOverride = null)
+        {
+            var p = platformOverride ?? Platform;
+            var scope = GetPlatformScope(p);
+            return string.IsNullOrEmpty(scope) ? BaseGameKey : $"{BaseGameKey}_{scope}";
+        }
+
+        public static string ScopedStorageKey(string suffix, MinigamePlatform? platformOverride = null)
+        {
+            return $"{GetScopedGameKey(platformOverride)}_{suffix}";
+        }
+
+        public static string GetStorageSync(string key) => Host.GetStorageSync(key);
+        public static void SetStorageSync(string key, string value) => Host.SetStorageSync(key, value);
+        public static void RemoveStorageSync(string key) => Host.RemoveStorageSync(key);
+        public static Task<string> LoginCodeAsync() => Host.LoginCodeAsync();
+        public static Task<HuaweiAccountData> LoginHuaweiAccountAsync() => Host.LoginHuaweiAccountAsync();
+
+        public static Task<HttpResponseData> PostJsonAsync(
+            string url,
+            string jsonBody,
+            Dictionary<string, string> headers = null,
+            int timeoutMs = 10000)
+        {
+            return Host.PostJsonAsync(url, jsonBody, headers, timeoutMs);
+        }
+
+        public static bool IsAdShowing { get; private set; }
+
+        /// <summary>按当前渠道从 balance.json cloud.adUnits 解析真实激励视频广告位 ID（无跨渠道误回落）。</summary>
+        public static string ResolveRewardedAdUnitId()
+        {
+            var adUnits = Data.BalanceDatabase.Instance?.Root?.Cloud?.AdUnits;
+            if (adUnits == null) return "";
+            string key = ToAnalyticsPlatformName(Platform);
+            if (adUnits.TryGetValue(key, out var cfg) && !string.IsNullOrEmpty(cfg?.Rewarded))
+            {
+                return cfg.Rewarded;
+            }
+            return "";
+        }
+
+        public static string ResolveInterstitialAdUnitId()
+        {
+            var adUnits = Data.BalanceDatabase.Instance?.Root?.Cloud?.AdUnits;
+            if (adUnits == null) return "";
+            string key = ToAnalyticsPlatformName(Platform);
+            if (adUnits.TryGetValue(key, out var cfg) && !string.IsNullOrEmpty(cfg?.Interstitial))
+            {
+                return cfg.Interstitial;
+            }
+            return "";
+        }
+
+        /// <summary>将相对路径（如 images/share/share_default.jpg）解析为可公开访问的 HTTPS CDN URL。</summary>
+        public static string ResolveShareImageUrl(string imagePath)
+        {
+            string raw = string.IsNullOrEmpty(imagePath)
+                ? (Data.BalanceDatabase.Instance?.Root?.Cloud?.ShareImageDefault ?? "images/share/share_default.jpg")
+                : imagePath;
+            if (raw.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+                || raw.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            {
+                return raw;
+            }
+            var cloud = Data.BalanceDatabase.Instance?.Root?.Cloud;
+            string baseUrl = !string.IsNullOrEmpty(cloud?.CdnBaseUrl)
+                ? cloud.CdnBaseUrl.TrimEnd('/')
+                : "https://726f-rosa-env-d7grf78r5dbd37323-1414200063.tcb.qcloud.la";
+            string prefix = !string.IsNullOrEmpty(cloud?.CdnFilePrefix)
+                ? cloud.CdnFilePrefix.Trim('/')
+                : "petTower/assets_cdn";
+            return $"{baseUrl}/{prefix}/{raw.TrimStart('/')}";
+        }
+
+        /// <summary>
+        /// 统一激励视频入口：自动解析真实 adUnitId + 静音防重入 + 完整上报 ad_show / ad_close（含 ad_unit_id 与扩展上下文）。
+        /// </summary>
+        public static async Task<bool> ShowPlacementRewardedAdAsync(string placementId, Dictionary<string, object> extra = null)
+        {
+            string unitId = ResolveRewardedAdUnitId();
+            return await ShowRewardedAdAsync(placementId, unitId, extra);
+        }
+
+        public static async Task<bool> ShowRewardedAdAsync(string placementId, string adUnitId, Dictionary<string, object> extra = null)
+        {
+            if (IsAdShowing) return false;
+            string resolvedUnit = !string.IsNullOrEmpty(adUnitId) ? adUnitId : ResolveRewardedAdUnitId();
+            IsAdShowing = true;
+            AudioManager.SetAdMuted(true);
+            Backend.AnalyticsService.Instance.TrackAdShow(placementId, "rewarded", resolvedUnit, extra);
+            bool completed = false;
+            try
+            {
+                completed = await Host.ShowRewardedAdAsync(placementId, resolvedUnit);
+                return completed;
+            }
+            finally
+            {
+                Backend.AnalyticsService.Instance.TrackAdClose(placementId, completed, "rewarded", resolvedUnit, extra);
+                AudioManager.SetAdMuted(false);
+                IsAdShowing = false;
+            }
+        }
+
+        /// <summary>自然转场插屏广告（冷启 30s 保护 + 60s 冷却，1:1 对齐 src/game/interstitialAd.ts）。</summary>
+        public static async Task<bool> TryShowInterstitialAsync(string placementId = "victory_home")
+        {
+            if (IsAdShowing || _interstitialShowing || !IsMinigame) return false;
+            string unitId = ResolveInterstitialAdUnitId();
+            if (string.IsNullOrEmpty(unitId)) return false;
+
+            float now = Time.realtimeSinceStartup;
+            if (_bootRealtime <= 0f) _bootRealtime = now;
+            if (now - _bootRealtime < InterstitialBootGraceSec) return false;
+            if (now - _lastInterstitialAt < InterstitialCooldownSec) return false;
+
+            _interstitialShowing = true;
+            AudioManager.SetAdMuted(true);
+            Backend.AnalyticsService.Instance.TrackAdShow(placementId, "interstitial", unitId, null);
+            bool ok = false;
+            try
+            {
+                ok = await Host.ShowInterstitialAdAsync(placementId, unitId);
+                if (ok) _lastInterstitialAt = Time.realtimeSinceStartup;
+                return ok;
+            }
+            finally
+            {
+                Backend.AnalyticsService.Instance.TrackAdClose(placementId, ok, "interstitial", unitId, null);
+                AudioManager.SetAdMuted(false);
+                _interstitialShowing = false;
+            }
+        }
+
+        /// <summary>每日节流订阅消息请求（对齐 src/game/subscribeGate.ts）。</summary>
+        public static async Task<bool> TryRequestSubscribeAsync(string scene)
+        {
+            if (!IsMinigame) return false;
+            var map = Data.BalanceDatabase.Instance?.Root?.Cloud?.SubscribeTemplates;
+            string key = ToAnalyticsPlatformName(Platform);
+            if (map == null || !map.TryGetValue(key, out var list) || list == null || list.Count == 0)
+                return false;
+
+            string today = Data.DailyReset.LocalDateKey();
+            if (GetStorageSync(Backend.CloudConfig.SubscribeAskDayKey) == today) return false;
+            SetStorageSync(Backend.CloudConfig.SubscribeAskDayKey, today);
+
+            bool accepted = await Host.RequestSubscribeMessageAsync(list.ToArray());
+            Backend.AnalyticsService.Instance.TrackSubscribeResult(scene, accepted);
+            return accepted;
+        }
+
+        public static bool HookHostLifecycle(Action onHide, Action onShow)
+        {
+            return Host is UnityPlatformHost uh && uh.HookLifecycle(onHide, onShow);
+        }
+
+        public static void InitHostSdk()
+        {
+            _bootRealtime = Time.realtimeSinceStartup;
+            Host.InitHostSdk();
+        }
+
+        public static Task InitHostSdkAsync()
+        {
+            _bootRealtime = Time.realtimeSinceStartup;
+            return Host.InitHostSdkAsync();
+        }
+
+        public static void ConfigureShare(string title, string timelineTitle, string imagePath, string query)
+            => Host.ConfigureShare(title, timelineTitle, ResolveShareImageUrl(imagePath), query);
+
+        public static void ShareAppMessage(string title, string imagePath = null, string query = null)
+            => Host.ShareAppMessage(title, ResolveShareImageUrl(imagePath), query);
+
+        public static void VibrateShort(string type = "light")
+        {
+            if (!AudioManager.HapticEnabled) return;
+            Host.VibrateShort(type);
+        }
+
+        public static void VibrateLong()
+        {
+            if (!AudioManager.HapticEnabled) return;
+            Host.VibrateLong();
+        }
+        public static bool IsLaunchedFromSidebar() => Host.IsLaunchedFromSidebar();
+        public static void NavigateToSidebar(Action onOk = null, Action<string> onFail = null) => Host.NavigateToSidebar(onOk, onFail);
+        public static bool IsDesktopShortcutAvailable() => Host.IsDesktopShortcutAvailable();
+        public static bool IsDesktopShortcutAdded() => Host.IsDesktopShortcutAdded();
+        public static void AddDesktopShortcut(Action onOk = null, Action<string> onFail = null) => Host.AddDesktopShortcut(onOk, onFail);
+        public static Task<HostProfileData> FetchHostProfileAsync() => Host.FetchHostProfileAsync();
+        public static INativeOverlayHandle BindUserInfoButton(float x, float y, float w, float h, Action<HostProfileData> onAuthorized)
+            => Host.BindUserInfoButton(x, y, w, h, onAuthorized);
+        public static void ReportDouyinImRank(int floor) => Host.ReportDouyinImRank(floor);
+        public static void CopyToClipboard(string text, Action onDone = null, Action onFail = null) => Host.CopyToClipboard(text, onDone, onFail);
+        public static void HideWeChatLoadingPage() => Host.HideLoadingPage();
+        public static DeviceInfoData GetDeviceInfo() => Host.GetDeviceInfo();
+        public static string GetClientFingerprint() => Host.GetClientFingerprint();
+    }
+
+    /// <summary>
+    /// 多渠道 WebGL JS 回调接收器（接收 PetTowerHostBridge.jslib 的 SendMessage）。
+    /// </summary>
+    public sealed class PetTowerHostCallback : MonoBehaviour
+    {
+        public static event Action HostShow;
+        public static event Action HostHide;
+        public static readonly Dictionary<string, TaskCompletionSource<string>> LoginWaiters = new Dictionary<string, TaskCompletionSource<string>>();
+        public static readonly Dictionary<string, TaskCompletionSource<HuaweiAccountData>> HuaweiWaiters = new Dictionary<string, TaskCompletionSource<HuaweiAccountData>>();
+        public static readonly Dictionary<string, TaskCompletionSource<bool>> BoolWaiters = new Dictionary<string, TaskCompletionSource<bool>>();
+        public static readonly Dictionary<string, (Action onOk, Action<string> onFail)> ActionWaiters = new Dictionary<string, (Action, Action<string>)>();
+
+        private static PetTowerHostCallback _instance;
+
+        public static void EnsureCreated()
+        {
+            if (_instance != null || !Application.isPlaying) return;
+            var go = new GameObject("PetTowerHostCallback");
+            DontDestroyOnLoad(go);
+            _instance = go.AddComponent<PetTowerHostCallback>();
+        }
+
+        public void OnHostShow(string _) => HostShow?.Invoke();
+        public void OnHostHide(string _) => HostHide?.Invoke();
+
+        public void OnLoginResult(string json)
+        {
+            try
+            {
+                var jo = JObject.Parse(json);
+                string id = jo["id"]?.Value<string>() ?? "";
+                if (LoginWaiters.TryGetValue(id, out var tcs))
+                {
+                    LoginWaiters.Remove(id);
+                    tcs.TrySetResult(jo["code"]?.Value<string>() ?? "");
+                }
+            }
+            catch { /* ignore */ }
+        }
+
+        public void OnHuaweiLoginResult(string json)
+        {
+            try
+            {
+                var jo = JObject.Parse(json);
+                string id = jo["id"]?.Value<string>() ?? "";
+                if (HuaweiWaiters.TryGetValue(id, out var tcs))
+                {
+                    HuaweiWaiters.Remove(id);
+                    tcs.TrySetResult(new HuaweiAccountData
+                    {
+                        PlayerId = jo["playerId"]?.Value<string>() ?? "",
+                        DisplayName = jo["displayName"]?.Value<string>() ?? "",
+                    });
+                }
+            }
+            catch { /* ignore */ }
+        }
+
+        public void OnAdResult(string json) => ResolveBool(json, "ok");
+        public void OnInterstitialResult(string json) => ResolveBool(json, "ok");
+        public void OnSubscribeResult(string json) => ResolveBool(json, "accepted");
+
+        private static void ResolveBool(string json, string field)
+        {
+            try
+            {
+                var jo = JObject.Parse(json);
+                string id = jo["id"]?.Value<string>() ?? "";
+                if (BoolWaiters.TryGetValue(id, out var tcs))
+                {
+                    BoolWaiters.Remove(id);
+                    tcs.TrySetResult(jo[field]?.Value<bool>() == true);
+                }
+            }
+            catch { /* ignore */ }
+        }
+
+        public void OnSidebarNavResult(string json) => ResolveAction(json);
+        public void OnShortcutResult(string json) => ResolveAction(json);
+
+        private static void ResolveAction(string json)
+        {
+            try
+            {
+                var jo = JObject.Parse(json);
+                string id = jo["id"]?.Value<string>() ?? "";
+                if (ActionWaiters.TryGetValue(id, out var cb))
+                {
+                    ActionWaiters.Remove(id);
+                    if (jo["ok"]?.Value<bool>() == true) cb.onOk?.Invoke();
+                    else cb.onFail?.Invoke(jo["msg"]?.Value<string>() ?? "fail");
+                }
+            }
+            catch { /* ignore */ }
+        }
+    }
+
+    /// <summary>
+    /// Unity / 团结运行时宿主实现：
+    /// - Editor / MacStandalone 走 PlayerPrefs + UnityWebRequest + anon 身份
+    /// - WeixinMiniGame + WECHAT_WASM_SDK 直连官方 WeChatWASM.WX（纯 WX.Storage 无 PlayerPrefs 混写、
+    ///   8s 激励视频防死锁 + DevTools 跳过 + 旧版 OnClose(null) 兼容、插屏/订阅/震动/更新管理/用户信息按钮/WX 字体）
+    /// - Douyin / Kuaishou / TapTap / Huawei WebGL 走 PetTowerHostBridge.jslib 完整桥接
+    /// </summary>
+    public sealed class UnityPlatformHost : IPlatformHost
+    {
+#if UNITY_WEIXINMINIGAME && WECHAT_WASM_SDK && !UNITY_EDITOR
+        private static bool? _wxDevtoolsCached;
+        private static readonly Dictionary<string, WeChatWASM.WXRewardedVideoAd> _wxAds =
+            new Dictionary<string, WeChatWASM.WXRewardedVideoAd>();
+        private static readonly Dictionary<string, TaskCompletionSource<bool>> _wxAdPending =
+            new Dictionary<string, TaskCompletionSource<bool>>();
+        private static readonly Dictionary<string, bool> _wxAdDidShow = new Dictionary<string, bool>();
+        private static WeChatWASM.WXInterstitialAd _wxInterstitial;
+        private static bool _lifecycleHooked;
+        private static bool _wxSdkInited;
+        private static string _shareTimelineTitle = "";
+        private static string _shareTimelineImg = "";
+        private static string _shareTimelineQuery = "";
+#endif
+
+#if (DOUYIN_MINIGAME || KUAISHOU_MINIGAME || TAPTAP_MINIGAME || HUAWEI_QUICKGAME) && UNITY_WEBGL && !UNITY_EDITOR
+        [DllImport("__Internal")] private static extern void PetTowerHost_Init();
+        [DllImport("__Internal")] private static extern string PetTowerHost_GetStorageSync(string key);
+        [DllImport("__Internal")] private static extern void PetTowerHost_SetStorageSync(string key, string val);
+        [DllImport("__Internal")] private static extern void PetTowerHost_RemoveStorageSync(string key);
+        [DllImport("__Internal")] private static extern void PetTowerHost_Login(string reqId);
+        [DllImport("__Internal")] private static extern void PetTowerHost_LoginHuawei(string reqId);
+        [DllImport("__Internal")] private static extern void PetTowerHost_ShowRewardedAd(string reqId, string adUnitId);
+        [DllImport("__Internal")] private static extern void PetTowerHost_ShowInterstitialAd(string reqId, string adUnitId);
+        [DllImport("__Internal")] private static extern void PetTowerHost_Share(string title, string imageUrl, string query);
+        [DllImport("__Internal")] private static extern void PetTowerHost_Vibrate(string type);
+        [DllImport("__Internal")] private static extern int PetTowerHost_IsFromSidebar();
+        [DllImport("__Internal")] private static extern void PetTowerHost_NavigateToSidebar(string reqId);
+        [DllImport("__Internal")] private static extern int PetTowerHost_IsShortcutAdded();
+        [DllImport("__Internal")] private static extern void PetTowerHost_AddShortcut(string reqId);
+        [DllImport("__Internal")] private static extern void PetTowerHost_RequestSubscribe(string reqId, string jsonIds);
+        [DllImport("__Internal")] private static extern void PetTowerHost_ReportImRank(int floor);
+        [DllImport("__Internal")] private static extern int PetTowerHost_IsHarmony();
+#endif
+
+        private static int _reqSeq;
+        private static string NextReqId() => "r" + (++_reqSeq);
+
+        public MinigamePlatform Platform
+        {
+            get
+            {
+#if UNITY_WEIXINMINIGAME && !UNITY_EDITOR
+                return MinigamePlatform.WeChat;
+#elif DOUYIN_MINIGAME && !UNITY_EDITOR
+                return MinigamePlatform.Douyin;
+#elif TAPTAP_MINIGAME && !UNITY_EDITOR
+                return MinigamePlatform.TapTap;
+#elif HUAWEI_QUICKGAME && !UNITY_EDITOR
+                return MinigamePlatform.Huawei;
+#elif KUAISHOU_MINIGAME && !UNITY_EDITOR
+                return MinigamePlatform.Kuaishou;
+#else
+                return MinigamePlatform.Unknown;
+#endif
+            }
+        }
+
+        public bool CanUseBackend => true;
+
+        public bool IsDevtools
+        {
+            get
+            {
+#if UNITY_EDITOR
+                return true;
+#elif UNITY_WEIXINMINIGAME && WECHAT_WASM_SDK
+                if (_wxDevtoolsCached.HasValue) return _wxDevtoolsCached.Value;
+                try
+                {
+                    var info = WeChatWASM.WX.GetSystemInfoSync();
+                    _wxDevtoolsCached = info != null
+                        && string.Equals(info.platform, "devtools", StringComparison.OrdinalIgnoreCase);
+                }
+                catch
+                {
+                    _wxDevtoolsCached = false;
+                }
+                return _wxDevtoolsCached.Value;
+#else
+                return false;
+#endif
+            }
+        }
+
+        public bool IsMinigame
+        {
+            get
+            {
+#if (UNITY_WEIXINMINIGAME || DOUYIN_MINIGAME || TAPTAP_MINIGAME || HUAWEI_QUICKGAME || KUAISHOU_MINIGAME) && !UNITY_EDITOR
+                return true;
+#else
+                return false;
+#endif
+            }
+        }
+
+        public bool IsHarmonyOS
+        {
+            get
+            {
+#if (DOUYIN_MINIGAME || KUAISHOU_MINIGAME || TAPTAP_MINIGAME || HUAWEI_QUICKGAME) && UNITY_WEBGL && !UNITY_EDITOR
+                try { return PetTowerHost_IsHarmony() != 0; } catch { return false; }
+#else
+                return false;
+#endif
+            }
+        }
+
+        public string GetStorageSync(string key)
+        {
+            if (string.IsNullOrEmpty(key)) return null;
+#if UNITY_WEIXINMINIGAME && WECHAT_WASM_SDK && !UNITY_EDITOR
+            // 纯走 WX.Storage（与现网 PixiJS 共享同一本地存档且彻底杜绝 IDBFS 残档复活）
+            try
+            {
+                string wxVal = WeChatWASM.WX.StorageGetStringSync(key, "");
+                return string.IsNullOrEmpty(wxVal) ? null : wxVal;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[Platform] WX.StorageGetStringSync({key}) err: {ex.Message}");
+                return null;
+            }
+#elif (DOUYIN_MINIGAME || KUAISHOU_MINIGAME || TAPTAP_MINIGAME || HUAWEI_QUICKGAME) && UNITY_WEBGL && !UNITY_EDITOR
+            try
+            {
+                string v = PetTowerHost_GetStorageSync(key);
+                return string.IsNullOrEmpty(v) ? null : v;
+            }
+            catch { return null; }
+#else
+            return PlayerPrefs.HasKey(key) ? PlayerPrefs.GetString(key, null) : null;
+#endif
+        }
+
+        public void SetStorageSync(string key, string value)
+        {
+            if (string.IsNullOrEmpty(key)) return;
+            string safe = value ?? "";
+#if UNITY_WEIXINMINIGAME && WECHAT_WASM_SDK && !UNITY_EDITOR
+            try { WeChatWASM.WX.StorageSetStringSync(key, safe); }
+            catch (Exception ex) { Debug.LogWarning($"[Platform] WX.StorageSetStringSync({key}) err: {ex.Message}"); }
+            return;
+#elif (DOUYIN_MINIGAME || KUAISHOU_MINIGAME || TAPTAP_MINIGAME || HUAWEI_QUICKGAME) && UNITY_WEBGL && !UNITY_EDITOR
+            try { PetTowerHost_SetStorageSync(key, safe); } catch { /* ignore */ }
+            return;
+#else
+            PlayerPrefs.SetString(key, safe);
+            PlayerPrefs.Save();
+#endif
+        }
+
+        public void RemoveStorageSync(string key)
+        {
+            if (string.IsNullOrEmpty(key)) return;
+#if UNITY_WEIXINMINIGAME && WECHAT_WASM_SDK && !UNITY_EDITOR
+            try { WeChatWASM.WX.StorageDeleteKeySync(key); }
+            catch (Exception ex) { Debug.LogWarning($"[Platform] WX.StorageDeleteKeySync({key}) err: {ex.Message}"); }
+            return;
+#elif (DOUYIN_MINIGAME || KUAISHOU_MINIGAME || TAPTAP_MINIGAME || HUAWEI_QUICKGAME) && UNITY_WEBGL && !UNITY_EDITOR
+            try { PetTowerHost_RemoveStorageSync(key); } catch { /* ignore */ }
+            return;
+#else
+            PlayerPrefs.DeleteKey(key);
+            PlayerPrefs.Save();
+#endif
+        }
+
+        public bool HookLifecycle(Action onHide, Action onShow)
+        {
+#if UNITY_WEIXINMINIGAME && WECHAT_WASM_SDK && !UNITY_EDITOR
+            if (_lifecycleHooked) return true;
+            _lifecycleHooked = true;
+            try
+            {
+                if (onHide != null) WeChatWASM.WX.OnHide(_ => onHide());
+                if (onShow != null) WeChatWASM.WX.OnShow(_ => onShow());
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[Platform] WX lifecycle hook failed: {ex.Message}");
+                return false;
+            }
+#elif (DOUYIN_MINIGAME || KUAISHOU_MINIGAME || TAPTAP_MINIGAME || HUAWEI_QUICKGAME) && UNITY_WEBGL && !UNITY_EDITOR
+            PetTowerHostCallback.EnsureCreated();
+            if (onHide != null) PetTowerHostCallback.HostHide += onHide;
+            if (onShow != null) PetTowerHostCallback.HostShow += onShow;
+            return true;
+#else
+            return false;
+#endif
+        }
+
+        public Task<string> LoginCodeAsync()
+        {
+#if UNITY_WEIXINMINIGAME && WECHAT_WASM_SDK && !UNITY_EDITOR
+            var tcs = new TaskCompletionSource<string>();
+            WeChatWASM.WX.Login(new WeChatWASM.LoginOption
+            {
+                success = res => tcs.TrySetResult(res?.code ?? ""),
+                fail = err =>
+                {
+                    Debug.LogWarning($"[Platform] WX.Login fail: {err?.errMsg}");
+                    tcs.TrySetResult("");
+                },
+            });
+            return tcs.Task;
+#elif (DOUYIN_MINIGAME || KUAISHOU_MINIGAME || TAPTAP_MINIGAME) && UNITY_WEBGL && !UNITY_EDITOR
+            PetTowerHostCallback.EnsureCreated();
+            var tcs = new TaskCompletionSource<string>();
+            string id = NextReqId();
+            PetTowerHostCallback.LoginWaiters[id] = tcs;
+            PetTowerHost_Login(id);
+            GameCoroutineRunner.Delay(8f, () =>
+            {
+                if (PetTowerHostCallback.LoginWaiters.Remove(id)) tcs.TrySetResult("");
+            });
+            return tcs.Task;
+#else
+            return Task.FromResult("");
+#endif
+        }
+
+        public Task<HuaweiAccountData> LoginHuaweiAccountAsync()
+        {
+#if HUAWEI_QUICKGAME && UNITY_WEBGL && !UNITY_EDITOR
+            PetTowerHostCallback.EnsureCreated();
+            var tcs = new TaskCompletionSource<HuaweiAccountData>();
+            string id = NextReqId();
+            PetTowerHostCallback.HuaweiWaiters[id] = tcs;
+            PetTowerHost_LoginHuawei(id);
+            GameCoroutineRunner.Delay(8f, () =>
+            {
+                if (PetTowerHostCallback.HuaweiWaiters.Remove(id)) tcs.TrySetResult(null);
+            });
+            return tcs.Task;
+#else
+            return Task.FromResult<HuaweiAccountData>(null);
+#endif
+        }
+
+        public Task<HttpResponseData> PostJsonAsync(
+            string url,
+            string jsonBody,
+            Dictionary<string, string> headers,
+            int timeoutMs)
+        {
+            var tcs = new TaskCompletionSource<HttpResponseData>();
+            if (!Application.isPlaying)
+            {
+                tcs.TrySetResult(new HttpResponseData { StatusCode = 0, Error = "NotPlaying" });
+                return tcs.Task;
+            }
+            GameCoroutineRunner.Run(PostJsonRoutine(url, jsonBody, headers, timeoutMs, tcs));
+            return tcs.Task;
+        }
+
+        private static IEnumerator PostJsonRoutine(
+            string url,
+            string jsonBody,
+            Dictionary<string, string> headers,
+            int timeoutMs,
+            TaskCompletionSource<HttpResponseData> tcs)
+        {
+            byte[] bodyRaw = Encoding.UTF8.GetBytes(string.IsNullOrEmpty(jsonBody) ? "{}" : jsonBody);
+            using (var req = new UnityWebRequest(url, UnityWebRequest.kHttpVerbPOST))
+            {
+                req.uploadHandler = new UploadHandlerRaw(bodyRaw);
+                req.downloadHandler = new DownloadHandlerBuffer();
+                req.SetRequestHeader("Content-Type", "application/json");
+                if (headers != null)
+                {
+                    foreach (var kv in headers)
+                    {
+                        if (string.Equals(kv.Key, "content-type", StringComparison.OrdinalIgnoreCase)) continue;
+                        req.SetRequestHeader(kv.Key, kv.Value);
+                    }
+                }
+                req.timeout = Mathf.Max(1, Mathf.CeilToInt(timeoutMs / 1000f));
+
+                yield return req.SendWebRequest();
+
+                var resp = new HttpResponseData
+                {
+                    StatusCode = (int)req.responseCode,
+                    RawText = req.downloadHandler != null ? req.downloadHandler.text : "",
+                    Error = req.result == UnityWebRequest.Result.Success ? null : req.error,
+                };
+                tcs.TrySetResult(resp);
+            }
+        }
+
+        public Task<bool> ShowRewardedAdAsync(string placementId, string adUnitId)
+        {
+#if UNITY_WEIXINMINIGAME && WECHAT_WASM_SDK && !UNITY_EDITOR
+            // 微信开发者工具中激励视频常无回调挂死：直接模拟完播（对齐 src/core/PlatformService.ts:920-927）
+            if (IsDevtools) return Task.FromResult(true);
+            if (string.IsNullOrEmpty(adUnitId)) return Task.FromResult(false);
+
+            var tcs = new TaskCompletionSource<bool>();
+            _wxAdPending[adUnitId] = tcs;
+            _wxAdDidShow[adUnitId] = false;
+
+            void Settle(string u, bool ok)
+            {
+                if (_wxAdPending.TryGetValue(u, out var pending))
+                {
+                    _wxAdPending.Remove(u);
+                    _wxAdDidShow.Remove(u);
+                    pending.TrySetResult(ok);
+                }
+            }
+
+            if (!_wxAds.TryGetValue(adUnitId, out var ad) || ad == null)
+            {
+                ad = WeChatWASM.WX.CreateRewardedVideoAd(new WeChatWASM.WXCreateRewardedVideoAdParam
+                {
+                    adUnitId = adUnitId,
+                    multiton = true,
+                });
+                string capUnit = adUnitId;
+                ad.OnClose(res =>
+                {
+                    // 微信旧版基础库 res==null 视为完播（对齐 src/core/PlatformService.ts:1005）
+                    bool ended = res == null || res.isEnded;
+                    Settle(capUnit, ended);
+                });
+                ad.OnError(err =>
+                {
+                    Debug.LogWarning($"[Platform] RewardedAd error: {err?.errMsg}");
+                    Settle(capUnit, false);
+                });
+                _wxAds[adUnitId] = ad;
+            }
+
+            // 8 秒防挂死看门狗：若未弹起则自动释放锁与静音
+            string watchUnit = adUnitId;
+            GameCoroutineRunner.Delay(8f, () =>
+            {
+                if (_wxAdPending.ContainsKey(watchUnit) && (!_wxAdDidShow.TryGetValue(watchUnit, out bool shown) || !shown))
+                {
+                    Debug.LogWarning($"[Platform] RewardedAd show timeout (8s) placement={placementId}");
+                    Settle(watchUnit, false);
+                }
+            });
+
+            ad.Show(
+                _ => { _wxAdDidShow[watchUnit] = true; },
+                _ => ad.Load(
+                    __ => ad.Show(___ => { _wxAdDidShow[watchUnit] = true; }, ___ => Settle(watchUnit, false)),
+                    __ => Settle(watchUnit, false))
+            );
+            return tcs.Task;
+#elif (DOUYIN_MINIGAME || KUAISHOU_MINIGAME || TAPTAP_MINIGAME || HUAWEI_QUICKGAME) && UNITY_WEBGL && !UNITY_EDITOR
+            if (string.IsNullOrEmpty(adUnitId)) return Task.FromResult(false);
+            PetTowerHostCallback.EnsureCreated();
+            var tcs = new TaskCompletionSource<bool>();
+            string id = NextReqId();
+            PetTowerHostCallback.BoolWaiters[id] = tcs;
+            PetTowerHost_ShowRewardedAd(id, adUnitId);
+            GameCoroutineRunner.Delay(65f, () =>
+            {
+                if (PetTowerHostCallback.BoolWaiters.Remove(id)) tcs.TrySetResult(false);
+            });
+            return tcs.Task;
+#else
+            return Task.FromResult(IsDevtools);
+#endif
+        }
+
+        public Task<bool> ShowInterstitialAdAsync(string placementId, string adUnitId)
+        {
+#if UNITY_WEIXINMINIGAME && WECHAT_WASM_SDK && !UNITY_EDITOR
+            if (IsDevtools || string.IsNullOrEmpty(adUnitId)) return Task.FromResult(false);
+            var tcs = new TaskCompletionSource<bool>();
+            try
+            {
+                if (_wxInterstitial != null) { try { _wxInterstitial.Destroy(); } catch { } _wxInterstitial = null; }
+                _wxInterstitial = WeChatWASM.WX.CreateInterstitialAd(new WeChatWASM.WXCreateInterstitialAdParam { adUnitId = adUnitId });
+                _wxInterstitial.OnClose(() => tcs.TrySetResult(true));
+                _wxInterstitial.OnError(_ => tcs.TrySetResult(false));
+                _wxInterstitial.Load(
+                    _ => _wxInterstitial?.Show(__ => { }, __ => tcs.TrySetResult(false)),
+                    _ => tcs.TrySetResult(false));
+                GameCoroutineRunner.Delay(8f, () => tcs.TrySetResult(false));
+            }
+            catch { tcs.TrySetResult(false); }
+            return tcs.Task;
+#elif (DOUYIN_MINIGAME || KUAISHOU_MINIGAME || TAPTAP_MINIGAME || HUAWEI_QUICKGAME) && UNITY_WEBGL && !UNITY_EDITOR
+            if (string.IsNullOrEmpty(adUnitId)) return Task.FromResult(false);
+            PetTowerHostCallback.EnsureCreated();
+            var tcs = new TaskCompletionSource<bool>();
+            string id = NextReqId();
+            PetTowerHostCallback.BoolWaiters[id] = tcs;
+            PetTowerHost_ShowInterstitialAd(id, adUnitId);
+            GameCoroutineRunner.Delay(8f, () =>
+            {
+                if (PetTowerHostCallback.BoolWaiters.Remove(id)) tcs.TrySetResult(false);
+            });
+            return tcs.Task;
+#else
+            return Task.FromResult(false);
+#endif
+        }
+
+        public Task<bool> RequestSubscribeMessageAsync(string[] tmplIds)
+        {
+            if (tmplIds == null || tmplIds.Length == 0) return Task.FromResult(false);
+#if UNITY_WEIXINMINIGAME && WECHAT_WASM_SDK && !UNITY_EDITOR
+            var tcs = new TaskCompletionSource<bool>();
+            try
+            {
+                WeChatWASM.WX.RequestSubscribeMessage(new WeChatWASM.RequestSubscribeMessageOption
+                {
+                    tmplIds = tmplIds,
+                    success = res =>
+                    {
+                        bool accepted = false;
+                        if (res != null)
+                        {
+                            for (int i = 0; i < tmplIds.Length; i++)
+                            {
+                                if (res.TryGetValue(tmplIds[i], out object v) && string.Equals(v?.ToString(), "accept", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    accepted = true;
+                                    break;
+                                }
+                            }
+                        }
+                        tcs.TrySetResult(accepted);
+                    },
+                    fail = _ => tcs.TrySetResult(false),
+                });
+            }
+            catch { tcs.TrySetResult(false); }
+            return tcs.Task;
+#elif (DOUYIN_MINIGAME || KUAISHOU_MINIGAME) && UNITY_WEBGL && !UNITY_EDITOR
+            PetTowerHostCallback.EnsureCreated();
+            var tcs = new TaskCompletionSource<bool>();
+            string id = NextReqId();
+            PetTowerHostCallback.BoolWaiters[id] = tcs;
+            PetTowerHost_RequestSubscribe(id, JsonConvert.SerializeObject(tmplIds));
+            GameCoroutineRunner.Delay(10f, () =>
+            {
+                if (PetTowerHostCallback.BoolWaiters.Remove(id)) tcs.TrySetResult(false);
+            });
+            return tcs.Task;
+#else
+            return Task.FromResult(false);
+#endif
+        }
+
+        public DeviceInfoData GetDeviceInfo()
+        {
+#if UNITY_WEIXINMINIGAME && WECHAT_WASM_SDK && !UNITY_EDITOR
+            try
+            {
+                var info = WeChatWASM.WX.GetSystemInfoSync();
+                if (info != null)
+                {
+                    return new DeviceInfoData
+                    {
+                        Brand = info.brand ?? "",
+                        Model = info.model ?? "",
+                        System = info.system ?? "",
+                        SdkVersion = info.SDKVersion ?? "",
+                        ScreenWidth = (int)info.screenWidth,
+                        ScreenHeight = (int)info.screenHeight,
+                        Network = Application.internetReachability == NetworkReachability.ReachableViaLocalAreaNetwork ? "wifi" : "cellular",
+                    };
+                }
+            }
+            catch { /* fallback */ }
+#endif
+            return new DeviceInfoData
+            {
+                Brand = SystemInfo.deviceModel ?? "",
+                Model = SystemInfo.deviceName ?? "",
+                System = SystemInfo.operatingSystem ?? "",
+                SdkVersion = Application.unityVersion ?? "",
+                ScreenWidth = Screen.width,
+                ScreenHeight = Screen.height,
+                Network = Application.internetReachability == NetworkReachability.ReachableViaLocalAreaNetwork
+                    ? "wifi"
+                    : (Application.internetReachability == NetworkReachability.ReachableViaCarrierDataNetwork ? "cellular" : "unknown"),
+            };
+        }
+
+        public string GetClientFingerprint()
+        {
+            var dev = GetDeviceInfo();
+            string raw = $"{PlatformService.ToAnalyticsPlatformName(Platform)}|{dev.Brand}|{dev.Model}|{dev.System}";
+            return raw.Length > 160 ? raw.Substring(0, 160) : raw;
+        }
+
+        public void InitHostSdk() => _ = InitHostSdkAsync();
+
+        public Task InitHostSdkAsync()
+        {
+#if UNITY_WEIXINMINIGAME && WECHAT_WASM_SDK && !UNITY_EDITOR
+            if (_wxSdkInited) return Task.CompletedTask;
+            var tcs = new TaskCompletionSource<bool>();
+            WeChatWASM.WX.InitSDK(code =>
+            {
+                _wxSdkInited = true;
+                Debug.Log($"[Platform] WX.InitSDK done code={code}");
+                try
+                {
+                    var menu = WeChatWASM.WX.GetMenuButtonBoundingClientRect();
+                    if (menu != null && menu.bottom > 0)
+                    {
+                        var info = WeChatWASM.WX.GetWindowInfo();
+                        float dpr = info != null && info.pixelRatio > 0 ? (float)info.pixelRatio : 1f;
+                        PortraitViewport.SetHostCapsuleBottomPx((float)menu.bottom * dpr + 8f);
+                    }
+                }
+                catch (Exception ex) { Debug.LogWarning($"[Platform] WX safe area read skipped: {ex.Message}"); }
+
+                try
+                {
+                    WeChatWASM.WX.GetWXFont(null, f =>
+                    {
+                        if (f != null) AssetLoader.SetWxFallbackFont(f);
+                    });
+                }
+                catch { /* ignore */ }
+
+                try
+                {
+                    WeChatWASM.WX.OnError(err =>
+                    {
+                        Backend.AnalyticsService.Instance.TrackAppError(err?.message ?? "wx_js_error", "wx_onerror", "");
+                    });
+                }
+                catch { /* ignore */ }
+
+                try
+                {
+                    var upd = WeChatWASM.WX.GetUpdateManager();
+                    if (upd != null)
+                    {
+                        upd.OnUpdateReady(_ =>
+                        {
+                            WeChatWASM.WX.ShowModal(new WeChatWASM.ShowModalOption
+                            {
+                                title = "版本更新提示",
+                                content = "新版本已准备好，是否立即重启体验？",
+                                confirmText = "立即重启",
+                                cancelText = "稍后",
+                                showCancel = true,
+                                success = r => { if (r != null && r.confirm) upd.ApplyUpdate(); },
+                            });
+                        });
+                    }
+                }
+                catch { /* ignore */ }
+
+                tcs.TrySetResult(true);
+            });
+            GameCoroutineRunner.Delay(3f, () => tcs.TrySetResult(true));
+            return tcs.Task;
+#elif (DOUYIN_MINIGAME || KUAISHOU_MINIGAME || TAPTAP_MINIGAME || HUAWEI_QUICKGAME) && UNITY_WEBGL && !UNITY_EDITOR
+            PetTowerHostCallback.EnsureCreated();
+            try { PetTowerHost_Init(); } catch { /* ignore */ }
+            return Task.CompletedTask;
+#else
+            Debug.Log($"[Platform] Host SDK ready platform={Platform} backendCode={PlatformService.BackendPlatformCode}");
+            return Task.CompletedTask;
+#endif
+        }
+
+        public void ConfigureShare(string title, string timelineTitle, string imagePath, string query)
+        {
+#if UNITY_WEIXINMINIGAME && WECHAT_WASM_SDK && !UNITY_EDITOR
+            _shareTimelineTitle = string.IsNullOrEmpty(timelineTitle) ? (title ?? "") : timelineTitle;
+            _shareTimelineImg = imagePath ?? "";
+            _shareTimelineQuery = query ?? "";
+            try
+            {
+                WeChatWASM.WX.ShowShareMenu(new WeChatWASM.ShowShareMenuOption
+                {
+                    withShareTicket = true,
+                    menus = new[] { "shareAppMessage", "shareTimeline" },
+                });
+                WeChatWASM.WX.OnShareAppMessage(new WeChatWASM.WXShareAppMessageParam
+                {
+                    title = title ?? "",
+                    imageUrl = imagePath ?? "",
+                    query = query ?? "",
+                });
+                WeChatWASM.WX.OnShareTimeline(cb =>
+                {
+                    cb?.Invoke(new WeChatWASM.OnShareTimelineListenerResult
+                    {
+                        title = _shareTimelineTitle,
+                        imageUrl = _shareTimelineImg,
+                        query = _shareTimelineQuery,
+                    });
+                });
+            }
+            catch (Exception ex) { Debug.LogWarning($"[Platform] ConfigureShare failed: {ex.Message}"); }
+#endif
+        }
+
+        public void ShareAppMessage(string title, string imagePath, string query)
+        {
+#if UNITY_WEIXINMINIGAME && WECHAT_WASM_SDK && !UNITY_EDITOR
+            try
+            {
+                WeChatWASM.WX.ShareAppMessage(new WeChatWASM.ShareAppMessageOption
+                {
+                    title = title ?? "",
+                    imageUrl = imagePath ?? "",
+                    query = query ?? "",
+                });
+            }
+            catch (Exception ex) { Debug.LogWarning($"[Platform] ShareAppMessage failed: {ex.Message}"); }
+#elif (DOUYIN_MINIGAME || KUAISHOU_MINIGAME || TAPTAP_MINIGAME) && UNITY_WEBGL && !UNITY_EDITOR
+            try { PetTowerHost_Share(title ?? "", imagePath ?? "", query ?? ""); } catch { /* ignore */ }
+#else
+            Debug.Log($"[Platform] ShareAppMessage title={title} image={imagePath} query={query}");
+#endif
+        }
+
+        public void VibrateShort(string type)
+        {
+#if UNITY_WEIXINMINIGAME && WECHAT_WASM_SDK && !UNITY_EDITOR
+            try { WeChatWASM.WX.VibrateShort(new WeChatWASM.VibrateShortOption { type = string.IsNullOrEmpty(type) ? "light" : type }); }
+            catch { /* ignore */ }
+#elif (DOUYIN_MINIGAME || KUAISHOU_MINIGAME || TAPTAP_MINIGAME || HUAWEI_QUICKGAME) && UNITY_WEBGL && !UNITY_EDITOR
+            try { PetTowerHost_Vibrate(string.IsNullOrEmpty(type) ? "light" : type); } catch { /* ignore */ }
+#endif
+        }
+
+        public void VibrateLong()
+        {
+#if UNITY_WEIXINMINIGAME && WECHAT_WASM_SDK && !UNITY_EDITOR
+            try { WeChatWASM.WX.VibrateLong(new WeChatWASM.VibrateLongOption()); } catch { /* ignore */ }
+#elif (DOUYIN_MINIGAME || KUAISHOU_MINIGAME || TAPTAP_MINIGAME || HUAWEI_QUICKGAME) && UNITY_WEBGL && !UNITY_EDITOR
+            try { PetTowerHost_Vibrate("long"); } catch { /* ignore */ }
+#endif
+        }
+
+        public bool IsLaunchedFromSidebar()
+        {
+#if (DOUYIN_MINIGAME || KUAISHOU_MINIGAME) && UNITY_WEBGL && !UNITY_EDITOR
+            try { return PetTowerHost_IsFromSidebar() != 0; } catch { return false; }
+#else
+            return false;
+#endif
+        }
+
+        public void NavigateToSidebar(Action onOk, Action<string> onFail)
+        {
+#if (DOUYIN_MINIGAME || KUAISHOU_MINIGAME) && UNITY_WEBGL && !UNITY_EDITOR
+            PetTowerHostCallback.EnsureCreated();
+            string id = NextReqId();
+            PetTowerHostCallback.ActionWaiters[id] = (onOk, onFail);
+            PetTowerHost_NavigateToSidebar(id);
+#else
+            onFail?.Invoke("unsupported");
+#endif
+        }
+
+        public bool IsDesktopShortcutAvailable()
+        {
+#if (DOUYIN_MINIGAME || KUAISHOU_MINIGAME) && UNITY_WEBGL && !UNITY_EDITOR
+            return true;
+#else
+            return false;
+#endif
+        }
+
+        public bool IsDesktopShortcutAdded()
+        {
+#if (DOUYIN_MINIGAME || KUAISHOU_MINIGAME) && UNITY_WEBGL && !UNITY_EDITOR
+            try { return PetTowerHost_IsShortcutAdded() != 0; } catch { return false; }
+#else
+            return false;
+#endif
+        }
+
+        public void AddDesktopShortcut(Action onOk, Action<string> onFail)
+        {
+#if (DOUYIN_MINIGAME || KUAISHOU_MINIGAME) && UNITY_WEBGL && !UNITY_EDITOR
+            PetTowerHostCallback.EnsureCreated();
+            string id = NextReqId();
+            PetTowerHostCallback.ActionWaiters[id] = (onOk, onFail);
+            PetTowerHost_AddShortcut(id);
+#else
+            onFail?.Invoke("unsupported");
+#endif
+        }
+
+        public Task<HostProfileData> FetchHostProfileAsync()
+        {
+#if UNITY_WEIXINMINIGAME && WECHAT_WASM_SDK && !UNITY_EDITOR
+            var tcs = new TaskCompletionSource<HostProfileData>();
+            try
+            {
+                WeChatWASM.WX.GetSetting(new WeChatWASM.GetSettingOption
+                {
+                    success = s =>
+                    {
+                        bool authed = s?.authSetting != null
+                            && s.authSetting.TryGetValue("scope.userInfo", out bool v) && v;
+                        if (!authed) { tcs.TrySetResult(null); return; }
+                        WeChatWASM.WX.GetUserInfo(new WeChatWASM.GetUserInfoOption
+                        {
+                            lang = "zh_CN",
+                            withCredentials = false,
+                            success = info =>
+                            {
+                                string n = (info?.userInfo?.nickName ?? "").Trim();
+                                string a = info?.userInfo?.avatarUrl ?? "";
+                                if (n == "微信用户") n = "";
+                                if (string.IsNullOrEmpty(n) && string.IsNullOrEmpty(a)) tcs.TrySetResult(null);
+                                else tcs.TrySetResult(new HostProfileData { Name = n, AvatarUrl = a });
+                            },
+                            fail = _ => tcs.TrySetResult(null),
+                        });
+                    },
+                    fail = _ => tcs.TrySetResult(null),
+                });
+            }
+            catch { tcs.TrySetResult(null); }
+            return tcs.Task;
+#else
+            return Task.FromResult<HostProfileData>(null);
+#endif
+        }
+
+        public INativeOverlayHandle BindUserInfoButton(float screenX, float screenY, float screenW, float screenH, Action<HostProfileData> onAuthorized)
+        {
+            var driver = WxPlatformBridge.Driver;
+            if (driver == null || !driver.IsWeChatRuntime) return null;
+            return driver.CreateUserInfoButton(
+                new Rect(screenX, screenY, screenW, screenH),
+                (nick, avatar) => onAuthorized?.Invoke(new HostProfileData { Name = nick ?? "", AvatarUrl = avatar ?? "" }));
+        }
+
+        public void ReportDouyinImRank(int floor)
+        {
+#if DOUYIN_MINIGAME && UNITY_WEBGL && !UNITY_EDITOR
+            if (floor > 0 && !IsHarmonyOS)
+            {
+                try { PetTowerHost_ReportImRank(floor); } catch { /* ignore */ }
+            }
+#endif
+        }
+
+        public void CopyToClipboard(string text, Action onDone = null, Action onFail = null)
+        {
+            WxClipboard.Copy(text, onDone, onFail);
+        }
+
+        public void HideLoadingPage()
+        {
+            WxLoadingPage.Hide();
+        }
+    }
+}
