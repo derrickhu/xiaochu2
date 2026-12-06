@@ -15,7 +15,8 @@ import { execFileSync } from 'node:child_process';
 
 const root = process.cwd();
 const unitySrc = path.join(root, 'unity');
-const shadowRoot = '/tmp/xiaochu2_audit_shadow';
+const repoSlug = path.basename(root).replace(/[^a-zA-Z0-9_-]/g, '_');
+const shadowRoot = process.env.AUDIT_SHADOW_ROOT || (repoSlug === 'xiaochu2' ? '/tmp/xiaochu2_audit_shadow' : `/tmp/${repoSlug}_audit_shadow`);
 const appOut = path.join(shadowRoot, 'Builds', 'StudioAudit.app');
 const tuanjieBin = '/Applications/Tuanjie/Tuanjie.app/Contents/MacOS/Tuanjie';
 const outRoot = path.join(root, 'tmp', 'ui_audit');
@@ -41,6 +42,18 @@ if (!fs.existsSync(tuanjieBin)) {
 }
 
 fs.mkdirSync(shadowRoot, { recursive: true });
+if (shadowRoot !== '/tmp/xiaochu2_audit_shadow' && !fs.existsSync(path.join(shadowRoot, 'Library')) && fs.existsSync('/tmp/xiaochu2_audit_shadow/Library')) {
+  console.log(`[audit] APFS 零拷贝预热独立影子 Library -> ${shadowRoot}/Library`);
+  try {
+    execFileSync('cp', ['-c', '-R', '/tmp/xiaochu2_audit_shadow/Library', path.join(shadowRoot, 'Library')], { stdio: 'inherit' });
+    for (const lk of ['ArtifactDB-lock', 'SourceAssetDB-lock', 'ShaderCache.db-lock']) {
+      const lp = path.join(shadowRoot, 'Library', lk);
+      if (fs.existsSync(lp)) fs.unlinkSync(lp);
+    }
+  } catch (e) {
+    console.warn('[audit] APFS 预热跳过:', e.message);
+  }
+}
 fs.rmSync(outRoot, { recursive: true, force: true });
 fs.mkdirSync(outRoot, { recursive: true });
 

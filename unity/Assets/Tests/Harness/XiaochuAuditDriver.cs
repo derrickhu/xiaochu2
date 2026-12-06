@@ -214,6 +214,21 @@ namespace PetTower.TestHarness
                         return Empty();
                     },
                 },
+                // 4b. 编队短按灵宠战术决策浮卡（保留上方 5 槽与敌情可见 + 克制直判 + 三维 + 主动技/队长技 + 一键替换）
+                new AuditScenario
+                {
+                    Id = "team_pet_decision",
+                    Label = "编队短按灵宠战术决策浮卡",
+                    EnterRoutine = OpenTeamPetDecisionRoutine,
+                    ExitRoutine = () =>
+                    {
+                        var tv = UnityEngine.Object.FindObjectOfType<TeamView>();
+                        tv?.ClosePetDecisionSheet();
+                        return Empty();
+                    },
+                    SettleFrames = 12,
+                    ExtraWaitSec = 0.25f,
+                },
                 // 5a. 局内转珠战斗（1-1 宽矮杂兵：专检血条/名匾是否压盖软泥怪主体）
                 new AuditScenario
                 {
@@ -609,6 +624,33 @@ namespace PetTower.TestHarness
                 }
             }
             petBar?.RefreshSkills();
+            yield return null;
+        }
+
+        private IEnumerator OpenTeamPetDecisionRoutine()
+        {
+            var tv = UnityEngine.Object.FindObjectOfType<TeamView>();
+            if (tv == null) yield break;
+            var pd = PlayerData.Instance;
+            var db = BalanceDatabase.Instance;
+            var stage = db.GetStage("stage_3_1");
+            string enemyEl = stage != null && stage.Waves.Count > 0 ? stage.Waves[0].Def?.Element : null;
+            string counterEl = !string.IsNullOrEmpty(enemyEl) ? db.CounterElementOf(enemyEl) : null;
+
+            string pick = null;
+            foreach (var pid in pd.OwnedPetIds)
+            {
+                if (pd.IsInTeam(pid)) continue;
+                var p = db.GetPet(pid);
+                if (p == null) continue;
+                if (!string.IsNullOrEmpty(counterEl) && p.Element == counterEl)
+                {
+                    pick = pid;
+                    break;
+                }
+                if (pick == null) pick = pid;
+            }
+            if (!string.IsNullOrEmpty(pick)) tv.OpenPetDecisionSheet(pick);
             yield return null;
         }
 

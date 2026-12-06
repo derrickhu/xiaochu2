@@ -400,6 +400,16 @@ namespace PetTower.UI
         private RectTransform _skillBubbleLayer;
         private ScrollRect _poolScroll;
 
+        // 队伍属性总览条缓存引用（拖拽悬停 / 下拖时 0 GC 实时预览 +Δ/-Δ 与五行覆盖）
+        private Text _summaryHpTxt;
+        private Text _summaryAtkTxt;
+        private Text _summaryRcvTxt;
+        private readonly Dictionary<string, Image> _summaryCovOrbs = new Dictionary<string, Image>();
+        private int _baseSummaryHp;
+        private int _baseSummaryAtk;
+        private int _baseSummaryRcv;
+        private readonly HashSet<string> _baseSummaryCovered = new HashSet<string>();
+
         // 顶部队长技浮泡引用（拖拽悬停中央队长位时实时预览新队长技）
         private Image _leaderPlaqueBg;
         private Text _leaderPlaqueTitle;
@@ -410,7 +420,11 @@ namespace PetTower.UI
 
         private readonly Dictionary<string, GameObject> _poolVeils = new Dictionary<string, GameObject>();
         private readonly Dictionary<string, GameObject> _poolDraggingMarks = new Dictionary<string, GameObject>();
+        private readonly Dictionary<string, GameObject> _poolSelectedMarks = new Dictionary<string, GameObject>();
         private readonly Dictionary<int, StageSlotVisual> _stageSlots = new Dictionary<int, StageSlotVisual>();
+
+        // ── 当前短按展开「灵宠战术决策卡」的灵宠 ID ──
+        private string _inspectedPetId;
 
         // ── 统一丝滑拖拽引擎状态 ──
         private bool _dragActive;
@@ -445,6 +459,7 @@ namespace PetTower.UI
         {
             CancelPetDrag();
             CancelTapReplaceMode();
+            ClosePetDecisionSheet();
             StopCancelAnim();
         }
 
@@ -492,12 +507,14 @@ namespace PetTower.UI
             StopCancelAnim();
             ResetDragStateImmediate();
             _tapReplacePetId = null;
+            _inspectedPetId = null;
 
             _rootRt = (RectTransform)transform;
             UiKit.Stretch(_rootRt);
             UiKit.ClearChildren(_rootRt);
             _poolVeils.Clear();
             _poolDraggingMarks.Clear();
+            _poolSelectedMarks.Clear();
             _stageSlots.Clear();
 
             var db = BalanceDatabase.Instance;
@@ -605,6 +622,33 @@ namespace PetTower.UI
             }
         }
 
+        private void SetSelectedPoolMark(string petId)
+        {
+            foreach (var kv in _poolSelectedMarks)
+            {
+                if (kv.Value != null) kv.Value.SetActive(!string.IsNullOrEmpty(petId) && kv.Key == petId);
+            }
+        }
+
+        private EnemyDef ResolveCurrentWaveEnemy()
+        {
+            var db = BalanceDatabase.Instance;
+            var stage = db?.GetStage(_stageId) ?? (db != null && db.Root.Stages.Count > 0 ? db.Root.Stages[0] : null);
+            if (stage == null || stage.Waves == null || stage.Waves.Count == 0) return null;
+            int idx = Mathf.Clamp(_waveIdx, 0, stage.Waves.Count - 1);
+            return stage.Waves[idx]?.Def;
+        }
+
+        private void OnWaveSwitched(StageDef stage)
+        {
+            float savedScroll = _poolScroll != null ? _poolScroll.verticalNormalizedPosition : 1f;
+            RebuildEnemyIntel(stage);
+            RebuildStage();
+            RebuildCandidatePool();
+            if (_poolScroll != null) _poolScroll.verticalNormalizedPosition = Mathf.Clamp01(savedScroll);
+            if (!string.IsNullOrEmpty(_inspectedPetId)) OpenPetDecisionSheet(_inspectedPetId);
+        }
+
         // ═══════════ 1. 单行半透敌情胶囊（994×92，对齐 teamEnemyIntelCard.ts） ═══════════
 
         private void RebuildEnemyIntel(StageDef stage)
@@ -670,7 +714,7 @@ namespace PetTower.UI
                 var prev = UiKit.CreateButton("PrevWave", brt, "‹", UiTheme.Hex(0x162C36, 0.85f), UiTheme.PlaqueGoldText, 40, () =>
                 {
                     _waveIdx = (_waveIdx - 1 + totalWaves) % totalWaves;
-                    RebuildEnemyIntel(stage);
+                    OnWaveSwitched(stage);
                 }, cornerRadius: 34, addLabelOutline: false);
                 UiKit.AnchorTopRight((RectTransform)prev.transform, 134f, 11f, 68f, 68f);
 
@@ -680,7 +724,7 @@ namespace PetTower.UI
                 var next = UiKit.CreateButton("NextWave", brt, "›", UiTheme.Hex(0x162C36, 0.85f), UiTheme.PlaqueGoldText, 40, () =>
                 {
                     _waveIdx = (_waveIdx + 1) % totalWaves;
-                    RebuildEnemyIntel(stage);
+                    OnWaveSwitched(stage);
                 }, cornerRadius: 34, addLabelOutline: false);
                 UiKit.AnchorTopRight((RectTransform)next.transform, 8f, 11f, 68f, 68f);
             }
@@ -774,7 +818,10 @@ namespace PetTower.UI
                 if (filled && pet != null)
                 {
                     int star = pd.PetStar(pet.Id);
-                    string skin = pd.EquippedSkinOf(pet.Id);
+                    int lv = pd.PetLevel(pet.Id);
+                    string skin = pd.EffectiveSkinOf(pet.Id);
+                    var stageEnemy = ResolveCurrentWaveEnemy();
+                    var verdict = TeamDecisionHelper.EvaluateCounter(pet.Element, stageEnemy?.Element, db);
                     float bodySz = 198f * sd.scale;
                     float bodyY = pedH * 0.36f;
 
@@ -790,10 +837,20 @@ namespace PetTower.UI
                     inter.TeamIndex = sd.teamIdx;
                     inter.PetId = pet.Id;
                     inter.OnTapSlot = OnTapStageSlot;
-                    inter.OnLongPressPet = ShowSkillPreviewBubble;
+                    inter.OnLongPressPet = (pid, _) => OpenPetDecisionSheet(pid);
                     inter.OnBeginSlotDrag = HandleBeginStageDrag;
                     inter.OnSlotDrag = HandleStageDrag;
                     inter.OnEndSlotDrag = HandleEndStageDrag;
+
+                    // 台座前缘紧凑等级/克制铭牌（一眼对比台上 5 宠等级强弱与是否克制本关，零遮挡皇冠与属性珠）
+                    Color plateFill = verdict.IsCounter ? UiTheme.Hex(0x114436, 0.94f) : UiTheme.Hex(0x0C1E27, 0.92f);
+                    Color plateRim = verdict.IsCounter ? UiTheme.Hex(0x64F2C6) : new Color(UiTheme.ChampagneGold.r, UiTheme.ChampagneGold.g, UiTheme.ChampagneGold.b, 0.78f);
+                    Color plateTxtCol = verdict.IsCounter ? UiTheme.Hex(0xD8FFF0) : UiTheme.Hex(0xFFF3D4);
+                    string plateStr = verdict.IsCounter ? $"Lv.{lv} · 克" : $"Lv.{lv} ★{star}";
+                    var plate = UiKit.CreatePill("PedPlate", slot, plateFill, plateRim, 1.8f, raycast: false);
+                    var prt = UiKit.AnchorBottom((RectTransform)plate.transform, 4f, 134f, 28f);
+                    var pTxt = UiKit.CreateText("PT", prt, plateStr, 18, plateTxtCol, TextAnchor.MiddleCenter, false, true);
+                    UiKit.Stretch((RectTransform)pTxt.transform, 6, 1, 6, 1);
 
                     if (sd.isLeader)
                     {
@@ -1048,7 +1105,7 @@ namespace PetTower.UI
         private void BeginUnifiedDrag(string petId, int fromStageIdx, RectTransform sourceRt, Vector2 screenPos, Camera cam)
         {
             StopCancelAnim();
-            if (_skillBubbleLayer != null) _skillBubbleLayer.gameObject.SetActive(false);
+            ClosePetDecisionSheet();
 
             var pd = PlayerData.Instance;
             var db = BalanceDatabase.Instance;
@@ -1074,13 +1131,13 @@ namespace PetTower.UI
                 mark.SetActive(true);
             }
 
-            // 1) 构建拖拽浮层：下方暗幕（只盖舞台以下区域，上方 5 台座全亮！）+ 悬浮立绘拖影
+            // 1) 构建拖拽浮层：下方暗幕（只盖属性总览条以下候选区，上方 5 台座与属性总览全亮！）+ 悬浮立绘拖影
             UiKit.ClearChildren(_dragLayer);
-            BuildDimBelowStage(interactiveCancel: false, bannerText: null, showRemovePill: fromStageIdx >= 0);
+            BuildDimBelowStage(interactiveCancel: false, replacePetId: null, showRemovePill: fromStageIdx >= 0);
 
             int star = pd.PetStar(petId);
             int lv = pd.PetLevel(petId);
-            string skin = pd.EquippedSkinOf(petId);
+            string skin = pd.EffectiveSkinOf(petId);
             Color elCol = UiTheme.ElementColor(pet.Element);
 
             var ghost = UiKit.CreateRect("DragGhost", _dragLayer);
@@ -1167,6 +1224,7 @@ namespace PetTower.UI
                 }
                 RefreshStageDropBadges(_dragPetId, _dragSelfStageIdx, _dragHoverSlot);
                 UpdateLeaderSkillLivePreview(_dragHoverSlot == 0 ? _dragPetId : null);
+                UpdateSummaryLivePreview();
             }
         }
 
@@ -1186,6 +1244,7 @@ namespace PetTower.UI
             _dragHoverSlot = -1;
             _dragHoverRemoveZone = false;
             UpdateLeaderSkillLivePreview(null);
+            ApplySummaryPreview(null);
             DeactivateStageDropIndicators();
             ClearAllPoolDraggingMarks();
 
@@ -1263,6 +1322,7 @@ namespace PetTower.UI
             _dragHoverSlot = -1;
             _dragHoverRemoveZone = false;
             UpdateLeaderSkillLivePreview(null);
+            ApplySummaryPreview(null);
             DeactivateStageDropIndicators();
             ClearAllPoolDraggingMarks();
             ResetDragVisualRefs();
@@ -1331,16 +1391,17 @@ namespace PetTower.UI
             _cancelAnimCo = null;
         }
 
-        /// <summary>在 _dragLayer 中只压暗舞台下方区域（Summary + Pool + CTA），上方 5 个出战台座全亮通透。</summary>
-        private void BuildDimBelowStage(bool interactiveCancel, string bannerText, bool showRemovePill)
+        /// <summary>在 _dragLayer 中只压暗队伍属性总览条下方候选区，上方敌情 + 5 个台座 + 属性总览全亮通透。</summary>
+        private void BuildDimBelowStage(bool interactiveCancel, string replacePetId, bool showRemovePill)
         {
-            if (_dragLayer == null || _stageHost == null) return;
+            var anchorHost = _summaryHost != null ? _summaryHost : _stageHost;
+            if (_dragLayer == null || anchorHost == null) return;
 
             var corners = new Vector3[4];
-            _stageHost.GetWorldCorners(corners); // 0=左下, 1=左上, 2=右上, 3=右下
-            Vector2 stageBottomLocal = WorldToDragLayer(corners[0], null);
+            anchorHost.GetWorldCorners(corners); // 0=左下, 1=左上, 2=右上, 3=右下
+            Vector2 belowTopLocal = WorldToDragLayer(corners[0], null);
             float bottomEdge = _dragLayer.rect.yMin;
-            float dimH = Mathf.Max(0f, (stageBottomLocal.y - 4f) - bottomEdge);
+            float dimH = Mathf.Max(0f, (belowTopLocal.y - 2f) - bottomEdge);
 
             var dimHolder = UiKit.CreateRect("DimBelowStage", _dragLayer);
             dimHolder.anchorMin = new Vector2(0f, 0f);
@@ -1353,31 +1414,52 @@ namespace PetTower.UI
             _dragDimCg.blocksRaycasts = interactiveCancel;
 
             // 顶部 44px 柔羽化边缘（pivot=(0.5,1) 贴齐 dimHolder 顶边 y=0 后纵向翻转，向上平滑渐隐，零断层）
-            var feather = UiKit.CreateImage("DimFeather", dimHolder, UiTheme.Hex(0x061018, 0.62f), raycast: false);
+            var feather = UiKit.CreateImage("DimFeather", dimHolder, UiTheme.Hex(0x061018, 0.66f), raycast: false);
             feather.sprite = UiSprites.TopDownFadeGradient();
             var frt = UiKit.AnchorTop((RectTransform)feather.transform, 0f, PortraitViewport.DesignW + 40f, 44f);
             frt.localScale = new Vector3(1f, -1f, 1f);
 
-            var body = UiKit.CreateImage("DimFill", dimHolder, UiTheme.Hex(0x061018, 0.62f), raycast: interactiveCancel);
+            var body = UiKit.CreateImage("DimFill", dimHolder, UiTheme.Hex(0x061018, 0.66f), raycast: interactiveCancel);
             UiKit.Stretch((RectTransform)body.transform);
             if (interactiveCancel)
             {
-                var btn = body.gameObject.AddComponent<Button>();
-                btn.targetGraphic = body;
-                btn.transition = Selectable.Transition.None;
-                btn.onClick.AddListener(CancelTapReplaceMode);
+                body.gameObject.AddComponent<BackdropClickDismiss>().OnDismiss = CancelTapReplaceMode;
             }
 
-            if (!string.IsNullOrEmpty(bannerText))
+            if (!string.IsNullOrEmpty(replacePetId))
             {
-                var tip = UiKit.CreatePill("ReplaceTip", dimHolder, UiTheme.Hex(0x102834, 0.96f), UiTheme.ChampagneGold, 2.4f, raycast: false);
-                var trt = UiKit.AnchorTop((RectTransform)tip.transform, 24f, 760f, 64f);
-                var txt = UiKit.CreateText("Txt", trt, bannerText, 24, UiTheme.Hex(0xFFF6DC), TextAnchor.MiddleCenter, false, true);
-                UiKit.Stretch((RectTransform)txt.transform, 18, 4, 18, 4);
+                var db = BalanceDatabase.Instance;
+                var pd = PlayerData.Instance;
+                var rp = db.GetPet(replacePetId);
+                if (rp != null)
+                {
+                    int lv = pd.PetLevel(replacePetId);
+                    int star = pd.PetStar(replacePetId);
+                    string skin = pd.EffectiveSkinOf(replacePetId);
+                    var verdict = TeamDecisionHelper.EvaluateCounter(rp.Element, ResolveCurrentWaveEnemy()?.Element, db);
 
-                var cancelPill = UiKit.CreateButton("CancelTapReplace", dimHolder, "取消替换", UiTheme.Hex(0x28404E, 0.96f), UiTheme.Hex(0xF6EFE0), 25,
-                    CancelTapReplaceMode, cornerRadius: 28, addLabelOutline: false);
-                UiKit.AnchorTop((RectTransform)cancelPill.transform, 108f, 220f, 62f);
+                    var card = UiKit.CreateRoundedPanel("ReplaceIncomingCard", dimHolder, UiTheme.Hex(0x0E2430, 0.97f), UiTheme.ChampagneGold, 22, 2.6f, raycast: true);
+                    var cr = UiKit.AnchorTop((RectTransform)card.transform, 24f, 960f, 124f);
+
+                    var av = UiKit.CreateSpriteImage("Av", cr, AssetLoader.PetAvatarPath(rp.Id, star, skin), preserveAspect: true);
+                    UiKit.AnchorTopLeft((RectTransform)av.transform, 18f, 14f, 96f, 96f);
+
+                    var orb = UiKit.CreateSpriteImage("Orb", cr, AssetLoader.OrbImagePath(rp.Element), preserveAspect: true);
+                    UiKit.AnchorTopLeft((RectTransform)orb.transform, 124f, 20f, 32f, 32f);
+
+                    var title = UiKit.CreateText("Title", cr, $"点击上方台座替换为「{rp.Name}」Lv.{lv}", 25, UiTheme.Hex(0xFFF9EA), TextAnchor.MiddleLeft, false, true);
+                    UiKit.AnchorTopLeft((RectTransform)title.transform, 164f, 16f, 560f, 40f);
+
+                    string sub = verdict.IsCounter
+                        ? $"{verdict.DetailLabel} · 替换后可立刻生效"
+                        : $"主动技：{SkillEngine.SkillForPet(rp, star, lv, db)?.Name ?? "专属技能"} · 也可按住直拖";
+                    var subTxt = UiKit.CreateText("Sub", cr, sub, 21, verdict.IsCounter ? UiTheme.Hex(0x88F5D0) : UiTheme.Hex(0xC6DCE2), TextAnchor.MiddleLeft, false, true);
+                    UiKit.AnchorTopLeft((RectTransform)subTxt.transform, 124f, 66f, 600f, 36f);
+
+                    var cancelPill = UiKit.CreateButton("CancelTapReplace", cr, "取消替换", UiTheme.Hex(0x28404E, 0.98f), UiTheme.Hex(0xF6EFE0), 24,
+                        CancelTapReplaceMode, cornerRadius: 24, addLabelOutline: false);
+                    UiKit.AnchorTopRight((RectTransform)cancelPill.transform, 18f, 28f, 186f, 68f);
+                }
             }
 
             if (showRemovePill)
@@ -1601,11 +1683,102 @@ namespace PetTower.UI
             _landingRingImg = ring;
         }
 
-        // ═══════════ 2.6 满员轻点「点选替换态」与常规点击处理 ═══════════
+        // ═══════════ 2.6 短按「灵宠战术决策卡」+ 满员「点选替换态」 ═══════════
+
+        /// <summary>
+        /// 短按任意灵宠（上方台座或下方候选池）即刻弹出「灵宠战术决策卡」：
+        /// 保留上方敌情条 + 5 槽站台 + 属性总览全亮，先看清克制/三维/主动技/队长技再一键决策。
+        /// </summary>
+        public void OpenPetDecisionSheet(string petId)
+        {
+            if (string.IsNullOrEmpty(petId)) return;
+            CancelPetDrag();
+            CancelTapReplaceMode();
+
+            _inspectedPetId = petId;
+            SetSelectedPoolMark(petId);
+            AudioManager.PlayUiClick(0.68f);
+
+            var pd = PlayerData.Instance;
+            var db = BalanceDatabase.Instance;
+            var anchorHost = _summaryHost != null ? _summaryHost : _stageHost;
+
+            TeamPetDecisionSheet.Show(
+                _skillBubbleLayer,
+                anchorHost,
+                petId,
+                ResolveCurrentWaveEnemy(),
+                new TeamPetDecisionSheet.Callbacks
+                {
+                    OnClose = ClosePetDecisionSheet,
+                    OnDeploy = pid =>
+                    {
+                        ClosePetDecisionSheet();
+                        int nextIdx = pd.Team.Count;
+                        if (pd.AddToTeam(pid))
+                        {
+                            AudioManager.PlayTeamEquip();
+                            PlatformService.VibrateShort("light");
+                            var p = db.GetPet(pid);
+                            if (p != null) UiKit.ShowToast($"上阵成功 · {p.Name}");
+                            RefreshAfterTeamMutation(nextIdx);
+                        }
+                    },
+                    OnBeginReplace = pid =>
+                    {
+                        ClosePetDecisionSheet();
+                        BeginTapReplaceMode(pid);
+                    },
+                    OnSetLeader = pid =>
+                    {
+                        ClosePetDecisionSheet();
+                        pd.SetLeader(pid);
+                        AudioManager.PlayTeamEquip();
+                        PlatformService.VibrateShort("light");
+                        var p = db.GetPet(pid);
+                        if (p != null) UiKit.ShowToast($"更换队长 · {p.Name}");
+                        RefreshAfterTeamMutation(0);
+                    },
+                    OnRemove = pid =>
+                    {
+                        if (!pd.RemoveFromTeam(pid))
+                        {
+                            AudioManager.PlayErrorDenied();
+                            UiKit.ShowToast("队伍至少保留 1 只灵宠");
+                            return;
+                        }
+                        ClosePetDecisionSheet();
+                        AudioManager.PlayUiBack(0.75f);
+                        PlatformService.VibrateShort("light");
+                        var p = db.GetPet(pid);
+                        if (p != null) UiKit.ShowToast($"已卸下 · {p.Name}");
+                        RefreshAfterTeamMutation();
+                    },
+                    OnOpenDetail = pid =>
+                    {
+                        ClosePetDecisionSheet();
+                        string backStage = _stageId;
+                        var backCtx = _ctx;
+                        _router?.OpenPetDetail(pid, () => _router?.OpenTeam(backStage, backCtx), preview: false);
+                    },
+                });
+        }
+
+        public void ClosePetDecisionSheet()
+        {
+            _inspectedPetId = null;
+            SetSelectedPoolMark(null);
+            if (_skillBubbleLayer != null)
+            {
+                UiKit.ClearChildren(_skillBubbleLayer);
+                _skillBubbleLayer.gameObject.SetActive(false);
+            }
+        }
 
         private void BeginTapReplaceMode(string petId)
         {
             CancelPetDrag();
+            ClosePetDecisionSheet();
             var pet = BalanceDatabase.Instance.GetPet(petId);
             if (pet == null) return;
 
@@ -1620,7 +1793,7 @@ namespace PetTower.UI
             UiKit.ClearChildren(_dragLayer);
             BuildDimBelowStage(
                 interactiveCancel: true,
-                bannerText: $"点击上方槽位替换为「{pet.Name}」（也可长按直接拖上去）",
+                replacePetId: petId,
                 showRemovePill: false);
             ActivateStageDropIndicators(forPetId: petId, selfStageIdx: -1, hoveredSlot: -1);
         }
@@ -1638,9 +1811,6 @@ namespace PetTower.UI
         public void OnTapCandidatePet(string petId)
         {
             if (string.IsNullOrEmpty(petId)) return;
-            var pd = PlayerData.Instance;
-            var db = BalanceDatabase.Instance;
-
             if (!string.IsNullOrEmpty(_tapReplacePetId))
             {
                 if (_tapReplacePetId == petId)
@@ -1648,42 +1818,10 @@ namespace PetTower.UI
                     CancelTapReplaceMode();
                     return;
                 }
-                if (!pd.IsInTeam(petId))
-                {
-                    BeginTapReplaceMode(petId);
-                    return;
-                }
                 CancelTapReplaceMode();
             }
-
-            if (pd.IsInTeam(petId))
-            {
-                if (!pd.RemoveFromTeam(petId))
-                {
-                    AudioManager.PlayErrorDenied();
-                    UiKit.ShowToast("至少保留 1 只灵宠");
-                }
-                else
-                {
-                    AudioManager.PlayUiBack(0.75f);
-                    RefreshAfterTeamMutation();
-                }
-            }
-            else if (pd.Team.Count < db.Root.Defaults.TeamSize)
-            {
-                int nextIdx = pd.Team.Count;
-                if (pd.AddToTeam(petId))
-                {
-                    AudioManager.PlayTeamEquip();
-                    PlatformService.VibrateShort("light");
-                    RefreshAfterTeamMutation(nextIdx);
-                }
-            }
-            else
-            {
-                // 满员 5 只时不再只弹拒绝提示，直接进入丝滑「点选替换态」
-                BeginTapReplaceMode(petId);
-            }
+            // 短按先亮出「灵宠战术决策卡」（克制/三维/主动技/队长技+一键上阵/替换/设队长/详情），熟手仍可按住 0.15s 直接拖拽秒换
+            OpenPetDecisionSheet(petId);
         }
 
         private void OnTapStageSlot(int teamIdx)
@@ -1708,16 +1846,8 @@ namespace PetTower.UI
                 return;
             }
 
-            string petId = pd.Team[teamIdx];
-            if (pd.RemoveFromTeam(petId))
-            {
-                AudioManager.PlaySfx("ui_back", 0.7f);
-                RefreshAfterTeamMutation();
-            }
-            else
-            {
-                UiKit.ShowToast("队伍至少保留 1 只灵宠");
-            }
+            // 常规态轻点台上灵宠：同样展开「灵宠战术决策卡」（看技能/数值后再决定设队长、进详情或卸下，彻底防误触）
+            OpenPetDecisionSheet(pd.Team[teamIdx]);
         }
 
         private void OnTapEmptyStageSlot(int teamIdx)
@@ -1735,47 +1865,45 @@ namespace PetTower.UI
                 }
                 return;
             }
-            UiKit.ShowToast("点选或长按拖拽下方灵宠即可上阵");
+            UiKit.ShowToast("轻点下方灵宠查看技能上阵，或按住直接拖拽");
         }
 
-        // ═══════════ 3. 半透队伍属性总览条（按 STAT_UI 分色 + 「五行」覆盖珠） ═══════════
+        // ═══════════ 3. 半透队伍属性总览条（按 STAT_UI 分色 + 「五行」覆盖珠 + 拖拽实时 +Δ/-Δ 预演） ═══════════
 
         private void RebuildSummary()
         {
             UiKit.ClearChildren(_summaryHost);
+            _summaryCovOrbs.Clear();
+            _baseSummaryCovered.Clear();
+
             var pd = PlayerData.Instance;
             var db = BalanceDatabase.Instance;
-            var specs = new List<TeamMemberSpec>();
-            var covered = new HashSet<string>();
-            for (int i = 0; i < pd.Team.Count; i++)
-            {
-                var p = db.GetPet(pd.Team[i]);
-                if (p == null) continue;
-                specs.Add(new TeamMemberSpec { Def = p, Level = pd.PetLevel(p.Id), Star = pd.PetStar(p.Id) });
-                covered.Add(p.Element);
-            }
+            var specs = TeamDecisionHelper.BuildSpecs(pd.Team, pd.PetLevel, pd.PetStar, db, _baseSummaryCovered);
 
-            int hp = specs.Count > 0 ? Formulas.TeamMaxHp(specs, db) : 0;
-            int atk = specs.Count > 0 ? Formulas.TeamAtk(specs, db) : 0;
-            int rcv = specs.Count > 0 ? Formulas.TeamRcv(specs, db) : 0;
+            _baseSummaryHp = specs.Count > 0 ? Formulas.TeamMaxHp(specs, db) : 0;
+            _baseSummaryAtk = specs.Count > 0 ? Formulas.TeamAtk(specs, db) : 0;
+            _baseSummaryRcv = specs.Count > 0 ? Formulas.TeamRcv(specs, db) : 0;
 
             var bar = UiKit.CreateRoundedPanel("SummaryStrip", _summaryHost,
                 new Color(UiTheme.ObsidianBg.r, UiTheme.ObsidianBg.g, UiTheme.ObsidianBg.b, 0.92f),
                 UiTheme.ChampagneGold, 24, 2.4f);
             var srt = UiKit.AnchorTop((RectTransform)bar.transform, 2f, 1000f, 84f);
 
-            var stats = new (string icon, string val, Color col, float x)[]
+            var stats = new (string icon, int val, Color col, float x)[]
             {
-                ("images/ui/icon/stat_hp.png", hp.ToString(), UiTheme.Hex(0x78CEF8), 28f),
-                ("images/ui/icon/stat_atk.png", atk.ToString(), UiTheme.Hex(0xFF9874), 232f),
-                ("images/ui/icon/stat_rcv.png", rcv.ToString(), UiTheme.Hex(0x78F0BC), 426f),
+                ("images/ui/icon/stat_hp.png", _baseSummaryHp, UiTheme.Hex(0x78CEF8), 22f),
+                ("images/ui/icon/stat_atk.png", _baseSummaryAtk, UiTheme.Hex(0xFF9874), 228f),
+                ("images/ui/icon/stat_rcv.png", _baseSummaryRcv, UiTheme.Hex(0x78F0BC), 434f),
             };
             for (int i = 0; i < stats.Length; i++)
             {
                 var ic = UiKit.CreateSpriteImage($"Ic_{i}", srt, stats[i].icon, preserveAspect: true);
-                UiKit.AnchorTopLeft((RectTransform)ic.transform, stats[i].x, 24f, 36f, 36f);
-                var v = UiKit.CreateText($"V_{i}", srt, stats[i].val, 28, stats[i].col, TextAnchor.MiddleLeft, false, true);
-                UiKit.AnchorTopLeft((RectTransform)v.transform, stats[i].x + 42f, 20f, 148f, 44f);
+                UiKit.AnchorTopLeft((RectTransform)ic.transform, stats[i].x, 24f, 34f, 34f);
+                var v = UiKit.CreateText($"V_{i}", srt, stats[i].val.ToString(), 26, stats[i].col, TextAnchor.MiddleLeft, false, true);
+                UiKit.AnchorTopLeft((RectTransform)v.transform, stats[i].x + 38f, 20f, 162f, 44f);
+                if (i == 0) _summaryHpTxt = v;
+                else if (i == 1) _summaryAtkTxt = v;
+                else _summaryRcvTxt = v;
             }
 
             var wxLbl = UiKit.CreateText("WxLbl", srt, "五行", 24, UiTheme.PlaqueGoldText, TextAnchor.MiddleRight, false, true);
@@ -1784,10 +1912,66 @@ namespace PetTower.UI
             string[] els = { "metal", "wood", "water", "fire", "earth" };
             for (int i = 0; i < els.Length; i++)
             {
-                bool has = covered.Contains(els[i]);
+                bool has = _baseSummaryCovered.Contains(els[i]);
                 var orb = UiKit.CreateSpriteImage($"Cov_{els[i]}", srt, AssetLoader.OrbImagePath(els[i]), preserveAspect: true);
                 orb.color = has ? Color.white : new Color(0.55f, 0.52f, 0.48f, 0.26f);
                 UiKit.AnchorTopRight((RectTransform)orb.transform, 24f + (4 - i) * 44f, 26f, 36f, 36f);
+                _summaryCovOrbs[els[i]] = orb;
+            }
+        }
+
+        private void UpdateSummaryLivePreview()
+        {
+            if (!_dragActive || string.IsNullOrEmpty(_dragPetId))
+            {
+                ApplySummaryPreview(null);
+                return;
+            }
+            var pd = PlayerData.Instance;
+            var db = BalanceDatabase.Instance;
+            if (_dragHoverSlot >= 0)
+            {
+                var snap = TeamDecisionHelper.SimulatePlaceAtSlot(
+                    pd.Team, _dragPetId, _dragHoverSlot, db.Root.Defaults.TeamSize, pd.PetLevel, pd.PetStar, db);
+                ApplySummaryPreview(snap.Changed ? snap : null);
+                return;
+            }
+            if (_dragFromStageIdx >= 0 && _dragHoverRemoveZone)
+            {
+                var snap = TeamDecisionHelper.SimulateRemove(pd.Team, _dragPetId, pd.PetLevel, pd.PetStar, db);
+                ApplySummaryPreview(snap.Changed ? snap : null);
+                return;
+            }
+            ApplySummaryPreview(null);
+        }
+
+        private void ApplySummaryPreview(TeamPreviewSnapshot snap)
+        {
+            void PaintStat(Text txt, int baseVal, int previewVal, int delta, Color normalCol)
+            {
+                if (txt == null) return;
+                if (snap == null || delta == 0)
+                {
+                    txt.text = (snap != null ? previewVal : baseVal).ToString();
+                    txt.fontSize = 26;
+                    txt.color = normalCol;
+                    return;
+                }
+                txt.text = $"{previewVal} {TeamDecisionHelper.FormatSignedDelta(delta)}";
+                txt.fontSize = 22;
+                txt.color = delta > 0 ? UiTheme.Hex(0x68F5BE) : UiTheme.Hex(0xFF8A72);
+            }
+
+            PaintStat(_summaryHpTxt, _baseSummaryHp, snap?.Hp ?? _baseSummaryHp, snap?.DeltaHp ?? 0, UiTheme.Hex(0x78CEF8));
+            PaintStat(_summaryAtkTxt, _baseSummaryAtk, snap?.Atk ?? _baseSummaryAtk, snap?.DeltaAtk ?? 0, UiTheme.Hex(0xFF9874));
+            PaintStat(_summaryRcvTxt, _baseSummaryRcv, snap?.Rcv ?? _baseSummaryRcv, snap?.DeltaRcv ?? 0, UiTheme.Hex(0x78F0BC));
+
+            var covSet = snap != null ? snap.CoveredElements : _baseSummaryCovered;
+            foreach (var kv in _summaryCovOrbs)
+            {
+                if (kv.Value == null) continue;
+                bool has = covSet != null && covSet.Contains(kv.Key);
+                kv.Value.color = has ? Color.white : new Color(0.55f, 0.52f, 0.48f, 0.26f);
             }
         }
 
@@ -1801,17 +1985,20 @@ namespace PetTower.UI
             UiKit.ClearChildren(_poolHost);
             _poolVeils.Clear();
             _poolDraggingMarks.Clear();
+            _poolSelectedMarks.Clear();
             _poolScroll = null;
 
             var pd = PlayerData.Instance;
             var db = BalanceDatabase.Instance;
+            var waveEnemy = ResolveCurrentWaveEnemy();
+            string counterEl = waveEnemy != null ? db.CounterElementOf(waveEnemy.Element) : null;
 
-            // 分区标题：简明点出「长按拖拽替换」，零额外占高
-            var sec = UiKit.CreateText("Sec", _poolHost, "◆  可选灵宠 · 长按拖拽上阵或替换  ◆", 23, UiTheme.PlaqueGoldText, TextAnchor.MiddleCenter, false, true);
-            UiKit.AnchorTop((RectTransform)sec.transform, 2f, 760f, 34f);
+            // 分区标题：一眼点明「轻点看技能详情 · 按住拖起直换」，零认知门槛
+            var sec = UiKit.CreateText("Sec", _poolHost, "◆  轻点查看技能详情 · 按住拖拽直换  ◆", 23, UiTheme.PlaqueGoldText, TextAnchor.MiddleCenter, false, true);
+            UiKit.AnchorTop((RectTransform)sec.transform, 2f, 780f, 34f);
             UiKit.AddOutline(sec, UiTheme.Hex(0x0A1B23, 0.92f), 1.8f);
 
-            // 6 属性筛选钮
+            // 6 属性筛选钮（自动标出克制当前波次敌方的属性「火·克」并给翠玉金边高光）
             var filters = new (string key, string label)[]
             {
                 ("all", "全部"), ("metal", "金"), ("wood", "木"), ("fire", "火"), ("water", "水"), ("earth", "土"),
@@ -1826,9 +2013,14 @@ namespace PetTower.UI
             {
                 string key = filters[i].key;
                 bool active = _filterElement == key;
-                Color fill = active ? UiTheme.Hex(0x1E7862, 0.98f) : UiTheme.Hex(0x0F232C, 0.90f);
-                Color rim = active ? UiTheme.Hex(0xF6DC88) : new Color(UiTheme.ChampagneGold.r, UiTheme.ChampagneGold.g, UiTheme.ChampagneGold.b, 0.65f);
-                var pill = UiKit.CreatePill($"F_{key}", _poolHost, fill, rim, active ? 2.6f : 1.8f, raycast: true);
+                bool isCounterFilter = !string.IsNullOrEmpty(counterEl) && key == counterEl;
+                Color fill = active
+                    ? UiTheme.Hex(0x1E7862, 0.98f)
+                    : (isCounterFilter ? UiTheme.Hex(0x143C34, 0.95f) : UiTheme.Hex(0x0F232C, 0.90f));
+                Color rim = active
+                    ? UiTheme.Hex(0xF6DC88)
+                    : (isCounterFilter ? UiTheme.Hex(0x64F2C6) : new Color(UiTheme.ChampagneGold.r, UiTheme.ChampagneGold.g, UiTheme.ChampagneGold.b, 0.65f));
+                var pill = UiKit.CreatePill($"F_{key}", _poolHost, fill, rim, active || isCounterFilter ? 2.6f : 1.8f, raycast: true);
                 var prt = UiKit.AnchorTopLeft((RectTransform)pill.transform, startX + i * (chipW + chipGap), 42f, chipW, chipH);
                 var btn = pill.gameObject.AddComponent<Button>();
                 btn.targetGraphic = pill;
@@ -1841,8 +2033,11 @@ namespace PetTower.UI
                     _filterElement = key;
                     RebuildCandidatePool();
                 });
-                var t = UiKit.CreateText("L", prt, filters[i].label, 24,
-                    active ? UiTheme.Hex(0xFFFDF6) : UiTheme.Hex(0xDCEAE6), TextAnchor.MiddleCenter, false, true);
+                string chipLabel = isCounterFilter ? $"{filters[i].label}·克" : filters[i].label;
+                Color txtCol = active
+                    ? UiTheme.Hex(0xFFFDF6)
+                    : (isCounterFilter ? UiTheme.Hex(0xB8FFE6) : UiTheme.Hex(0xDCEAE6));
+                var t = UiKit.CreateText("L", prt, chipLabel, 24, txtCol, TextAnchor.MiddleCenter, false, true);
                 UiKit.Stretch((RectTransform)t.transform);
             }
 
@@ -1957,16 +2152,17 @@ namespace PetTower.UI
             bool inTeam = pd.IsInTeam(p.Id);
             int star = pd.PetStar(p.Id);
             int lv = pd.PetLevel(p.Id);
-            string skin = pd.EquippedSkinOf(p.Id);
+            string skin = pd.EffectiveSkinOf(p.Id);
+            var verdict = TeamDecisionHelper.EvaluateCounter(p.Element, ResolveCurrentWaveEnemy()?.Element, db);
 
             var cell = UiKit.CreateRoundedPanel($"Cand_{p.Id}", contentRt,
                 new Color(UiTheme.ObsidianCard.r, UiTheme.ObsidianCard.g, UiTheme.ObsidianCard.b, 0.92f),
-                new Color(UiTheme.ChampagneGold.r, UiTheme.ChampagneGold.g, UiTheme.ChampagneGold.b, 0.62f),
+                verdict.IsCounter ? UiTheme.Hex(0x5AEAC0, 0.85f) : new Color(UiTheme.ChampagneGold.r, UiTheme.ChampagneGold.g, UiTheme.ChampagneGold.b, 0.62f),
                 18, 2.4f, raycast: true);
             var crt = UiKit.AnchorTopLeft((RectTransform)cell.transform, cx, cy, cellW, cellH);
 
             var av = UiKit.CreateSpriteImage("Av", crt, AssetLoader.PetAvatarPath(p.Id, star, skin), preserveAspect: true);
-            UiKit.AnchorCenter((RectTransform)av.transform, 0f, 4f, 146f, 146f);
+            UiKit.AnchorCenter((RectTransform)av.transform, 0f, 6f, 144f, 144f);
 
             // 左上：属性珠 + 紧凑深色定位胶囊
             var orb = UiKit.CreateSpriteImage("Orb", crt, AssetLoader.OrbImagePath(p.Element), preserveAspect: true);
@@ -1979,13 +2175,21 @@ namespace PetTower.UI
             var rb = UiKit.CreateRarityBadge(crt, p.Rarity, 32f);
             UiKit.AnchorTopRight(rb, 6f, 6f, rb.sizeDelta.x, rb.sizeDelta.y);
 
-            // 底部：Q 版星排 + 左下 Lv
+            // 底部：Q 版星排 + 左下 Lv + 右下本关克制徽标（严格分区零重叠）
             var stars = UiKit.CreateStarRow(crt, star, 5, starSize: 20f, gap: 2f, darkBg: true);
-            UiKit.AnchorBottom(stars, 28f, stars.sizeDelta.x, stars.sizeDelta.y);
+            UiKit.AnchorBottom(stars, 32f, stars.sizeDelta.x, stars.sizeDelta.y);
 
             var lvTxt = UiKit.CreateText("Lv", crt, $"Lv.{lv}", 20, UiTheme.Hex(0xFFF6D6), TextAnchor.LowerLeft, false, true);
-            UiKit.AnchorBottomLeft((RectTransform)lvTxt.transform, 10f, 6f, 90f, 26f);
+            UiKit.AnchorBottomLeft((RectTransform)lvTxt.transform, 10f, 5f, 88f, 24f);
             UiKit.AddOutline(lvTxt, UiTheme.Hex(0x2D180C), 1.8f);
+
+            if (verdict.IsCounter)
+            {
+                var cPill = UiKit.CreatePill("CounterTag", crt, UiTheme.Hex(0x125440, 0.96f), UiTheme.Hex(0x6AF2C8), 1.6f, raycast: false);
+                var cprt = UiKit.AnchorBottomRight((RectTransform)cPill.transform, 6f, 5f, 62f, 24f);
+                var cTxt = UiKit.CreateText("CT", cprt, "克制", 15, UiTheme.Hex(0xDCFFF4), TextAnchor.MiddleCenter, false, true);
+                UiKit.Stretch((RectTransform)cTxt.transform, 2, 1, 2, 1);
+            }
 
             // 已上阵清透翠玉框罩
             var veil = UiKit.CreateRoundedPanel("Veil", crt, new Color(0.18f, 0.72f, 0.56f, 0.24f), UiTheme.Hex(0x64ECC0), 16, 4f);
@@ -1993,13 +2197,19 @@ namespace PetTower.UI
             veil.gameObject.SetActive(inTeam);
             _poolVeils[p.Id] = veil.gameObject;
 
+            // 短按检视态鎏金选中框
+            var selMark = UiKit.CreateRoundedPanel("SelectedMark", crt, new Color(1f, 0.88f, 0.45f, 0.14f), UiTheme.Hex(0xFFE684), 16, 4.4f);
+            UiKit.Stretch((RectTransform)selMark.transform);
+            selMark.gameObject.SetActive(!string.IsNullOrEmpty(_inspectedPetId) && _inspectedPetId == p.Id);
+            _poolSelectedMarks[p.Id] = selMark.gameObject;
+
             // 拖拽中 / 待替换态柔和金边暗罩
             var dragMark = UiKit.CreateRoundedPanel("DragMark", crt, new Color(0.05f, 0.10f, 0.14f, 0.52f), UiTheme.Hex(0xFFE07A), 16, 4f);
             UiKit.Stretch((RectTransform)dragMark.transform);
             dragMark.gameObject.SetActive(false);
             _poolDraggingMarks[p.Id] = dragMark.gameObject;
 
-            // 统一手势仲裁器：短滑零延迟滚列表，按住 0.15s 丝滑拖起直换，轻点快速上/下/点选替换
+            // 统一手势仲裁器：短滑零延迟滚列表，短按弹出战术决策卡看详情再换，按住 0.15s 丝滑拖起直换
             var inter = cell.gameObject.AddComponent<TeamPoolCardInteractor>();
             inter.Init(this, p.Id, _poolScroll);
         }
@@ -2028,52 +2238,11 @@ namespace PetTower.UI
             UiKit.AnchorBottom((RectTransform)startBtn.transform, 28f + PortraitViewport.BottomSafeInsetDesign, 806f, 126f);
         }
 
-        private void ShowSkillPreviewBubble(string petId, Vector2 screenPos)
-        {
-            CancelPetDrag();
-            CancelTapReplaceMode();
-            var db = BalanceDatabase.Instance;
-            var pd = PlayerData.Instance;
-            var pet = db.GetPet(petId);
-            if (pet == null) return;
-            int lv = pd.PetLevel(petId);
-            int star = pd.PetStar(petId);
-            var skill = SkillEngine.SkillForPet(pet, star, lv, db);
-
-            UiKit.ClearChildren(_skillBubbleLayer);
-            _skillBubbleLayer.gameObject.SetActive(true);
-            var close = UiKit.CreateButton("CloseBubble", _skillBubbleLayer, "", new Color(0, 0, 0, 0.25f), Color.white, 20,
-                () => _skillBubbleLayer.gameObject.SetActive(false), addLabelOutline: false);
-            UiKit.Stretch((RectTransform)close.transform);
-
-            var card = UiKit.CreateRoundedPanel("SkillBubble", _skillBubbleLayer, UiTheme.Hex(0xFFF8EC, 0.98f), UiTheme.Gold, 24, 3.5f, raycast: true);
-            var crt = UiKit.AnchorCenter((RectTransform)card.transform, 0f, 80f, 780f, 340f);
-
-            var av = UiKit.CreateSpriteImage("Av", crt, AssetLoader.PetAvatarPath(pet.Id, star, pd.EquippedSkinOf(pet.Id)), preserveAspect: true);
-            UiKit.AnchorTopLeft((RectTransform)av.transform, 28f, 28f, 108f, 108f);
-
-            var nm = UiKit.CreateText("Nm", crt, $"{pet.Name}  Lv.{lv}  ★{star}", 32, UiTheme.TextMain, TextAnchor.MiddleLeft, false, true);
-            UiKit.AnchorTopLeft((RectTransform)nm.transform, 152f, 28f, 440f, 42f);
-
-            if (skill != null)
-            {
-                var skTitle = UiKit.CreateText("SkT", crt, $"主动技 · {skill.Name}（CD {skill.Cd}）", 26, UiTheme.TextTitle, TextAnchor.MiddleLeft, false, true);
-                UiKit.AnchorTopLeft((RectTransform)skTitle.transform, 152f, 76f, 580f, 36f);
-
-                var skDesc = UiKit.CreateText("SkD", crt, skill.Desc ?? "", 24, UiTheme.TextMain, TextAnchor.UpperLeft, false, false);
-                UiKit.AnchorTopLeft((RectTransform)skDesc.transform, 28f, 150f, 724f, 104f);
-            }
-            if (pet.LeaderSkill != null)
-            {
-                var lDesc = UiKit.CreateText("LD", crt, $"队长技 · {pet.LeaderSkill.Name}：{pet.LeaderSkill.Text}", 23, UiTheme.TextPositive, TextAnchor.MiddleLeft, false, true);
-                UiKit.AnchorBottomLeft((RectTransform)lDesc.transform, 28f, 22f, 724f, 48f);
-            }
-        }
-
         private void TryStartBattle(StageDef stage, int stamCost, bool isTower, bool isRealm)
         {
             CancelPetDrag();
             CancelTapReplaceMode();
+            ClosePetDecisionSheet();
             var pd = PlayerData.Instance;
             if (pd.Team.Count == 0) { UiKit.ShowToast("至少上阵 1 只灵宠"); return; }
             if (isTower && pd.Raw.Tower.RunEnded)
@@ -2101,6 +2270,7 @@ namespace PetTower.UI
         {
             CancelPetDrag();
             CancelTapReplaceMode();
+            ClosePetDecisionSheet();
             if (_ctx.Mode == "tower") _router.OpenTower();
             else if (_ctx.Mode == "realm") _router.OpenSecretRealm();
             else _router.OpenHome();
