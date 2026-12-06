@@ -1033,27 +1033,36 @@ namespace PetTower.TestHarness
             me.WeeklyDelta = 2;
             top.Add(me);
 
+            int myTier = RankCloudService.ComputeDivisionTier(me.Power);
+            string myDivName = RankCloudService.DivisionName(myTier);
+            int nextPower = RankCloudService.DivisionNextPower(myTier);
+
             var mockDict = new Dictionary<RankBoardKind, CloudMultiRankResult>();
             foreach (RankBoardKind b in new[] { RankBoardKind.Tower, RankBoardKind.Stage, RankBoardKind.Power, RankBoardKind.Codex })
             {
                 mockDict[b] = new CloudMultiRankResult
                 {
                     Board = RankCloudService.BoardKey(b),
-                    Scope = "global",
+                    Scope = "tier",
                     Top = top,
                     Self = me,
                     Rank = 8,
-                    Total = 453,
+                    Total = 68,
                     MyLikes = 18,
                     CohortId = 3,
                     CohortDaysLeft = 12,
                     WeekKey = CatchupLiveOpsService.CurrentBeijingWeekKey(),
                     WeeklyTier = 2,
                     WeeklyBracket = 1,
+                    MyTier = myTier,
+                    ViewTier = myTier,
+                    DivisionName = myDivName,
+                    MyDivisionName = myDivName,
+                    NextTierPower = nextPower,
                 };
             }
             RankCloudService.Instance.SetAuditMockBoards(mockDict);
-            _activeOverlay = ModalOverlays.Show(OverlayKind.Rank, _boot, "global");
+            _activeOverlay = ModalOverlays.Show(OverlayKind.Rank, _boot, "tier");
             yield return null;
         }
     }

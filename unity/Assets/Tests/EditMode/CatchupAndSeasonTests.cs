@@ -493,5 +493,29 @@ namespace PetTower.Tests
             Assert.IsTrue(pd.ActiveFriendAssist == null);
             Assert.AreEqual(2, pd.FreeAssistsRemaining);
         }
+
+        [Test]
+        public void DivisionTier_ComputesFourBoundariesAndNamesDeterministically()
+        {
+            Assert.AreEqual(1, RankCloudService.ComputeDivisionTier(0));
+            Assert.AreEqual(1, RankCloudService.ComputeDivisionTier(1999));
+            Assert.AreEqual(2, RankCloudService.ComputeDivisionTier(2000));
+            Assert.AreEqual(2, RankCloudService.ComputeDivisionTier(5999));
+            Assert.AreEqual(3, RankCloudService.ComputeDivisionTier(6000));
+            Assert.AreEqual(3, RankCloudService.ComputeDivisionTier(14999));
+            Assert.AreEqual(4, RankCloudService.ComputeDivisionTier(15000));
+            Assert.AreEqual(4, RankCloudService.ComputeDivisionTier(99999));
+
+            Assert.AreEqual("灵芽境", RankCloudService.DivisionName(1));
+            Assert.AreEqual("聚灵境", RankCloudService.DivisionName(2));
+            Assert.AreEqual("化神境", RankCloudService.DivisionName(3));
+            Assert.AreEqual("仙尊境", RankCloudService.DivisionName(4));
+
+            Assert.AreEqual(2000, RankCloudService.DivisionNextPower(1));
+            Assert.AreEqual(6000, RankCloudService.DivisionNextPower(2));
+            Assert.AreEqual(15000, RankCloudService.DivisionNextPower(3));
+            Assert.AreEqual(0, RankCloudService.DivisionNextPower(4));
+            Assert.AreEqual("tier", RankCloudService.ScopeKey(RankScopeKind.Tier));
+        }
     }
 }

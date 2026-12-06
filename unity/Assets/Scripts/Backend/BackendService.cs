@@ -92,6 +92,7 @@ namespace PetTower.Backend
         [JsonProperty("likes")] public int Likes;
         [JsonProperty("assistCount")] public int AssistCount;
         [JsonProperty("cohortId")] public int CohortId;
+        [JsonProperty("divisionTier")] public int DivisionTier;
         [JsonProperty("weeklyDelta")] public int WeeklyDelta;
         [JsonProperty("isSelf")] public bool IsSelf;
     }
@@ -107,6 +108,13 @@ namespace PetTower.Backend
         [JsonProperty("myLikes")] public int MyLikes;
         [JsonProperty("likedToday")] public List<string> LikedToday = new List<string>();
         [JsonProperty("assistedToday")] public List<string> AssistedToday = new List<string>();
+        [JsonProperty("myTier")] public int MyTier;
+        [JsonProperty("viewTier")] public int ViewTier;
+        [JsonProperty("divisionName")] public string DivisionName = "";
+        [JsonProperty("myDivisionName")] public string MyDivisionName = "";
+        [JsonProperty("nextTierPower")] public int NextTierPower;
+        [JsonProperty("tierMinPower")] public int TierMinPower;
+        [JsonProperty("tierMaxPower")] public int TierMaxPower;
         [JsonProperty("cohortId")] public int CohortId;
         [JsonProperty("cohortDaysLeft")] public int CohortDaysLeft;
         [JsonProperty("isLegacyAccount")] public bool IsLegacyAccount;
@@ -346,16 +354,22 @@ namespace PetTower.Backend
                 });
         }
 
-        public Task<BackendMultiRankListResult> ListMultiRankAsync(string board, int limit = 50, string scope = "global")
+        public Task<BackendMultiRankListResult> ListMultiRankAsync(
+            string board,
+            int limit = 50,
+            string scope = "global",
+            int tier = 0,
+            int myPower = 0)
         {
-            return CallWithAuthAsync<BackendMultiRankListResult>(
-                CloudConfig.RankListPath,
-                new JObject
-                {
-                    ["board"] = string.IsNullOrEmpty(board) ? "tower" : board,
-                    ["scope"] = string.IsNullOrEmpty(scope) ? "global" : scope,
-                    ["limit"] = Math.Max(1, Math.Min(50, limit)),
-                });
+            var body = new JObject
+            {
+                ["board"] = string.IsNullOrEmpty(board) ? "tower" : board,
+                ["scope"] = string.IsNullOrEmpty(scope) ? "global" : scope,
+                ["limit"] = Math.Max(1, Math.Min(50, limit)),
+            };
+            if (tier >= 1 && tier <= 4) body["tier"] = tier;
+            if (myPower > 0) body["myPower"] = myPower;
+            return CallWithAuthAsync<BackendMultiRankListResult>(CloudConfig.RankListPath, body);
         }
 
         public Task<JObject> SubmitMultiRankAsync(JObject payload)

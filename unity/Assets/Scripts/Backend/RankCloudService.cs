@@ -39,6 +39,13 @@ namespace PetTower.Backend
         [JsonProperty("myLikes")] public int MyLikes;
         [JsonProperty("likedToday")] public List<string> LikedToday = new List<string>();
         [JsonProperty("assistedToday")] public List<string> AssistedToday = new List<string>();
+        [JsonProperty("myTier")] public int MyTier;
+        [JsonProperty("viewTier")] public int ViewTier;
+        [JsonProperty("divisionName")] public string DivisionName = "";
+        [JsonProperty("myDivisionName")] public string MyDivisionName = "";
+        [JsonProperty("nextTierPower")] public int NextTierPower;
+        [JsonProperty("tierMinPower")] public int TierMinPower;
+        [JsonProperty("tierMaxPower")] public int TierMaxPower;
         [JsonProperty("cohortId")] public int CohortId;
         [JsonProperty("cohortDaysLeft")] public int CohortDaysLeft;
         [JsonProperty("isLegacyAccount")] public bool IsLegacyAccount;
@@ -85,6 +92,7 @@ namespace PetTower.Backend
         {
             switch (scope)
             {
+                case RankScopeKind.Tier: return "tier";
                 case RankScopeKind.Cohort: return "cohort";
                 case RankScopeKind.Weekly: return "weekly";
                 default: return "global";
@@ -95,9 +103,51 @@ namespace PetTower.Backend
         {
             switch (scope)
             {
+                case RankScopeKind.Tier: return "境界分层";
                 case RankScopeKind.Cohort: return "新秀同期";
                 case RankScopeKind.Weekly: return "本周冲榜";
                 default: return "全服总榜";
+            }
+        }
+
+        public static int ComputeDivisionTier(int power)
+        {
+            if (power < 2000) return 1;
+            if (power < 6000) return 2;
+            if (power < 15000) return 3;
+            return 4;
+        }
+
+        public static string DivisionName(int tier)
+        {
+            switch (tier)
+            {
+                case 4: return "仙尊境";
+                case 3: return "化神境";
+                case 2: return "聚灵境";
+                default: return "灵芽境";
+            }
+        }
+
+        public static string DivisionRangeLabel(int tier)
+        {
+            switch (tier)
+            {
+                case 4: return "战力1.5万+";
+                case 3: return "战力6千~1.5万";
+                case 2: return "战力2千~6千";
+                default: return "战力<2千";
+            }
+        }
+
+        public static int DivisionNextPower(int tier)
+        {
+            switch (tier)
+            {
+                case 1: return 2000;
+                case 2: return 6000;
+                case 3: return 15000;
+                default: return 0;
             }
         }
 
@@ -111,8 +161,10 @@ namespace PetTower.Backend
             }
         }
 
-        private static string BoardScopeCacheKey(RankBoardKind board, RankScopeKind scope)
-            => $"{BoardKey(board)}_{ScopeKey(scope)}";
+        private static string BoardScopeCacheKey(RankBoardKind board, RankScopeKind scope, int viewTier = 0)
+            => scope == RankScopeKind.Tier && viewTier >= 1 && viewTier <= 4
+                ? $"{BoardKey(board)}_tier_{viewTier}"
+                : $"{BoardKey(board)}_{ScopeKey(scope)}";
 
         public void ResetForTest()
         {
@@ -176,6 +228,10 @@ namespace PetTower.Backend
                 foreach (RankScopeKind s in Enum.GetValues(typeof(RankScopeKind)))
                 {
                     PlatformService.RemoveStorageSync(CloudConfig.RankBoardCacheKey(BoardKey(b), ScopeKey(s)));
+                }
+                for (int t = 1; t <= 4; t++)
+                {
+                    PlatformService.RemoveStorageSync(CloudConfig.RankBoardCacheKey(BoardKey(b), $"tier_{t}"));
                 }
             }
         }
@@ -290,14 +346,17 @@ namespace PetTower.Backend
             }
         }
 
-        public CloudMultiRankResult ReadBoardCache(RankBoardKind board, RankScopeKind scope = RankScopeKind.Global)
+        public CloudMultiRankResult ReadBoardCache(RankBoardKind board, RankScopeKind scope = RankScopeKind.Global, int viewTier = 0)
         {
             if (_auditMockBoards != null && _auditMockBoards.TryGetValue(board, out var mock))
                 return mock;
-            string memKey = BoardScopeCacheKey(board, scope);
+            string memKey = BoardScopeCacheKey(board, scope, viewTier);
             if (_memBoards.TryGetValue(memKey, out var mem) && mem != null)
                 return mem;
-            string raw = PlatformService.GetStorageSync(CloudConfig.RankBoardCacheKey(BoardKey(board), ScopeKey(scope)));
+            string storageScope = scope == RankScopeKind.Tier && viewTier >= 1 && viewTier <= 4
+                ? $"tier_{viewTier}"
+                : ScopeKey(scope);
+            string raw = PlatformService.GetStorageSync(CloudConfig.RankBoardCacheKey(BoardKey(board), storageScope));
             if (string.IsNullOrEmpty(raw)) return null;
             try
             {
@@ -441,12 +500,13 @@ namespace PetTower.Backend
             }
         }
 
-        /// <summary>拉取指定榜单与赛道（新秀同期 / 本周20人 / 全服殿堂）。</summary>
+        /// <summary>拉取指定榜单与赛道（四阶境界分层 / 本周20人 / 全服殿堂）。</summary>
         public async Task<CloudMultiRankResult> FetchBoardAsync(
             RankBoardKind board,
             bool forceRefresh = false,
             int limit = 50,
-            RankScopeKind scope = RankScopeKind.Global)
+            RankScopeKind scope = RankScopeKind.Global,
+            int viewTier = 0)
         {
             if (_auditMockBoards != null && _auditMockBoards.TryGetValue(board, out var mock))
             {
@@ -454,9 +514,14 @@ namespace PetTower.Backend
             }
 
             string scopeKey = ScopeKey(scope);
+            int myPower = PlayerData.Instance != null ? PlayerData.Instance.CurrentTeamPower() : 0;
+            int localMyTier = ComputeDivisionTier(myPower);
+            int effTier = (viewTier >= 1 && viewTier <= 4) ? viewTier : localMyTier;
+            string storageScope = scope == RankScopeKind.Tier ? $"tier_{effTier}" : scopeKey;
+
             if (!BackendService.Instance.Available)
             {
-                var cached = ReadBoardCache(board, scope);
+                var cached = ReadBoardCache(board, scope, effTier);
                 if (cached != null) return cached;
                 return new CloudMultiRankResult
                 {
@@ -466,6 +531,11 @@ namespace PetTower.Backend
                     Self = BuildMyLocalEntry(),
                     Rank = 0,
                     Total = 0,
+                    MyTier = localMyTier,
+                    ViewTier = effTier,
+                    DivisionName = DivisionName(effTier),
+                    MyDivisionName = DivisionName(localMyTier),
+                    NextTierPower = DivisionNextPower(localMyTier),
                     WeekKey = Gameplay.CatchupLiveOpsService.CurrentBeijingWeekKey(),
                     WeeklyTier = 1,
                     WeeklyBracket = 1,
@@ -487,7 +557,12 @@ namespace PetTower.Backend
                 }
 
                 await BackendService.Instance.EnsureTokenAsync();
-                var res = await BackendService.Instance.ListMultiRankAsync(BoardKey(board), limit, scopeKey);
+                var res = await BackendService.Instance.ListMultiRankAsync(
+                    BoardKey(board), limit, scopeKey,
+                    tier: scope == RankScopeKind.Tier ? effTier : 0,
+                    myPower: myPower);
+                int resolvedMyTier = res?.MyTier >= 1 && res.MyTier <= 4 ? res.MyTier : localMyTier;
+                int resolvedViewTier = res?.ViewTier >= 1 && res.ViewTier <= 4 ? res.ViewTier : effTier;
                 var result = new CloudMultiRankResult
                 {
                     Board = res?.Board ?? BoardKey(board),
@@ -499,6 +574,13 @@ namespace PetTower.Backend
                     MyLikes = res?.MyLikes ?? 0,
                     LikedToday = res?.LikedToday ?? new List<string>(),
                     AssistedToday = res?.AssistedToday ?? new List<string>(),
+                    MyTier = resolvedMyTier,
+                    ViewTier = resolvedViewTier,
+                    DivisionName = !string.IsNullOrEmpty(res?.DivisionName) ? res.DivisionName : DivisionName(resolvedViewTier),
+                    MyDivisionName = !string.IsNullOrEmpty(res?.MyDivisionName) ? res.MyDivisionName : DivisionName(resolvedMyTier),
+                    NextTierPower = res?.NextTierPower > 0 ? res.NextTierPower : DivisionNextPower(resolvedMyTier),
+                    TierMinPower = res?.TierMinPower ?? 0,
+                    TierMaxPower = res?.TierMaxPower ?? 0,
                     CohortId = res?.CohortId ?? 0,
                     CohortDaysLeft = res?.CohortDaysLeft ?? Gameplay.CatchupLiveOpsService.MaxAccountAgeDays,
                     IsLegacyAccount = res?.IsLegacyAccount ?? false,
@@ -516,15 +598,15 @@ namespace PetTower.Backend
                 {
                     PlayerData.Instance.SyncServerCohortId(result.CohortId);
                 }
-                string memKey = BoardScopeCacheKey(board, scope);
+                string memKey = BoardScopeCacheKey(board, scope, resolvedViewTier);
                 _memBoards[memKey] = result;
-                PlatformService.SetStorageSync(CloudConfig.RankBoardCacheKey(BoardKey(board), scopeKey), JsonConvert.SerializeObject(result));
+                PlatformService.SetStorageSync(CloudConfig.RankBoardCacheKey(BoardKey(board), storageScope), JsonConvert.SerializeObject(result));
                 return result;
             }
             catch (Exception ex)
             {
-                Debug.LogWarning($"[Rank] 拉取榜单 {board}/{scopeKey} 失败: {ex.Message}");
-                var cached = ReadBoardCache(board, scope);
+                Debug.LogWarning($"[Rank] 拉取榜单 {board}/{storageScope} 失败: {ex.Message}");
+                var cached = ReadBoardCache(board, scope, effTier);
                 if (cached != null) return cached;
                 return new CloudMultiRankResult
                 {
@@ -534,6 +616,11 @@ namespace PetTower.Backend
                     Self = BuildMyLocalEntry(),
                     Rank = -1,
                     Total = 0,
+                    MyTier = localMyTier,
+                    ViewTier = effTier,
+                    DivisionName = DivisionName(effTier),
+                    MyDivisionName = DivisionName(localMyTier),
+                    NextTierPower = DivisionNextPower(localMyTier),
                     WeekKey = Gameplay.CatchupLiveOpsService.CurrentBeijingWeekKey(),
                     WeeklyTier = 1,
                     WeeklyBracket = 1,

@@ -193,18 +193,18 @@ namespace PetTower.UI
                 }
             }
 
-            // 4. 底部双快捷入口（直达新秀同期榜 / 借大佬灵宠助战）
-            var cohortBtn = UiKit.CreateWarmGoldCtaButton("GoCohortRankBtn", prt, "去新秀同期榜", 420f, 78f, () =>
+            // 4. 底部双快捷入口（统一导回全游唯一「仙灵荣光榜」：左看自己所在境界分层 / 右看最高仙尊境借王牌灵宠助战，彻底消除两套排行割裂感！）
+            var cohortBtn = UiKit.CreateWarmGoldCtaButton("GoCohortRankBtn", prt, "查看本境排行", 420f, 78f, () =>
             {
                 close?.Invoke();
-                router?.OpenOverlay(OverlayKind.Rank, "cohort");
+                router?.OpenOverlay(OverlayKind.Rank, "tier");
             }, fontSize: 28);
             UiKit.AnchorBottom((RectTransform)cohortBtn.transform, 26f, 420f, 78f, -226f);
 
-            var assistBtn = UiKit.CreateButton("GoAssistRankBtn", prt, "借仙友灵宠助战", UiTheme.Hex(0x1B6D5B), Color.white, 28, () =>
+            var assistBtn = UiKit.CreateButton("GoAssistRankBtn", prt, "仙尊榜借灵宠", UiTheme.Hex(0x1B6D5B), Color.white, 28, () =>
             {
                 close?.Invoke();
-                router?.OpenOverlay(OverlayKind.Rank, "global");
+                router?.OpenOverlay(OverlayKind.Rank, "tier:4");
             }, cornerRadius: 22, addLabelOutline: true);
             UiKit.AnchorBottom((RectTransform)assistBtn.transform, 26f, 420f, 78f, 226f);
         }

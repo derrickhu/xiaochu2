@@ -937,14 +937,23 @@ namespace PetTower.UI
         private static void BuildRank(RectTransform root, IAppRouter router, string scopeArg, Action close)
         {
             RankScopeKind? scope = null;
+            int? initialTier = null;
             if (!string.IsNullOrEmpty(scopeArg))
             {
                 string s = scopeArg.Trim().ToLowerInvariant();
-                if (s == "cohort") scope = RankScopeKind.Cohort;
+                if (s == "tier" || s == "cohort")
+                {
+                    scope = RankScopeKind.Tier;
+                }
+                else if (s.StartsWith("tier:") && int.TryParse(s.Substring(5), out int parsedTier) && parsedTier >= 1 && parsedTier <= 4)
+                {
+                    scope = RankScopeKind.Tier;
+                    initialTier = parsedTier;
+                }
                 else if (s == "weekly") scope = RankScopeKind.Weekly;
                 else if (s == "global") scope = RankScopeKind.Global;
             }
-            RankHallView.Open(root, router, close, initialScope: scope);
+            RankHallView.Open(root, router, close, initialScope: scope, initialTier: initialTier);
         }
 
         // ═══════════ 5. 体力不足（1:1 复刻 StaminaPanel.ts） ═══════════

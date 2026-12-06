@@ -136,9 +136,18 @@ test('pure weekKey, weekEndsAtMs, weeklyTier and scope parsing are exact in Beij
   assert.equal(rank.computeWeeklyTier(15000), 3);
 
   assert.equal(rank.parseScope(undefined), 'global');
+  assert.equal(rank.parseScope('TIER'), 'tier');
   assert.equal(rank.parseScope('COHORT'), 'cohort');
   assert.equal(rank.parseScope('weekly'), 'weekly');
   assert.equal(rank.parseScope('unknown'), 'global');
+
+  assert.equal(rank.computeDivisionTier(0), 1);
+  assert.equal(rank.computeDivisionTier(1999), 1);
+  assert.equal(rank.computeDivisionTier(2000), 2);
+  assert.equal(rank.computeDivisionTier(5999), 2);
+  assert.equal(rank.computeDivisionTier(6000), 3);
+  assert.equal(rank.computeDivisionTier(14999), 3);
+  assert.equal(rank.computeDivisionTier(15000), 4);
 });
 
 test('50-player dynamic cohort bucketing isolates newcomers from legacy veterans and locks cohortId forever', async () => {
@@ -315,6 +324,63 @@ test('POST /rank/assist enforces self-block, daily 4x cap, veteran assistCount++
     assert.equal(listRes.top[0].likes, 1);
     assert.deepEqual(listRes.likedToday, ['wx:ace']);
     assert.equal(listRes.assistedToday.length, 4);
+  } finally {
+    rank._resetDepsForTest();
+  }
+});
+
+test('4-tier division ranking classifies ALL legacy & new players with zero empty ghost boards and exact promotion targets', async () => {
+  const mock = createMockDb();
+  const clock = { now: Date.parse('2026-12-06T16:00:00+08:00') };
+  installMock(mock, clock);
+
+  try {
+    // Seed historical players (isBackfill=true, cohortId=0) across all 4 divisions!
+    await rank.upsertMultiRank('wx:d1_a', 'wx', { towerFloor: 3, stageCleared: 12, power: 1100, name: '芽甲' }, { skipLegacyMirror: true, isBackfill: true });
+    await rank.upsertMultiRank('wx:d1_b', 'wx', { towerFloor: 5, stageCleared: 18, power: 1850, name: '芽乙' }, { skipLegacyMirror: true, isBackfill: true });
+    await rank.upsertMultiRank('wx:d2_a', 'wx', { towerFloor: 15, stageCleared: 36, power: 3400, name: '聚甲' }, { skipLegacyMirror: true, isBackfill: true });
+    await rank.upsertMultiRank('wx:d2_b', 'wx', { towerFloor: 24, stageCleared: 48, power: 5200, name: '聚乙' }, { skipLegacyMirror: true, isBackfill: true });
+    await rank.upsertMultiRank('wx:d3_a', 'wx', { towerFloor: 62, stageCleared: 96, power: 11500, name: '化甲' }, { skipLegacyMirror: true, isBackfill: true });
+    await rank.upsertMultiRank('wx:d4_a', 'wx', { towerFloor: 109, stageCleared: 128, power: 25800, name: '尊甲' }, { skipLegacyMirror: true, isBackfill: true });
+
+    // 1. Tier-1 rookie opening default scope='tier' sees ONLY Tier-1 players (<2000 power), never overwhelmed by 25800 veteran!
+    const t1Res = await rank.handleMultiList({ userId: 'wx:d1_a', platform: 'wx', body: { board: 'tower', scope: 'tier' } });
+    assert.equal(t1Res.scope, 'tier');
+    assert.equal(t1Res.myTier, 1);
+    assert.equal(t1Res.viewTier, 1);
+    assert.equal(t1Res.divisionName, '灵芽境');
+    assert.equal(t1Res.nextTierPower, 2000);
+    assert.equal(t1Res.total, 2);
+    assert.equal(t1Res.rank, 2);
+    assert.equal(t1Res.top[0].userId, 'wx:d1_b');
+    assert.equal(t1Res.top[1].userId, 'wx:d1_a');
+    assert.ok(t1Res.top.every((r) => r.divisionTier === 1));
+
+    // 2. Tier-1 rookie inspecting Tier-4 (仙尊境) to borrow assist pets sees ONLY >=15000 titans while keeping myTier=1!
+    const t4Peek = await rank.handleMultiList({ userId: 'wx:d1_a', platform: 'wx', body: { board: 'power', scope: 'tier', tier: 4 } });
+    assert.equal(t4Peek.myTier, 1);
+    assert.equal(t4Peek.viewTier, 4);
+    assert.equal(t4Peek.divisionName, '仙尊境');
+    assert.equal(t4Peek.top.length, 1);
+    assert.equal(t4Peek.top[0].userId, 'wx:d4_a');
+    assert.equal(t4Peek.rank, 0);
+
+    // 3. Tier-2 mid-game player on power board sees ONLY 2000..5999 peers with exact tierTotal & rank
+    const t2Pow = await rank.handleMultiList({ userId: 'wx:d2_a', platform: 'wx', body: { board: 'power', scope: 'tier' } });
+    assert.equal(t2Pow.myTier, 2);
+    assert.equal(t2Pow.viewTier, 2);
+    assert.equal(t2Pow.divisionName, '聚灵境');
+    assert.equal(t2Pow.nextTierPower, 6000);
+    assert.equal(t2Pow.total, 2);
+    assert.equal(t2Pow.rank, 2);
+    assert.equal(t2Pow.top[0].userId, 'wx:d2_b');
+    assert.equal(t2Pow.top[1].userId, 'wx:d2_a');
+
+    // 4. Unsubmitted newcomer passes myPower=950 -> automatically lands in Tier-1 灵芽境!
+    const freshNewbie = await rank.handleMultiList({ userId: 'wx:brand_new', platform: 'wx', body: { board: 'stage', scope: 'tier', myPower: 950 } });
+    assert.equal(freshNewbie.myTier, 1);
+    assert.equal(freshNewbie.viewTier, 1);
+    assert.equal(freshNewbie.top.length, 2);
   } finally {
     rank._resetDepsForTest();
   }

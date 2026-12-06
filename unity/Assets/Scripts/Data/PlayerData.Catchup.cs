@@ -8,6 +8,7 @@ namespace PetTower.Data
         Cohort = 0,
         Weekly = 1,
         Global = 2,
+        Tier = 3,
     }
 
     /// <summary>

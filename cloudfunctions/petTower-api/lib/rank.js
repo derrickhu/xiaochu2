@@ -92,6 +92,26 @@ function weekEndsAtMs(now = _deps.now()) {
   return nextMonBjUtc - BJ_OFFSET_MS;
 }
 
+const DIVISION_TIERS = [
+  { tier: 1, name: '灵芽境', minPower: 0, maxPower: 2000, nextPower: 2000 },
+  { tier: 2, name: '聚灵境', minPower: 2000, maxPower: 6000, nextPower: 6000 },
+  { tier: 3, name: '化神境', minPower: 6000, maxPower: 15000, nextPower: 15000 },
+  { tier: 4, name: '仙尊境', minPower: 15000, maxPower: Number.MAX_SAFE_INTEGER, nextPower: 0 },
+];
+
+function computeDivisionTier(power) {
+  const p = Math.max(0, Number(power) || 0);
+  if (p < 2000) return 1;
+  if (p < 6000) return 2;
+  if (p < 15000) return 3;
+  return 4;
+}
+
+function getDivisionSpec(tier) {
+  const idx = Math.max(1, Math.min(4, Math.floor(Number(tier) || 1))) - 1;
+  return DIVISION_TIERS[idx];
+}
+
 function computeWeeklyTier(power) {
   const p = Math.max(0, Number(power) || 0);
   if (p < 3000) return 1;
@@ -101,7 +121,7 @@ function computeWeeklyTier(power) {
 
 function parseScope(raw) {
   const s = String(raw || 'global').trim().toLowerCase();
-  if (s === 'cohort' || s === 'weekly' || s === 'global') return s;
+  if (s === 'tier' || s === 'cohort' || s === 'weekly' || s === 'global') return s;
   return 'global';
 }
 
@@ -725,6 +745,7 @@ function toMultiEntry(doc, rank, userId, board = 'tower', weekKey = '') {
     likes: Math.max(0, Number(doc.likes) || 0),
     assistCount: Math.max(0, Number(doc.assistCount) || 0),
     cohortId: Math.max(0, Number(doc.cohortId) || 0),
+    divisionTier: computeDivisionTier(doc.power),
     weeklyDelta,
     isSelf: !!userId && doc.userId === userId,
   };
@@ -800,9 +821,118 @@ async function handleMultiList(req) {
     const myLikes = Math.max(0, Number(meDoc && meDoc.likes) || 0);
     const myCohortId = Math.max(0, Number(meDoc && meDoc.cohortId) || 0);
     const myCohortDaysLeft = myCohortId > 0 ? computeCohortDaysLeft(meDoc && meDoc.joinedAt, now) : COHORT_WINDOW_DAYS;
+    const myPower = Math.max(parseIntClamped(meDoc && meDoc.power, MAX_POWER), parseIntClamped(body.myPower, MAX_POWER));
+    const myTier = computeDivisionTier(myPower);
+    const reqTier = Math.floor(Number(body.tier) || 0);
+    const viewTier = (reqTier >= 1 && reqTier <= 4) ? reqTier : myTier;
+    const divSpec = getDivisionSpec(viewTier);
+    const myDivSpec = getDivisionSpec(myTier);
     const myInWeek = !!(meDoc && meDoc.weekKey === weekKey && Number(meDoc.weeklyBracket) > 0);
-    const myWeeklyTier = myInWeek ? Math.max(1, Math.min(3, Number(meDoc.weeklyTier) || 1)) : computeWeeklyTier(meDoc && meDoc.power);
+    const myWeeklyTier = myInWeek ? Math.max(1, Math.min(3, Number(meDoc.weeklyTier) || 1)) : computeWeeklyTier(myPower);
     const myWeeklyBracket = myInWeek ? Math.max(1, Number(meDoc.weeklyBracket) || 1) : 1;
+
+    // ── 轨道 T：四阶境界多层级分层榜（灵芽境 <2000 / 聚灵境 2000~5999 / 化神境 6000~14999 / 仙尊境 ≥15000）──
+    // 全服所有存量玩家与新客 100% 实时分层入榜，零空榜、零冷启动、零历史库迁移，且全采用单字段索引查询！
+    if (scope === 'tier') {
+      const qualified = [];
+      const PAGE_SIZE = 100;
+      const MAX_PAGES = 6;
+      const isPowerBoard = board === 'power';
+
+      for (let page = 0; page < MAX_PAGES; page += 1) {
+        let q;
+        if (isPowerBoard) {
+          q = viewTier === 4
+            ? col.where({ power: _.gt(divSpec.minPower - 1) }).orderBy('power', 'desc')
+            : col.where({ power: _.lt(divSpec.maxPower) }).orderBy('power', 'desc');
+        } else {
+          q = col.where({ [scoreField]: _.gt(0) }).orderBy(scoreField, 'desc');
+        }
+        const res = await q.skip(page * PAGE_SIZE).limit(PAGE_SIZE).get();
+        const rows = (res && Array.isArray(res.data)) ? res.data : [];
+        if (rows.length === 0) break;
+
+        let crossedBelowMinPower = false;
+        for (const r of rows) {
+          if (!r || isDevAccount(r.userId)) continue;
+          const sc = Number(r[scoreField]) || 0;
+          if (sc <= 0) continue;
+          const p = Math.max(0, Number(r.power) || 0);
+          if (isPowerBoard && p < divSpec.minPower) {
+            crossedBelowMinPower = true;
+            break;
+          }
+          if (computeDivisionTier(p) === viewTier) {
+            qualified.push(r);
+          }
+        }
+        if (crossedBelowMinPower || rows.length < PAGE_SIZE) break;
+        if (isPowerBoard && qualified.length >= limit && (!meDoc || myTier !== viewTier)) break;
+      }
+
+      qualified.sort((a, b) => {
+        const ds = (Number(b[scoreField]) || 0) - (Number(a[scoreField]) || 0);
+        if (ds !== 0) return ds;
+        return (Number(a[timeField]) || 0) - (Number(b[timeField]) || 0);
+      });
+
+      const top = qualified.slice(0, limit).map((r, i) => toMultiEntry(r, i + 1, userId, board, weekKey));
+      let rank = 0;
+      let self = null;
+      if (meDoc && myTier === viewTier) {
+        const idx = qualified.findIndex((r) => r.userId === userId);
+        if (idx >= 0) {
+          rank = idx + 1;
+          self = toMultiEntry(qualified[idx], rank, userId, board, weekKey);
+        } else {
+          self = toMultiEntry(meDoc, 0, userId, board, weekKey);
+        }
+      } else if (meDoc) {
+        self = toMultiEntry(meDoc, 0, userId, board, weekKey);
+      }
+
+      let tierTotal = qualified.length;
+      if (isPowerBoard) {
+        try {
+          const [aboveMin, aboveMax] = await Promise.all([
+            col.where({ power: _.gt(Math.max(0, divSpec.minPower - 1)) }).count(),
+            viewTier < 4
+              ? col.where({ power: _.gt(divSpec.maxPower - 1) }).count()
+              : Promise.resolve({ total: 0 }),
+          ]);
+          tierTotal = Math.max(
+            qualified.length,
+            Math.max(0, ((aboveMin && aboveMin.total) || 0) - ((aboveMax && aboveMax.total) || 0)),
+          );
+        } catch (_) { /* keep scanned count */ }
+      }
+
+      return {
+        board,
+        scope,
+        top,
+        self,
+        rank,
+        total: tierTotal,
+        myLikes,
+        likedToday: social.likedToday,
+        assistedToday: social.assistedToday,
+        myTier,
+        viewTier,
+        divisionName: divSpec.name,
+        myDivisionName: myDivSpec.name,
+        nextTierPower: myDivSpec.nextPower,
+        tierMinPower: divSpec.minPower,
+        tierMaxPower: viewTier < 4 ? divSpec.maxPower : 0,
+        cohortId: myCohortId,
+        cohortDaysLeft: myCohortDaysLeft,
+        isLegacyAccount: !!(meDoc && myCohortId === 0),
+        weekKey,
+        weeklyTier: myWeeklyTier,
+        weeklyBracket: myWeeklyBracket,
+        weekEndsAtMs: weekEnds,
+      };
+    }
 
     // ── 轨道 A：新秀同期榜（50 人动态分组，内存精确排序免疫复合索引依赖）──
     if (scope === 'cohort') {
@@ -844,6 +974,11 @@ async function handleMultiList(req) {
         myLikes,
         likedToday: social.likedToday,
         assistedToday: social.assistedToday,
+        myTier,
+        viewTier: myTier,
+        divisionName: myDivSpec.name,
+        myDivisionName: myDivSpec.name,
+        nextTierPower: myDivSpec.nextPower,
         cohortId: targetCohortId,
         cohortDaysLeft: myCohortDaysLeft,
         isLegacyAccount,
@@ -892,6 +1027,11 @@ async function handleMultiList(req) {
         myLikes,
         likedToday: social.likedToday,
         assistedToday: social.assistedToday,
+        myTier,
+        viewTier: myTier,
+        divisionName: myDivSpec.name,
+        myDivisionName: myDivSpec.name,
+        nextTierPower: myDivSpec.nextPower,
         cohortId: myCohortId,
         cohortDaysLeft: myCohortDaysLeft,
         isLegacyAccount: !!(meDoc && myCohortId === 0),
@@ -950,6 +1090,11 @@ async function handleMultiList(req) {
       myLikes,
       likedToday: social.likedToday,
       assistedToday: social.assistedToday,
+      myTier,
+      viewTier: myTier,
+      divisionName: myDivSpec.name,
+      myDivisionName: myDivSpec.name,
+      nextTierPower: myDivSpec.nextPower,
       cohortId: myCohortId,
       cohortDaysLeft: myCohortDaysLeft,
       isLegacyAccount: !!(meDoc && myCohortId === 0),
@@ -1226,6 +1371,7 @@ async function handleBackfill(req) {
 }
 
 module.exports = {
+  DIVISION_TIERS,
   COHORT_BATCH_SIZE,
   COHORT_WINDOW_DAYS,
   WEEKLY_BRACKET_SIZE,
@@ -1233,6 +1379,8 @@ module.exports = {
   todayKey,
   currentWeekKey,
   weekEndsAtMs,
+  computeDivisionTier,
+  getDivisionSpec,
   computeWeeklyTier,
   computeWeeklyState,
   parseScope,

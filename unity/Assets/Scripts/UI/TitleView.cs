@@ -307,8 +307,8 @@ namespace PetTower.UI
                     activeStageId = stage.Id;
                 }
 
-                float nodeW = !unlocked && !stage.IsBoss ? 78f : (showElite ? 108f : 98f);
-                float nodeH = !unlocked && !stage.IsBoss ? 66f : (showElite ? 94f : 82f);
+                float nodeW = !unlocked && !stage.IsBoss ? 90f : (showElite ? 128f : 116f);
+                float nodeH = !unlocked && !stage.IsBoss ? 64f : (showElite ? 88f : 82f);
 
                 var nodeWrap = new GameObject($"Stage_{stage.Id}", typeof(RectTransform), typeof(Image));
                 nodeWrap.transform.SetParent(_mapNodesRoot, false);
@@ -369,17 +369,17 @@ namespace PetTower.UI
                 }
                 else
                 {
-                    var lockImg = UiKit.CreateImage("Lock", wrt, Color.white);
+                    var lockImg = UiKit.CreateImage("Lock", wrt, UiTheme.Hex(0x7A6848, 0.86f));
                     lockImg.sprite = UiSprites.PadlockIcon();
                     lockImg.preserveAspect = true;
-                    float lockSz = stage.IsBoss ? 34f : 28f;
-                    UiKit.AnchorCenter((RectTransform)lockImg.transform, 0f, 16f, lockSz, lockSz);
+                    float lockSz = stage.IsBoss ? 30f : 24f;
+                    UiKit.AnchorCenter((RectTransform)lockImg.transform, 0f, 14f, lockSz, lockSz);
                 }
 
                 if (stars > 0)
                 {
-                    var starRow = UiKit.CreateStarRow(wrt, stars, 3, starSize: 34f, gap: 4f);
-                    UiKit.AnchorCenter(starRow, 0f, 66f, starRow.sizeDelta.x, starRow.sizeDelta.y);
+                    var starRow = UiKit.CreateStarRow(wrt, stars, 3, starSize: 28f, gap: 3f);
+                    UiKit.AnchorCenter(starRow, 0f, 54f, starRow.sizeDelta.x, starRow.sizeDelta.y);
                 }
 
                 // 无白边红色 New 标签（对齐 chapterMapView.ts）
@@ -398,12 +398,12 @@ namespace PetTower.UI
                         "StageLabel",
                         wrt,
                         $"{stage.Index}. {stage.Name}",
-                        23,
+                        22,
                         UiTheme.Hex(0xFFFDF6),
                         TextAnchor.UpperCenter,
                         false,
                         true);
-                    UiKit.AnchorCenter((RectTransform)nameTxt.transform, 0f, -44f, 218f, 34f);
+                    UiKit.AnchorCenter((RectTransform)nameTxt.transform, 0f, -38f, 218f, 32f);
                     UiKit.AddOutline(nameTxt, UiTheme.Hex(0x0B1A20, 0.94f), 2.4f);
                 }
                 else if (stage.IsBoss)
