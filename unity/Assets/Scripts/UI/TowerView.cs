@@ -64,6 +64,26 @@ namespace PetTower.UI
             float stripTop = headerY + 64f;
             BuildTopControls(root, stripTop);
 
+            // 3.5 14 天主题赛季词缀 & 灵力共鸣保底横幅（紧贴顶栏操作条下方，零重叠、一目了然）
+            var season = SeasonService.GetCurrentSeason();
+            var seasonPill = UiKit.CreatePill(
+                "SeasonBanner",
+                root,
+                new Color(UiTheme.ObsidianBg.r, UiTheme.ObsidianBg.g, UiTheme.ObsidianBg.b, 0.90f),
+                UiTheme.ChampagneGold,
+                2.0f);
+            var sbRt = UiKit.AnchorTop((RectTransform)seasonPill.transform, stripTop + 66f, 964f, 48f);
+            var sbTxt = UiKit.CreateText(
+                "SeasonTxt",
+                sbRt,
+                $"第{season.SeasonNumber}季 · {season.Name} · {season.BoostedElementName}系+15% · 剩{season.DaysLeft}天 · 共鸣保底Lv.{season.ResonanceMinLevel}★{season.ResonanceMinStar}",
+                21,
+                UiTheme.PlaqueGoldText,
+                TextAnchor.MiddleCenter,
+                false,
+                true);
+            UiKit.Stretch((RectTransform)sbTxt.transform, 16, 2, 16, 2);
+
             // 4. 自底向上锚定黄金拇指区四层指令舱，最大化释放中央九层青玉宝塔空间
             float ctaBottom = ChromeWidgets.EffectiveBottomNavReserve + 32f;
             const float ctaH = 104f;
@@ -78,7 +98,7 @@ namespace PetTower.UI
             float actualH = PortraitViewport.PhoneRoot != null && PortraitViewport.PhoneRoot.rect.height > 100f
                 ? PortraitViewport.PhoneRoot.rect.height
                 : PortraitViewport.DesignH;
-            float pagodaTop = stripTop + 54f;
+            float pagodaTop = stripTop + 122f;
             float hudTopY = actualH - (hudBottom + hudH);
             float availSpan = Mathf.Max(460f, hudTopY - pagodaTop - 16f);
             float pagodaH = Mathf.Clamp(availSpan - 12f, 440f, 920f);

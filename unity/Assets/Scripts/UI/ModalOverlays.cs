@@ -76,7 +76,7 @@ namespace PetTower.UI
                         break;
                     case OverlayKind.Rank:
                         ChromeWidgets.MarkRankSeen();
-                        BuildRank(holder, router, close);
+                        BuildRank(holder, router, arg, close);
                         break;
                     case OverlayKind.Stamina:
                         int.TryParse(arg, out int costArg);
@@ -128,6 +128,13 @@ namespace PetTower.UI
                         break;
                     case OverlayKind.LiveOffer:
                         LiveOfferModalView.Build(holder, router, arg, close, () =>
+                        {
+                            router?.RefreshActiveScene();
+                            rebuild();
+                        });
+                        break;
+                    case OverlayKind.CatchupHub:
+                        CatchupHubModal.Build(holder, router, close, () =>
                         {
                             router?.RefreshActiveScene();
                             rebuild();
@@ -927,9 +934,17 @@ namespace PetTower.UI
 
         // ═══════════ 4. 仙灵荣光榜（旗舰全屏 Style A 四榜大厅：通天塔/主线/战力/图鉴） ═══════════
 
-        private static void BuildRank(RectTransform root, IAppRouter router, Action close)
+        private static void BuildRank(RectTransform root, IAppRouter router, string scopeArg, Action close)
         {
-            RankHallView.Open(root, router, close);
+            RankScopeKind? scope = null;
+            if (!string.IsNullOrEmpty(scopeArg))
+            {
+                string s = scopeArg.Trim().ToLowerInvariant();
+                if (s == "cohort") scope = RankScopeKind.Cohort;
+                else if (s == "weekly") scope = RankScopeKind.Weekly;
+                else if (s == "global") scope = RankScopeKind.Global;
+            }
+            RankHallView.Open(root, router, close, initialScope: scope);
         }
 
         // ═══════════ 5. 体力不足（1:1 复刻 StaminaPanel.ts） ═══════════
@@ -973,11 +988,12 @@ namespace PetTower.UI
             var infoCard = UiKit.CreateRoundedPanel("InfoCard", crt, UiTheme.Hex(0xFFF8EC), UiTheme.PanelBorderSoft, 22, 2.4f);
             var icrt = UiKit.AnchorTop((RectTransform)infoCard.transform, 336f, 702f, 168f);
 
-            int mins = Mathf.RoundToInt(s.RegenSeconds / 60f);
+            int mins = Mathf.Max(1, Mathf.RoundToInt(pd.EffectiveStaminaRegenSeconds / 60f));
+            string rateVal = pd.IsCatchupActive ? $"每 {mins} 分钟 +1 (新秀加速)" : $"每 {mins} 分钟 +1";
             string[] labels = { "恢复节奏", "下一点", "全部回满" };
             string[] vals =
             {
-                $"每 {mins} 分钟 +1",
+                rateVal,
                 cur >= max ? "已满" : FormatCountdownMs(pd.MsToNextStamina),
                 cur >= max ? "—" : $"约 {FormatCountdownMs(pd.MsToFullStamina)}",
             };

@@ -57,7 +57,7 @@ namespace PetTower.Data
     /// 玩家运行时存档管理（1:1 对齐 src/game/PlayerData.ts）。
     /// 所有读写均经 PersistService 落盘并自动触发 CloudSyncManager 防抖同步。
     /// </summary>
-    public sealed class PlayerData
+    public sealed partial class PlayerData
     {
         public static readonly PlayerData Instance = new PlayerData();
 
@@ -294,7 +294,7 @@ namespace PetTower.Data
             get
             {
                 EnsureLoaded();
-                if (StaminaService.SettleStamina(_data.Stamina, StaminaCap))
+                if (StaminaService.SettleStamina(_data.Stamina, StaminaCap, null, null, EffectiveStaminaRegenScale))
                 {
                     SaveDeferred();
                 }
@@ -302,8 +302,8 @@ namespace PetTower.Data
             }
         }
 
-        public long MsToNextStamina => StaminaService.MsToNextPoint(Raw.Stamina, StaminaCap);
-        public long MsToFullStamina => StaminaService.MsToFull(Raw.Stamina, StaminaCap);
+        public long MsToNextStamina => StaminaService.MsToNextPoint(Raw.Stamina, StaminaCap, null, null, EffectiveStaminaRegenScale);
+        public long MsToFullStamina => StaminaService.MsToFull(Raw.Stamina, StaminaCap, null, null, EffectiveStaminaRegenScale);
         public bool HasStamina(int cost) => cost <= 0 || Stamina >= cost;
 
         public bool SpendStamina(int cost)
@@ -814,6 +814,7 @@ namespace PetTower.Data
                     : db.Root.Economy.Milestone.FirstClearLingyu;
                 _data.Lingyu += lingyu;
             }
+            CatchupLiveOpsService.CheckAndMarkGraduation(_data);
             Save();
             return lingyu;
         }
@@ -1420,7 +1421,7 @@ namespace PetTower.Data
             {
                 EnsureLoaded();
                 if (DailyReset.EnsureDailyFresh(_data)) Save();
-                int cap = BalanceDatabase.Instance.Root.SecretRealm?.Config?.DailyRuns ?? 3;
+                int cap = EffectiveDailyRealmCap;
                 int bonus = AdUsedToday("realm_extra_run");
                 return Math.Max(0, cap + bonus - _data.Daily.RealmRuns);
             }

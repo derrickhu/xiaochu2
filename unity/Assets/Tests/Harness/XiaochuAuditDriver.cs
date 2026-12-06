@@ -229,6 +229,31 @@ namespace PetTower.TestHarness
                     SettleFrames = 12,
                     ExtraWaitSec = 0.25f,
                 },
+                // 4c. 编队界面（仙友助战挂载 + 通天塔赛季共鸣保底）
+                new AuditScenario
+                {
+                    Id = "team_assist_tower",
+                    Label = "编队界面（仙友助战条 + 通天塔赛季共鸣）",
+                    EnterRoutine = () =>
+                    {
+                        PlayerData.Instance.ArmFriendAssist(new AssistPetSpec
+                        {
+                            PetId = "pet_006",
+                            Level = 60,
+                            Star = 5,
+                            OwnerName = "玄冰尊者",
+                            OwnerId = "audit_1",
+                        });
+                        var tStage = TowerService.BuildAndRegisterTowerStage(5, "battle");
+                        _boot.OpenTeam(tStage.Id, new BattleLaunchContext { Mode = "tower", StageId = tStage.Id, TowerFloor = 5 });
+                        return Empty();
+                    },
+                    ExitRoutine = () =>
+                    {
+                        PlayerData.Instance.ClearFriendAssist();
+                        return Empty();
+                    },
+                },
                 // 5a. 局内转珠战斗（1-1 宽矮杂兵：专检血条/名匾是否压盖软泥怪主体）
                 new AuditScenario
                 {
@@ -522,8 +547,20 @@ namespace PetTower.TestHarness
                 },
                 new AuditScenario
                 {
+                    Id = "modal_rank_weekly",
+                    Label = "仙灵荣光榜（本周20人微冲榜与周宝箱）",
+                    EnterRoutine = () =>
+                    {
+                        RankHallView.OpenAuditScope(RankScopeKind.Weekly);
+                        return Empty();
+                    },
+                    SettleFrames = 8,
+                    ExtraWaitSec = 0.15f,
+                },
+                new AuditScenario
+                {
                     Id = "modal_rank_card",
-                    Label = "仙灵荣光榜（5宠主力阵容名片）",
+                    Label = "仙灵荣光榜（5宠主力阵容名片+抄作业+助战）",
                     EnterRoutine = () =>
                     {
                         RankHallView.OpenAuditTopPlayerCard();
@@ -559,6 +596,7 @@ namespace PetTower.TestHarness
                 MakeOverlayScenario("modal_offer_newbie", "新人限时活动（初遇仙礼·赤焰朱金）", OverlayKind.LiveOffer, "newbie"),
                 MakeOverlayScenario("modal_offer_stuck", "触发式活动（五行破局锦囊·月华银霜）", OverlayKind.LiveOffer, "stuck"),
                 MakeOverlayScenario("modal_offer_vault", "触发式活动（破境典藏礼·玄墨鎏金）", OverlayKind.LiveOffer, "vault"),
+                MakeOverlayScenario("modal_catchup_hub", "新秀追赶加速与7步养成目标弹窗", OverlayKind.CatchupHub),
                 MakeOverlayScenario("modal_settings", "系统设置弹窗", OverlayKind.Settings),
             };
             return list;
@@ -942,49 +980,49 @@ namespace PetTower.TestHarness
                 new BackendMultiRankRow
                 {
                     UserId = "audit_1", Name = "玄冰尊者", TowerFloor = 109, StageCleared = 128, StageStars = 384, MaxStageLabel = "16-8",
-                    Power = 28640, CodexCount = 48, CodexStars = 192, Likes = 96, LeaderPetId = "pet_006",
+                    Power = 28640, CodexCount = 48, CodexStars = 192, Likes = 96, AssistCount = 28, WeeklyDelta = 14, LeaderPetId = "pet_006",
                     TeamIds = new List<string> { "pet_006", "pet_002", "pet_008", "pet_013", "pet_022" },
                     TeamLevels = new List<int> { 60, 58, 56, 55, 52 }, TeamStars = new List<int> { 5, 5, 4, 4, 4 },
                 },
                 new BackendMultiRankRow
                 {
                     UserId = "audit_2", Name = "青莲剑仙", TowerFloor = 86, StageCleared = 112, StageStars = 330, MaxStageLabel = "14-8",
-                    Power = 24180, CodexCount = 44, CodexStars = 165, Likes = 64, LeaderPetId = "pet_002",
+                    Power = 24180, CodexCount = 44, CodexStars = 165, Likes = 64, AssistCount = 19, WeeklyDelta = 11, LeaderPetId = "pet_002",
                     TeamIds = new List<string> { "pet_002", "pet_011", "pet_006", "pet_018", "pet_010" },
                     TeamLevels = new List<int> { 54, 52, 50, 48, 46 }, TeamStars = new List<int> { 5, 4, 4, 3, 3 },
                 },
                 new BackendMultiRankRow
                 {
                     UserId = "audit_3", Name = "焚天御灵使", TowerFloor = 72, StageCleared = 96, StageStars = 282, MaxStageLabel = "12-8",
-                    Power = 21350, CodexCount = 39, CodexStars = 140, Likes = 51, LeaderPetId = "pet_008",
+                    Power = 21350, CodexCount = 39, CodexStars = 140, Likes = 51, AssistCount = 12, WeeklyDelta = 9, LeaderPetId = "pet_008",
                     TeamIds = new List<string> { "pet_008", "pet_013", "pet_016", "pet_014", "pet_020" },
                     TeamLevels = new List<int> { 50, 48, 46, 45, 42 }, TeamStars = new List<int> { 4, 4, 3, 3, 3 },
                 },
                 new BackendMultiRankRow
                 {
                     UserId = "audit_4", Name = "玉蝉道友", TowerFloor = 58, StageCleared = 80, StageStars = 234, MaxStageLabel = "10-8",
-                    Power = 18420, CodexCount = 34, CodexStars = 118, Likes = 32, LeaderPetId = "pet_013",
+                    Power = 18420, CodexCount = 34, CodexStars = 118, Likes = 32, AssistCount = 9, WeeklyDelta = 7, LeaderPetId = "pet_013",
                     TeamIds = new List<string> { "pet_013", "pet_006", "pet_011", "pet_010", "pet_023" },
                     TeamLevels = new List<int> { 44, 42, 40, 39, 38 }, TeamStars = new List<int> { 4, 3, 3, 3, 2 },
                 },
                 new BackendMultiRankRow
                 {
                     UserId = "audit_5", Name = "青云鹤影", TowerFloor = 45, StageCleared = 64, StageStars = 186, MaxStageLabel = "8-8",
-                    Power = 15200, CodexCount = 29, CodexStars = 95, Likes = 21, LeaderPetId = "pet_011",
+                    Power = 15200, CodexCount = 29, CodexStars = 95, Likes = 21, AssistCount = 6, WeeklyDelta = 6, LeaderPetId = "pet_011",
                     TeamIds = new List<string> { "pet_011", "pet_002", "pet_014", "pet_016", "pet_020" },
                     TeamLevels = new List<int> { 38, 36, 35, 34, 32 }, TeamStars = new List<int> { 3, 3, 3, 2, 2 },
                 },
                 new BackendMultiRankRow
                 {
                     UserId = "audit_6", Name = "云海觅仙", TowerFloor = 31, StageCleared = 48, StageStars = 140, MaxStageLabel = "6-8",
-                    Power = 12600, CodexCount = 24, CodexStars = 76, Likes = 14, LeaderPetId = "pet_018",
+                    Power = 12600, CodexCount = 24, CodexStars = 76, Likes = 14, AssistCount = 4, WeeklyDelta = 4, LeaderPetId = "pet_018",
                     TeamIds = new List<string> { "pet_018", "pet_008", "pet_010", "pet_022", "pet_023" },
                     TeamLevels = new List<int> { 32, 30, 29, 28, 27 }, TeamStars = new List<int> { 3, 2, 2, 2, 2 },
                 },
                 new BackendMultiRankRow
                 {
                     UserId = "audit_7", Name = "归墟鲸歌", TowerFloor = 22, StageCleared = 32, StageStars = 92, MaxStageLabel = "4-8",
-                    Power = 10480, CodexCount = 19, CodexStars = 56, Likes = 9, LeaderPetId = "pet_022",
+                    Power = 10480, CodexCount = 19, CodexStars = 56, Likes = 9, AssistCount = 3, WeeklyDelta = 3, LeaderPetId = "pet_022",
                     TeamIds = new List<string> { "pet_022", "pet_016", "pet_014", "pet_011", "pet_020" },
                     TeamLevels = new List<int> { 26, 25, 24, 22, 21 }, TeamStars = new List<int> { 2, 2, 2, 2, 1 },
                 },
@@ -992,6 +1030,7 @@ namespace PetTower.TestHarness
             var me = RankCloudService.Instance.BuildMyLocalEntry(18, 8);
             me.Name = "小灵师";
             me.TowerFloor = 14;
+            me.WeeklyDelta = 2;
             top.Add(me);
 
             var mockDict = new Dictionary<RankBoardKind, CloudMultiRankResult>();
@@ -1000,15 +1039,21 @@ namespace PetTower.TestHarness
                 mockDict[b] = new CloudMultiRankResult
                 {
                     Board = RankCloudService.BoardKey(b),
+                    Scope = "global",
                     Top = top,
                     Self = me,
                     Rank = 8,
                     Total = 453,
                     MyLikes = 18,
+                    CohortId = 3,
+                    CohortDaysLeft = 12,
+                    WeekKey = CatchupLiveOpsService.CurrentBeijingWeekKey(),
+                    WeeklyTier = 2,
+                    WeeklyBracket = 1,
                 };
             }
             RankCloudService.Instance.SetAuditMockBoards(mockDict);
-            _activeOverlay = ModalOverlays.Show(OverlayKind.Rank, _boot);
+            _activeOverlay = ModalOverlays.Show(OverlayKind.Rank, _boot, "global");
             yield return null;
         }
     }

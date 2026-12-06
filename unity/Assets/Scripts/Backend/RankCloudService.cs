@@ -31,13 +31,31 @@ namespace PetTower.Backend
     public sealed class CloudMultiRankResult
     {
         [JsonProperty("board")] public string Board = "tower";
+        [JsonProperty("scope")] public string Scope = "global";
         [JsonProperty("top")] public List<BackendMultiRankRow> Top = new List<BackendMultiRankRow>();
         [JsonProperty("self")] public BackendMultiRankRow Self;
         [JsonProperty("rank")] public int Rank;
         [JsonProperty("total")] public int Total;
         [JsonProperty("myLikes")] public int MyLikes;
         [JsonProperty("likedToday")] public List<string> LikedToday = new List<string>();
+        [JsonProperty("assistedToday")] public List<string> AssistedToday = new List<string>();
+        [JsonProperty("cohortId")] public int CohortId;
+        [JsonProperty("cohortDaysLeft")] public int CohortDaysLeft;
+        [JsonProperty("isLegacyAccount")] public bool IsLegacyAccount;
+        [JsonProperty("weekKey")] public string WeekKey = "";
+        [JsonProperty("weeklyTier")] public int WeeklyTier;
+        [JsonProperty("weeklyBracket")] public int WeeklyBracket;
+        [JsonProperty("weekEndsAtMs")] public long WeekEndsAtMs;
         [JsonProperty("offlineFallback")] public bool OfflineFallback;
+    }
+
+    public enum RankAssistStatus
+    {
+        Ok,
+        SelfNotAllowed,
+        NoQuotaLeft,
+        NeedAdUnlock,
+        InvalidTarget,
     }
 
     public enum RankLikeStatus
@@ -59,9 +77,42 @@ namespace PetTower.Backend
 
         private CloudRankResult _memList;
         private CloudRankSnapshot _memSnap;
-        private readonly Dictionary<RankBoardKind, CloudMultiRankResult> _memBoards = new Dictionary<RankBoardKind, CloudMultiRankResult>();
+        private readonly Dictionary<string, CloudMultiRankResult> _memBoards = new Dictionary<string, CloudMultiRankResult>();
         private Dictionary<RankBoardKind, CloudMultiRankResult> _auditMockBoards;
         private static HostProfileData _memProfile;
+
+        public static string ScopeKey(RankScopeKind scope)
+        {
+            switch (scope)
+            {
+                case RankScopeKind.Cohort: return "cohort";
+                case RankScopeKind.Weekly: return "weekly";
+                default: return "global";
+            }
+        }
+
+        public static string ScopeTabLabel(RankScopeKind scope)
+        {
+            switch (scope)
+            {
+                case RankScopeKind.Cohort: return "新秀同期";
+                case RankScopeKind.Weekly: return "本周冲榜";
+                default: return "全服总榜";
+            }
+        }
+
+        public static string WeeklyTierLabel(int tier)
+        {
+            switch (tier)
+            {
+                case 3: return "宗师组";
+                case 2: return "进阶组";
+                default: return "新星组";
+            }
+        }
+
+        private static string BoardScopeCacheKey(RankBoardKind board, RankScopeKind scope)
+            => $"{BoardKey(board)}_{ScopeKey(scope)}";
 
         public void ResetForTest()
         {
@@ -122,7 +173,10 @@ namespace PetTower.Backend
             PlatformService.RemoveStorageSync(CloudConfig.RankEntrySeenKey);
             foreach (RankBoardKind b in Enum.GetValues(typeof(RankBoardKind)))
             {
-                PlatformService.RemoveStorageSync(CloudConfig.RankBoardCacheKey(BoardKey(b)));
+                foreach (RankScopeKind s in Enum.GetValues(typeof(RankScopeKind)))
+                {
+                    PlatformService.RemoveStorageSync(CloudConfig.RankBoardCacheKey(BoardKey(b), ScopeKey(s)));
+                }
             }
         }
 
@@ -236,18 +290,19 @@ namespace PetTower.Backend
             }
         }
 
-        public CloudMultiRankResult ReadBoardCache(RankBoardKind board)
+        public CloudMultiRankResult ReadBoardCache(RankBoardKind board, RankScopeKind scope = RankScopeKind.Global)
         {
             if (_auditMockBoards != null && _auditMockBoards.TryGetValue(board, out var mock))
                 return mock;
-            if (_memBoards.TryGetValue(board, out var mem) && mem != null)
+            string memKey = BoardScopeCacheKey(board, scope);
+            if (_memBoards.TryGetValue(memKey, out var mem) && mem != null)
                 return mem;
-            string raw = PlatformService.GetStorageSync(CloudConfig.RankBoardCacheKey(BoardKey(board)));
+            string raw = PlatformService.GetStorageSync(CloudConfig.RankBoardCacheKey(BoardKey(board), ScopeKey(scope)));
             if (string.IsNullOrEmpty(raw)) return null;
             try
             {
                 var parsed = JsonConvert.DeserializeObject<CloudMultiRankResult>(raw);
-                if (parsed != null) _memBoards[board] = parsed;
+                if (parsed != null) _memBoards[memKey] = parsed;
                 return parsed;
             }
             catch
@@ -386,25 +441,34 @@ namespace PetTower.Backend
             }
         }
 
-        /// <summary>拉取指定榜单（支持强制先上报最新四榜成绩再拉前 50 名）。</summary>
-        public async Task<CloudMultiRankResult> FetchBoardAsync(RankBoardKind board, bool forceRefresh = false, int limit = 50)
+        /// <summary>拉取指定榜单与赛道（新秀同期 / 本周20人 / 全服殿堂）。</summary>
+        public async Task<CloudMultiRankResult> FetchBoardAsync(
+            RankBoardKind board,
+            bool forceRefresh = false,
+            int limit = 50,
+            RankScopeKind scope = RankScopeKind.Global)
         {
             if (_auditMockBoards != null && _auditMockBoards.TryGetValue(board, out var mock))
             {
                 return mock;
             }
 
+            string scopeKey = ScopeKey(scope);
             if (!BackendService.Instance.Available)
             {
-                var cached = ReadBoardCache(board);
+                var cached = ReadBoardCache(board, scope);
                 if (cached != null) return cached;
                 return new CloudMultiRankResult
                 {
                     Board = BoardKey(board),
+                    Scope = scopeKey,
                     Top = new List<BackendMultiRankRow>(),
                     Self = BuildMyLocalEntry(),
                     Rank = 0,
                     Total = 0,
+                    WeekKey = Gameplay.CatchupLiveOpsService.CurrentBeijingWeekKey(),
+                    WeeklyTier = 1,
+                    WeeklyBracket = 1,
                     OfflineFallback = true,
                 };
             }
@@ -423,41 +487,144 @@ namespace PetTower.Backend
                 }
 
                 await BackendService.Instance.EnsureTokenAsync();
-                var res = await BackendService.Instance.ListMultiRankAsync(BoardKey(board), limit);
+                var res = await BackendService.Instance.ListMultiRankAsync(BoardKey(board), limit, scopeKey);
                 var result = new CloudMultiRankResult
                 {
                     Board = res?.Board ?? BoardKey(board),
+                    Scope = !string.IsNullOrEmpty(res?.Scope) ? res.Scope : scopeKey,
                     Top = res?.Top ?? new List<BackendMultiRankRow>(),
                     Self = res?.Self,
                     Rank = res?.Rank ?? 0,
                     Total = res?.Total ?? 0,
                     MyLikes = res?.MyLikes ?? 0,
                     LikedToday = res?.LikedToday ?? new List<string>(),
+                    AssistedToday = res?.AssistedToday ?? new List<string>(),
+                    CohortId = res?.CohortId ?? 0,
+                    CohortDaysLeft = res?.CohortDaysLeft ?? Gameplay.CatchupLiveOpsService.MaxAccountAgeDays,
+                    IsLegacyAccount = res?.IsLegacyAccount ?? false,
+                    WeekKey = !string.IsNullOrEmpty(res?.WeekKey) ? res.WeekKey : Gameplay.CatchupLiveOpsService.CurrentBeijingWeekKey(),
+                    WeeklyTier = res?.WeeklyTier > 0 ? res.WeeklyTier : 1,
+                    WeeklyBracket = res?.WeeklyBracket > 0 ? res.WeeklyBracket : 1,
+                    WeekEndsAtMs = res?.WeekEndsAtMs ?? 0L,
                     OfflineFallback = false,
                 };
                 if (result.LikedToday != null && result.LikedToday.Count > 0)
                 {
                     PlayerData.Instance.SyncServerLikedToday(result.LikedToday);
                 }
-                _memBoards[board] = result;
-                PlatformService.SetStorageSync(CloudConfig.RankBoardCacheKey(BoardKey(board)), JsonConvert.SerializeObject(result));
+                if (result.CohortId > 0)
+                {
+                    PlayerData.Instance.SyncServerCohortId(result.CohortId);
+                }
+                string memKey = BoardScopeCacheKey(board, scope);
+                _memBoards[memKey] = result;
+                PlatformService.SetStorageSync(CloudConfig.RankBoardCacheKey(BoardKey(board), scopeKey), JsonConvert.SerializeObject(result));
                 return result;
             }
             catch (Exception ex)
             {
-                Debug.LogWarning($"[Rank] 拉取榜单 {board} 失败: {ex.Message}");
-                var cached = ReadBoardCache(board);
+                Debug.LogWarning($"[Rank] 拉取榜单 {board}/{scopeKey} 失败: {ex.Message}");
+                var cached = ReadBoardCache(board, scope);
                 if (cached != null) return cached;
                 return new CloudMultiRankResult
                 {
                     Board = BoardKey(board),
+                    Scope = scopeKey,
                     Top = new List<BackendMultiRankRow>(),
                     Self = BuildMyLocalEntry(),
                     Rank = -1,
                     Total = 0,
+                    WeekKey = Gameplay.CatchupLiveOpsService.CurrentBeijingWeekKey(),
+                    WeeklyTier = 1,
+                    WeeklyBracket = 1,
                     OfflineFallback = true,
                 };
             }
+        }
+
+        /// <summary>仙友助战：挂载榜上大佬的王牌灵宠（免费 2 次 + 视频 2 次）并上报云端累计对方助战人气。</summary>
+        public async Task<(RankAssistStatus status, Gameplay.AssistPetSpec armed, int newAssistCount)> BorrowAssistAsync(
+            BackendMultiRankRow target,
+            bool unlockedViaAd = false)
+        {
+            if (target == null) return (RankAssistStatus.InvalidTarget, null, 0);
+            if (target.IsSelf) return (RankAssistStatus.SelfNotAllowed, null, target.AssistCount);
+
+            var pd = PlayerData.Instance;
+            var db = BalanceDatabase.Instance;
+            string petId = !string.IsNullOrEmpty(target.LeaderPetId) && db.PetMap.ContainsKey(target.LeaderPetId)
+                ? target.LeaderPetId
+                : (target.TeamIds != null && target.TeamIds.Count > 0 && db.PetMap.ContainsKey(target.TeamIds[0]) ? target.TeamIds[0] : "");
+            if (string.IsNullOrEmpty(petId)) return (RankAssistStatus.InvalidTarget, null, target.AssistCount);
+
+            int idx = target.TeamIds != null ? Math.Max(0, target.TeamIds.IndexOf(petId)) : 0;
+            int lv = (target.TeamLevels != null && idx < target.TeamLevels.Count && target.TeamLevels[idx] > 0) ? target.TeamLevels[idx] : 30;
+            int star = (target.TeamStars != null && idx < target.TeamStars.Count && target.TeamStars[idx] > 0) ? target.TeamStars[idx] : 2;
+
+            if (pd.FreeAssistsRemaining <= 0)
+            {
+                if (!unlockedViaAd)
+                {
+                    return (pd.AdAssistsRemaining > 0 ? RankAssistStatus.NeedAdUnlock : RankAssistStatus.NoQuotaLeft, null, target.AssistCount);
+                }
+                if (pd.AdAssistsRemaining <= 0)
+                {
+                    return (RankAssistStatus.NoQuotaLeft, null, target.AssistCount);
+                }
+            }
+
+            var spec = new Gameplay.AssistPetSpec
+            {
+                PetId = petId,
+                Level = lv,
+                Star = star,
+                OwnerName = string.IsNullOrEmpty(target.Name) ? "仙友" : target.Name,
+                OwnerId = target.UserId ?? "",
+            };
+
+            int updatedAssists = target.AssistCount + 1;
+            if (BackendService.Instance.Available && _auditMockBoards == null && !string.IsNullOrEmpty(target.UserId))
+            {
+                try
+                {
+                    await BackendService.Instance.EnsureTokenAsync();
+                    var res = await BackendService.Instance.AssistRankTargetAsync(target.UserId);
+                    if (res != null)
+                    {
+                        if (res.SelfBlocked) return (RankAssistStatus.SelfNotAllowed, null, target.AssistCount);
+                        if (res.LimitReached) return (RankAssistStatus.NoQuotaLeft, null, target.AssistCount);
+                        if (res.AssistCount > 0) updatedAssists = res.AssistCount;
+                        if (res.PetSnapshot != null && !string.IsNullOrEmpty(res.PetSnapshot.PetId) && db.PetMap.ContainsKey(res.PetSnapshot.PetId))
+                        {
+                            spec.PetId = res.PetSnapshot.PetId;
+                            spec.Level = Math.Max(1, res.PetSnapshot.Level);
+                            spec.Star = Math.Max(1, res.PetSnapshot.Star);
+                            if (!string.IsNullOrEmpty(res.PetSnapshot.OwnerName)) spec.OwnerName = res.PetSnapshot.OwnerName;
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning($"[Rank] 云端助战上报失败（按本地挂载生效）: {ex.Message}");
+                }
+            }
+
+            bool armedOk = pd.FreeAssistsRemaining > 0
+                ? pd.ArmFriendAssist(spec)
+                : pd.ConsumeAdAssistQuotaAndArm(spec);
+            if (!armedOk) return (RankAssistStatus.NoQuotaLeft, null, target.AssistCount);
+
+            target.AssistCount = updatedAssists;
+            foreach (var kv in _memBoards)
+            {
+                if (kv.Value?.Top == null) continue;
+                for (int i = 0; i < kv.Value.Top.Count; i++)
+                {
+                    if (kv.Value.Top[i] != null && kv.Value.Top[i].UserId == target.UserId)
+                        kv.Value.Top[i].AssistCount = updatedAssists;
+                }
+            }
+            return (RankAssistStatus.Ok, spec, updatedAssists);
         }
 
         /// <summary>点赞某位上榜灵师：校验防自赞 + 每日防重 + 每日 3 次发灵玉灵宠币 + 云端原子 +1。</summary>
@@ -582,9 +749,24 @@ namespace PetTower.Backend
             return power.ToString("N0");
         }
 
-        public static string FormatBoardScore(RankBoardKind board, BackendMultiRankRow row)
+        public static string FormatBoardScore(RankBoardKind board, BackendMultiRankRow row, RankScopeKind scope = RankScopeKind.Global)
         {
             if (row == null) return "—";
+            if (scope == RankScopeKind.Weekly)
+            {
+                int d = Math.Max(0, row.WeeklyDelta);
+                switch (board)
+                {
+                    case RankBoardKind.Stage:
+                        return d > 0 ? $"本周 +{d} 关" : "本周待冲刺";
+                    case RankBoardKind.Power:
+                        return d > 0 ? $"本周 +{FormatPower(d)}" : "本周待冲刺";
+                    case RankBoardKind.Codex:
+                        return d > 0 ? $"本周 +{d} 只" : "本周待冲刺";
+                    default:
+                        return d > 0 ? $"本周 +{d} 层" : "本周待冲刺";
+                }
+            }
             switch (board)
             {
                 case RankBoardKind.Stage:
@@ -601,9 +783,20 @@ namespace PetTower.Backend
             }
         }
 
-        public static string FormatShortPodiumScore(RankBoardKind board, BackendMultiRankRow row)
+        public static string FormatShortPodiumScore(RankBoardKind board, BackendMultiRankRow row, RankScopeKind scope = RankScopeKind.Global)
         {
             if (row == null) return "—";
+            if (scope == RankScopeKind.Weekly)
+            {
+                int d = Math.Max(0, row.WeeklyDelta);
+                switch (board)
+                {
+                    case RankBoardKind.Stage: return $"本周 +{d}关";
+                    case RankBoardKind.Power: return $"本周 +{FormatPower(d)}";
+                    case RankBoardKind.Codex: return $"本周 +{d}只";
+                    default: return $"本周 +{d}层";
+                }
+            }
             switch (board)
             {
                 case RankBoardKind.Stage:

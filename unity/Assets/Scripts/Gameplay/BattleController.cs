@@ -25,6 +25,8 @@ namespace PetTower.Gameplay
         public double CritDamage;
         public int ChargeMax;
         public int Charge;
+        public bool IsAssist;
+        public bool IsResonated;
     }
 
     public sealed class EnemyChargeState
@@ -181,6 +183,9 @@ namespace PetTower.Gameplay
         public BattleStatusStore Statuses { get; } = new BattleStatusStore();
         public TowerRunModifiers RunMods { get; }
         public SkinCombatMods SkinMods { get; }
+        public bool IsTowerSeason { get; }
+        public SeasonInfo ActiveSeason { get; }
+        public AssistPetSpec ActiveAssist { get; }
         public int RevengeStacks => _revengeStacks;
 
         private readonly BalanceDatabase _db;
@@ -188,6 +193,7 @@ namespace PetTower.Gameplay
         private readonly List<TeamMemberSpec> _memberSpecs = new List<TeamMemberSpec>();
         private readonly Func<double> _rng;
         private readonly int _teamAtkTotal;
+        private readonly long? _seasonNowMs;
         private int _revengeStacks;
         private bool _waveFirstHitPending = true;
 
@@ -200,33 +206,38 @@ namespace PetTower.Gameplay
             Func<string, (int level, int star)> levelStarOf = null,
             BalanceDatabase db = null,
             TowerRunModifiers runMods = null,
-            SkinCombatMods skinMods = null)
+            SkinCombatMods skinMods = null,
+            AssistPetSpec assistPet = null,
+            bool isTowerBattle = false,
+            long? nowMs = null)
         {
             _db = db ?? BalanceDatabase.Instance;
             Stage = _db.GetStage(stageId) ?? throw new ArgumentException($"未知关卡: {stageId}");
             _rng = rng ?? (() => SharedRand.NextDouble());
             RunMods = runMods ?? TowerRunModifiers.Empty();
             SkinMods = skinMods ?? SkinCombatMods.Empty();
+            ActiveAssist = assistPet != null && assistPet.IsValid(_db) ? assistPet : null;
+            IsTowerSeason = isTowerBattle;
+            _seasonNowMs = nowMs;
+            ActiveSeason = isTowerBattle ? SeasonService.GetCurrentSeason(nowMs) : null;
 
             NoviceMercy = _db.HasNoviceMercy(Stage.Id);
             GuardianSavesLeft = NoviceMercy ? _db.Root.Growth.NoviceMercy.GuardianSavesPerBattle : 0;
 
-            var ids = teamIds != null && teamIds.Count > 0 ? teamIds : _db.Root.Defaults.Team;
-            for (int i = 0; i < ids.Count; i++)
+            var effectiveMembers = CatchupLiveOpsService.BuildEffectiveBattleMembers(
+                teamIds, levelStarOf, ActiveAssist, isTowerBattle, _db);
+            for (int i = 0; i < effectiveMembers.Count; i++)
             {
-                var def = _db.GetPet(ids[i]);
-                if (def == null) continue;
-                var ls = levelStarOf != null
-                    ? levelStarOf(def.Id)
-                    : (_db.Root.Defaults.InitialPetLevel, _db.Root.Defaults.InitialPetStar);
-                _memberSpecs.Add(new TeamMemberSpec { Def = def, Level = ls.Item1, Star = ls.Item2 });
-                TeamElementSet.Add(def.Element);
+                var em = effectiveMembers[i];
+                _memberSpecs.Add(new TeamMemberSpec { Def = em.Def, Level = em.Level, Star = em.Star });
+                TeamElementSet.Add(em.Def.Element);
             }
 
             int atkSum = 0;
             for (int i = 0; i < _memberSpecs.Count; i++)
             {
                 var m = _memberSpecs[i];
+                var em = effectiveMembers[i];
                 var attribs = Formulas.ComputePetCombatAttribs(m.Def.Role, m.Def.Rarity, m.Star, m.Level, _db);
                 var skill = SkillEngine.SkillForPet(m.Def, m.Star, m.Level, _db);
                 int effCd = Math.Max(1, skill.Cd - RunMods.SkillCdReduce);
@@ -244,6 +255,8 @@ namespace PetTower.Gameplay
                     CritDamage = attribs.CritDamage + RunMods.CritDamageAdd,
                     ChargeMax = chargeMax,
                     Charge = Formulas.StartChargeFor(chargeMax, RunMods.FloorStartCdReduce, _db),
+                    IsAssist = em.IsAssist,
+                    IsResonated = em.IsResonated,
                 });
             }
             _teamAtkTotal = atkSum;
@@ -406,7 +419,9 @@ namespace PetTower.Gameplay
                 double bigMatchMult = _leaderTurnMods.BigMatchCount > 0 && g.Cells.Count >= _leaderTurnMods.BigMatchCount
                     ? _leaderTurnMods.BigMatchMult
                     : 1.0;
-                double elBuff = Statuses.ElementBuffMult(g.Orb) * RunMods.ElementMultOf(g.Orb);
+                double elBuff = Statuses.ElementBuffMult(g.Orb)
+                    * RunMods.ElementMultOf(g.Orb)
+                    * SeasonService.ElementDamageMultiplier(g.Orb, IsTowerSeason, _seasonNowMs);
                 bool thunderPending = verdict.TurnMult > 0
                     && RunMods.ThunderTrueDamagePct > 0.0
                     && g.Cells.Count >= TowerRunModifiers.BigMatchCount;

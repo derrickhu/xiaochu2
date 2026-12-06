@@ -1,23 +1,56 @@
-const { requireUser } = require('./auth');
 const { httpError } = require('./http');
-const {
-  getDb,
-  getCollection,
-  getRankCollection,
-  getMultiRankCollection,
-  getRankLikesCollection,
-} = require('./db');
+
+let _authMod = null;
+let _dbMod = null;
+function authMod() {
+  if (!_authMod) _authMod = require('./auth');
+  return _authMod;
+}
+function dbMod() {
+  if (!_dbMod) _dbMod = require('./db');
+  return _dbMod;
+}
+
+const _deps = {
+  requireUser: (...args) => authMod().requireUser(...args),
+  getDb: () => dbMod().getDb(),
+  getCollection: (p) => dbMod().getCollection(p),
+  getRankCollection: (p) => dbMod().getRankCollection(p),
+  getMultiRankCollection: (p) => dbMod().getMultiRankCollection(p),
+  getRankLikesCollection: (p) => dbMod().getRankLikesCollection(p),
+  now: () => Date.now(),
+};
+
+function _setDepsForTest(overrides = {}) {
+  Object.assign(_deps, overrides);
+}
+
+function _resetDepsForTest() {
+  _deps.requireUser = (...args) => authMod().requireUser(...args);
+  _deps.getDb = () => dbMod().getDb();
+  _deps.getCollection = (p) => dbMod().getCollection(p);
+  _deps.getRankCollection = (p) => dbMod().getRankCollection(p);
+  _deps.getMultiRankCollection = (p) => dbMod().getMultiRankCollection(p);
+  _deps.getRankLikesCollection = (p) => dbMod().getRankLikesCollection(p);
+  _deps.now = () => Date.now();
+}
 
 const NAME_MAX = 24;
 const AVATAR_MAX = 512;
 const LEGACY_LIST_MAX = 10;
 const MULTI_LIST_MAX = 50;
+const COHORT_BATCH_SIZE = 50;
+const COHORT_WINDOW_DAYS = 14;
+const WEEKLY_BRACKET_SIZE = 20;
+const MAX_DAILY_ASSISTS = 4;
 const MAX_TOWER_FLOOR = 9999;
 const MAX_STAGE_CLEARED = 500;
 const MAX_STAGE_STARS = 1500;
 const MAX_POWER = 99999999;
 const MAX_CODEX_COUNT = 200;
 const MAX_CODEX_STARS = 1000;
+const BJ_OFFSET_MS = 8 * 3600 * 1000;
+const DAY_MS = 24 * 3600 * 1000;
 
 function parseIntClamped(value, maxVal) {
   const n = Number(value);
@@ -34,12 +67,124 @@ function isDevAccount(userId) {
   return !id || id.startsWith('anon:');
 }
 
-function todayKey(now = Date.now()) {
-  const d = new Date(now + 8 * 3600 * 1000);
+function todayKey(now = _deps.now()) {
+  const d = new Date(now + BJ_OFFSET_MS);
   const y = d.getUTCFullYear();
   const m = String(d.getUTCMonth() + 1).padStart(2, '0');
   const day = String(d.getUTCDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
+}
+
+function currentWeekKey(now = _deps.now()) {
+  const d = new Date(now + BJ_OFFSET_MS);
+  const dayNum = d.getUTCDay() || 7;
+  const thursday = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 4 - dayNum));
+  const yearStart = new Date(Date.UTC(thursday.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil((((thursday - yearStart) / DAY_MS) + 1) / 7);
+  return `${thursday.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+}
+
+function weekEndsAtMs(now = _deps.now()) {
+  const d = new Date(now + BJ_OFFSET_MS);
+  const dayNum = d.getUTCDay() || 7;
+  const daysToNextMon = 8 - dayNum;
+  const nextMonBjUtc = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + daysToNextMon);
+  return nextMonBjUtc - BJ_OFFSET_MS;
+}
+
+function computeWeeklyTier(power) {
+  const p = Math.max(0, Number(power) || 0);
+  if (p < 3000) return 1;
+  if (p < 15000) return 2;
+  return 3;
+}
+
+function parseScope(raw) {
+  const s = String(raw || 'global').trim().toLowerCase();
+  if (s === 'cohort' || s === 'weekly' || s === 'global') return s;
+  return 'global';
+}
+
+function computeWeeklyState(prev, curr, weekKey, now) {
+  const sameWeek = !!(prev && prev.weekKey === weekKey && Number(prev.weeklyBracket) > 0);
+  let baseTower = 0;
+  let baseStageCleared = 0;
+  let baseStageScore = 0;
+  let basePower = 0;
+  let baseCodexCount = 0;
+  let baseCodexScore = 0;
+  let weeklyTier = computeWeeklyTier(curr.finalPower);
+  let weeklyBracket = 0;
+
+  if (sameWeek) {
+    baseTower = parseIntClamped(prev.weekBaseTower, MAX_TOWER_FLOOR);
+    baseStageCleared = parseIntClamped(prev.weekBaseStageCleared, MAX_STAGE_CLEARED);
+    baseStageScore = parseIntClamped(prev.weekBaseStageScore, MAX_STAGE_CLEARED * 1000 + MAX_STAGE_STARS);
+    basePower = parseIntClamped(prev.weekBasePower, MAX_POWER);
+    baseCodexCount = parseIntClamped(prev.weekBaseCodexCount, MAX_CODEX_COUNT);
+    baseCodexScore = parseIntClamped(prev.weekBaseCodexScore, MAX_CODEX_COUNT * 1000 + MAX_CODEX_STARS);
+    weeklyTier = Math.max(1, Math.min(3, Number(prev.weeklyTier) || computeWeeklyTier(basePower || curr.finalPower)));
+    weeklyBracket = Math.max(1, Number(prev.weeklyBracket) || 1);
+  } else if (prev) {
+    // 跨周首次上报：锁存上周历史最高水位作为本周基线，只比本周净增量
+    baseTower = parseIntClamped(prev.towerFloor, MAX_TOWER_FLOOR);
+    baseStageCleared = parseIntClamped(prev.stageCleared, MAX_STAGE_CLEARED);
+    baseStageScore = parseIntClamped(prev.stageScore, MAX_STAGE_CLEARED * 1000 + MAX_STAGE_STARS)
+      || (baseStageCleared * 1000 + parseIntClamped(prev.stageStars, MAX_STAGE_STARS));
+    basePower = parseIntClamped(prev.power, MAX_POWER);
+    baseCodexCount = parseIntClamped(prev.codexCount, MAX_CODEX_COUNT);
+    baseCodexScore = parseIntClamped(prev.codexScore, MAX_CODEX_COUNT * 1000 + MAX_CODEX_STARS)
+      || (baseCodexCount * 1000 + parseIntClamped(prev.codexStars, MAX_CODEX_STARS));
+    weeklyTier = computeWeeklyTier(basePower > 0 ? basePower : curr.finalPower);
+  }
+
+  const prevDeltaTower = sameWeek ? parseIntClamped(prev.weekDeltaTower, MAX_TOWER_FLOOR) : 0;
+  const prevDeltaStage = sameWeek ? parseIntClamped(prev.weekDeltaStage, MAX_STAGE_CLEARED * 1000 + MAX_STAGE_STARS) : 0;
+  const prevDeltaPower = sameWeek ? parseIntClamped(prev.weekDeltaPower, MAX_POWER) : 0;
+  const prevDeltaCodex = sameWeek ? parseIntClamped(prev.weekDeltaCodex, MAX_CODEX_COUNT * 1000 + MAX_CODEX_STARS) : 0;
+
+  const weekDeltaTower = Math.max(0, curr.finalTowerFloor - baseTower);
+  const weekDeltaStageCleared = Math.max(0, curr.finalStageCleared - baseStageCleared);
+  const weekDeltaStage = Math.max(0, curr.finalStageScore - baseStageScore);
+  const weekDeltaPower = Math.max(0, curr.finalPower - basePower);
+  const weekDeltaCodexCount = Math.max(0, curr.finalCodexCount - baseCodexCount);
+  const weekDeltaCodex = Math.max(0, curr.finalCodexScore - baseCodexScore);
+
+  const weekTowerAt = weekDeltaTower > prevDeltaTower
+    ? now
+    : ((sameWeek && Number(prev.weekTowerAt)) || (weekDeltaTower > 0 ? now : 0));
+  const weekStageAt = weekDeltaStage > prevDeltaStage
+    ? now
+    : ((sameWeek && Number(prev.weekStageAt)) || (weekDeltaStage > 0 ? now : 0));
+  const weekPowerAt = weekDeltaPower > prevDeltaPower
+    ? now
+    : ((sameWeek && Number(prev.weekPowerAt)) || (weekDeltaPower > 0 ? now : 0));
+  const weekCodexAt = weekDeltaCodex > prevDeltaCodex
+    ? now
+    : ((sameWeek && Number(prev.weekCodexAt)) || (weekDeltaCodex > 0 ? now : 0));
+
+  return {
+    needsNewBracket: !sameWeek,
+    weekKey,
+    weeklyTier,
+    weeklyBracket,
+    weekBaseTower: baseTower,
+    weekBaseStageCleared: baseStageCleared,
+    weekBaseStageScore: baseStageScore,
+    weekBasePower: basePower,
+    weekBaseCodexCount: baseCodexCount,
+    weekBaseCodexScore: baseCodexScore,
+    weekDeltaTower,
+    weekDeltaStageCleared,
+    weekDeltaStage,
+    weekDeltaPower,
+    weekDeltaCodexCount,
+    weekDeltaCodex,
+    weekTowerAt,
+    weekStageAt,
+    weekPowerAt,
+    weekCodexAt,
+  };
 }
 
 function isCollectionNotExistError(err) {
@@ -222,7 +367,7 @@ function extractRankMetricsFromPayload(payload) {
 // ════════════ 兼容旧版通天塔单榜（/rank/tower & /rank/tower/report） ════════════
 
 async function findRankDoc(userId, platform) {
-  const col = getRankCollection(platform);
+  const col = _deps.getRankCollection(platform);
   const existingRes = await col.where({ userId }).limit(1).get();
   const existing = existingRes && Array.isArray(existingRes.data) ? existingRes.data[0] : null;
   return { col, existing };
@@ -241,7 +386,7 @@ async function removeTowerRank(userId, platform) {
     if (!isCollectionNotExistError(err)) throw err;
   }
   try {
-    const mcol = getMultiRankCollection(platform);
+    const mcol = _deps.getMultiRankCollection(platform);
     const mres = await mcol.where({ userId }).limit(1).get();
     const mdoc = mres && Array.isArray(mres.data) ? mres.data[0] : null;
     if (mdoc && mdoc._id) {
@@ -261,7 +406,7 @@ async function upsertTowerRank(userId, platform, row) {
   if (!userId) return false;
   if (floor <= 0) return removeTowerRank(userId, platform);
   const { col, existing } = await findRankDoc(userId, platform);
-  const now = Date.now();
+  const now = _deps.now();
   const incomingName = sanitizeName(row && row.name);
   const prevName = existing && existing.name ? sanitizeName(existing.name) : '';
   const name = (!isDefaultName(incomingName) || isDefaultName(prevName))
@@ -297,7 +442,8 @@ async function upsertMultiRank(userId, platform, data, options = {}) {
     return { ok: true, skipped: 'dev_account' };
   }
 
-  const col = getMultiRankCollection(platform);
+  const col = _deps.getMultiRankCollection(platform);
+  const _ = _deps.getDb().command;
   let prev = null;
   try {
     prev = await findMultiDoc(col, userId);
@@ -308,7 +454,7 @@ async function upsertMultiRank(userId, platform, data, options = {}) {
     throw err;
   }
 
-  const now = Date.now();
+  const now = _deps.now();
   const inTowerFloor = parseIntClamped(data.towerFloor ?? data.floor, MAX_TOWER_FLOOR);
   const inStageCleared = parseIntClamped(data.stageCleared ?? data.cleared, MAX_STAGE_CLEARED);
   const inStageStars = parseIntClamped(data.stageStars ?? data.stars, MAX_STAGE_STARS);
@@ -380,6 +526,64 @@ async function upsertMultiRank(userId, platform, data, options = {}) {
     || (prev && sanitizePetId(prev.leaderPetId))
     || '';
 
+  // 1. 隐式 50 人新秀同期分组（老号与历史回填保持 cohortId = 0 不受打扰；新入榜真实玩家按 50 人自动成组且永久锁定）
+  let cohortId = prev ? Math.max(0, Number(prev.cohortId) || 0) : 0;
+  let joinedAt = prev ? Math.max(0, Number(prev.joinedAt) || 0) : 0;
+  if (!prev && !options.isBackfill) {
+    try {
+      const cohortCntRes = await col.where({ cohortId: _.gt(0) }).count();
+      const cohortPlayers = Math.max(0, Number(cohortCntRes && cohortCntRes.total) || 0);
+      cohortId = Math.floor(cohortPlayers / COHORT_BATCH_SIZE) + 1;
+    } catch (_) {
+      cohortId = 1;
+    }
+    joinedAt = now;
+  }
+
+  // 2. 本周 20 人战力分档微冲榜（仅比本周净增量，跨周自动滚存基线）
+  let weeklyFields = {};
+  if (!options.isBackfill) {
+    const wk = currentWeekKey(now);
+    const ws = computeWeeklyState(prev, {
+      finalTowerFloor,
+      finalStageCleared,
+      finalStageScore,
+      finalPower,
+      finalCodexCount,
+      finalCodexScore,
+    }, wk, now);
+    if (ws.needsNewBracket) {
+      try {
+        const tierCntRes = await col.where({ weekKey: wk, weeklyTier: ws.weeklyTier }).count();
+        const tierPlayers = Math.max(0, Number(tierCntRes && tierCntRes.total) || 0);
+        ws.weeklyBracket = Math.floor(tierPlayers / WEEKLY_BRACKET_SIZE) + 1;
+      } catch (_) {
+        ws.weeklyBracket = 1;
+      }
+    }
+    weeklyFields = {
+      weekKey: ws.weekKey,
+      weeklyTier: ws.weeklyTier,
+      weeklyBracket: ws.weeklyBracket,
+      weekBaseTower: ws.weekBaseTower,
+      weekBaseStageCleared: ws.weekBaseStageCleared,
+      weekBaseStageScore: ws.weekBaseStageScore,
+      weekBasePower: ws.weekBasePower,
+      weekBaseCodexCount: ws.weekBaseCodexCount,
+      weekBaseCodexScore: ws.weekBaseCodexScore,
+      weekDeltaTower: ws.weekDeltaTower,
+      weekDeltaStageCleared: ws.weekDeltaStageCleared,
+      weekDeltaStage: ws.weekDeltaStage,
+      weekDeltaPower: ws.weekDeltaPower,
+      weekDeltaCodexCount: ws.weekDeltaCodexCount,
+      weekDeltaCodex: ws.weekDeltaCodex,
+      weekTowerAt: ws.weekTowerAt,
+      weekStageAt: ws.weekStageAt,
+      weekPowerAt: ws.weekPowerAt,
+      weekCodexAt: ws.weekCodexAt,
+    };
+  }
+
   const doc = {
     userId,
     platform,
@@ -399,6 +603,10 @@ async function upsertMultiRank(userId, platform, data, options = {}) {
     teamLevels: finalTeamLevels,
     teamStars: finalTeamStars,
     likes: Math.max(0, Number(prev && prev.likes) || 0),
+    assistCount: Math.max(0, Number(prev && prev.assistCount) || 0),
+    cohortId,
+    joinedAt,
+    ...weeklyFields,
     towerAt,
     stageAt,
     powerAt,
@@ -416,6 +624,9 @@ async function upsertMultiRank(userId, platform, data, options = {}) {
         const again = await findMultiDoc(col, userId);
         if (again && again._id) {
           doc.likes = Math.max(doc.likes, Number(again.likes) || 0);
+          doc.assistCount = Math.max(doc.assistCount, Number(again.assistCount) || 0);
+          if (Number(again.cohortId) > 0) doc.cohortId = Number(again.cohortId);
+          if (Number(again.joinedAt) > 0) doc.joinedAt = Number(again.joinedAt);
           await col.doc(again._id).update(doc);
         }
       } else {
@@ -435,7 +646,17 @@ async function upsertMultiRank(userId, platform, data, options = {}) {
     } catch (_) { /* ignore legacy mirror failure */ }
   }
 
-  return { ok: true, towerFloor: finalTowerFloor, stageScore: finalStageScore, power: finalPower, codexScore: finalCodexScore };
+  return {
+    ok: true,
+    towerFloor: finalTowerFloor,
+    stageScore: finalStageScore,
+    power: finalPower,
+    codexScore: finalCodexScore,
+    cohortId: doc.cohortId,
+    weekKey: doc.weekKey || '',
+    weeklyTier: doc.weeklyTier || 0,
+    weeklyBracket: doc.weeklyBracket || 0,
+  };
 }
 
 async function upsertFromPayload(userId, platform, payload, profile) {
@@ -468,7 +689,23 @@ function boardSpec(board) {
   }
 }
 
-function toMultiEntry(doc, rank, userId) {
+function weeklyBoardSpec(board) {
+  switch (board) {
+    case 'stage':
+      return { deltaField: 'weekDeltaStage', displayField: 'weekDeltaStageCleared', timeField: 'weekStageAt' };
+    case 'power':
+      return { deltaField: 'weekDeltaPower', displayField: 'weekDeltaPower', timeField: 'weekPowerAt' };
+    case 'codex':
+      return { deltaField: 'weekDeltaCodex', displayField: 'weekDeltaCodexCount', timeField: 'weekCodexAt' };
+    default:
+      return { deltaField: 'weekDeltaTower', displayField: 'weekDeltaTower', timeField: 'weekTowerAt' };
+  }
+}
+
+function toMultiEntry(doc, rank, userId, board = 'tower', weekKey = '') {
+  const { displayField } = weeklyBoardSpec(board);
+  const inSameWeek = !!weekKey && doc.weekKey === weekKey;
+  const weeklyDelta = inSameWeek ? Math.max(0, Number(doc[displayField]) || 0) : 0;
   return {
     userId: String(doc.userId || ''),
     rank,
@@ -486,49 +723,190 @@ function toMultiEntry(doc, rank, userId) {
     teamLevels: sanitizeIntArray(doc.teamLevels, 5, 1, 200),
     teamStars: sanitizeIntArray(doc.teamStars, 5, 1, 10),
     likes: Math.max(0, Number(doc.likes) || 0),
+    assistCount: Math.max(0, Number(doc.assistCount) || 0),
+    cohortId: Math.max(0, Number(doc.cohortId) || 0),
+    weeklyDelta,
     isSelf: !!userId && doc.userId === userId,
   };
 }
 
-async function fetchLikedToday(fromUserId, platform, day) {
-  if (isDevAccount(fromUserId)) return [];
+async function fetchDailySocialState(fromUserId, platform, day) {
+  if (isDevAccount(fromUserId)) return { likedToday: [], assistedToday: [] };
   try {
-    const likesCol = getRankLikesCollection(platform);
+    const likesCol = _deps.getRankLikesCollection(platform);
     const res = await likesCol.where({ fromUserId, day }).limit(100).get();
     const rows = (res && Array.isArray(res.data)) ? res.data : [];
-    return rows.map((r) => String(r.targetUserId || '')).filter(Boolean);
+    const likedToday = [];
+    const assistedToday = [];
+    for (const r of rows) {
+      const tid = String((r && r.targetUserId) || '');
+      if (!tid) continue;
+      if (r.kind === 'assist') assistedToday.push(tid);
+      else likedToday.push(tid);
+    }
+    return { likedToday, assistedToday };
   } catch (err) {
     if (!isCollectionNotExistError(err)) {
-      console.warn('[rank] fetchLikedToday warn:', err && err.message ? err.message : err);
+      console.warn('[rank] fetchDailySocialState warn:', err && err.message ? err.message : err);
     }
-    return [];
+    return { likedToday: [], assistedToday: [] };
   }
 }
 
 async function handleMultiSubmit(req) {
-  const { userId, platform } = await requireUser(req);
+  const { userId, platform } = await _deps.requireUser(req);
   const body = req.body || {};
   return upsertMultiRank(userId, platform, body);
 }
 
+async function resolveLatestCohortId(col, _) {
+  try {
+    const res = await col.where({ cohortId: _.gt(0) }).orderBy('cohortId', 'desc').limit(1).get();
+    const row = res && Array.isArray(res.data) ? res.data[0] : null;
+    return Math.max(0, Number(row && row.cohortId) || 0);
+  } catch (_) {
+    return 0;
+  }
+}
+
+function computeCohortDaysLeft(joinedAt, now) {
+  const ts = Number(joinedAt) || 0;
+  if (ts <= 0) return COHORT_WINDOW_DAYS;
+  const elapsedDays = Math.floor(Math.max(0, now - ts) / DAY_MS);
+  return Math.max(0, COHORT_WINDOW_DAYS - elapsedDays);
+}
+
 async function handleMultiList(req) {
-  const { userId, platform } = await requireUser(req);
+  const { userId, platform } = await _deps.requireUser(req);
   const body = req.body || {};
   const board = parseBoard(body.board);
+  const scope = parseScope(body.scope);
   const limit = Math.min(MULTI_LIST_MAX, Math.max(1, Number(body.limit) || MULTI_LIST_MAX));
   const { scoreField, timeField } = boardSpec(board);
-  const day = todayKey();
+  const now = _deps.now();
+  const day = todayKey(now);
+  const weekKey = currentWeekKey(now);
+  const weekEnds = weekEndsAtMs(now);
 
   try {
-    const col = getMultiRankCollection(platform);
-    const _ = getDb().command;
-    const baseQuery = col.where({ [scoreField]: _.gt(0) });
+    const col = _deps.getMultiRankCollection(platform);
+    const _ = _deps.getDb().command;
 
-    const [topRes, meDoc, countRes, likedToday] = await Promise.all([
-      baseQuery.orderBy(scoreField, 'desc').orderBy(timeField, 'asc').limit(limit).get(),
+    const [meDoc, social] = await Promise.all([
       isDevAccount(userId) ? Promise.resolve(null) : findMultiDoc(col, userId),
+      fetchDailySocialState(userId, platform, day),
+    ]);
+
+    const myLikes = Math.max(0, Number(meDoc && meDoc.likes) || 0);
+    const myCohortId = Math.max(0, Number(meDoc && meDoc.cohortId) || 0);
+    const myCohortDaysLeft = myCohortId > 0 ? computeCohortDaysLeft(meDoc && meDoc.joinedAt, now) : COHORT_WINDOW_DAYS;
+    const myInWeek = !!(meDoc && meDoc.weekKey === weekKey && Number(meDoc.weeklyBracket) > 0);
+    const myWeeklyTier = myInWeek ? Math.max(1, Math.min(3, Number(meDoc.weeklyTier) || 1)) : computeWeeklyTier(meDoc && meDoc.power);
+    const myWeeklyBracket = myInWeek ? Math.max(1, Number(meDoc.weeklyBracket) || 1) : 1;
+
+    // ── 轨道 A：新秀同期榜（50 人动态分组，内存精确排序免疫复合索引依赖）──
+    if (scope === 'cohort') {
+      const isLegacyAccount = !!(meDoc && myCohortId === 0);
+      const targetCohortId = myCohortId > 0 ? myCohortId : await resolveLatestCohortId(col, _);
+      let rawRows = [];
+      if (targetCohortId > 0) {
+        const res = await col.where({ cohortId: targetCohortId }).limit(COHORT_BATCH_SIZE + 20).get();
+        rawRows = (res && Array.isArray(res.data)) ? res.data : [];
+      }
+      const qualified = rawRows.filter((r) => r && !isDevAccount(r.userId) && (Number(r[scoreField]) || 0) > 0);
+      qualified.sort((a, b) => {
+        const ds = (Number(b[scoreField]) || 0) - (Number(a[scoreField]) || 0);
+        if (ds !== 0) return ds;
+        return (Number(a[timeField]) || 0) - (Number(b[timeField]) || 0);
+      });
+      const top = qualified.slice(0, limit).map((r, i) => toMultiEntry(r, i + 1, userId, board, weekKey));
+      let rank = 0;
+      let self = null;
+      if (meDoc && myCohortId > 0 && targetCohortId === myCohortId) {
+        const idx = qualified.findIndex((r) => r.userId === userId);
+        if (idx >= 0) {
+          rank = idx + 1;
+          self = toMultiEntry(qualified[idx], rank, userId, board, weekKey);
+        } else {
+          self = toMultiEntry(meDoc, 0, userId, board, weekKey);
+        }
+      } else if (meDoc) {
+        self = toMultiEntry(meDoc, 0, userId, board, weekKey);
+      }
+
+      return {
+        board,
+        scope,
+        top,
+        self,
+        rank,
+        total: qualified.length,
+        myLikes,
+        likedToday: social.likedToday,
+        assistedToday: social.assistedToday,
+        cohortId: targetCohortId,
+        cohortDaysLeft: myCohortDaysLeft,
+        isLegacyAccount,
+        weekKey,
+        weeklyTier: myWeeklyTier,
+        weeklyBracket: myWeeklyBracket,
+        weekEndsAtMs: weekEnds,
+      };
+    }
+
+    // ── 轨道 B：本周 20 人战力分档微冲榜（仅比本周净增量，人人都有争冠机会）──
+    if (scope === 'weekly') {
+      const { deltaField, timeField: wTimeField } = weeklyBoardSpec(board);
+      const res = await col
+        .where({ weekKey, weeklyTier: myWeeklyTier, weeklyBracket: myWeeklyBracket })
+        .limit(WEEKLY_BRACKET_SIZE * 2)
+        .get();
+      const rawRows = (res && Array.isArray(res.data)) ? res.data : [];
+      const members = rawRows.filter((r) => r && !isDevAccount(r.userId));
+      members.sort((a, b) => {
+        const dd = (Number(b[deltaField]) || 0) - (Number(a[deltaField]) || 0);
+        if (dd !== 0) return dd;
+        const atA = Number(a[wTimeField]) || Number.MAX_SAFE_INTEGER;
+        const atB = Number(b[wTimeField]) || Number.MAX_SAFE_INTEGER;
+        if (atA !== atB) return atA - atB;
+        return (Number(b[scoreField]) || 0) - (Number(a[scoreField]) || 0);
+      });
+      const top = members.slice(0, Math.min(limit, WEEKLY_BRACKET_SIZE)).map((r, i) => toMultiEntry(r, i + 1, userId, board, weekKey));
+      let rank = 0;
+      let self = null;
+      const myIdx = members.findIndex((r) => r.userId === userId);
+      if (myIdx >= 0) {
+        rank = myIdx + 1;
+        self = toMultiEntry(members[myIdx], rank, userId, board, weekKey);
+      } else if (meDoc) {
+        self = toMultiEntry(meDoc, 0, userId, board, weekKey);
+      }
+
+      return {
+        board,
+        scope,
+        top,
+        self,
+        rank,
+        total: members.length,
+        myLikes,
+        likedToday: social.likedToday,
+        assistedToday: social.assistedToday,
+        cohortId: myCohortId,
+        cohortDaysLeft: myCohortDaysLeft,
+        isLegacyAccount: !!(meDoc && myCohortId === 0),
+        weekKey,
+        weeklyTier: myWeeklyTier,
+        weeklyBracket: myWeeklyBracket,
+        weekEndsAtMs: weekEnds,
+      };
+    }
+
+    // ── 轨道 C：全服荣耀殿堂（默认，100% 向下兼容旧版客户端）──
+    const baseQuery = col.where({ [scoreField]: _.gt(0) });
+    const [topRes, countRes] = await Promise.all([
+      baseQuery.orderBy(scoreField, 'desc').orderBy(timeField, 'asc').limit(limit).get(),
       baseQuery.count(),
-      fetchLikedToday(userId, platform, day),
     ]);
 
     const rawRows = (topRes && Array.isArray(topRes.data)) ? topRes.data : [];
@@ -536,12 +914,11 @@ async function handleMultiList(req) {
     for (const r of rawRows) {
       if (!r || isDevAccount(r.userId)) continue;
       if ((Number(r[scoreField]) || 0) <= 0) continue;
-      top.push(toMultiEntry(r, top.length + 1, userId));
+      top.push(toMultiEntry(r, top.length + 1, userId, board, weekKey));
     }
 
     let rank = 0;
     let self = null;
-    const myLikes = Math.max(0, Number(meDoc && meDoc.likes) || 0);
     if (meDoc) {
       const myScore = Number(meDoc[scoreField]) || 0;
       if (myScore > 0) {
@@ -556,41 +933,67 @@ async function handleMultiList(req) {
             col.where({ [scoreField]: myScore, [timeField]: _.lt(myTime) }).count(),
           ]);
           rank = ((higher && higher.total) || 0) + ((earlier && earlier.total) || 0) + 1;
-          self = toMultiEntry(meDoc, rank, userId);
+          self = toMultiEntry(meDoc, rank, userId, board, weekKey);
         }
       } else {
-        self = toMultiEntry(meDoc, 0, userId);
+        self = toMultiEntry(meDoc, 0, userId, board, weekKey);
       }
     }
 
     return {
       board,
+      scope,
       top,
       self,
       rank,
       total: Math.max(top.length, (countRes && countRes.total) || 0),
       myLikes,
-      likedToday,
+      likedToday: social.likedToday,
+      assistedToday: social.assistedToday,
+      cohortId: myCohortId,
+      cohortDaysLeft: myCohortDaysLeft,
+      isLegacyAccount: !!(meDoc && myCohortId === 0),
+      weekKey,
+      weeklyTier: myWeeklyTier,
+      weeklyBracket: myWeeklyBracket,
+      weekEndsAtMs: weekEnds,
     };
   } catch (err) {
     if (isCollectionNotExistError(err)) {
-      return { board, top: [], self: null, rank: 0, total: 0, myLikes: 0, likedToday: [] };
+      return {
+        board,
+        scope,
+        top: [],
+        self: null,
+        rank: 0,
+        total: 0,
+        myLikes: 0,
+        likedToday: [],
+        assistedToday: [],
+        cohortId: 0,
+        cohortDaysLeft: COHORT_WINDOW_DAYS,
+        isLegacyAccount: false,
+        weekKey,
+        weeklyTier: 1,
+        weeklyBracket: 1,
+        weekEndsAtMs: weekEnds,
+      };
     }
     throw err;
   }
 }
 
 async function handleRankLike(req) {
-  const { userId, platform } = await requireUser(req);
+  const { userId, platform } = await _deps.requireUser(req);
   const body = req.body || {};
   const targetId = String(body.targetId || '').trim().slice(0, 96);
   if (!targetId) return { ok: true, likes: 0, alreadyLiked: false };
   if (targetId === userId) return { ok: true, likes: 0, selfBlocked: true, alreadyLiked: false };
   if (isDevAccount(userId)) return { ok: true, likes: 0, skipped: 'dev_account', alreadyLiked: false };
 
-  const col = getMultiRankCollection(platform);
-  const likesCol = getRankLikesCollection(platform);
-  const _ = getDb().command;
+  const col = _deps.getMultiRankCollection(platform);
+  const likesCol = _deps.getRankLikesCollection(platform);
+  const _ = _deps.getDb().command;
 
   const row = await findMultiDoc(col, targetId);
   if (!row || !row._id) return { ok: true, likes: 0, alreadyLiked: false };
@@ -599,9 +1002,10 @@ async function handleRankLike(req) {
   const day = todayKey();
   const existed = await likesCol
     .where({ fromUserId: userId, day, targetUserId: targetId })
-    .limit(1)
+    .limit(10)
     .get();
-  if (existed && Array.isArray(existed.data) && existed.data.length > 0) {
+  const existedRows = (existed && Array.isArray(existed.data)) ? existed.data : [];
+  if (existedRows.some((r) => !r.kind || r.kind === 'like')) {
     return { ok: true, likes: currentLikes, alreadyLiked: true };
   }
 
@@ -610,7 +1014,8 @@ async function handleRankLike(req) {
       fromUserId: userId,
       targetUserId: targetId,
       day,
-      createdAt: Date.now(),
+      kind: 'like',
+      createdAt: _deps.now(),
     });
   } catch (err) {
     if (isDupError(err)) {
@@ -623,10 +1028,89 @@ async function handleRankLike(req) {
   return { ok: true, likes: currentLikes + 1, alreadyLiked: false };
 }
 
+/** 仙友助战：借用榜上大佬王牌灵宠并原子累计对方助战人气值（复用 rankLikes 集合 kind='assist'，零缺集合风险）。 */
+async function handleRankAssist(req) {
+  const { userId, platform } = await _deps.requireUser(req);
+  const body = req.body || {};
+  const targetId = String(body.targetId || '').trim().slice(0, 96);
+  if (!targetId) return { ok: false, error: 'missing_target', remainingToday: MAX_DAILY_ASSISTS };
+  if (targetId === userId) return { ok: false, selfBlocked: true, remainingToday: MAX_DAILY_ASSISTS };
+  if (isDevAccount(userId)) return { ok: true, skipped: 'dev_account', assistCount: 0, remainingToday: MAX_DAILY_ASSISTS };
+
+  const col = _deps.getMultiRankCollection(platform);
+  const likesCol = _deps.getRankLikesCollection(platform);
+  const _ = _deps.getDb().command;
+  const now = _deps.now();
+  const day = todayKey(now);
+
+  const row = await findMultiDoc(col, targetId);
+  if (!row || !row._id) return { ok: false, notFound: true, remainingToday: MAX_DAILY_ASSISTS };
+
+  let usedToday = 0;
+  try {
+    const usedRes = await likesCol.where({ fromUserId: userId, day, kind: 'assist' }).limit(20).get();
+    usedToday = (usedRes && Array.isArray(usedRes.data)) ? usedRes.data.length : 0;
+  } catch (err) {
+    if (!isCollectionNotExistError(err)) throw err;
+  }
+
+  if (usedToday >= MAX_DAILY_ASSISTS) {
+    return {
+      ok: false,
+      limitReached: true,
+      usedToday,
+      maxDaily: MAX_DAILY_ASSISTS,
+      remainingToday: 0,
+    };
+  }
+
+  const teamIds = sanitizeTeamIds(row.teamIds);
+  const teamLevels = sanitizeIntArray(row.teamLevels, 5, 1, 200);
+  const teamStars = sanitizeIntArray(row.teamStars, 5, 1, 10);
+  const petId = sanitizePetId(row.leaderPetId) || teamIds[0] || '';
+  if (!petId) {
+    return { ok: false, noPet: true, remainingToday: Math.max(0, MAX_DAILY_ASSISTS - usedToday) };
+  }
+  const petIdx = Math.max(0, teamIds.indexOf(petId));
+  const petLevel = teamLevels[petIdx] || teamLevels[0] || 1;
+  const petStar = teamStars[petIdx] || teamStars[0] || 1;
+
+  try {
+    await likesCol.add({
+      fromUserId: userId,
+      targetUserId: targetId,
+      day,
+      kind: 'assist',
+      petId,
+      createdAt: now,
+    });
+  } catch (err) {
+    if (!isCollectionNotExistError(err)) throw err;
+  }
+
+  const currentAssists = Math.max(0, Number(row.assistCount) || 0);
+  await col.doc(row._id).update({ assistCount: _.inc(1) });
+
+  return {
+    ok: true,
+    assistCount: currentAssists + 1,
+    usedToday: usedToday + 1,
+    maxDaily: MAX_DAILY_ASSISTS,
+    remainingToday: Math.max(0, MAX_DAILY_ASSISTS - usedToday - 1),
+    petSnapshot: {
+      petId,
+      level: petLevel,
+      star: petStar,
+      ownerId: targetId,
+      ownerName: sanitizeName(row.name) || fallbackName(targetId),
+    },
+  };
+}
+
 // ════════════ 历史老接口保留（0 破坏性兼容旧客户端） ════════════
 
 async function handleReport(req) {
-  const { userId, platform } = await requireUser(req);
+  const { userId, platform } = await _deps.requireUser(req);
   const body = req.body || {};
   const floor = parseFloor(body.floor);
   await upsertTowerRank(userId, platform, {
@@ -661,16 +1145,16 @@ async function resolveSelfRow(col, userId) {
   const doc = selfRes && Array.isArray(selfRes.data) ? selfRes.data[0] : null;
   const floor = parseFloor(doc && doc.floor);
   if (!doc || floor <= 0) return null;
-  const aheadRes = await col.where({ floor: getDb().command.gt(floor) }).count();
+  const aheadRes = await col.where({ floor: _deps.getDb().command.gt(floor) }).count();
   const ahead = Number(aheadRes && aheadRes.total) || 0;
   return toRankRow(doc, ahead + 1, userId);
 }
 
 async function handleList(req) {
-  const { userId, platform } = await requireUser(req);
+  const { userId, platform } = await _deps.requireUser(req);
   const limit = Math.min(LEGACY_LIST_MAX, Math.max(1, Number((req.body || {}).limit) || LEGACY_LIST_MAX));
   try {
-    const col = getRankCollection(platform);
+    const col = _deps.getRankCollection(platform);
     const res = await col.orderBy('floor', 'desc').limit(limit).get();
     const items = ((res && res.data) || [])
       .map((doc, i) => toRankRow(doc, i + 1, userId))
@@ -693,14 +1177,14 @@ async function handleBackfill(req) {
   const platform = String(body.platform || 'wx');
   const offset = Math.max(0, Number(body.offset) || 0);
   const limit = Math.min(200, Math.max(20, Number(body.limit) || 120));
-  const col = getCollection(platform);
+  const col = _deps.getCollection(platform);
   const res = await col.skip(offset).limit(limit).get();
   const docs = (res && res.data) || [];
 
   // 同时加载旧通天塔榜中的玩家真实头像昵称，确保历史老玩家回填不丢名片！
   const legacyProfiles = new Map();
   try {
-    const oldRes = await getRankCollection(platform).limit(500).get();
+    const oldRes = await _deps.getRankCollection(platform).limit(500).get();
     for (const r of ((oldRes && oldRes.data) || [])) {
       if (r && r.userId) legacyProfiles.set(r.userId, r);
     }
@@ -726,7 +1210,7 @@ async function handleBackfill(req) {
       ...metrics,
       name: legacy && legacy.name,
       avatarUrl: legacy && legacy.avatarUrl,
-    }, { skipLegacyMirror: true });
+    }, { skipLegacyMirror: true, isBackfill: true });
     wrote += 1;
   }
 
@@ -742,6 +1226,16 @@ async function handleBackfill(req) {
 }
 
 module.exports = {
+  COHORT_BATCH_SIZE,
+  COHORT_WINDOW_DAYS,
+  WEEKLY_BRACKET_SIZE,
+  MAX_DAILY_ASSISTS,
+  todayKey,
+  currentWeekKey,
+  weekEndsAtMs,
+  computeWeeklyTier,
+  computeWeeklyState,
+  parseScope,
   extractTowerFloor,
   extractRankMetricsFromPayload,
   upsertTowerRank,
@@ -753,5 +1247,8 @@ module.exports = {
   handleMultiSubmit,
   handleMultiList,
   handleRankLike,
+  handleRankAssist,
   handleBackfill,
+  _setDepsForTest,
+  _resetDepsForTest,
 };

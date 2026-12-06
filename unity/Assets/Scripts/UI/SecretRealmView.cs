@@ -83,7 +83,7 @@ namespace PetTower.UI
             var realm = sr.Realms[_selectedRealmIdx];
             bool openToday = SecretRealmService.IsOpenToday(realm);
             int runsLeft = pd.RealmRunsLeft;
-            int dailyCap = sr.Config?.DailyRuns ?? 3;
+            int dailyCap = pd.EffectiveDailyRealmCap;
             float topSafe = PortraitViewport.TopSafeInsetDesign;
 
             int openCount = 0;

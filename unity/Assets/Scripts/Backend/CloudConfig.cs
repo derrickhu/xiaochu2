@@ -25,6 +25,7 @@ namespace PetTower.Backend
         public const string RankListPath = BackendPathPrefix + "/rank/list";
         public const string RankSubmitPath = BackendPathPrefix + "/rank/submit";
         public const string RankLikePath = BackendPathPrefix + "/rank/like";
+        public const string RankAssistPath = BackendPathPrefix + "/rank/assist";
         public const string GameClubSessionPath = BackendPathPrefix + "/gameclub/session";
         public const string GameClubSyncPath = BackendPathPrefix + "/gameclub/sync";
         public const string HealthPath = BackendPathPrefix + "/health";
@@ -60,7 +61,11 @@ namespace PetTower.Backend
         public static string PendingForceWipeKey => PlatformService.ScopedStorageKey("pending_force_wipe");
         public static string RankListCacheKey => PlatformService.ScopedStorageKey("rank_list");
         public static string RankSnapKey => PlatformService.ScopedStorageKey("rank_snap");
-        public static string RankBoardCacheKey(string board) => PlatformService.ScopedStorageKey($"rank_board_{board}");
+        public static string RankBoardCacheKey(string board, string scope = "global")
+        {
+            string s = string.IsNullOrEmpty(scope) || scope == "global" ? "" : $"_{scope}";
+            return PlatformService.ScopedStorageKey($"rank_board_{board}{s}");
+        }
         public static string ManageIdentityKey => PlatformService.ScopedStorageKey("manage_identity");
 
         public static readonly string[] DevLegacySaveKeys = { "xiaochu2_save_v2", "xiaochu2_save_v1" };

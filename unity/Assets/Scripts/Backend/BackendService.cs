@@ -90,18 +90,52 @@ namespace PetTower.Backend
         [JsonProperty("teamLevels")] public List<int> TeamLevels = new List<int>();
         [JsonProperty("teamStars")] public List<int> TeamStars = new List<int>();
         [JsonProperty("likes")] public int Likes;
+        [JsonProperty("assistCount")] public int AssistCount;
+        [JsonProperty("cohortId")] public int CohortId;
+        [JsonProperty("weeklyDelta")] public int WeeklyDelta;
         [JsonProperty("isSelf")] public bool IsSelf;
     }
 
     public sealed class BackendMultiRankListResult
     {
         [JsonProperty("board")] public string Board = "tower";
+        [JsonProperty("scope")] public string Scope = "global";
         [JsonProperty("top")] public List<BackendMultiRankRow> Top = new List<BackendMultiRankRow>();
         [JsonProperty("self")] public BackendMultiRankRow Self;
         [JsonProperty("rank")] public int Rank;
         [JsonProperty("total")] public int Total;
         [JsonProperty("myLikes")] public int MyLikes;
         [JsonProperty("likedToday")] public List<string> LikedToday = new List<string>();
+        [JsonProperty("assistedToday")] public List<string> AssistedToday = new List<string>();
+        [JsonProperty("cohortId")] public int CohortId;
+        [JsonProperty("cohortDaysLeft")] public int CohortDaysLeft;
+        [JsonProperty("isLegacyAccount")] public bool IsLegacyAccount;
+        [JsonProperty("weekKey")] public string WeekKey = "";
+        [JsonProperty("weeklyTier")] public int WeeklyTier;
+        [JsonProperty("weeklyBracket")] public int WeeklyBracket;
+        [JsonProperty("weekEndsAtMs")] public long WeekEndsAtMs;
+    }
+
+    public sealed class BackendAssistPetSnapshot
+    {
+        [JsonProperty("petId")] public string PetId = "";
+        [JsonProperty("level")] public int Level = 1;
+        [JsonProperty("star")] public int Star = 1;
+        [JsonProperty("ownerId")] public string OwnerId = "";
+        [JsonProperty("ownerName")] public string OwnerName = "";
+    }
+
+    public sealed class BackendRankAssistResult
+    {
+        [JsonProperty("ok")] public bool Ok;
+        [JsonProperty("assistCount")] public int AssistCount;
+        [JsonProperty("usedToday")] public int UsedToday;
+        [JsonProperty("maxDaily")] public int MaxDaily;
+        [JsonProperty("remainingToday")] public int RemainingToday;
+        [JsonProperty("selfBlocked")] public bool SelfBlocked;
+        [JsonProperty("limitReached")] public bool LimitReached;
+        [JsonProperty("skipped")] public string Skipped = "";
+        [JsonProperty("petSnapshot")] public BackendAssistPetSnapshot PetSnapshot;
     }
 
     public sealed class BackendRankLikeResult
@@ -312,13 +346,14 @@ namespace PetTower.Backend
                 });
         }
 
-        public Task<BackendMultiRankListResult> ListMultiRankAsync(string board, int limit = 50)
+        public Task<BackendMultiRankListResult> ListMultiRankAsync(string board, int limit = 50, string scope = "global")
         {
             return CallWithAuthAsync<BackendMultiRankListResult>(
                 CloudConfig.RankListPath,
                 new JObject
                 {
                     ["board"] = string.IsNullOrEmpty(board) ? "tower" : board,
+                    ["scope"] = string.IsNullOrEmpty(scope) ? "global" : scope,
                     ["limit"] = Math.Max(1, Math.Min(50, limit)),
                 });
         }
@@ -332,6 +367,13 @@ namespace PetTower.Backend
         {
             return CallWithAuthAsync<BackendRankLikeResult>(
                 CloudConfig.RankLikePath,
+                new JObject { ["targetId"] = targetUserId ?? "" });
+        }
+
+        public Task<BackendRankAssistResult> AssistRankTargetAsync(string targetUserId)
+        {
+            return CallWithAuthAsync<BackendRankAssistResult>(
+                CloudConfig.RankAssistPath,
                 new JObject { ["targetId"] = targetUserId ?? "" });
         }
 

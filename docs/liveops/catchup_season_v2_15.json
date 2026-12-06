@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 1,
+  "configId": "xiaochu2-catchup-season-2026-v2.15",
+  "timezone": "+08:00",
+  "killSwitch": false,
+  "catchup": {
+    "maxAccountAgeDays": 14,
+    "graduateNormalStages": 48,
+    "rewardBonusMult": 1.6,
+    "staminaRegenTimeScale": 0.8,
+    "bonusDailyRealmRuns": 1,
+    "graduationReward": {
+      "lingyu": 200,
+      "tickets": 3,
+      "coins": 5000
+    }
+  },
+  "leaderboard": {
+    "cohortBatchSize": 50,
+    "weeklyBracketSize": 20,
+    "weeklyTierThresholds": [3000, 15000],
+    "defaultScopeForNewbie": "cohort",
+    "defaultScopeForVeteran": "weekly"
+  },
+  "friendAssist": {
+    "dailyFreeLimit": 2,
+    "dailyAdLimit": 2,
+    "adPlacementId": "assist_extra_borrow"
+  },
+  "seasonTower": {
+    "cycleDays": 14,
+    "resonanceMinLevel": 30,
+    "resonanceMinStar": 2,
+    "boostedElementDmgBonus": 0.15
+  },
+  "events": [
+    {
+      "id": "evt_newbie_catchup_7d_v215",
+      "type": "newbie_7d",
+      "exclusiveGroup": "catchup_newbie_goals",
+      "minClientVersion": "2.15.0",
+      "startAt": "2026-12-01T00:00:00+08:00",
+      "endAt": "2027-12-31T23:59:59+08:00",
+      "claimEndAt": "2028-01-03T23:59:59+08:00",
+      "rewards": [
+        { "itemId": "lingyu", "qty": 830 },
+        { "itemId": "tickets", "qty": 8 },
+        { "itemId": "universal_shards", "qty": 23 },
+        { "itemId": "coins", "qty": 8500 },
+        { "itemId": "exp", "qty": 5800 }
+      ]
+    },
+    {
+      "id": "evt_weekly_bracket_sprint_v215",
+      "type": "weekend_rush",
+      "exclusiveGroup": "weekly_rank_sprint",
+      "minClientVersion": "2.15.0",
+      "startAt": "2026-12-01T00:00:00+08:00",
+      "endAt": "2027-12-31T23:59:59+08:00",
+      "claimEndAt": "2028-01-03T23:59:59+08:00",
+      "rewards": [
+        { "itemId": "lingyu", "qty": 120 },
+        { "itemId": "tickets", "qty": 2 },
+        { "itemId": "coins", "qty": 3000 }
+      ]
+    },
+    {
+      "id": "evt_season_tower_resonance_v215",
+      "type": "battle_pass_iaa",
+      "exclusiveGroup": "season_tower_cycle",
+      "minClientVersion": "2.15.0",
+      "startAt": "2026-12-01T00:00:00+08:00",
+      "endAt": "2027-12-31T23:59:59+08:00",
+      "claimEndAt": "2028-01-03T23:59:59+08:00",
+      "rewards": [
+        { "itemId": "lingyu", "qty": 200 },
+        { "itemId": "universal_shards", "qty": 15 }
+      ]
+    }
+  ]
+}

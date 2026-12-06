@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using PetTower.Backend;
 using PetTower.Core;
 using PetTower.Data;
+using PetTower.Gameplay;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -63,6 +64,7 @@ namespace PetTower.UI
             public RankHallAnimator Anim;
             public RectTransform HeaderSlot;
             public RectTransform StageSlot;
+            public RectTransform ScopeSlot;
             public RectTransform StatusSlot;
             public RectTransform ListViewport;
             public RectTransform ListContent;
@@ -77,18 +79,25 @@ namespace PetTower.UI
         }
 
         private const float TabBarBaseH = 148f;
+        private const float ScopeBarH = 58f;
         private const float StatusBarH = 64f;
         private const float MeRowH = 146f;
         private const float ListRowH = 138f;
         private const float ListGap = 12f;
 
         private static RankBoardKind _activeBoard = RankBoardKind.Tower;
+        private static RankScopeKind _activeScope = RankScopeKind.Global;
         private static float _savedScrollY;
         private static ViewCtx _ctx;
 
         private static bool Alive => _ctx != null && _ctx.Root != null;
 
-        public static void Open(RectTransform hostRoot, IAppRouter router, Action onClose, RankBoardKind? initialBoard = null)
+        public static void Open(
+            RectTransform hostRoot,
+            IAppRouter router,
+            Action onClose,
+            RankBoardKind? initialBoard = null,
+            RankScopeKind? initialScope = null)
         {
             if (initialBoard.HasValue)
             {
@@ -99,6 +108,17 @@ namespace PetTower.UI
             {
                 // 若玩家尚未登塔但已开始推主线，智能默认落到「主线榜」让玩家第一眼即见自己排名与追赶目标！
                 _activeBoard = RankBoardKind.Stage;
+            }
+
+            if (initialScope.HasValue)
+            {
+                if (initialScope.Value != _activeScope) _savedScrollY = 0f;
+                _activeScope = initialScope.Value;
+            }
+            else
+            {
+                // 新秀期默认先看「新秀同期榜」（同批进服公平起跑），老玩家保留当前或全服视角
+                _activeScope = PlayerData.Instance.IsCatchupActive ? RankScopeKind.Cohort : RankScopeKind.Global;
             }
 
             UiKit.ClearChildren(hostRoot);
@@ -160,12 +180,15 @@ namespace PetTower.UI
             wellRt.offsetMin = new Vector2(22f, wellBot);
             wellRt.offsetMax = new Vector2(-22f, -wellTop);
 
-            // 6. 槽顶交互状态条（每日点赞领奖进度 + 定位我 + 刷新，全部 ≥56px 触控）
+            // 6. 槽顶三轨赛道切换器（新秀同期 / 本周冲榜 / 全服殿堂）+ 状态条（全部 ≥56px 触控）
+            var scopeSlot = UiKit.CreateRect("ScopeSwitcherSlot", root);
+            UiKit.AnchorTop(scopeSlot, wellTop + 10f, 1004f, ScopeBarH);
+
             var statusSlot = UiKit.CreateRect("StatusBarSlot", root);
-            UiKit.AnchorTop(statusSlot, wellTop + 12f, 1004f, StatusBarH);
+            UiKit.AnchorTop(statusSlot, wellTop + 10f + ScopeBarH + 8f, 1004f, StatusBarH);
 
             // 7. 第 4~50 名弹性滚动榜卡视口
-            float listTop = wellTop + 12f + StatusBarH + 10f;
+            float listTop = wellTop + 10f + ScopeBarH + 8f + StatusBarH + 10f;
             float listBot = wellBot + MeRowH + 22f;
             var viewport = UiKit.CreateRect("RankScrollViewport", root);
             viewport.anchorMin = Vector2.zero;
@@ -213,6 +236,7 @@ namespace PetTower.UI
                 Anim = anim,
                 HeaderSlot = headerSlot,
                 StageSlot = stageSlot,
+                ScopeSlot = scopeSlot,
                 StatusSlot = statusSlot,
                 ListViewport = viewport,
                 ListContent = content,
@@ -224,7 +248,17 @@ namespace PetTower.UI
             };
 
             RenderHeader();
+            RenderScopeSwitcher();
             RenderBottomDock();
+            LoadBoard(forceRefresh: false, showRefreshToast: false);
+        }
+
+        public static void OpenAuditScope(RankScopeKind scope)
+        {
+            if (!Alive) return;
+            _activeScope = scope;
+            _savedScrollY = 0f;
+            RenderScopeSwitcher();
             LoadBoard(forceRefresh: false, showRefreshToast: false);
         }
 
@@ -265,6 +299,39 @@ namespace PetTower.UI
             var titleTxt = UiKit.CreateText("BoardTitle", _ctx.HeaderSlot, RankCloudService.BoardTitle(_activeBoard), 40, UiTheme.PlaqueGoldText, TextAnchor.MiddleCenter, true, false);
             UiKit.AnchorCenter((RectTransform)titleTxt.transform, 0f, 6f, 360f, 58f);
             UiKit.AddOutline(titleTxt, UiTheme.Hex(0x09161C, 0.96f), 2.8f);
+        }
+
+        private static void RenderScopeSwitcher()
+        {
+            if (!Alive || _ctx.ScopeSlot == null) return;
+            var slot = _ctx.ScopeSlot;
+            UiKit.ClearChildren(slot);
+
+            RankScopeKind[] scopes = { RankScopeKind.Cohort, RankScopeKind.Weekly, RankScopeKind.Global };
+            const float btnW = 324f;
+            const float gap = 16f;
+            float totalW = scopes.Length * btnW + (scopes.Length - 1) * gap;
+            float startX = -totalW * 0.5f + btnW * 0.5f;
+
+            for (int i = 0; i < scopes.Length; i++)
+            {
+                var sc = scopes[i];
+                bool on = sc == _activeScope;
+                var btn = UiKit.CreateButton($"ScopeTab_{RankCloudService.ScopeKey(sc)}", slot,
+                    RankCloudService.ScopeTabLabel(sc),
+                    on ? UiTheme.Gold : UiTheme.Hex(0x16323C),
+                    on ? UiTheme.Hex(0x3B1F04) : UiTheme.Hex(0xD4E8E4),
+                    25, () =>
+                    {
+                        if (_activeScope == sc) return;
+                        AudioManager.PlaySfx("ui_click", 0.78f);
+                        _activeScope = sc;
+                        _savedScrollY = 0f;
+                        RenderScopeSwitcher();
+                        LoadBoard(forceRefresh: false, showRefreshToast: false);
+                    }, cornerRadius: 18, addLabelOutline: false);
+                UiKit.AnchorCenter((RectTransform)btn.transform, startX + i * (btnW + gap), 0f, btnW, 56f);
+            }
         }
 
         private static void RenderBottomDock()
@@ -386,8 +453,9 @@ namespace PetTower.UI
             var ctx = _ctx;
             int seq = ++ctx.FetchSeq;
             var reqBoard = _activeBoard;
+            var reqScope = _activeScope;
 
-            var cached = RankCloudService.Instance.ReadBoardCache(reqBoard);
+            var cached = RankCloudService.Instance.ReadBoardCache(reqBoard, reqScope);
             if (cached != null)
             {
                 ctx.Loading = false;
@@ -400,14 +468,20 @@ namespace PetTower.UI
                 RenderLoadingSkeleton();
             }
 
-            GameCoroutineRunner.Run(FetchBoardRoutine(ctx, seq, reqBoard, forceRefresh, showRefreshToast));
+            GameCoroutineRunner.Run(FetchBoardRoutine(ctx, seq, reqBoard, reqScope, forceRefresh, showRefreshToast));
         }
 
-        private static IEnumerator FetchBoardRoutine(ViewCtx ctx, int seq, RankBoardKind reqBoard, bool forceRefresh, bool showRefreshToast)
+        private static IEnumerator FetchBoardRoutine(
+            ViewCtx ctx,
+            int seq,
+            RankBoardKind reqBoard,
+            RankScopeKind reqScope,
+            bool forceRefresh,
+            bool showRefreshToast)
         {
-            var task = RankCloudService.Instance.FetchBoardAsync(reqBoard, forceRefresh, 50);
+            var task = RankCloudService.Instance.FetchBoardAsync(reqBoard, forceRefresh, 50, reqScope);
             while (!task.IsCompleted) yield return null;
-            if (_ctx != ctx || !Alive || seq != ctx.FetchSeq || reqBoard != _activeBoard) yield break;
+            if (_ctx != ctx || !Alive || seq != ctx.FetchSeq || reqBoard != _activeBoard || reqScope != _activeScope) yield break;
 
             ctx.Loading = false;
             var res = task.IsFaulted ? null : task.Result;
@@ -583,14 +657,35 @@ namespace PetTower.UI
             var bg = UiKit.CreateRoundedPanel("StatusBg", bar, UiTheme.Hex(0x0E242E, 0.90f), UiTheme.Hex(0x2A5B63, 0.72f), 18, 1.8f);
             UiKit.Stretch((RectTransform)bg.transform);
 
-            int likesDone = PlayerData.Instance.DailyRankLikesCount();
+            var pd = PlayerData.Instance;
+            var curData = _ctx.CurrentData;
+            int likesDone = pd.DailyRankLikesCount();
             bool likeFull = likesDone >= PlayerData.MaxDailyRankLikes;
+            string weekKey = !string.IsNullOrEmpty(curData?.WeekKey) ? curData.WeekKey : CatchupLiveOpsService.CurrentBeijingWeekKey();
+            bool showWeeklyChest = !loading && _activeScope == RankScopeKind.Weekly && !pd.HasClaimedWeeklyRankChest(weekKey);
+
             string leftTxt;
             Color leftCol;
             if (loading)
             {
-                leftTxt = "正在同步全服榜单…";
+                leftTxt = $"正在同步{RankCloudService.ScopeTabLabel(_activeScope)}榜单…";
                 leftCol = UiTheme.Hex(0xBCE2DF);
+            }
+            else if (_activeScope == RankScopeKind.Cohort)
+            {
+                int cid = curData != null && curData.CohortId > 0 ? curData.CohortId : 1;
+                int dLeft = curData != null && curData.CohortDaysLeft > 0 ? curData.CohortDaysLeft : pd.CatchupDaysLeft;
+                leftTxt = curData != null && curData.IsLegacyAccount
+                    ? $"开服老灵师 · 预览新秀第{cid}组（50人同期）"
+                    : $"新秀第{cid}组 · 同批50人公平起跑 · 剩{Math.Max(1, dLeft)}天";
+                leftCol = UiTheme.Hex(0x98F2D6);
+            }
+            else if (_activeScope == RankScopeKind.Weekly)
+            {
+                int tier = curData != null && curData.WeeklyTier > 0 ? curData.WeeklyTier : 1;
+                int brk = curData != null && curData.WeeklyBracket > 0 ? curData.WeeklyBracket : 1;
+                leftTxt = $"本周20人{RankCloudService.WeeklyTierLabel(tier)}第{brk}组 · 仅比本周净增量";
+                leftCol = UiTheme.Hex(0xFFE99A);
             }
             else if (!likeFull)
             {
@@ -604,12 +699,30 @@ namespace PetTower.UI
                 leftCol = UiTheme.Hex(0x88F0C4);
             }
 
-            bool showLocate = !loading && myRank >= 4 && myRank <= entryCount;
-            float leftW = showLocate ? 710f : 836f;
-            var infoTxt = UiKit.CreateText("StatusInfo", bar, leftTxt, 25, leftCol, TextAnchor.MiddleLeft, false, true);
+            bool showLocate = !loading && !showWeeklyChest && myRank >= 4 && myRank <= entryCount;
+            float leftW = showWeeklyChest ? 682f : (showLocate ? 706f : 836f);
+            var infoTxt = UiKit.CreateText("StatusInfo", bar, leftTxt, 24, leftCol, TextAnchor.MiddleLeft, false, true);
             UiKit.AnchorTopLeft((RectTransform)infoTxt.transform, 18f, 10f, leftW, 44f);
 
-            if (showLocate)
+            if (showWeeklyChest)
+            {
+                int myDelta = curData?.Self != null ? curData.Self.WeeklyDelta : 1;
+                var wBtn = UiKit.CreateButton("WeeklyChestBtn", bar, "周宝箱", UiTheme.Gold, UiTheme.Hex(0x3B1F04), 24, () =>
+                {
+                    var got = pd.ClaimWeeklyRankChest(weekKey, Math.Max(1, myDelta));
+                    if (!got.Any)
+                    {
+                        UiKit.ShowToast("推进一关或登塔一层后即可领取本周冲榜宝箱");
+                        return;
+                    }
+                    AudioManager.PlayRewardGet();
+                    UiKit.ShowToast($"周冲榜宝箱：灵玉+{got.Lingyu} 召唤券+{got.Tickets} 灵宠币+{got.Coins}");
+                    _ctx?.Router?.RefreshActiveScene();
+                    ReRenderInPlace();
+                }, cornerRadius: 16, addLabelOutline: false);
+                UiKit.AnchorTopRight((RectTransform)wBtn.transform, 126f, 4f, 148f, 56f);
+            }
+            else if (showLocate)
             {
                 var locBtn = UiKit.CreateButton("LocateMeBtn", bar, "定位我", UiTheme.Hex(0x1E6A73), UiTheme.Hex(0xF5F9F8), 25, () =>
                 {
@@ -736,7 +849,7 @@ namespace PetTower.UI
             UiKit.AnchorCenter((RectTransform)nmTxt.transform, 18f, isFirst ? 10f : (place == 2 ? 6f : 4f), pw - 96f, 36f);
             UiKit.AddOutline(nmTxt, plaqueOutline, 2.2f);
 
-            var scTxt = UiKit.CreateText("Score", slot, RankCloudService.FormatShortPodiumScore(_activeBoard, e),
+            var scTxt = UiKit.CreateText("Score", slot, RankCloudService.FormatShortPodiumScore(_activeBoard, e, _activeScope),
                 isFirst ? 28 : 25, UiTheme.Hex(0xFFEBA0), TextAnchor.MiddleCenter, false, true);
             UiKit.AnchorCenter((RectTransform)scTxt.transform, 18f, -32f, pw - 54f, 38f);
             UiKit.AddOutline(scTxt, plaqueOutline, 2.4f);
@@ -823,7 +936,7 @@ namespace PetTower.UI
             BuildTitleBadge(row, titleTxt, titleTier, -124f, -24f, 0.80f);
 
             // 4. 中右醒目本榜单一主成绩
-            string scoreStr = RankCloudService.FormatBoardScore(_activeBoard, e);
+            string scoreStr = RankCloudService.FormatBoardScore(_activeBoard, e, _activeScope);
             var scoreTxt = UiKit.CreateText("Score", row, scoreStr, 28, UiTheme.Hex(0x18484A), TextAnchor.MiddleCenter, false, true);
             UiKit.AnchorCenter((RectTransform)scoreTxt.transform, 214f, 2f, 256f, 48f);
 
@@ -881,7 +994,7 @@ namespace PetTower.UI
             float scoreW = needWxAuth ? 296f : 446f;
             float scoreCx = needWxAuth ? -86f : -12f;
 
-            var myScoreTxt = UiKit.CreateText("MyScore", meSlot, RankCloudService.FormatBoardScore(_activeBoard, me),
+            var myScoreTxt = UiKit.CreateText("MyScore", meSlot, RankCloudService.FormatBoardScore(_activeBoard, me, _activeScope),
                 28, UiTheme.Hex(0x4A2D0C), TextAnchor.MiddleLeft, false, true);
             UiKit.AnchorCenter((RectTransform)myScoreTxt.transform, scoreCx, 22f, scoreW, 42f);
 
@@ -940,7 +1053,7 @@ namespace PetTower.UI
             {
                 var badge = UiKit.CreateImage("ChestRedBadge", chestSlot, UiTheme.Hex(0xF04438));
                 badge.sprite = UiSprites.Circle(UiTheme.Hex(0xF04438), Color.white, 2.2f, 40);
-                var brt = UiKit.AnchorTopRight((RectTransform)badge.transform, 16f, 6f, 36f, 36f);
+                var brt = UiKit.AnchorTopRight((RectTransform)badge.transform, 4f, 4f, 36f, 36f);
                 var bTxt = UiKit.CreateText("Cnt", brt, claimableAll > 9 ? "9+" : claimableAll.ToString(), 23, Color.white, TextAnchor.MiddleCenter, false, true);
                 UiKit.Stretch((RectTransform)bTxt.transform);
                 _ctx.Anim.ChestIconRt = chestIcRt;
@@ -977,7 +1090,7 @@ namespace PetTower.UI
             UiKit.Stretch((RectTransform)scrim.transform);
 
             var panel = UiKit.CreateRoundedPanel("PlayerCardPanel", _ctx.ModalLayer, UiTheme.PanelBg, UiTheme.ChampagneGold, 30, 3.2f, raycast: true);
-            var prt = UiKit.AnchorCenter((RectTransform)panel.transform, 0f, 18f, 956f, 940f);
+            var prt = UiKit.AnchorCenter((RectTransform)panel.transform, 0f, 12f, 956f, 996f);
             UiKit.AddShadow(panel, new Color(0.03f, 0.08f, 0.10f, 0.50f), 0f, -10f);
 
             // 顶部标题牌匾 + 关闭钮（标题文本挂入牌匾内部，杜绝越出父面板顶边）
@@ -1008,7 +1121,7 @@ namespace PetTower.UI
             string rkLabel = rank > 0 ? $"本榜第 {rank} 名" : "暂未上榜";
             string stagePart = !string.IsNullOrEmpty(e.MaxStageLabel) ? e.MaxStageLabel : (e.StageCleared > 0 ? $"过{e.StageCleared}关" : "初入仙途");
             string statLine1 = $"{rkLabel}  ·  通天塔 {e.TowerFloor} 层  ·  主线 {stagePart}";
-            string statLine2 = $"总战力 {RankCloudService.FormatPower(e.Power)}  ·  图鉴收集 {e.CodexCount} 只  ·  获赞 {e.Likes}";
+            string statLine2 = $"战力 {RankCloudService.FormatPower(e.Power)}  ·  图鉴 {e.CodexCount}只  ·  获赞 {e.Likes}  ·  助战 {e.AssistCount}";
 
             var st1 = UiKit.CreateText("Stat1", icRt, statLine1, 23, UiTheme.Hex(0xDCEEEB), TextAnchor.MiddleLeft, false, true);
             UiKit.AnchorTopLeft((RectTransform)st1.transform, 198f, 134f, 668f, 34f);
@@ -1063,32 +1176,88 @@ namespace PetTower.UI
                 if (petName.Length > 5) petName = petName.Substring(0, 5);
                 var pNm = UiKit.CreateText("PetName", crt, petName, 23, UiTheme.Hex(0xF6F4EC), TextAnchor.MiddleCenter, false, true);
                 UiKit.AnchorBottom((RectTransform)pNm.transform, 10f, cardW - 8f, 32f);
+
+                // 抄作业智能对照标签（非本人名片时展示：已拥有 / 同系可替 / 暂未拥有）
+                if (!e.IsSelf)
+                {
+                    var match = CatchupLiveOpsService.EvaluateCopyMatch(PlayerData.Instance, pid, db);
+                    Color mBg = match.Kind == LineupCopyMatchKind.Owned
+                        ? UiTheme.Hex(0x1C6E54)
+                        : (match.Kind == LineupCopyMatchKind.ElementSubstitute ? UiTheme.Hex(0x8C5E18) : UiTheme.Hex(0x3C4F58));
+                    Color mFg = match.Kind == LineupCopyMatchKind.Missing ? UiTheme.Hex(0xD4E2E4) : UiTheme.Hex(0xFFFDF2);
+                    string mTxt = match.Kind == LineupCopyMatchKind.Owned
+                        ? "✓ 已拥有"
+                        : (match.Kind == LineupCopyMatchKind.ElementSubstitute ? "同系可替" : "暂未拥有");
+                    var mPill = UiKit.CreatePill($"CopyTag_{i}", prt, mBg, Color.clear, 0f);
+                    var mRt = UiKit.AnchorTop((RectTransform)mPill.transform, 686f, cardW - 8f, 32f, left0 + i * (cardW + gap));
+                    var mLbl = UiKit.CreateText("T", mRt, mTxt, 21, mFg, TextAnchor.MiddleCenter, false, true);
+                    UiKit.Stretch((RectTransform)mLbl.transform, 4, 2, 4, 2);
+                }
             }
 
-            // 底部行动 CTA：自己→炫耀战绩；他人→一键点赞致敬
+            // 底部行动 CTA：自己→炫耀战绩；他人→左侧点赞致敬 + 右侧仙友助战
             if (e.IsSelf)
             {
                 var shareCta = UiKit.CreateWarmGoldCtaButton("CardShareCta", prt, $"获赞 {e.Likes} · 炫耀战绩", 440f, 86f, ShareCurrentBoard);
-                UiKit.AnchorBottom((RectTransform)shareCta.transform, 46f, 440f, 86f);
+                UiKit.AnchorBottom((RectTransform)shareCta.transform, 42f, 440f, 86f);
             }
             else
             {
-                bool liked = PlayerData.Instance.HasLikedRankTargetToday(e.UserId);
+                var pd = PlayerData.Instance;
+                bool liked = pd.HasLikedRankTargetToday(e.UserId);
                 if (liked)
                 {
-                    var doneBtn = UiKit.CreateButton("CardLikedBtn", prt, $"今日已致敬 ({e.Likes})", UiTheme.DisabledBg, UiTheme.TextMain, 28, () =>
+                    var doneBtn = UiKit.CreateButton("CardLikedBtn", prt, $"今日已致敬 ({e.Likes})", UiTheme.DisabledBg, UiTheme.TextMain, 26, () =>
                     {
                         UiKit.ShowToast("今日已为该灵师点过赞啦");
-                    }, cornerRadius: 24, addLabelOutline: false);
-                    UiKit.AnchorBottom((RectTransform)doneBtn.transform, 46f, 400f, 86f);
+                    }, cornerRadius: 22, addLabelOutline: false);
+                    UiKit.AnchorBottom((RectTransform)doneBtn.transform, 42f, 396f, 84f, -212f);
                 }
                 else
                 {
-                    var likeCta = UiKit.CreateWarmGoldCtaButton("CardLikeCta", prt, $"点赞致敬 ({e.Likes})", 400f, 86f, () =>
+                    var likeCta = UiKit.CreateWarmGoldCtaButton("CardLikeCta", prt, $"点赞致敬 ({e.Likes})", 396f, 84f, () =>
                     {
                         TriggerLikeEntry(e, () => ShowPlayerCard(e, rank));
-                    });
-                    UiKit.AnchorBottom((RectTransform)likeCta.transform, 46f, 400f, 86f);
+                    }, fontSize: 28);
+                    UiKit.AnchorBottom((RectTransform)likeCta.transform, 42f, 396f, 84f, -212f);
+                }
+
+                var armed = pd.ActiveFriendAssist;
+                bool sameArmed = armed != null && !string.IsNullOrEmpty(e.UserId) && armed.OwnerId == e.UserId;
+                int freeLeft = pd.FreeAssistsRemaining;
+                int adLeft = pd.AdAssistsRemaining;
+
+                if (sameArmed)
+                {
+                    var armedBtn = UiKit.CreateButton("CardAssistArmedBtn", prt, "✓ 已挂载助战", UiTheme.Hex(0x1B6D5B), Color.white, 26, () =>
+                    {
+                        UiKit.ShowToast("已挂载该仙友王牌灵宠，下场战斗自动上阵！");
+                    }, cornerRadius: 22, addLabelOutline: true);
+                    UiKit.AnchorBottom((RectTransform)armedBtn.transform, 42f, 396f, 84f, 212f);
+                }
+                else if (freeLeft > 0)
+                {
+                    var borrowBtn = UiKit.CreateButton("CardAssistBtn", prt, $"借用助战 (余{freeLeft}次)", UiTheme.Hex(0x187464), Color.white, 26, () =>
+                    {
+                        TriggerAssistEntry(e, needAd: false, () => ShowPlayerCard(e, rank));
+                    }, cornerRadius: 22, addLabelOutline: true);
+                    UiKit.AnchorBottom((RectTransform)borrowBtn.transform, 42f, 396f, 84f, 212f);
+                }
+                else if (adLeft > 0)
+                {
+                    var adBorrowBtn = UiKit.CreateWarmGoldCtaButton("CardAssistAdBtn", prt, $"视频借助战 (余{adLeft})", 396f, 84f, () =>
+                    {
+                        TriggerAssistEntry(e, needAd: true, () => ShowPlayerCard(e, rank));
+                    }, fontSize: 26);
+                    UiKit.AnchorBottom((RectTransform)adBorrowBtn.transform, 42f, 396f, 84f, 212f);
+                }
+                else
+                {
+                    var fullBtn = UiKit.CreateButton("CardAssistFullBtn", prt, "今日助战已用完", UiTheme.DisabledBg, UiTheme.TextSub, 26, () =>
+                    {
+                        UiKit.ShowToast("今日仙友助战次数已用完，明天再来借用吧");
+                    }, cornerRadius: 22, addLabelOutline: false);
+                    UiKit.AnchorBottom((RectTransform)fullBtn.transform, 42f, 396f, 84f, 212f);
                 }
             }
         }
@@ -1384,6 +1553,53 @@ namespace PetTower.UI
                 tap.PlayClickSfx = false;
                 tap.OnClick = () => TriggerLikeEntry(e, null);
             }
+        }
+
+        private static void TriggerAssistEntry(BackendMultiRankRow target, bool needAd, Action afterDone)
+        {
+            if (target == null) return;
+            GameCoroutineRunner.Run(AssistEntryRoutine(target, needAd, afterDone));
+        }
+
+        private static IEnumerator AssistEntryRoutine(BackendMultiRankRow target, bool needAd, Action afterDone)
+        {
+            if (needAd)
+            {
+                var extra = new Dictionary<string, object> { ["target"] = target.UserId ?? "" };
+                var adTask = PlatformService.ShowPlacementRewardedAdAsync(CatchupLiveOpsService.AssistAdPlacementId, extra);
+                while (!adTask.IsCompleted) yield return null;
+                if (!Alive) yield break;
+                if (adTask.IsFaulted || !adTask.Result)
+                {
+                    UiKit.ShowToast("视频未看完，未能解锁额外助战");
+                    yield break;
+                }
+            }
+
+            var task = RankCloudService.Instance.BorrowAssistAsync(target, unlockedViaAd: needAd);
+            while (!task.IsCompleted) yield return null;
+            if (!Alive) yield break;
+
+            var (status, armed, _) = task.IsFaulted
+                ? (RankAssistStatus.InvalidTarget, null, target.AssistCount)
+                : task.Result;
+
+            if (status == RankAssistStatus.Ok && armed != null)
+            {
+                AudioManager.PlayRewardGet();
+                var pDef = BalanceDatabase.Instance.GetPet(armed.PetId);
+                string pName = pDef != null ? pDef.Name : "灵宠";
+                UiKit.ShowToast($"已挂载 {armed.OwnerName} 的 {pName} Lv.{armed.Level}★{armed.Star}，下场战斗自动助战！");
+                _ctx?.Router?.RefreshActiveScene();
+                afterDone?.Invoke();
+                yield break;
+            }
+            if (status == RankAssistStatus.NoQuotaLeft)
+            {
+                UiKit.ShowToast("今日仙友助战次数已用完");
+                yield break;
+            }
+            UiKit.ShowToast("助战挂载失败，请稍后重试");
         }
 
         private static void TriggerLikeEntry(BackendMultiRankRow target, Action afterDone)

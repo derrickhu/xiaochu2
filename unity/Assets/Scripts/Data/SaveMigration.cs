@@ -53,6 +53,7 @@ namespace PetTower.Data
                 OwnedSkins = new List<string>(),
                 EquippedSkins = new Dictionary<string, string>(),
                 SkinAdWatched = new Dictionary<string, int>(),
+                Catchup = new CatchupStateData { FirstSeenMs = ts },
             };
         }
 
@@ -182,6 +183,7 @@ namespace PetTower.Data
                 HomeStageId = ReadString(jo["homeStageId"], ""),
                 Rank = SanitizeRank(jo["rank"] as JObject),
                 ShopOps = SanitizeShopOps(jo["shopOps"] as JObject),
+                Catchup = SanitizeCatchup(jo["catchup"] as JObject, stars, db, ts),
             };
 
             SanitizePetSkins(jo["ownedSkins"] as JArray, jo["equippedSkins"] as JObject, jo["skinAdWatched"] as JObject, owned, save, db);
@@ -193,7 +195,7 @@ namespace PetTower.Data
                 "universalShards", "exp", "stars", "team", "ownedPets", "pendingShards",
                 "recruitedCount", "codexRewarded", "sidebarRewardDate", "daily", "checkin",
                 "tower", "stamina", "tutorial", "homeChapter", "homeStageId",
-                "ownedSkins", "equippedSkins", "skinAdWatched", "discovered", "rank", "shopOps",
+                "ownedSkins", "equippedSkins", "skinAdWatched", "discovered", "rank", "shopOps", "catchup",
             };
             foreach (var prop in jo.Properties())
             {
@@ -676,6 +678,64 @@ namespace PetTower.Data
                 "vaultOfferId", "vaultOfferExpireMs");
             if (s.ExtraFields.Count == 0) s.ExtraFields = null;
             return s;
+        }
+
+        private static CatchupStateData SanitizeCatchup(JObject raw, Dictionary<string, int> stars, BalanceDatabase db, long nowMs)
+        {
+            var c = new CatchupStateData();
+            int normalCleared = 0;
+            if (stars != null)
+            {
+                string eliteSuffix = db?.Root?.EliteMode?.IdSuffix ?? "_elite";
+                foreach (var kv in stars)
+                {
+                    if (kv.Value > 0 && !string.IsNullOrEmpty(kv.Key) && !kv.Key.EndsWith(eliteSuffix, StringComparison.Ordinal))
+                        normalCleared++;
+                }
+            }
+
+            if (raw == null)
+            {
+                if (normalCleared >= 48)
+                {
+                    // 老服既有满六章老玩家：直接视作已毕业，不打扰主页、不注入追赶膨胀
+                    c.FirstSeenMs = Math.Max(1L, nowMs - 15L * 24 * 3600 * 1000L);
+                    c.Graduated = true;
+                    c.GraduationClaimed = true;
+                }
+                else
+                {
+                    c.FirstSeenMs = nowMs;
+                }
+                return c;
+            }
+
+            long firstSeen = ReadLong(raw["firstSeenMs"], 0L);
+            c.FirstSeenMs = firstSeen > 0 ? firstSeen : nowMs;
+            c.CohortId = Math.Max(0, ReadInt(raw["cohortId"], 0));
+            c.Graduated = raw["graduated"] != null && raw["graduated"].Type == JTokenType.Boolean && raw["graduated"].Value<bool>();
+            c.GraduationClaimed = raw["graduationClaimed"] != null && raw["graduationClaimed"].Type == JTokenType.Boolean && raw["graduationClaimed"].Value<bool>();
+            c.GoalClaimedMask = Math.Max(0, ReadInt(raw["goalClaimedMask"], 0));
+            c.WeeklyRewardClaimedWeek = ReadString(raw["weeklyRewardClaimedWeek"], "");
+            c.AssistDate = ReadString(raw["assistDate"], "");
+            c.AssistFreeUsed = Math.Max(0, ReadInt(raw["assistFreeUsed"], 0));
+            c.AssistAdUsed = Math.Max(0, ReadInt(raw["assistAdUsed"], 0));
+            string assistPetId = ReadString(raw["activeAssistPetId"], "");
+            if (!string.IsNullOrEmpty(assistPetId) && db != null && db.PetMap.ContainsKey(assistPetId))
+            {
+                c.ActiveAssistPetId = assistPetId;
+                c.ActiveAssistLevel = Math.Max(1, Math.Min(200, ReadInt(raw["activeAssistLevel"], 1)));
+                c.ActiveAssistStar = Math.Max(1, Math.Min(10, ReadInt(raw["activeAssistStar"], 1)));
+                c.ActiveAssistOwnerName = ReadString(raw["activeAssistOwnerName"], "");
+                c.ActiveAssistOwnerId = ReadString(raw["activeAssistOwnerId"], "");
+            }
+            PreserveExtras(raw, c.ExtraFields ?? (c.ExtraFields = new Dictionary<string, JToken>()),
+                "firstSeenMs", "cohortId", "graduated", "graduationClaimed", "goalClaimedMask",
+                "weeklyRewardClaimedWeek", "assistDate", "assistFreeUsed", "assistAdUsed",
+                "activeAssistPetId", "activeAssistLevel", "activeAssistStar",
+                "activeAssistOwnerName", "activeAssistOwnerId");
+            if (c.ExtraFields.Count == 0) c.ExtraFields = null;
+            return c;
         }
 
         private static void ReadUniqueStringList(JArray arr, List<string> dst)

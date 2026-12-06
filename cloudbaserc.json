@@ -11,6 +11,7 @@
       "installDependency": true,
       "ignore": [
         "node_modules/**",
+        "test/**",
         "config.env",
         ".env",
         "*.local"

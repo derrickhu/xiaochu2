@@ -250,6 +250,22 @@ namespace PetTower.UI.Battle
                     UiKit.Stretch((RectTransform)pt.transform, 2, 0, 2, 0);
                     UiKit.AddOutline(pt, UiTheme.Hex(0x091218), 1.4f);
                 }
+                else if (pet.IsAssist || pet.IsResonated)
+                {
+                    Color badgeFill = pet.IsAssist ? UiTheme.Hex(0x145E6C, 0.96f) : UiTheme.Hex(0x1C6A50, 0.96f);
+                    Color badgeRim = pet.IsAssist ? UiTheme.Hex(0x9EF2FF) : UiTheme.Hex(0xA4F4D8);
+                    var modePill = UiKit.CreatePill(pet.IsAssist ? "AssistTag" : "ResonanceTag", slotRoot, badgeFill, badgeRim, 1.4f);
+                    var mprt = (RectTransform)modePill.transform;
+                    mprt.anchorMin = mprt.anchorMax = new Vector2(0.5f, 0.5f);
+                    mprt.pivot = new Vector2(1f, 1f);
+                    mprt.anchoredPosition = new Vector2(_L.Px(petSize * 0.5f - 1f), _L.Px(petSize * 0.5f - 2f));
+                    mprt.sizeDelta = new Vector2(_L.Px(38f), _L.Px(21f));
+                    var mt = UiKit.CreateText("T", mprt, pet.IsAssist ? "助战" : "共鸣", _L.FontPx(14.0f),
+                        UiTheme.Hex(0xFFFDF2), TextAnchor.MiddleCenter, bold: true);
+                    mt.horizontalOverflow = HorizontalWrapMode.Overflow;
+                    UiKit.Stretch((RectTransform)mt.transform, 2, 0, 2, 0);
+                    UiKit.AddOutline(mt, UiTheme.Hex(0x08161C), 1.4f);
+                }
 
                 // ★ 原版关键细节：把棋盘同源属性珠嵌进相框左上角抠除的圆槽中！
                 float orbDiamPx = framePx * FrameOrbDiam;

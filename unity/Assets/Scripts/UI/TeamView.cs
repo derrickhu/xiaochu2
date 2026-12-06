@@ -537,11 +537,18 @@ namespace PetTower.UI
             var plaque = UiKit.CreateNamePlaque("HeaderPlaque", _rootRt, "出战编队", plate: "scene", width: 480f, height: 98f, fontSize: 40);
             UiKit.AnchorTop(plaque, headerCenterY - 49f, 480f, 98f);
 
-            string subStage = _ctx.Mode == "tower"
-                ? $"通天塔 · 第 {_ctx.TowerFloor} 层"
-                : (_ctx.Mode == "realm" ? $"{stage.Name} · 秘境试炼" : (stage.DisplayLabel ?? stage.Name));
-            var stageSub = UiKit.CreateText("StageSub", _rootRt, subStage, 24, UiTheme.Hex(0xFFF9EA), TextAnchor.MiddleCenter, false, true);
-            UiKit.AnchorTop((RectTransform)stageSub.transform, headerCenterY + 52f, 760f, 34f);
+            string subStage;
+            if (_ctx.Mode == "tower")
+            {
+                var season = SeasonService.GetCurrentSeason();
+                subStage = $"通天塔 第{_ctx.TowerFloor}层 · {season.Name} ({season.BoostedElementName}系+15% · 共鸣Lv.{season.ResonanceMinLevel}★{season.ResonanceMinStar})";
+            }
+            else
+            {
+                subStage = _ctx.Mode == "realm" ? $"{stage.Name} · 秘境试炼" : (stage.DisplayLabel ?? stage.Name);
+            }
+            var stageSub = UiKit.CreateText("StageSub", _rootRt, subStage, 23, UiTheme.Hex(0xFFF9EA), TextAnchor.MiddleCenter, false, true);
+            UiKit.AnchorTop((RectTransform)stageSub.transform, headerCenterY + 52f, 960f, 34f);
             UiKit.AddOutline(stageSub, UiTheme.Hex(0x0A1B23, 0.92f), 1.8f);
 
             // 3. 固定分区宿主
@@ -1878,7 +1885,20 @@ namespace PetTower.UI
 
             var pd = PlayerData.Instance;
             var db = BalanceDatabase.Instance;
-            var specs = TeamDecisionHelper.BuildSpecs(pd.Team, pd.PetLevel, pd.PetStar, db, _baseSummaryCovered);
+            var specs = new List<TeamMemberSpec>();
+            var effMembers = CatchupLiveOpsService.BuildEffectiveBattleMembers(
+                pd.Team,
+                id => (pd.PetLevel(id), pd.PetStar(id)),
+                pd.ActiveFriendAssist,
+                _ctx != null && _ctx.Mode == "tower",
+                db);
+            for (int i = 0; i < effMembers.Count; i++)
+            {
+                var em = effMembers[i];
+                if (em.Def == null) continue;
+                specs.Add(new TeamMemberSpec { Def = em.Def, Level = em.Level, Star = em.Star });
+                _baseSummaryCovered.Add(em.Def.Element);
+            }
 
             _baseSummaryHp = specs.Count > 0 ? Formulas.TeamMaxHp(specs, db) : 0;
             _baseSummaryAtk = specs.Count > 0 ? Formulas.TeamAtk(specs, db) : 0;
@@ -1993,10 +2013,41 @@ namespace PetTower.UI
             var waveEnemy = ResolveCurrentWaveEnemy();
             string counterEl = waveEnemy != null ? db.CounterElementOf(waveEnemy.Element) : null;
 
-            // 分区标题：一眼点明「轻点看技能详情 · 按住拖起直换」，零认知门槛
-            var sec = UiKit.CreateText("Sec", _poolHost, "◆  轻点查看技能详情 · 按住拖拽直换  ◆", 23, UiTheme.PlaqueGoldText, TextAnchor.MiddleCenter, false, true);
-            UiKit.AnchorTop((RectTransform)sec.transform, 2f, 780f, 34f);
-            UiKit.AddOutline(sec, UiTheme.Hex(0x0A1B23, 0.92f), 1.8f);
+            var assist = pd.ActiveFriendAssist;
+            var assistDef = assist != null ? db.GetPet(assist.PetId) : null;
+            float filterTopY = 42f;
+            float scrollTopY = 118f;
+
+            if (assist != null && assistDef != null)
+            {
+                var aBar = UiKit.CreateRoundedPanel("AssistActiveBar", _poolHost,
+                    UiTheme.Hex(0x10303A, 0.95f), UiTheme.Hex(0x7CE6D0), 18, 2.2f);
+                var abRt = UiKit.AnchorTop((RectTransform)aBar.transform, 0f, 992f, 56f);
+                string aLabel = $"仙友助战：{assist.OwnerName}的{assistDef.Name} Lv.{assist.Level} ★{assist.Star}（下场替补第5位出战）";
+                var aTxt = UiKit.CreateText("ATxt", abRt, aLabel, 22, UiTheme.Hex(0xDDFBF4), TextAnchor.MiddleLeft, false, true);
+                UiKit.AnchorTopLeft((RectTransform)aTxt.transform, 18f, 8f, 846f, 40f);
+
+                var unequipBtn = UiKit.CreateButton("UnequipAssistBtn", abRt, "卸下",
+                    UiTheme.Hex(0x284C58), UiTheme.Hex(0xFFF6E0), 22, () =>
+                    {
+                        AudioManager.PlaySfx("ui_click", 0.72f);
+                        pd.ClearFriendAssist();
+                        UiKit.ShowToast("已卸下仙友助战灵宠（不消耗今日助战次数）");
+                        RebuildSummary();
+                        RebuildCandidatePool();
+                    }, cornerRadius: 16, addLabelOutline: false);
+                UiKit.AnchorTopRight((RectTransform)unequipBtn.transform, 4f, 0f, 112f, 56f);
+
+                filterTopY = 64f;
+                scrollTopY = 132f;
+            }
+            else
+            {
+                // 分区标题：一眼点明「轻点看技能详情 · 按住拖起直换」，零认知门槛
+                var sec = UiKit.CreateText("Sec", _poolHost, "◆  轻点查看技能详情 · 按住拖拽直换  ◆", 23, UiTheme.PlaqueGoldText, TextAnchor.MiddleCenter, false, true);
+                UiKit.AnchorTop((RectTransform)sec.transform, 2f, 780f, 34f);
+                UiKit.AddOutline(sec, UiTheme.Hex(0x0A1B23, 0.92f), 1.8f);
+            }
 
             // 6 属性筛选钮（自动标出克制当前波次敌方的属性「火·克」并给翠玉金边高光）
             var filters = new (string key, string label)[]
@@ -2021,7 +2072,7 @@ namespace PetTower.UI
                     ? UiTheme.Hex(0xF6DC88)
                     : (isCounterFilter ? UiTheme.Hex(0x64F2C6) : new Color(UiTheme.ChampagneGold.r, UiTheme.ChampagneGold.g, UiTheme.ChampagneGold.b, 0.65f));
                 var pill = UiKit.CreatePill($"F_{key}", _poolHost, fill, rim, active || isCounterFilter ? 2.6f : 1.8f, raycast: true);
-                var prt = UiKit.AnchorTopLeft((RectTransform)pill.transform, startX + i * (chipW + chipGap), 42f, chipW, chipH);
+                var prt = UiKit.AnchorTopLeft((RectTransform)pill.transform, startX + i * (chipW + chipGap), filterTopY, chipW, chipH);
                 var btn = pill.gameObject.AddComponent<Button>();
                 btn.targetGraphic = pill;
                 btn.transition = Selectable.Transition.None;
@@ -2083,7 +2134,7 @@ namespace PetTower.UI
                 left: 40f,
                 bottom: 8f,
                 right: 40f,
-                top: 118f,
+                top: scrollTopY,
                 contentHeight: contentH);
             _poolScroll = sr;
 

@@ -33,6 +33,7 @@ namespace PetTower.UI
         GameClub,
         ChapterReward,
         LiveOffer,
+        CatchupHub,
     }
 
     public sealed class BattleLaunchContext
@@ -445,6 +446,12 @@ namespace PetTower.UI
                 ("daily", "日常", "images/ui/icon/rail_daily.png", pd.HasClaimableDailyQuest(), () => router?.OpenOverlay(OverlayKind.DailyQuest)),
                 ("shop", "商店", "images/ui/icon/nav_shop.png", shopBadge, () => router?.OpenShop("deals")),
             };
+            // 老服新客「新秀追赶加速」与 7 步追赶目标入口（毕业且领完所有奖励后自动隐去，还老玩家洁净主页）
+            if (pd.ShouldShowCatchupHomeEntry)
+            {
+                items.Add(("catchup", "加速", "images/ui/icon/currency_exp.png", pd.HasCatchupBadge,
+                    () => router?.OpenOverlay(OverlayKind.CatchupHub)));
+            }
             // 任意活跃限时活动常驻可重开入口（初遇仙礼 72h / 破局锦囊 / 破境典藏礼 2h，关窗后随时可再点开 + 底部实时跳动倒计时！）
             var activeOffer = Gameplay.ShopLiveOpsService.ResolveHomeActiveOffer(pd, Gameplay.ShopLiveOpsService.NowMs());
             if (activeOffer.kind != Gameplay.LiveOfferKind.None)

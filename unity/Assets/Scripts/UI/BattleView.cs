@@ -88,6 +88,7 @@ namespace PetTower.UI
             bool isTower = _ctx.Mode == "tower";
             bool isRealm = _ctx.Mode == "realm";
 
+            var assistSpec = pd.ConsumeActiveAssistForBattle();
             _ctrl = new BattleController(
                 _ctx.StageId,
                 pd.Team,
@@ -95,7 +96,9 @@ namespace PetTower.UI
                 id => (pd.PetLevel(id), pd.PetStar(id)),
                 db,
                 isTower ? TowerService.AggregateBlessModifiers() : null,
-                SkinCombatMods.FromPlayerData(pd, db));
+                SkinCombatMods.FromPlayerData(pd, db),
+                assistPet: assistSpec,
+                isTowerBattle: isTower);
 
             // 1:1 对齐 BattleScene.ts onEnter：将开战扣体力/记关/引导标/秘境次数合并为单次防抖延迟落盘，
             // 彻底消除点击「开始战斗」当帧 2~4 次同步 JSON 序列化 + 微信同步磁盘双槽 I/O 冻结！
@@ -1547,11 +1550,23 @@ namespace PetTower.UI
             long durationMs = Math.Max(0L, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - _battleStartMs);
             StageFailStreaks[_ctrl.Stage.Id] = 0;
 
-            // 1. 每日首胜 1.5x（对基础灵宠币和经验生效）
+            // 1. 每日首胜 1.5x（对基础灵宠币和经验生效）+ 老服新客追赶加速（主线/秘境币与经验 +60%）
             bool firstWin = pd.ConsumeFirstWin();
             double fwMult = db.Root.DailyQuests?.FirstWinMult ?? 1.5;
             int baseCoins = firstWin ? (int)Math.Floor(raw.Coins * fwMult) : raw.Coins;
             int baseExp = firstWin ? (int)Math.Floor(raw.Exp * fwMult) : raw.Exp;
+
+            bool catchupBonusApplied = false;
+            if (_ctx.Mode != "tower")
+            {
+                double catchupMult = pd.CatchupRewardMultiplier;
+                if (catchupMult > 1.001)
+                {
+                    baseCoins = (int)Math.Floor(baseCoins * catchupMult);
+                    baseExp = (int)Math.Floor(baseExp * catchupMult);
+                    catchupBonusApplied = true;
+                }
+            }
 
             // 2. 单一实发包 granted（展示与 victory_double 共用此包）
             int grantedCoins = baseCoins;
@@ -1567,6 +1582,13 @@ namespace PetTower.UI
             var newPets = new List<string>();
 
             if (firstWin) extraLines.Add($"每日首胜 · 奖励 ×{fwMult:0.#}");
+            if (catchupBonusApplied) extraLines.Add("新秀追赶加速 · 灵宠币/经验 +60%");
+            if (_ctrl.ActiveAssist != null)
+            {
+                var ap = db.GetPet(_ctrl.ActiveAssist.PetId);
+                string apName = ap != null ? ap.Name : "灵宠";
+                extraLines.Add($"仙友助战：{_ctrl.ActiveAssist.OwnerName}的{apName}本场已协助出战");
+            }
 
             AudioManager.PlayVictorySting();
 
@@ -1626,6 +1648,10 @@ namespace PetTower.UI
                 }
                 pd.ReportQuest("stageClear", 1);
                 ShopLiveOpsService.RecordStageOutcome(pd, _ctrl.Stage.Id, victory: true);
+                if (pd.CanClaimCatchupGraduation)
+                {
+                    extraLines.Add("新秀追赶已达成毕业条件 · 回主页领取毕业贺礼！");
+                }
             }
 
             var trialedSkin = ShopLiveOpsService.ConsumeTrialAfterBattle(pd, pd.Team);

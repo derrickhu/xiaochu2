@@ -6,6 +6,7 @@ const {
   handleMultiList,
   handleMultiSubmit,
   handleRankLike,
+  handleRankAssist,
   handleBackfill,
 } = require('./lib/rank');
 const { handleGameClubSession, handleGameClubSync } = require('./lib/game-club');
@@ -49,6 +50,7 @@ const ROUTES = {
   'POST /rank/list': handleMultiList,
   'POST /rank/submit': handleMultiSubmit,
   'POST /rank/like': handleRankLike,
+  'POST /rank/assist': handleRankAssist,
   'POST /rank/backfill': handleBackfill,
   'POST /gameclub/session': handleGameClubSession,
   'POST /gameclub/sync': handleGameClubSync,

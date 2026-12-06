@@ -131,6 +131,26 @@ namespace PetTower.Data
         [JsonExtensionData] public Dictionary<string, JToken> ExtraFields;
     }
 
+    public sealed class CatchupStateData
+    {
+        [JsonProperty("firstSeenMs")] public long FirstSeenMs = 0;
+        [JsonProperty("cohortId")] public int CohortId = 0;
+        [JsonProperty("graduated")] public bool Graduated = false;
+        [JsonProperty("graduationClaimed")] public bool GraduationClaimed = false;
+        [JsonProperty("goalClaimedMask")] public int GoalClaimedMask = 0;
+        [JsonProperty("weeklyRewardClaimedWeek")] public string WeeklyRewardClaimedWeek = "";
+        [JsonProperty("assistDate")] public string AssistDate = "";
+        [JsonProperty("assistFreeUsed")] public int AssistFreeUsed = 0;
+        [JsonProperty("assistAdUsed")] public int AssistAdUsed = 0;
+        [JsonProperty("activeAssistPetId")] public string ActiveAssistPetId = "";
+        [JsonProperty("activeAssistLevel")] public int ActiveAssistLevel = 0;
+        [JsonProperty("activeAssistStar")] public int ActiveAssistStar = 0;
+        [JsonProperty("activeAssistOwnerName")] public string ActiveAssistOwnerName = "";
+        [JsonProperty("activeAssistOwnerId")] public string ActiveAssistOwnerId = "";
+
+        [JsonExtensionData] public Dictionary<string, JToken> ExtraFields;
+    }
+
     public sealed class SaveData
     {
         public const int CurrentVersion = 10;
@@ -163,6 +183,7 @@ namespace PetTower.Data
         [JsonProperty("gameClub")] public GameClubStateData GameClub = new GameClubStateData();
         [JsonProperty("rank")] public RankStateData Rank = new RankStateData();
         [JsonProperty("shopOps")] public ShopLiveOpsData ShopOps = new ShopLiveOpsData();
+        [JsonProperty("catchup")] public CatchupStateData Catchup = new CatchupStateData();
 
         [JsonExtensionData] public Dictionary<string, JToken> ExtraFields;
     }

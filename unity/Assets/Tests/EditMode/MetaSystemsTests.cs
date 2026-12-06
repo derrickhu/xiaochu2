@@ -222,7 +222,8 @@ namespace PetTower.Tests
             Assert.AreEqual(4, Formulas.JsRoundInt(3.5));
 
             // Realm ad extra run stacks via adUsage.realm_extra_run without making RealmRuns negative
-            int cap = db.Root.SecretRealm.Config.DailyRuns;
+            int cap = pd.EffectiveDailyRealmCap;
+            Assert.AreEqual(db.Root.SecretRealm.Config.DailyRuns + (pd.IsCatchupActive ? 1 : 0), cap);
             Assert.AreEqual(cap, pd.RealmRunsLeft);
             for (int i = 0; i < cap; i++) Assert.IsTrue(pd.ConsumeRealmRun());
             Assert.AreEqual(0, pd.RealmRunsLeft);

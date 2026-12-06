@@ -25,11 +25,11 @@ namespace PetTower.Data
             return s.BaseMax + s.PerChapterBonus * Math.Max(0, clearedChapters - 1);
         }
 
-        public static bool SettleStamina(StaminaStateData st, int cap, BalanceDatabase db = null, long? nowMs = null)
+        public static bool SettleStamina(StaminaStateData st, int cap, BalanceDatabase db = null, long? nowMs = null, double regenScale = 1.0)
         {
             db = db ?? BalanceDatabase.Instance;
             long ts = nowMs ?? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-            long stepMs = (long)db.Root.Economy.Stamina.RegenSeconds * 1000L;
+            long stepMs = Math.Max(1000L, (long)Math.Round(db.Root.Economy.Stamina.RegenSeconds * 1000.0 * Math.Max(0.1, regenScale)));
 
             if (st.LastRegenMs <= 0 || st.LastRegenMs > ts)
             {
@@ -49,23 +49,23 @@ namespace PetTower.Data
             return true;
         }
 
-        public static long MsToNextPoint(StaminaStateData st, int cap, BalanceDatabase db = null, long? nowMs = null)
+        public static long MsToNextPoint(StaminaStateData st, int cap, BalanceDatabase db = null, long? nowMs = null, double regenScale = 1.0)
         {
             if (st.Value >= cap) return 0;
             db = db ?? BalanceDatabase.Instance;
             long ts = nowMs ?? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-            long stepMs = (long)db.Root.Economy.Stamina.RegenSeconds * 1000L;
+            long stepMs = Math.Max(1000L, (long)Math.Round(db.Root.Economy.Stamina.RegenSeconds * 1000.0 * Math.Max(0.1, regenScale)));
             long elapsed = Math.Max(0L, ts - st.LastRegenMs);
             return Math.Max(0L, stepMs - (elapsed % stepMs));
         }
 
-        public static long MsToFull(StaminaStateData st, int cap, BalanceDatabase db = null, long? nowMs = null)
+        public static long MsToFull(StaminaStateData st, int cap, BalanceDatabase db = null, long? nowMs = null, double regenScale = 1.0)
         {
             if (st.Value >= cap) return 0;
             db = db ?? BalanceDatabase.Instance;
-            long stepMs = (long)db.Root.Economy.Stamina.RegenSeconds * 1000L;
+            long stepMs = Math.Max(1000L, (long)Math.Round(db.Root.Economy.Stamina.RegenSeconds * 1000.0 * Math.Max(0.1, regenScale)));
             int missing = Math.Max(0, cap - st.Value);
-            long first = MsToNextPoint(st, cap, db, nowMs);
+            long first = MsToNextPoint(st, cap, db, nowMs, regenScale);
             return first + Math.Max(0, missing - 1) * stepMs;
         }
 
