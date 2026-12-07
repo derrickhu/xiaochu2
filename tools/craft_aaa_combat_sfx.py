@@ -18,8 +18,9 @@ import numpy as np
 from scipy import signal
 
 SR = 44100
-AUDIO_DIR = "/Users/huyi/dk_proj/xiaochu2/unity/Assets/Resources/Art/subpackages/pkg-audio/audio"
-ORIG_ROLLING = "/Users/huyi/dk_proj/xiaochu2/minigame/subpackages/pkg-audio/audio/rolling.mp3"
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+AUDIO_DIR = os.path.join(REPO_ROOT, "unity", "Assets", "Resources", "Art", "subpackages", "pkg-audio", "audio")
+ORIG_ROLLING = os.path.join(AUDIO_DIR, "rolling.mp3")
 
 NOTE = {
     "D2": 73.42, "G2": 98.00, "A2": 110.00,
@@ -267,7 +268,7 @@ def save_mp3(name, buf, target_peak_db=-2.0, lpf_hz=8500, deharsh_db=-2.5):
 
 def restore_original_rolling():
     """
-    Restore the EXACT original beloved rolling.mp3 from minigame/, trimming ONLY the
+    Restore/trim rolling.mp3 in unity/Assets/Resources/Art/subpackages/pkg-audio/audio/, trimming ONLY the
     720ms dead trailing silence after 280ms and applying pure linear -1.8dB peak safety
     so its timbre is 100.0% identical while passing master_audio.py with 0 flags!
     """

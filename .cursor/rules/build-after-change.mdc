@@ -1,34 +1,32 @@
 ---
-description: xiaochu2 代码改动后必须重新构建，确保 minigame/game-bundle.js 与源码同步
+description: xiaochu2 代码或资产改动后必须执行纯 Unity 编译与单测验证
 alwaysApply: true
 ---
 
-# xiaochu2 改动后重新构建
+# xiaochu2 改动后必须验证构建
 
-在 `xiaochu2/` 内完成任何**源码、资源或配置**改动后，Agent **必须在本轮对话内实际执行**构建，不得只口头说「请自行 build」或留到用户提醒。
+在 `xiaochu2/` 内完成任何**源码、资源、字库或配置**改动后，Agent **必须在本轮对话内实际执行**验证命令，不得只口头说「请自行验证」。
 
 ## 必做命令
 
 ```bash
-cd xiaochu2 && npm run build
+cd xiaochu2 && npm run unity:verify
 ```
 
-- 微信/抖音小游戏运行的是 `minigame/game-bundle.js`，不构建则开发者工具里看不到最新改动。
-- 构建脚本会顺带执行 `scripts/organize-subpackages.mjs`，改分包资源后同样依赖此命令。
-- **构建失败须先修复再继续**，不得向用户报告「已完成」并留下 broken bundle。
+- 编译全部 Unity C# 程序集（含 `com.gp.publish-sdk`）、运行 EditMode NUnit 全量单测、并校验 `Main.unity` 0 Missing Script。
+- **验证失败须先修复再继续**，不得向用户报告「已完成」并留下 broken 代码。
 
 ## 额外验证
 
 | 改动类型 | 额外命令 |
 |---------|---------|
-| 公式 / 存档 / 战斗逻辑 | `npm test` |
-| 类型 / 模块拆分 | `npm run typecheck` |
+| 新增中文文案（可能引入生僻字） | `npm run unity:rebuild-fonts`（确认 `missing=0`） |
+| 核心 UI / 视觉 / 引导布局 | `npm run unity:audit-ui` |
+| 微信发版 / 体验版上传 | `npm run unity:release-wx -- --desc "<迭代说明>"`（影子工程导出，严禁关闭已打开的团结 GUI 编辑器） |
 
 ## 完成标准
 
 向用户汇报任务完成前，确认以下之一：
 
-1. 已执行 `npm run build` 且 exit code 0；或
-2. 本轮仅回答问题、未改任何 `xiaochu2/` 文件（纯阅读/解释可跳过构建）。
-
-若因环境原因无法构建，必须在回复中明确说明，不得默认用户已构建。
+1. 已执行 `npm run unity:verify` 且 exit code 0；或
+2. 本轮仅回答问题、未改任何代码或运行资产（纯阅读/文档修改可跳过）。

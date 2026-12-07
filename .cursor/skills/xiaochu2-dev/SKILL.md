@@ -1,52 +1,41 @@
 ---
 name: xiaochu2-dev
 description: >-
-  Develop, debug, and ship xiaochu2 (灵宠消消塔2) WeChat minigame. Use when
-  editing xiaochu2/src, minigame assets, battle/UI logic, GM tools, or running
-  local verification. Always rebuild minigame bundle after code changes.
+  Develop, debug, and ship xiaochu2 (灵宠消消塔2) pure-Unity minigame. Use when
+  editing xiaochu2/unity scripts, assets, balance.json, UI, GM tools, or running
+  local verification and WeChat shadow-export releases.
 ---
 
-# xiaochu2 开发与构建
+# xiaochu2 纯 Unity 开发与发版
 
-## 改完必重新编译（强制）
+## 改完必验证（强制）
 
-在 `xiaochu2/` 内完成任何**源码、资源或配置**改动后，Agent **必须在本轮对话内实际执行**构建，不得只口头说「请自行 build」或等用户提醒。
+在 `xiaochu2/` 内完成任何**源码、资源、数值或配置**改动后，Agent **必须在本轮对话内实际执行**验证命令：
 
 ```bash
-cd xiaochu2 && npm run build
+cd xiaochu2 && npm run unity:verify
 ```
 
-- 微信开发者工具运行的是 `minigame/game-bundle.js`，不 build 看不到最新改动。
-- 构建会顺带跑 `scripts/organize-subpackages.mjs`；改分包资源后同样依赖此命令。
-- **构建失败须先修复再继续**，不得向用户报告「已完成」并留下 broken bundle。
+- 编译全部 9 个 C# 程序集（含统一底座包 `com.gp.publish-sdk`）、运行 EditMode NUnit 单测、并校验 `Main.unity` 0 Missing Script。
+- **验证失败须先修复再继续**，不得留下 broken 代码。
 
-向用户汇报任务完成前，确认以下之一：
+## 常用命令
 
-1. 已执行 `npm run build` 且 exit code 0；或
-2. 本轮仅回答问题、未改任何 `xiaochu2/` 文件（纯阅读/解释可跳过构建）。
-
-## 额外验证
-
-| 改动类型 | 额外命令 |
-|---------|---------|
-| 公式 / 存档 / 战斗逻辑 | `npm test` |
-| 类型 / 模块拆分 | `npm run typecheck` |
-
-## 本地预览
-
-1. `npm run build` 成功后，在微信开发者工具打开 `xiaochu2/minigame` 项目。
-2. 工具内点「编译」/ 重新进入，确保加载最新 `game-bundle.js`。
-3. GM 功能仅在 `platform === devtools` 可用；真机自动禁用。
+| 场景 | 命令 |
+|---|---|
+| 编译 + 全量 NUnit 单测 | `npm run unity:verify` |
+| UI 双分辨率 TDD 审美审计 | `npm run unity:audit-ui` |
+| 新增文案重建 OFL 子集字库 | `npm run unity:rebuild-fonts` |
+| 微信 CDN 增量上传预检 | `npm run unity:upload-wx-cdn:dry` |
+| 微信影子导出 + CDN + 自动上传体验版 | `npm run unity:release-wx -- --desc "<说明>"`（无需关闭已打开的团结 GUI） |
 
 ## 项目路径速查
 
 | 区域 | 路径 |
-|------|------|
-| 源码 | `xiaochu2/src/` |
-| 小游戏入口 | `xiaochu2/minigame/` |
-| 战斗编排 | `src/scenes/BattleScene.ts` |
-| GM | `src/core/GMManager.ts`, `src/ui/GMPanel.ts` |
-| 数值/UI 时长 | `src/balance/ui.ts` |
-| 宠物星级 UI | `makeStarRow` + `battle_pet_star.png`（全项目统一，见 `.cursor/rules/pet-star-ui.mdc`） |
-| 属性图标 | `makeElementOrb` + 棋盘珠 `ORB_IMAGES`（全项目统一，见 `.cursor/rules/element-orb-ui.mdc`） |
-| 平台检测 | `src/core/PlatformService.ts` |
+|---|---|
+| Unity 主工程 | `xiaochu2/unity/` |
+| 数值表单一真源 | `unity/Assets/Resources/Data/balance.json` |
+| 统一资源加载器 | `unity/Assets/Scripts/Core/AssetLoader.cs` |
+| 战斗视图 | `unity/Assets/Scripts/UI/Battle/` |
+| 平台与统一底座接入 | `unity/Assets/Scripts/Platform/PlatformService.cs` + `com.gp.publish-sdk` |
+| 云函数后端 | `cloudfunctions/petTower-api/` |

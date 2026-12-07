@@ -11,7 +11,7 @@ Strictly enforces:
   - birefnet-general + --alpha-cutoff 12 (zero white halo dust)
   - fit-inside 512x640 with >= 28px transparent margin on all 4 sides (0.0% edge clipping!)
   - Also rebuilds unmatted/boxy avatars into crisp 256x256 RGBA32 transparent PNGs
-  - Syncs unity/Assets/ArtCdn/ and minigame/ mirrors and renders dark-slate QA sheets
+  - Writes directly to unity/Assets/ArtCdn/ and renders dark-slate QA sheets
 """
 from __future__ import annotations
 
@@ -30,11 +30,10 @@ import numpy as np
 from PIL import Image, ImageDraw
 from rembg import new_session, remove
 
-ROOT = Path("/Users/huyi/dk_proj/xiaochu2")
+ROOT = Path(__file__).resolve().parent.parent
 CDN = ROOT / "unity" / "Assets" / "ArtCdn"
-MINIGAME = ROOT / "minigame"
-RAW_BATCH = Path("/Users/huyi/dk_proj/game_assets/xiaochu2/assets/raw/spirit_batch")
-QA_DIR = Path("/Users/huyi/.gemini/antigravity/brain/08fec89d-58c5-4c86-b2b7-374e28f0303d/scratch/pet_art_qa")
+RAW_BATCH = ROOT.parent / "game_assets" / "xiaochu2" / "assets" / "raw" / "spirit_batch"
+QA_DIR = ROOT / "tmp" / "pet_art_qa"
 
 # Optional custom studio-regenerated overrides for raw 4form cells that had source defects
 CUSTOM_AWAKENED_OVERRIDES: Dict[str, Path] = {}
@@ -155,9 +154,6 @@ def save_both(rel_subpkg_path: str, im: Image.Image) -> None:
     dst1 = CDN / rel_subpkg_path
     dst1.parent.mkdir(parents=True, exist_ok=True)
     im.save(dst1, optimize=True)
-    dst2 = MINIGAME / rel_subpkg_path
-    if dst2.parent.exists():
-        im.save(dst2, optimize=True)
 
 
 def render_qa_sheet(pairs: List[Tuple[str, Image.Image, Image.Image]], out_path: Path, title: str) -> None:

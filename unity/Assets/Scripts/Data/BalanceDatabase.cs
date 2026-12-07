@@ -91,7 +91,7 @@ namespace PetTower.Data
             var ta = Resources.Load<TextAsset>("Data/balance");
             if (ta == null)
             {
-                throw new InvalidOperationException("Missing Resources/Data/balance.json. Run `npm run unity:export-balance`.");
+                throw new InvalidOperationException("Missing Resources/Data/balance.json. Check unity/Assets/Resources/Data/balance.json.");
             }
             return LoadFromJson(ta.text);
         }

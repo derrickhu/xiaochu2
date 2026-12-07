@@ -11,20 +11,18 @@ alwaysApply: true
 
 | 项 | 路径 |
 |---|---|
-| 贴图 | `ORB_IMAGES`（`src/config/Assets.ts`）→ 棋盘珠 PNG |
-| 组件 | `makeElementOrb` / `attachPetFrameOrb`（`src/ui/ElementOrb.ts`） |
+| 贴图 | `AssetLoader.OrbImagePath(element)` → `unity/Assets/Resources/Art/images/orb/orb_{el}.png` |
+| 组件 | 统一走 `UiStyleKit` / `AssetLoader.LoadSpriteSync(AssetLoader.OrbImagePath(el))` |
 
 ## 必做
 
-1. 编队上阵槽、可选列表、图鉴、商店、战斗栏、五行覆盖、敌情克制等：**一律** `makeElementOrb` 或 `attachPetFrameOrb`。
-2. 需要预加载的页面把 `ORB_IMAGES` 列入对应 `*_SHELL_IMAGES` / 主包预加载（主包已含珠图）。
-3. 尺寸只调 `size` 参数，不换素材。
+1. 编队上阵槽、可选列表、图鉴、商店、战斗栏、五行覆盖、敌情克制等：**一律**复用 `orb_{el}.png` 珠图。
+2. 尺寸只调 RectTransform 宽高，不换素材。
 
 ## 禁止
 
-- `Graphics` 色圆 + `金/木/水/火/土` 文字充当属性图标
+- 用纯色圆 + `金/木/水/火/土` 文字充当属性图标
 - 新建第二套属性角标 / emoji / 纯色块代替珠图
-- 场景内手写 `new PIXI.Sprite(ORB_IMAGES[…])` 绕过 `makeElementOrb`（定位叠珠请用 `attachPetFrameOrb`）
 
 ## 文案例外
 

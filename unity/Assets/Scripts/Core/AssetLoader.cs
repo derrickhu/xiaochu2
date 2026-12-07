@@ -10,8 +10,8 @@ using UnityEngine.Networking;
 namespace PetTower.Core
 {
     /// <summary>
-    /// 统一资源加载器（首包 Resources/Art -> 编辑器 ArtCdn / ../minigame 零拷贝直读 -> 线上 CloudBase CDN 异步拉取）。
-    /// 对齐 src/config/Assets.ts 的全部路径映射、雪碧图切片、皮肤立绘与技能图标解析。
+    /// 统一资源加载器（首包 Resources/Art -> 编辑器 Assets/ArtCdn 直读 -> 线上 CloudBase CDN 异步拉取）。
+    /// 负责全部逻辑路径映射、雪碧图切片、皮肤立绘与技能图标解析。
     /// </summary>
     public static class AssetLoader
     {
@@ -155,8 +155,8 @@ namespace PetTower.Core
                 return edSp;
             }
 
-            // 3. Unity Editor / 本地开发：直接读取同仓 ../minigame/<logicalPath> 底稿
-            string diskPath = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", "minigame", norm));
+            // 3. Unity Editor 兜底：若新入库贴图尚未完成 AssetDatabase 导入，直读 Assets/ArtCdn/<logicalPath>
+            string diskPath = Path.GetFullPath(Path.Combine(Application.dataPath, "ArtCdn", norm));
             if (File.Exists(diskPath))
             {
                 var raw = File.ReadAllBytes(diskPath);
@@ -725,7 +725,7 @@ namespace PetTower.Core
             BattleScopedKeys.Clear();
         }
 
-        // ═══════════ 1:1 路径映射（对齐 src/config/Assets.ts & petSkinArt.ts） ═══════════
+        // ═══════════ 统一资源逻辑路径映射 ═══════════
 
         public static string PetAvatarPath(string petId, int star = 1, string equippedSkinId = null)
         {

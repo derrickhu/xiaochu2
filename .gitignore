@@ -2,22 +2,12 @@
 .DS_Store
 __MACOSX/
 
-# 抖音开发者工具本地缓存
+# 开发者工具本地缓存
 .dy-game-cache/
 
-# Node
+# Node（纯 Unity 脚本零外部依赖，防御性忽略）
 node_modules/
 npm-debug.log*
-
-# 构建产物
-.bundle/
-.bundle-taptap/
-.bundle-huawei/
-.bundle-kuaishou/
-build/
-minigame/game-bundle.js
-minigame/index.html
-dist/
 
 # IDE
 .vscode/
@@ -27,32 +17,19 @@ dist/
 .agents/
 skills-lock.json
 
-# Environment
+# Environment & Secrets
 .env
 .env.local
 scripts/.cdn_secret
-scripts/.cdn_manifest.json
-scripts/.cdn_asset_cache/
-scripts/_tmp_cdn_manifest.json
-# cdn:strip 留下的本地状态标记，因机器而异，不该入库
-minigame/.cdn_stripped
-
-# 平台私有配置
-project.private.config.json
 
 # Misc
 *.log
 *.tmp
 run/
 logs/
-
-# 本地临时产物（布局示意稿、切图中间层、调试导出等，勿进仓库）
 tmp/
-scripts/_dump_*.ts
-scripts/_probe_*.ts
-scripts/_stage_difficulty_data.json
 
-# 全量书法字体源（子集在 minigame/subpackages/pkg-shop/fonts/）
+# 全量商业可商用字体源（子集在 unity/Assets/Resources/Art/subpackages/pkg-shop/fonts/）
 fonts_tmp/
 
 # 美术原图/中间产物/UI 原型统一放旁路仓库 game_assets（Git LFS），禁止落进本仓
@@ -87,5 +64,3 @@ unity/Packages/com.qq.weixin.minigame/
 docs/battle-art-demos/
 docs/ui-redesign/before_after/
 docs/ui-redesign/v2_*_diffs/
-unity/Packages/com.qq.weixin.minigame/
-

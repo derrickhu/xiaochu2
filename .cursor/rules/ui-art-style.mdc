@@ -17,7 +17,7 @@ alwaysApply: true
 ## 每次生图必做
 
 1. **读** `docs/prompt/stage11_style.md`，把其中「必贴风格段」写入 prompt。
-2. **参考图**：至少传 1 张已定稿 UI（优先 `docs/ui/gacha_golden_egg_ui_prototype_v1.png`、`docs/ui/pet_codex_ui_prototype_v4_q_ui.png`、`docs/ui/team_prep_ui_prototype_v2.png`），或 `minigame/images/bg/scene_pet_pool.jpg`；说明 *style / palette / UI chrome only, do not copy layout*。
+2. **参考图**：至少传 1 张已定稿 UI，或 `unity/Assets/ArtCdn/subpackages/pkg-scene/images/bg/scene_pet_pool.jpg`；说明 *style / palette / UI chrome only, do not copy layout*。
 3. Prompt **显式写**：`Q-version cute chibi xianxia`、`soft cel-shaded`、`NOT realistic`、`NOT dark fantasy`。
 4. **完整度**：手机竖屏一屏内结构齐全（顶栏/主区/底栏等按需求），禁止半截、缺底栏、缺按钮、缺标注的「残图」。
 5. Prompt 落盘到 `docs/prompt/{task}_prompt.txt`；原型图落到 `docs/ui/`。

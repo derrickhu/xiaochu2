@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageEnhance
 
-ROOT = Path("/Users/huyi/dk_proj/xiaochu2")
+ROOT = Path(__file__).resolve().parent.parent
 DST_DIR = ROOT / "unity" / "Assets" / "Resources" / "Art" / "images" / "orb"
 ART_DIR = Path("/Users/huyi/.gemini/antigravity/brain/08fec89d-58c5-4c86-b2b7-374e28f0303d")
 QA_SHEET = ART_DIR / "scratch" / "aesthetic_proposal" / "hd_orbs_before_after_qa.png"
@@ -31,7 +31,7 @@ SOURCES = {
 
 def load_git_head_orb(name: str) -> Image.Image:
     for cand in [
-        ROOT / "minigame" / "images" / "orb" / f"orb_{name}.png",
+        DST_DIR / f"orb_{name}.png",
         ROOT / "docs" / "battle-art-demos" / "assets" / "common" / f"orb_{name}.png",
     ]:
         if cand.exists():

@@ -3,7 +3,7 @@
  * 灵宠消消塔 2 Unity 微信小游戏 CDN 增量上传脚本：
  *   - unity/wechat-minigame/webgl/*.webgl.data.unityweb.bin.{txt,br} -> petTower/unity_wx/
  *   - unity/wechat-minigame/webgl/StreamingAssets/**                  -> petTower/unity_wx/StreamingAssets/
- *   - minigame/images/share/share_default.jpg                         -> petTower/assets_cdn/images/share/share_default.jpg
+ *   - unity/Assets/Resources/Art/images/share/share_default.jpg       -> petTower/assets_cdn/images/share/share_default.jpg
  *
  * 用法：
  *   node scripts/upload-unity-wx-cdn.mjs --dry-run
@@ -20,7 +20,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WEBGL = path.join(ROOT, 'unity', 'wechat-minigame', 'webgl');
 const STREAMING = path.join(WEBGL, 'StreamingAssets');
 const ART_CDN_BG_DIR = path.join(ROOT, 'unity', 'Assets', 'ArtCdn', 'subpackages', 'pkg-scene', 'images', 'bg');
-const SHARE_IMG = path.join(ROOT, 'minigame', 'images', 'share', 'share_default.jpg');
+const SHARE_IMG = path.join(ROOT, 'unity', 'Assets', 'Resources', 'Art', 'images', 'share', 'share_default.jpg');
 const BUCKET = '726f-rosa-env-d7grf78r5dbd37323-1414200063';
 const BASE_URL = `https://${BUCKET}.tcb.qcloud.la`;
 const DATA_PREFIX = 'petTower/unity_wx';

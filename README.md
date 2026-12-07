@@ -1,76 +1,40 @@
 # 灵宠消消塔 2（xiaochu2）
 
-转珠消除 + 灵宠养成微信/抖音小游戏，`xiao_chu` 的 PixiJS 7 重制版。
+转珠消除 + 灵宠养成跨端小游戏（**纯 Unity / 团结引擎 2022.3 LTS** 单代码库，支持微信小游戏等平台）。
 
-- 引擎：PixiJS 7 + TypeScript + Vite（复用 `game2D_huahua` 已验证的真机适配层）
-- 玩法：极简「灵宠币」单循环（关卡战斗 → 灵宠币 → 招募灵宠 → 挑战更强关卡）
-- 数值：balance（纯数据）/ formulas（纯函数）/ game（逻辑）三层解耦
+> 历史 PixiJS 7 版本已完整归档至 Git Tag `archive/pixi-final`，主分支已全面切换为纯 Unity 工程。
 
-设计文档见 [docs/](docs/)：
-
-1. **[体验目标（设计北极星）](docs/00-体验目标.md)** — 后续设计必须按此审视
-2. [核心玩法循环](docs/01-核心玩法循环.md)
-3. [数值框架](docs/02-数值框架.md)
-4. [技术架构](docs/03-技术架构.md)
-5. [多平台构建](docs/04-多平台构建.md) — 打开 `build/douyin/` / `build/wechat/`
-6. [关键技术点](docs/05-关键技术点.md)
-
-## 快速开始
+## 常用命令（零 npm 外部依赖，仅需 Node.js）
 
 ```bash
-npm install
-npm run build          # 组装 build/wechat/ 与 build/douyin/
-npm run build:douyin   # 只出抖音
-npm run build:taptap   # Tap 扫码包
-npm run build:huawei   # 华为快游戏，打开 build/huawei/
-npm run build:kuaishou # 快手小游戏，打开 build/kuaishou/
-npm test
-npm run dev
-npm run typecheck
+npm run unity:verify          # 编译全部 9 个 C# 程序集 + 运行 EditMode NUnit 单测 + 校验 Main.unity
+npm run unity:audit-ui        # 4 层 TDD UI/美学双分辨率自动审计（9:16 + 19.5:9 安全区）
+npm run unity:rebuild-fonts   # 扫描全仓文案并重建 3 套免费商用 OFL 子集字库（0 缺字）
+npm run unity:upload-wx-cdn:dry  # 预检微信首包 / StreamingAssets / Style A CDN 增量清单
+npm run unity:release-wx -- --desc "本轮迭代说明"  # 同步版本号 → 影子工程导出微信 → 增量传 CDN → HTTP v2 自动上传
 ```
-
-构建后用开发者工具打开 **`build/douyin/`**（抖音）、**`build/wechat/`**（微信）或 **`build/huawei/`**（华为快游戏助手），不要打开 `minigame/`。
 
 ## 目录结构
 
-```
-├── docs/
-├── minigame/              # 共享内容树（资源唯一真源）
-├── platform/              # 各端 game.json / project.config.json / 华为 manifest.json
-├── build/                 # 工具打开目录（不入库）
-├── src/
-│   ├── main.ts            # 入口：patch → Game.init → 预加载 → TitleScene
-│   ├── core/              # 引擎层（零业务依赖）
-│   │   ├── pixiUnsafeEvalPatch.ts  # ShaderSystem/ADAPTER/真机纹理 patch（必须最先 import）
-│   │   ├── Game.ts                 # 750 设计宽、DPR、Renderer 三级降级
-│   │   ├── SceneManager.ts / OverlayManager.ts
-│   │   ├── TweenManager.ts / EventBus.ts
-│   │   ├── PlatformService.ts      # wx/tt/tap 宿主抽象
-│   │   ├── TextureCache.ts         # 纹理缓存 + inflight 去重 + 重试
-│   │   └── ObjectPool.ts           # 通用对象池（珠子/飘字复用）
-│   ├── scenes/            # TitleScene / BattleScene
-│   ├── game/              # 玩法逻辑（board/）
-│   ├── balance/           # 数值层：combat / pets / enemies / stages / economy / growth / ui
-│   ├── formulas/          # 公式层：damage / growth / economyOutput（含 __tests__）
-│   └── config/            # 资源映射表
-└── vite.config.ts         # IIFE 单文件输出 + @pixi/* dedupe + unsafe-eval 后处理插件
+```text
+├── unity/                             # 团结 / Unity 2022.3 LTS 主工程（单一代码与资产真源）
+│   ├── Assets/
+│   │   ├── Resources/Data/balance.json  # 全量游戏数值表单一真源（灵宠/技能/关卡/秘境/通天塔/商店/签到）
+│   │   ├── Resources/Art/               # 首包美术、音频、3 套 OFL 子集字体与战斗数字/连击图集
+│   │   ├── ArtCdn/                      # 按需走 CloudBase CDN 的灵宠全身立绘、头像与场景背景
+│   │   ├── Scripts/                     # Core / Data / Formulas / Gameplay / Platform / UI / Editor
+│   │   └── Tests/EditMode/              # NUnit 单元测试（公式/盘面/战斗/局外/存档/平台/UI）
+│   ├── Packages/manifest.json           # UPM 依赖（含统一底座包 com.gp.publish-sdk）
+│   └── loading-cover.json               # 1080×1920 微信启动封面与进度条合成配置
+├── cloudfunctions/petTower-api/       # CloudBase 线上云函数（云存档同步、通天塔排行榜）
+├── cloudbaserc.json                   # CloudBase 环境配置
+├── scripts/                           # Unity 验证、UI 审计、微信影子导出/补丁/CDN/发版与程序化 UI 生成脚本
+├── tools/                             # 字体子集、VFX/珠子/音效/纸娃娃生成流水线
+└── docs/                              # 策划、数值、技术架构、美术规范与验收报告
 ```
 
-## 数值修改工作流
+## 数值与发版工作流
 
-1. 改 `src/balance/` 下的常量表（单一真源，逻辑层禁止 magic number）
-2. `npm test` 查看公式快照 diff，确认全局影响范围
-3. 提交
-
-## 当前状态（可玩 Demo）
-
-已完成：
-
-- 工程底座、真机适配层、core 引擎层、数值/公式层
-- 转珠战斗循环：长拖交换（12 秒限时）、消除/Combo、下落补珠连锁
-- 战斗结算：宠物冲刺攻击动效、五行克制、心珠回血、敌人多波次与反击、胜负判定
-- 第一章 5 关推进：通关解锁、三星判定（按回合数三档）、灵宠币结算与本地存档
-- 单测 50 个（公式层 + 盘面逻辑）
-
-未实现（下轮迭代）：招募/养成 UI（灵宠币消费闭环）、宠物技能、
-消除粒子特效、音效、云存档、广告。
+1. **数值调整**：直接编辑 `unity/Assets/Resources/Data/balance.json`，运行 `npm run unity:verify` 校验 NUnit 单测通过。
+2. **新增文案**：若引入生僻字，执行 `npm run unity:rebuild-fonts` 更新子集字体并校验 `missing=0`。
+3. **微信发版**：执行 `npm run unity:release-wx -- --desc "..."`（影子目录构建，无需关闭已打开的团结 GUI 编辑器）。

@@ -15,6 +15,7 @@
 """
 from __future__ import annotations
 
+import argparse
 import tempfile
 from pathlib import Path
 from typing import Dict, Set, Tuple
@@ -25,18 +26,18 @@ from fontTools.subset import Options as SubsetOptions, Subsetter
 from fontTools.ttLib import TTFont
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-ROOT = Path("/Users/huyi/dk_proj/xiaochu2")
+ROOT = Path(__file__).resolve().parent.parent
 FONTS_DST = ROOT / "unity" / "Assets" / "Resources" / "Art" / "subpackages" / "pkg-shop" / "fonts"
 DMG_DST = ROOT / "unity" / "Assets" / "Resources" / "Art" / "images" / "fx" / "dmg_num"
 COMBO_DST = ROOT / "unity" / "Assets" / "Resources" / "Art" / "subpackages" / "pkg-battle" / "images" / "ui" / "battle" / "combo"
 BATTLE_BG = ROOT / "unity" / "Assets" / "ArtCdn" / "subpackages" / "pkg-scene" / "images" / "bg" / "battle_wood.jpg"
-QA_OUT = Path("/Users/huyi/.gemini/antigravity/brain/08fec89d-58c5-4c86-b2b7-374e28f0303d/scratch/aesthetic_proposal/m1a_digits_and_combo_qa.jpg")
+QA_OUT = ROOT / "tmp" / "fonts_and_digits_qa.jpg"
 
 SRC_RHR_HEAVY = ROOT / "fonts_tmp" / "qcute" / "rhr" / "ResourceHanRoundedCN-Heavy.ttf"
 SRC_RHR_BOLD = ROOT / "fonts_tmp" / "qcute" / "rhr" / "ResourceHanRoundedCN-Bold.ttf"
 SRC_RHR_MED = ROOT / "fonts_tmp" / "qcute" / "rhr" / "ResourceHanRoundedCN-Medium.ttf"
 SRC_ZCOOL_KUAILE = ROOT / "fonts_tmp" / "qcute" / "ZCOOLKuaiLe-Regular.ttf"
-SRC_LILITA = Path("/Users/huyi/dk_proj/game_assets/code_2/fonts/LilitaOne-Regular.ttf")
+SRC_LILITA = ROOT.parent / "game_assets" / "code_2" / "fonts" / "LilitaOne-Regular.ttf"
 
 
 def collect_project_chars() -> Set[int]:
@@ -58,7 +59,7 @@ def collect_project_chars() -> Set[int]:
         ROOT / "unity" / "Assets" / "Scripts",
         ROOT / "unity" / "Assets" / "Resources" / "Data",
         ROOT / "unity" / "Assets" / "Tests",
-        Path("/Users/huyi/dk_proj/publish_sdk/packages/sdk-unity/Runtime"),
+        ROOT.parent / "publish_sdk" / "packages" / "sdk-unity" / "Runtime",
     ]
     for d in scan_dirs:
         if not d.exists():
@@ -381,12 +382,19 @@ def render_qcute_explosive_glyph(
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description="Rebuild Unity UI subset fonts and optional combat digits/combo sprites.")
+    parser.add_argument("--fonts-only", action="store_true", help="Only rebuild the 3 UI subset TTF fonts in unity/Assets/Resources/Art/.../fonts/")
+    args = parser.parse_args()
+
     print("=== [1/3] Subsetting Q-Cute Commercial OFL Fonts (0 missing glyphs) ===")
     unicodes = collect_project_chars()
     print(f"Collected {len(unicodes)} unique codepoints across xiaochu2 + publish_sdk + GB2312")
     subset_font(SRC_RHR_BOLD, FONTS_DST / "NotoSansSC-Bold-Subset.ttf", unicodes)
     subset_font(SRC_RHR_MED, FONTS_DST / "NotoSansSC-Med-Subset.ttf", unicodes)
     build_merged_qcute_title(FONTS_DST / "QCute-Title-Subset.ttf", unicodes)
+    if args.fonts_only:
+        print("=== Done (--fonts-only) ===")
+        return
 
     print("\n=== [2/3] Baking CRISP Q-Cute Combat Numerals & Badges (Zero-Blur, Wide-Open Counters) ===")
     DMG_DST.mkdir(parents=True, exist_ok=True)
