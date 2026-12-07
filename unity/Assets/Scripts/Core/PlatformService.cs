@@ -46,6 +46,14 @@ namespace PetTower.Core
         [JsonProperty("avatarUrl")] public string AvatarUrl = "";
     }
 
+    public sealed class HostRecorderState
+    {
+        public bool Supported;
+        public bool Recording;
+        public bool HasVideo;
+        public int DurationSec;
+    }
+
     public sealed class HuaweiAccountData
     {
         public string PlayerId = "";
@@ -85,6 +93,12 @@ namespace PetTower.Core
         bool IsDesktopShortcutAvailable();
         bool IsDesktopShortcutAdded();
         void AddDesktopShortcut(Action onOk, Action<string> onFail);
+        bool IsRecorderSupported();
+        HostRecorderState GetRecorderState();
+        void StartVideoRecording(int maxDurationSec = 120);
+        void StopVideoRecording();
+        void RecordVideoHighlightClip();
+        void ShareRecordedVideo(string title, string[] topics, Action onOk, Action<string> onFail);
         Task<HostProfileData> FetchHostProfileAsync();
         INativeOverlayHandle BindUserInfoButton(float screenX, float screenY, float screenW, float screenH, Action<HostProfileData> onAuthorized);
         void ReportDouyinImRank(int floor);
@@ -374,6 +388,13 @@ namespace PetTower.Core
         public static bool IsDesktopShortcutAvailable() => Host.IsDesktopShortcutAvailable();
         public static bool IsDesktopShortcutAdded() => Host.IsDesktopShortcutAdded();
         public static void AddDesktopShortcut(Action onOk = null, Action<string> onFail = null) => Host.AddDesktopShortcut(onOk, onFail);
+        public static bool IsRecorderSupported() => Host.IsRecorderSupported();
+        public static HostRecorderState GetRecorderState() => Host.GetRecorderState() ?? new HostRecorderState();
+        public static void StartVideoRecording(int maxDurationSec = 120) => Host.StartVideoRecording(maxDurationSec);
+        public static void StopVideoRecording() => Host.StopVideoRecording();
+        public static void RecordVideoHighlightClip() => Host.RecordVideoHighlightClip();
+        public static void ShareRecordedVideo(string title, string[] topics = null, Action onOk = null, Action<string> onFail = null)
+            => Host.ShareRecordedVideo(title, topics, onOk, onFail);
         public static Task<HostProfileData> FetchHostProfileAsync() => Host.FetchHostProfileAsync();
         public static Task<HostProfileData> RequestHostProfileInteractiveAsync()
             => Host is UnityPlatformHost uh ? uh.RequestHostProfileInteractiveAsync() : Host.FetchHostProfileAsync();
@@ -393,6 +414,7 @@ namespace PetTower.Core
     {
         public static event Action HostShow;
         public static event Action HostHide;
+        public static event Action<HostRecorderState> RecorderStateChanged;
         public static readonly Dictionary<string, TaskCompletionSource<string>> LoginWaiters = new Dictionary<string, TaskCompletionSource<string>>();
         public static readonly Dictionary<string, TaskCompletionSource<HuaweiAccountData>> HuaweiWaiters = new Dictionary<string, TaskCompletionSource<HuaweiAccountData>>();
         public static readonly Dictionary<string, TaskCompletionSource<bool>> BoolWaiters = new Dictionary<string, TaskCompletionSource<bool>>();
@@ -468,6 +490,23 @@ namespace PetTower.Core
         public void OnSidebarNavResult(string json) => ResolveAction(json);
         public void OnShortcutResult(string json) => ResolveAction(json);
         public void OnClipboardResult(string json) => ResolveAction(json);
+        public void OnVideoShareResult(string json) => ResolveAction(json);
+
+        public void OnRecorderState(string json)
+        {
+            try
+            {
+                var jo = JObject.Parse(json);
+                RecorderStateChanged?.Invoke(new HostRecorderState
+                {
+                    Supported = jo["supported"]?.Value<bool>() == true,
+                    Recording = jo["recording"]?.Value<bool>() == true,
+                    HasVideo = jo["hasVideo"]?.Value<bool>() == true,
+                    DurationSec = jo["durationSec"]?.Value<int>() ?? 0,
+                });
+            }
+            catch { /* ignore */ }
+        }
 
         public void OnProfileResult(string json)
         {
@@ -556,6 +595,12 @@ namespace PetTower.Core
         [DllImport("__Internal")] private static extern void PetTowerHost_RequestSubscribe(string reqId, string jsonIds);
         [DllImport("__Internal")] private static extern void PetTowerHost_ReportImRank(int floor);
         [DllImport("__Internal")] private static extern int PetTowerHost_IsHarmony();
+        [DllImport("__Internal")] private static extern int PetTowerHost_IsRecorderSupported();
+        [DllImport("__Internal")] private static extern void PetTowerHost_RecorderStart(int maxDurationSec);
+        [DllImport("__Internal")] private static extern void PetTowerHost_RecorderStop();
+        [DllImport("__Internal")] private static extern void PetTowerHost_RecorderRecordClip();
+        [DllImport("__Internal")] private static extern string PetTowerHost_RecorderGetStateJson();
+        [DllImport("__Internal")] private static extern void PetTowerHost_ShareRecordedVideo(string reqId, string title, string topicsJson);
         [DllImport("__Internal")] private static extern void PetTowerHost_HideLoadingPage();
 #endif
 
@@ -1255,6 +1300,75 @@ namespace PetTower.Core
             string id = NextReqId();
             PetTowerHostCallback.ActionWaiters[id] = (onOk, onFail);
             PetTowerHost_AddShortcut(id);
+#else
+            onFail?.Invoke("unsupported");
+#endif
+        }
+
+        public bool IsRecorderSupported()
+        {
+#if (DOUYIN_MINIGAME || KUAISHOU_MINIGAME) && UNITY_WEBGL && !UNITY_EDITOR
+            try { return PetTowerHost_IsRecorderSupported() != 0; } catch { return false; }
+#else
+            return false;
+#endif
+        }
+
+        public HostRecorderState GetRecorderState()
+        {
+#if (DOUYIN_MINIGAME || KUAISHOU_MINIGAME) && UNITY_WEBGL && !UNITY_EDITOR
+            try
+            {
+                string raw = PetTowerHost_RecorderGetStateJson();
+                if (!string.IsNullOrEmpty(raw))
+                {
+                    var jo = JObject.Parse(raw);
+                    return new HostRecorderState
+                    {
+                        Supported = jo["supported"]?.Value<bool>() == true,
+                        Recording = jo["recording"]?.Value<bool>() == true,
+                        HasVideo = jo["hasVideo"]?.Value<bool>() == true,
+                        DurationSec = jo["durationSec"]?.Value<int>() ?? 0,
+                    };
+                }
+            }
+            catch { /* ignore */ }
+#endif
+            return new HostRecorderState();
+        }
+
+        public void StartVideoRecording(int maxDurationSec = 120)
+        {
+#if (DOUYIN_MINIGAME || KUAISHOU_MINIGAME) && UNITY_WEBGL && !UNITY_EDITOR
+            PetTowerHostCallback.EnsureCreated();
+            try { PetTowerHost_RecorderStart(Mathf.Clamp(maxDurationSec, 15, 300)); } catch { /* ignore */ }
+#endif
+        }
+
+        public void StopVideoRecording()
+        {
+#if (DOUYIN_MINIGAME || KUAISHOU_MINIGAME) && UNITY_WEBGL && !UNITY_EDITOR
+            try { PetTowerHost_RecorderStop(); } catch { /* ignore */ }
+#endif
+        }
+
+        public void RecordVideoHighlightClip()
+        {
+#if (DOUYIN_MINIGAME || KUAISHOU_MINIGAME) && UNITY_WEBGL && !UNITY_EDITOR
+            try { PetTowerHost_RecorderRecordClip(); } catch { /* ignore */ }
+#endif
+        }
+
+        public void ShareRecordedVideo(string title, string[] topics, Action onOk, Action<string> onFail)
+        {
+#if (DOUYIN_MINIGAME || KUAISHOU_MINIGAME) && UNITY_WEBGL && !UNITY_EDITOR
+            PetTowerHostCallback.EnsureCreated();
+            string id = NextReqId();
+            PetTowerHostCallback.ActionWaiters[id] = (onOk, onFail);
+            string topicsJson = topics != null && topics.Length > 0
+                ? JsonConvert.SerializeObject(topics)
+                : "[\"灵宠消消塔\",\"消除小游戏\",\"抖音小游戏\"]";
+            PetTowerHost_ShareRecordedVideo(id, title ?? "灵宠消消塔 · 精彩高连击战报！", topicsJson);
 #else
             onFail?.Invoke("unsupported");
 #endif

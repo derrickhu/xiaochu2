@@ -20,7 +20,13 @@
   - 入口显隐先走 `tt.checkScene({ scene: 'sidebar' })` 探测宿主能力；
   - 领奖判据严格要求 `scene === '021036' && launch_from === 'homepage' && location === 'sidebar_card'`；
   - 弹窗挂载 `HostForegroundRefresher`，玩家从抖音侧边栏卡片返游触发 `tt.onShow` 后当场自动切换为「立即领取 ×30 灵玉」。
-- **添加到桌面**：初始化与 `tt.onShow` 自动调 `tt.checkShortcut` 探测状态，iOS 自动隐藏不支持入口，添加成功后自动刷新首页隐藏图标。
+- **添加到桌面（Android + iOS 双端全开 + `21500` 手势兜底 + 首次 `+30 灵玉`）**：
+  - 遵循抖音基础库 `>= 2.46.0` 双端能力，移除旧版 `!isIos` 限制，Android 与 iPhone 真机均按 `typeof tt.addShortcut === 'function'` 动态开放首页右翼「桌面」入口与红点；
+  - 初始化与 `tt.onShow` 自动调 `tt.checkShortcut` 同步状态；内置抖音错误码 `21500`（`must be invoked by user gesture`）的 `tt.onTouchEnd` 单次同步手势兜底；首次添加成功（或已添加后领奖）发放 `+30 灵玉`。
+- **原生录屏分享「拍抖音领灵玉」（`tt.getGameRecorderManager()`）**：
+  - 进战斗自动启动录屏（最长 120s），宠物施放技能自动打高光点 `recordClip([2,1])`，战斗右上角提供紧凑 `● 录屏` 指示/启停胶囊；
+  - 胜利/失败结算页右上角展示「拍抖音 +50」芯片，**严格由玩家点击触发** `tt.shareAppMessage({ channel: 'video', extra: { videoPath, videoTopics } })`（校验时长 `>= 3s`，严禁静默强制发视频），每日首次分享发放 `+50 灵玉`。
+- **零启动调试白框**：导出强制关闭 `development` / `profiling`，`patch-unity-dy-export.py` 清空 `unity-namespace.js` 中的 `bootConfig` (`player-connection-ip`) 并在 `game.js` 头部注入 `__xc2PerfModalGuard`（兼容 iOS JSC `Object.defineProperty`），精准拦截 `UnityPlugin` 测试通道弹出的 `wasm编译耗时 / callMain耗时 / 总加载耗时` 白框转为 `console.info`，100% 透传真实报错与业务弹窗。
 - **音频、分享、剪贴板、安全区与好友榜**：
   - BGM 走 `tt.createInnerAudioContext()` 流式播 CDN 曲目（零 WASM 内存峰值，支持广告静音与切后台自动暂停/恢复）；
   - 顶部胶囊安全区读取 `tt.getMenuButtonBoundingClientRect()` × `pixelRatio`；
@@ -41,7 +47,7 @@
 # 1) 1 秒体检本机抖音发版环境（检查团结 MiniGame / TTSDK / COS 凭证 / tmg 登录态）
 npm run unity:check-dy
 
-# 2) 2 秒执行 4 层真机等价导出自测门禁（.jslib 链接 + 包结构契约 + 真 WASM 编译与 100% ABI 对齐 + 30 个桥接函数沙盒实跑 + CDN 200）
+# 2) 2 秒执行 4 层真机等价导出自测门禁（.jslib 链接 + 包结构契约/白框拦截 + 真 WASM 编译与 100% ABI 对齐 + 36 个桥接含录屏/21500/iOS 实跑 + CDN 200）
 npm run unity:verify-dy
 
 # 3) 一条龙抖音发版（.jslib 预检 → 影子目录隔离导出 → 统一传共享 CDN → 4 层自测门禁阻断坏包 → tmg 自动上传）

@@ -149,6 +149,13 @@ namespace PetTower.UI
             _hud.RefreshHeroHp(snap: true);
             _petBar.RefreshSkills();
 
+            // 抖音/快手端开战自动开启精彩战报录屏（严禁静默强发，仅结算时由玩家主动点击发视频）
+            if (PlatformService.IsRecorderSupported())
+            {
+                PlatformService.StartVideoRecording(120);
+                RefreshRecorderPill();
+            }
+
             // 1-1 首战视觉拖珠手势示范（1:1 BattleDragHint.ts）
             if (!isTower && !isRealm && db.Root.Stages.Count > 0 && _ctrl.Stage.Id == db.Root.Stages[0].Id
                 && !pd.IsTutorialDone("dragHint") && _guideLayer != null && _boardView?.BoardAreaRt != null)
@@ -164,13 +171,22 @@ namespace PetTower.UI
             }
         }
 
+        private Text _recPillLabel;
+        private Image _recPillBg;
+
         private void Awake()
         {
             _activeBattleInstances++;
+            PetTowerHostCallback.RecorderStateChanged += HandleRecorderStateChanged;
         }
 
         private void OnDestroy()
         {
+            PetTowerHostCallback.RecorderStateChanged -= HandleRecorderStateChanged;
+            if (PlatformService.IsRecorderSupported() && PlatformService.GetRecorderState().Recording)
+            {
+                PlatformService.StopVideoRecording();
+            }
             _activeBattleInstances = Math.Max(0, _activeBattleInstances - 1);
             if (_dragHint != null && _dragHint.IsActive) _dragHint.Dismiss("exit");
             AudioManager.StopSettlementSting();
@@ -241,6 +257,31 @@ namespace PetTower.UI
             _L.SetCenter((RectTransform)backBtn.transform, 46f, _L.HeaderY, 62f, 62f);
             var backIc = UiKit.CreateSpriteImage("Icon", backBtn.transform, "images/ui/icon/nav_arrow_left.png", preserveAspect: true);
             UiKit.Stretch((RectTransform)backIc.transform, 2, 2, 2, 2);
+
+            // 抖音/快手局内轻量化录屏状态胶囊（位于顶栏右侧与返回键对称，不遮挡关卡匾与胶囊按钮）
+            if (PlatformService.IsRecorderSupported())
+            {
+                var recBtn = UiKit.CreateButton("DouyinRecPill", _shakeRoot, "● 录屏",
+                    UiTheme.Hex(0x7A1E2A, 0.92f), UiTheme.Hex(0xFFF5E6), _L.FontPx(15.5f), () =>
+                    {
+                        if (_resultOpen) return;
+                        var st = PlatformService.GetRecorderState();
+                        if (st.Recording)
+                        {
+                            PlatformService.StopVideoRecording();
+                            UiKit.ShowToast("已保存本局录屏，结算时可发抖音领灵玉");
+                        }
+                        else
+                        {
+                            PlatformService.StartVideoRecording(120);
+                            UiKit.ShowToast("已开始录制精彩战斗画面");
+                        }
+                        RefreshRecorderPill();
+                    }, cornerRadius: 18);
+                _L.SetCenter((RectTransform)recBtn.transform, BattleLayoutMetrics.LogicW - 52f, _L.HeaderY, 92f, 42f);
+                _recPillBg = recBtn.GetComponent<Image>();
+                _recPillLabel = recBtn.GetComponentInChildren<Text>();
+            }
 
             // GM 局内跳波按钮（仅 Editor / 微信 DevTools 生效，落于战区左上方不撞加宽敌方血条）
             if (PlatformService.IsGmAllowed)
@@ -1046,6 +1087,7 @@ namespace PetTower.UI
 
             AudioManager.PlaySkill();
             if (pet.Star >= 3 || castSkinDef != null) AudioManager.PlayPetSkill();
+            if (PlatformService.IsRecorderSupported()) PlatformService.RecordVideoHighlightClip();
             _fx.Flash(elColor, 0.25f, 0.38f);
             yield return _fx.ShowSkillBannerRoutine(bannerTitle, elColor);
 
@@ -1865,6 +1907,11 @@ namespace PetTower.UI
 
             var plaque = UiKit.CreateNamePlaque("VictoryPlaque", crt, "战斗胜利", plate: "modal", width: 640f, height: 146f, fontSize: 56);
             UiKit.AnchorTop(plaque, -56f, 640f, 146f);
+            if (PlatformService.IsRecorderSupported())
+            {
+                PlatformService.StopVideoRecording();
+                AddDouyinVideoShareChip(hrt, victory: true);
+            }
 
             // 4. 拱形三星仪典展示（复用高清鎏金五角星 battle_pet_star.png + 金晕底座 + 依次砸入动效）
             float bandCursorY = 90f;
@@ -2184,6 +2231,11 @@ namespace PetTower.UI
 
             var plaque = UiKit.CreateNamePlaque("DefeatPlaque", crt, "虽败犹荣", plate: "modal", width: 600f, height: 140f, fontSize: 52);
             UiKit.AnchorTop(plaque, -52f, 600f, 140f);
+            if (PlatformService.IsRecorderSupported())
+            {
+                PlatformService.StopVideoRecording();
+                AddDouyinVideoShareChip(hrt, victory: false);
+            }
 
             var mHalo = UiKit.CreateImage("MascotHalo", hrt, UiTheme.Hex(0x7AC4D8, 0.24f));
             mHalo.sprite = UiSprites.SoftRadialAura();
@@ -2336,6 +2388,73 @@ namespace PetTower.UI
                 var homeBtn = CreateSettlementSecondaryButton("HomeBtn", crt, "返回主页", () => CommitDefeat(() => _router.OpenHome()));
                 UiKit.AnchorBottom((RectTransform)homeBtn.transform, 46f, 344f, 88f, 186f);
             }
+        }
+
+        private void HandleRecorderStateChanged(HostRecorderState _) => RefreshRecorderPill();
+
+        private void RefreshRecorderPill()
+        {
+            if (_recPillLabel == null || _recPillBg == null) return;
+            var st = PlatformService.GetRecorderState();
+            _recPillLabel.text = st.Recording ? "● 录屏" : (st.HasVideo ? "已录屏" : "录屏");
+            _recPillBg.color = st.Recording ? UiTheme.Hex(0x9E2434, 0.94f) : UiTheme.Hex(0x183440, 0.90f);
+        }
+
+        private void AddDouyinVideoShareChip(RectTransform headerRt, bool victory)
+        {
+            if (headerRt == null) return;
+            var pd = PlayerData.Instance;
+            bool rewardAvail = !pd.VideoShareRewardClaimedToday;
+            string label = rewardAvail ? $"拍抖音 +{PlayerData.VideoShareLingyuReward}" : "拍抖音分享";
+            var chip = UiKit.CreateRoundedPanel("DouyinShareVideoBtn", headerRt,
+                UiTheme.Hex(0x8C2332, 0.96f), UiTheme.ChampagneGold, 24, 2.2f, raycast: true);
+            var rt = UiKit.AnchorTopRight((RectTransform)chip.transform, 18f, 118f, 196f, 56f);
+            var txt = UiKit.CreateText("Label", rt, label, 22, UiTheme.Hex(0xFFF6DE), TextAnchor.MiddleCenter, false, true);
+            UiKit.Stretch((RectTransform)txt.transform, 8f, 2f, 8f, 2f);
+            var btn = chip.gameObject.AddComponent<Button>();
+            btn.targetGraphic = chip;
+            btn.transition = Selectable.Transition.None;
+            chip.gameObject.AddComponent<PressScaleFeedback>();
+            btn.onClick.AddListener(() =>
+            {
+                AudioManager.PlayUiClick();
+                StartCoroutine(ShareBattleVideoRoutine(txt, victory));
+            });
+        }
+
+        private IEnumerator ShareBattleVideoRoutine(Text btnLabel, bool victory)
+        {
+            if (PlatformService.GetRecorderState().Recording)
+            {
+                PlatformService.StopVideoRecording();
+                yield return new WaitForSecondsRealtime(0.28f);
+            }
+            string stageName = _ctrl?.Stage?.Name ?? "灵宠秘境";
+            string title = victory
+                ? $"灵宠消消塔 · {stageName} 达成 {_maxCombo} 连击通关！"
+                : $"灵宠消消塔 · 挑战 {stageName} 精彩瞬间！";
+            string[] topics = { "灵宠消消塔", "消除小游戏", "抖音小游戏" };
+            PlatformService.ShareRecordedVideo(
+                title,
+                topics,
+                onOk: () =>
+                {
+                    bool got = PlayerData.Instance.ClaimVideoShareReward();
+                    AudioManager.PlaySfx("reward_get", 0.85f);
+                    if (btnLabel != null) btnLabel.text = "已分享";
+                    UiKit.ShowToast(got
+                        ? $"视频分享成功！灵玉 +{PlayerData.VideoShareLingyuReward}"
+                        : "视频分享成功！");
+                },
+                onFail: msg =>
+                {
+                    if (!string.IsNullOrEmpty(msg) && msg == "too_short")
+                        UiKit.ShowToast("录屏不足 3 秒，再战一回合即可发抖音~");
+                    else if (!string.IsNullOrEmpty(msg) && msg.Contains("cancel"))
+                        UiKit.ShowToast("已取消视频发布");
+                    else
+                        UiKit.ShowToast("视频分享未完成，请稍后重试");
+                });
         }
 
         private void ExitBattle()

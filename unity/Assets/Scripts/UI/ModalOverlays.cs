@@ -1611,17 +1611,19 @@ namespace PetTower.UI
 
         private static void BuildDesktopShortcut(RectTransform root, IAppRouter router, Action close, Action rebuild)
         {
-            var crt = CreateModalShell(root, "添加到桌面", 868f, 600f, close, plaqueTopOffset: -40f);
+            var crt = CreateModalShell(root, "添加到桌面", 868f, 608f, close, plaqueTopOffset: -40f);
             crt.gameObject.AddComponent<HostForegroundRefresher>().Bind(rebuild);
 
+            var pd = PlayerData.Instance;
             string host = PlatformService.Platform == MinigamePlatform.Kuaishou ? "快手" : "抖音";
             bool added = PlatformService.IsDesktopShortcutAdded();
             bool available = PlatformService.IsDesktopShortcutAvailable();
+            bool claimed = pd.DesktopShortcutRewardClaimed;
 
-            // 1. 顶部深青玉展台（图大于文：手机桌面精绘图标 + 两个高频亮点胶囊）
+            // 1. 顶部深青玉展台（图大于文：手机桌面精绘图标 + 首次添加灵玉奖励芯片 + 快捷亮点）
             var heroCard = UiKit.CreateRoundedPanel("DesktopHero", crt,
                 UiTheme.Hex(0x132832, 0.96f), UiTheme.ChampagneGold, 24, 2.6f);
-            var hrt = UiKit.AnchorTop((RectTransform)heroCard.transform, 126f, 784f, 224f);
+            var hrt = UiKit.AnchorTop((RectTransform)heroCard.transform, 126f, 784f, 228f);
             var hInner = UiKit.CreateRoundedPanel("InnerRim", hrt, Color.clear,
                 new Color(UiTheme.JadeAccent.r, UiTheme.JadeAccent.g, UiTheme.JadeAccent.b, 0.34f), 19, 1.4f);
             UiKit.Stretch((RectTransform)hInner.transform, 5, 5, 5, 5);
@@ -1636,38 +1638,59 @@ namespace PetTower.UI
             var tagPill = UiKit.CreatePill("DesktopStatusPill", hrt,
                 added ? UiTheme.Hex(0x165A42) : UiTheme.Hex(0x1E4652),
                 added ? UiTheme.Hex(0x7AE4BC) : UiTheme.ChampagneGold, 1.8f);
-            var tprt = UiKit.AnchorTopLeft((RectTransform)tagPill.transform, 206f, 26f, 214f, 38f);
-            var tpTxt = UiKit.CreateText("T", tprt, added ? "✓ 已固定桌面" : "快捷入口推荐", 22,
+            var tprt = UiKit.AnchorTopLeft((RectTransform)tagPill.transform, 206f, 24f, 214f, 38f);
+            var tpTxt = UiKit.CreateText("T", tprt, added ? "✓ 已固定桌面" : "首次添加有礼", 22,
                 added ? UiTheme.Hex(0xE8FFF6) : UiTheme.Hex(0xFFE9AD), TextAnchor.MiddleCenter, false, true);
             UiKit.Stretch((RectTransform)tpTxt.transform, 8, 2, 8, 2);
 
             var hTitle = UiKit.CreateText("HeroTitle", hrt, "灵宠消消塔 · 桌面直达", 30, UiTheme.Hex(0xFFFBF0), TextAnchor.MiddleLeft, false, true);
-            UiKit.AnchorTopLeft((RectTransform)hTitle.transform, 206f, 76f, 540f, 42f);
+            UiKit.AnchorTopLeft((RectTransform)hTitle.transform, 206f, 74f, 540f, 42f);
 
-            string[] perks = { "桌面一键秒进", "免搜索不迷路" };
-            for (int i = 0; i < perks.Length; i++)
-            {
-                var p = UiKit.CreatePill($"Perk_{i}", hrt, UiTheme.Hex(0x0D1E27, 0.94f), UiTheme.Hex(0x69C8A8, 0.72f), 1.6f);
-                var prt = UiKit.AnchorBottomLeft((RectTransform)p.transform, 206f + i * 244f, 28f, 226f, 48f);
-                var pt = UiKit.CreateText("T", prt, perks[i], 22, UiTheme.Hex(0xD8FFF0), TextAnchor.MiddleCenter, false, true);
-                UiKit.Stretch((RectTransform)pt.transform, 8, 2, 8, 2);
-            }
+            // 首次添加灵玉奖励图标芯片 + 桌面直达亮点
+            var rewardChip = UiKit.CreatePill("DesktopRewardChip", hrt,
+                UiTheme.Hex(0x0D1E27, 0.94f), claimed ? UiTheme.Hex(0x6C8894, 0.65f) : UiTheme.ChampagneGold, 1.8f);
+            var rrt = UiKit.AnchorBottomLeft((RectTransform)rewardChip.transform, 206f, 26f, 236f, 56f);
+            var rIc = UiKit.CreateSpriteImage("LingyuIcon", rrt, "images/ui/icon/currency_lingyu.png", preserveAspect: true);
+            UiKit.AnchorTopLeft((RectTransform)rIc.transform, 14f, 10f, 36f, 36f);
+            var rTxt = UiKit.CreateText("LingyuAmt", rrt,
+                claimed ? "首次灵玉已领" : $"×{PlayerData.DesktopShortcutLingyuReward} 灵玉",
+                23, claimed ? UiTheme.Hex(0xA4BEC8) : UiTheme.Hex(0xFFE9AD), TextAnchor.MiddleLeft, false, true);
+            UiKit.AnchorTopLeft((RectTransform)rTxt.transform, 58f, 7f, 166f, 42f);
+
+            var p2 = UiKit.CreatePill("Perk_Direct", hrt, UiTheme.Hex(0x0D1E27, 0.94f), UiTheme.Hex(0x69C8A8, 0.72f), 1.6f);
+            var p2rt = UiKit.AnchorBottomLeft((RectTransform)p2.transform, 456f, 26f, 236f, 56f);
+            var p2t = UiKit.CreateText("T", p2rt, "桌面一键秒进", 23, UiTheme.Hex(0xD8FFF0), TextAnchor.MiddleCenter, false, true);
+            UiKit.Stretch((RectTransform)p2t.transform, 8, 2, 8, 2);
 
             // 2. 简洁状态提示条
             string hintStr = added
-                ? "桌面快捷图标已就绪，随时点击直达游戏"
+                ? (claimed ? "桌面快捷图标已就绪，随时点击直达游戏" : $"已固定至桌面，点击领取 {PlayerData.DesktopShortcutLingyuReward} 灵玉！")
                 : (available
                     ? "点击下方按钮，将图标固定到手机桌面"
-                    : $"当前为预览环境，{host}安卓真机可一键添加");
+                    : $"当前为预览环境，{host}客户端真机可一键添加");
             var hintTxt = UiKit.CreateText("DesktopHint", crt, hintStr, 24,
                 added ? UiTheme.TextPositive : UiTheme.TextSub, TextAnchor.MiddleCenter, false, true);
-            UiKit.AnchorTop((RectTransform)hintTxt.transform, 376f, 760f, 44f);
+            UiKit.AnchorTop((RectTransform)hintTxt.transform, 380f, 760f, 44f);
 
             // 3. 底部主 CTA
-            if (added)
+            if (added && claimed)
             {
                 var okBtn = UiKit.CreateActionButton("DesktopDone", crt, "已添加 · 知道了", null, 440f, 96f, "cream", close, fontSize: 30);
                 UiKit.AnchorBottom((RectTransform)okBtn.transform, 46f, 440f, 96f);
+            }
+            else if (added && !claimed)
+            {
+                var claimBtn = UiKit.CreateActionButton("DesktopClaim", crt, $"领取 {PlayerData.DesktopShortcutLingyuReward} 灵玉", null, 460f, 100f, "gold", () =>
+                {
+                    if (pd.ClaimDesktopShortcutReward())
+                    {
+                        AudioManager.PlaySfx("reward_get", 0.85f);
+                        UiKit.ShowToast($"领取成功：灵玉 +{PlayerData.DesktopShortcutLingyuReward}");
+                        router?.RefreshActiveScene();
+                    }
+                    close();
+                }, fontSize: 32);
+                UiKit.AnchorBottom((RectTransform)claimBtn.transform, 46f, 460f, 100f);
             }
             else
             {
@@ -1681,13 +1704,21 @@ namespace PetTower.UI
                         PlatformService.AddDesktopShortcut(
                             onOk: () =>
                             {
-                                AudioManager.PlaySfx("reward_get", 0.80f);
-                                UiKit.ShowToast("已添加到手机桌面");
+                                bool got = pd.ClaimDesktopShortcutReward();
+                                AudioManager.PlaySfx("reward_get", 0.85f);
+                                UiKit.ShowToast(got
+                                    ? $"已添加到手机桌面，灵玉 +{PlayerData.DesktopShortcutLingyuReward}！"
+                                    : "已添加到手机桌面");
                                 router?.RefreshActiveScene();
                                 close();
                             },
                             onFail: msg =>
                             {
+                                if (!string.IsNullOrEmpty(msg) && msg == "gesture_retry")
+                                {
+                                    UiKit.ShowToast("请再轻点一次屏幕确认添加桌面");
+                                    return;
+                                }
                                 UiKit.ShowToast(!string.IsNullOrEmpty(msg) && msg.Contains("cancel") ? "已取消添加" : "添加失败，请稍后重试");
                                 close();
                             });

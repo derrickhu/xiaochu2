@@ -166,6 +166,19 @@ def sync_loading_cover_and_share(unity_root: Path, out_dir: Path) -> None:
         print(f"已同步分享封面 -> {dst_share.relative_to(unity_root)}")
 
 
+def patch_unity_namespace(out_dir: Path) -> None:
+    ns_path = out_dir / "unity-namespace.js"
+    if not ns_path.exists():
+        return
+    src = ns_path.read_text(encoding="utf-8")
+    # 清除团结默认注入的本机局域网调试 bootConfig（如 player-connection-ip=192.168.x.x），防触发插件调试态或泄漏内网 IP
+    patched = re.sub(r"bootConfig:\s*'[^']*'", "bootConfig: ''", src)
+    patched = re.sub(r'bootConfig:\s*"[^"]*"', 'bootConfig: ""', patched)
+    if patched != src:
+        ns_path.write_text(patched, encoding="utf-8")
+        print(f"已清理 {out_dir.name}/unity-namespace.js 调试 bootConfig")
+
+
 def patch_game_js(out_dir: Path) -> None:
     game_js = out_dir / "game.js"
     if not game_js.exists():
@@ -201,7 +214,31 @@ def patch_game_js(out_dir: Path) -> None:
         count=1,
     )
 
-    # 3. 挂载 GameGlobal.hideLoadingPage 供 Unity 首帧落屏立即揭幕
+    # 3. 屏蔽字节 UnityPlugin 4.46.0 在测试/开发通道默认弹出的启动耗时诊断白框
+    #    （兼容 iOS JSC 只读属性 defineProperty 兜底；仅精准过滤含「wasm编译耗时」+「callMain耗时/总加载耗时」的纯性能汇报窗，转为 console.info；真实报错弹窗与业务弹窗 100% 原样放行）
+    perf_guard = (
+        "(function(){try{"
+        "var _wrapTarget=function(sdk){if(!sdk||typeof sdk.showModal!=='function'||sdk.__xc2PerfModalGuard)return;"
+        "var _orig=sdk.showModal.bind(sdk);"
+        "var _guarded=function(opts){"
+        "var txt=String((opts&&opts.title)||'')+'\\n'+String((opts&&opts.content)||'');"
+        "if(txt.indexOf('wasm编译耗时')>=0&&(txt.indexOf('callMain耗时')>=0||txt.indexOf('总加载耗时')>=0)){"
+        "try{console.info('[UnityPlugin:perf]',txt.replace(/\\s+/g,' '));}catch(_){}"
+        "if(opts&&typeof opts.success==='function'){try{opts.success({confirm:true,cancel:false});}catch(_){}}"
+        "if(opts&&typeof opts.complete==='function'){try{opts.complete({confirm:true,cancel:false});}catch(_){}}"
+        "return;}"
+        "return _orig(opts);};"
+        "try{sdk.showModal=_guarded;}catch(_){}"
+        "if(sdk.showModal!==_guarded){try{Object.defineProperty(sdk,'showModal',{value:_guarded,configurable:true,writable:true});}catch(_){}}"
+        "try{sdk.__xc2PerfModalGuard=true;}catch(_){}};"
+        "if(typeof tt!=='undefined')_wrapTarget(tt);"
+        "if(typeof GameGlobal!=='undefined'&&GameGlobal&&GameGlobal.tt)_wrapTarget(GameGlobal.tt);"
+        "}catch(_){}})();\n"
+    )
+    if "__xc2PerfModalGuard" not in src and "function main()" in src:
+        src = src.replace("function main()", perf_guard + "function main()", 1)
+
+    # 4. 挂载 GameGlobal.hideLoadingPage 供 Unity 首帧落屏立即揭幕
     if "GameGlobal.hideLoadingPage" not in src and "globalThis.gameManager = gameManager;" in src:
         src = src.replace(
             "globalThis.gameManager = gameManager;",
@@ -210,7 +247,7 @@ def patch_game_js(out_dir: Path) -> None:
         )
 
     game_js.write_text(src, encoding="utf-8")
-    print(f"已修补 {out_dir.name}/game.js (loadDataPackageFromSubpackage=true + 0KB data-package 回退, DATA_CDN={SHARED_CDN_URL}, 统一封面)")
+    print(f"已修补 {out_dir.name}/game.js (loadDataPackageFromSubpackage=true + 0KB data-package 回退 + 屏蔽插件耗时白框, DATA_CDN={SHARED_CDN_URL}, 统一封面)")
 
 
 def main() -> int:
@@ -219,6 +256,7 @@ def main() -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
     patch_project_config(out_dir)
     patch_game_json(out_dir)
+    patch_unity_namespace(out_dir)
     sync_loading_cover_and_share(unity_root, out_dir)
     patch_game_js(out_dir)
     return 0

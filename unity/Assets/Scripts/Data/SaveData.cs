@@ -170,6 +170,8 @@ namespace PetTower.Data
         [JsonProperty("recruitedCount")] public int RecruitedCount = 0;
         [JsonProperty("codexRewarded")] public int CodexRewarded = 0;
         [JsonProperty("sidebarRewardDate")] public string SidebarRewardDate = "";
+        [JsonProperty("desktopShortcutClaimed")] public bool DesktopShortcutClaimed = false;
+        [JsonProperty("videoShareRewardDate")] public string VideoShareRewardDate = "";
         [JsonProperty("daily")] public DailyStateData Daily = new DailyStateData();
         [JsonProperty("checkin")] public CheckinStateData Checkin = new CheckinStateData();
         [JsonProperty("tower")] public TowerStateData Tower = new TowerStateData();

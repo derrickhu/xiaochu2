@@ -49,9 +49,22 @@ namespace PetTower.Tests
             public void NavigateToSidebar(Action onOk, Action<string> onFail) => onOk?.Invoke();
             public bool IsDesktopShortcutAvailable() => ShortcutAvailable;
             public bool IsDesktopShortcutAdded() => ShortcutAdded;
+            public bool Recording;
+            public bool HasVideo;
+            public int HighlightClips;
             public void AddDesktopShortcut(Action onOk, Action<string> onFail)
             {
                 ShortcutAdded = true;
+                onOk?.Invoke();
+            }
+            public bool IsRecorderSupported() => true;
+            public HostRecorderState GetRecorderState() => new HostRecorderState { Supported = true, Recording = Recording, HasVideo = HasVideo, DurationSec = HasVideo ? 16 : 0 };
+            public void StartVideoRecording(int maxDurationSec = 120) { Recording = true; HasVideo = false; }
+            public void StopVideoRecording() { if (Recording) { Recording = false; HasVideo = true; } }
+            public void RecordVideoHighlightClip() { if (Recording) HighlightClips++; }
+            public void ShareRecordedVideo(string title, string[] topics, Action onOk, Action<string> onFail)
+            {
+                if (!HasVideo) { onFail?.Invoke("too_short"); return; }
                 onOk?.Invoke();
             }
             public Task<HostProfileData> FetchHostProfileAsync() => Task.FromResult<HostProfileData>(null);
@@ -118,13 +131,33 @@ namespace PetTower.Tests
             Assert.IsFalse(secondClaim);
             Assert.AreEqual(beforeLingyu + pd.SidebarLingyuReward, pd.Lingyu);
 
-            // 添加到桌面成功回调后状态同步为已添加
+            // 添加到桌面成功回调后状态同步为已添加 + 首次奖励 30 灵玉幂等
             Assert.IsTrue(PlatformService.IsDesktopShortcutAvailable());
             Assert.IsFalse(PlatformService.IsDesktopShortcutAdded());
+            Assert.IsFalse(pd.DesktopShortcutRewardClaimed);
             bool addedCb = false;
             PlatformService.AddDesktopShortcut(onOk: () => addedCb = true);
             Assert.IsTrue(addedCb);
             Assert.IsTrue(PlatformService.IsDesktopShortcutAdded());
+            int preDesktopLingyu = pd.Lingyu;
+            Assert.IsTrue(pd.ClaimDesktopShortcutReward());
+            Assert.IsFalse(pd.ClaimDesktopShortcutReward());
+            Assert.AreEqual(preDesktopLingyu + PlayerData.DesktopShortcutLingyuReward, pd.Lingyu);
+
+            // 抖音原生录屏 + 精彩标记 + 视频分享每日首享 50 灵玉幂等
+            Assert.IsTrue(PlatformService.IsRecorderSupported());
+            PlatformService.StartVideoRecording(120);
+            PlatformService.RecordVideoHighlightClip();
+            PlatformService.StopVideoRecording();
+            Assert.AreEqual(1, _host.HighlightClips);
+            Assert.IsTrue(PlatformService.GetRecorderState().HasVideo);
+            bool sharedOk = false;
+            PlatformService.ShareRecordedVideo("精彩通关", null, onOk: () => sharedOk = true);
+            Assert.IsTrue(sharedOk);
+            int preShareLingyu = pd.Lingyu;
+            Assert.IsTrue(pd.ClaimVideoShareReward());
+            Assert.IsFalse(pd.ClaimVideoShareReward());
+            Assert.AreEqual(preShareLingyu + PlayerData.VideoShareLingyuReward, pd.Lingyu);
 
             // 抖音好友榜 IM Rank 透传
             PlatformService.ReportDouyinImRank(18);

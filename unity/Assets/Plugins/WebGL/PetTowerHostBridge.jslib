@@ -18,6 +18,14 @@ var LibraryPetTowerHost = {
     activeAdFinish: {},
     bgmCtx: null,
     bgmUrl: '',
+    recorder: null,
+    recSupported: false,
+    recRecording: false,
+    recStartMs: 0,
+    recDurationSec: 0,
+    recVideoPath: '',
+    shortcutTouchArmed: false,
+    pendingShortcutReqId: '',
     api: function () {
       var g = typeof GameGlobal !== 'undefined' ? GameGlobal : (typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : {}));
       if (typeof tt !== 'undefined' && tt) return { tag: 'dy', sdk: tt };
@@ -62,10 +70,71 @@ var LibraryPetTowerHost = {
         sdk.checkShortcut({
           success: function (res) {
             if (res && res.status && res.status.exist && !res.status.needUpdate) {
+              var wasAdded = PetTowerHostState.shortcutAdded;
               PetTowerHostState.shortcutAdded = true;
+              if (!wasAdded) PetTowerHostState.sendMsg('OnHostShow', 'shortcut_probe');
             }
           }
         });
+      } catch (e) {}
+    },
+    emitRecorderState: function (evt) {
+      PetTowerHostState.sendMsg('OnRecorderState', JSON.stringify({
+        evt: evt || 'state',
+        supported: !!PetTowerHostState.recSupported,
+        recording: !!PetTowerHostState.recRecording,
+        hasVideo: !!(PetTowerHostState.recVideoPath && PetTowerHostState.recDurationSec >= 3),
+        durationSec: Math.max(0, Math.round(PetTowerHostState.recDurationSec || 0))
+      }));
+    },
+    initRecorder: function (sdk, tag) {
+      try {
+        if (PetTowerHostState.isDevtools && (tag === 'dy' || tag === 'ks')) {
+          PetTowerHostState.recSupported = true;
+        }
+        if (!sdk || typeof sdk.getGameRecorderManager !== 'function') return;
+        var rec = sdk.getGameRecorderManager();
+        if (!rec) return;
+        PetTowerHostState.recorder = rec;
+        PetTowerHostState.recSupported = true;
+        if (rec.onStart) {
+          rec.onStart(function () {
+            PetTowerHostState.recRecording = true;
+            PetTowerHostState.recStartMs = Date.now();
+            PetTowerHostState.recDurationSec = 0;
+            PetTowerHostState.recVideoPath = '';
+            PetTowerHostState.emitRecorderState('start');
+          });
+        }
+        if (rec.onStop) {
+          rec.onStop(function (res) {
+            var elapsed = PetTowerHostState.recStartMs > 0 ? Math.max(1, Math.round((Date.now() - PetTowerHostState.recStartMs) / 1000)) : 0;
+            PetTowerHostState.recRecording = false;
+            PetTowerHostState.recStartMs = 0;
+            PetTowerHostState.recVideoPath = (res && res.videoPath) ? String(res.videoPath) : '';
+            PetTowerHostState.recDurationSec = PetTowerHostState.recVideoPath ? elapsed : 0;
+            PetTowerHostState.emitRecorderState('stop');
+          });
+        }
+        if (rec.onPause) {
+          rec.onPause(function () { PetTowerHostState.emitRecorderState('pause'); });
+        }
+        if (rec.onResume) {
+          rec.onResume(function () { PetTowerHostState.emitRecorderState('resume'); });
+        }
+        if (rec.onInterruptionBegin) {
+          rec.onInterruptionBegin(function () { try { rec.pause(); } catch (_) {} });
+        }
+        if (rec.onInterruptionEnd) {
+          rec.onInterruptionEnd(function () { try { if (PetTowerHostState.recRecording) rec.resume(); } catch (_) {} });
+        }
+        if (rec.onError) {
+          rec.onError(function () {
+            PetTowerHostState.recRecording = false;
+            PetTowerHostState.recStartMs = 0;
+            PetTowerHostState.emitRecorderState('error');
+          });
+        }
       } catch (e) {}
     },
     allocStr: function (val) {
@@ -132,12 +201,15 @@ var LibraryPetTowerHost = {
         PetTowerHostState.sidebarSupported = !!(sdk.navigateToScene || PetTowerHostState.isDevtools);
       }
 
-      // 桌面快捷方式支持探测（抖音 iOS 端不支持 addShortcut；Android 与开发者工具支持）
-      PetTowerHostState.shortcutSupported = (typeof sdk.addShortcut === 'function') && !PetTowerHostState.isIos;
+      // 桌面快捷方式支持探测：抖音基础库 >=2.46.0 在 Android 与 iOS 均支持 tt.addShortcut（严禁硬禁 iOS！）
+      PetTowerHostState.shortcutSupported = (typeof sdk.addShortcut === 'function');
       if (PetTowerHostState.isDevtools && (h.tag === 'dy' || h.tag === 'ks')) {
         PetTowerHostState.shortcutSupported = true;
       }
       PetTowerHostState.refreshShortcut(sdk);
+
+      // 抖音/快手原生录屏管理器初始化（tt.getGameRecorderManager）
+      PetTowerHostState.initRecorder(sdk, h.tag);
 
       // onShow 实时更新侧边栏复访态与快捷方式态，并通知 Unity 立刻刷新弹窗与首页红点
       if (sdk.onShow) {
@@ -468,23 +540,50 @@ var LibraryPetTowerHost = {
   PetTowerHost_AddShortcut: function (reqIdPtr) {
     var reqId = UTF8ToString(reqIdPtr);
     var h = PetTowerHostState.api();
+    if (PetTowerHostState.isDevtools && (h.tag === 'dy' || h.tag === 'ks')) {
+      PetTowerHostState.shortcutAdded = true;
+      PetTowerHostState.sendMsg('OnShortcutResult', JSON.stringify({ id: reqId, ok: true, msg: '' }));
+      return;
+    }
     if (!h.sdk || !h.sdk.addShortcut) {
       PetTowerHostState.sendMsg('OnShortcutResult', JSON.stringify({ id: reqId, ok: false, msg: 'unsupported' }));
       return;
     }
-    try {
-      h.sdk.addShortcut({
-        success: function () {
-          PetTowerHostState.shortcutAdded = true;
-          PetTowerHostState.sendMsg('OnShortcutResult', JSON.stringify({ id: reqId, ok: true, msg: '' }));
-        },
-        fail: function (e) {
-          PetTowerHostState.sendMsg('OnShortcutResult', JSON.stringify({ id: reqId, ok: false, msg: (e && e.errMsg) || 'fail' }));
-        }
-      });
-    } catch (e) {
-      PetTowerHostState.sendMsg('OnShortcutResult', JSON.stringify({ id: reqId, ok: false, msg: String(e) }));
-    }
+    var invokeAdd = function (rid, allowGestureRetry) {
+      try {
+        h.sdk.addShortcut({
+          success: function () {
+            PetTowerHostState.shortcutAdded = true;
+            PetTowerHostState.sendMsg('OnShortcutResult', JSON.stringify({ id: rid, ok: true, msg: '' }));
+          },
+          fail: function (e) {
+            var errNo = e && (e.errNo || e.code);
+            var errMsg = String((e && e.errMsg) || 'fail');
+            // 抖音错误码 21500 (must be invoked by user gesture)：Unity uGUI onClick 在 rAF 派发时，自动挂一次 tt.onTouchEnd 同步手势兜底！
+            if (allowGestureRetry && (errNo === 21500 || errMsg.indexOf('gesture') >= 0 || errMsg.indexOf('21500') >= 0) && typeof h.sdk.onTouchEnd === 'function') {
+              PetTowerHostState.pendingShortcutReqId = rid;
+              if (!PetTowerHostState.shortcutTouchArmed) {
+                PetTowerHostState.shortcutTouchArmed = true;
+                var handler = function () {
+                  try { if (typeof h.sdk.offTouchEnd === 'function') h.sdk.offTouchEnd(handler); } catch (_) {}
+                  PetTowerHostState.shortcutTouchArmed = false;
+                  var pending = PetTowerHostState.pendingShortcutReqId;
+                  PetTowerHostState.pendingShortcutReqId = '';
+                  if (pending) invokeAdd(pending, false);
+                };
+                h.sdk.onTouchEnd(handler);
+              }
+              PetTowerHostState.sendMsg('OnShortcutResult', JSON.stringify({ id: rid, ok: false, msg: 'gesture_retry' }));
+              return;
+            }
+            PetTowerHostState.sendMsg('OnShortcutResult', JSON.stringify({ id: rid, ok: false, msg: errMsg }));
+          }
+        });
+      } catch (e) {
+        PetTowerHostState.sendMsg('OnShortcutResult', JSON.stringify({ id: rid, ok: false, msg: String(e) }));
+      }
+    };
+    invokeAdd(reqId, true);
   },
 
   PetTowerHost_CopyToClipboard: function (reqIdPtr, textPtr) {
@@ -650,6 +749,104 @@ var LibraryPetTowerHost = {
         PetTowerHostState.bgmCtx.play();
       }
     } catch (e) {}
+  },
+
+  PetTowerHost_IsRecorderSupported: function () {
+    return PetTowerHostState.recSupported ? 1 : 0;
+  },
+
+  PetTowerHost_RecorderStart: function (maxSec) {
+    var dur = Math.min(300, Math.max(15, Number(maxSec) || 120));
+    if (PetTowerHostState.isDevtools && PetTowerHostState.recSupported && !PetTowerHostState.recorder) {
+      PetTowerHostState.recRecording = true;
+      PetTowerHostState.recStartMs = Date.now();
+      PetTowerHostState.recVideoPath = '';
+      PetTowerHostState.recDurationSec = 0;
+      PetTowerHostState.emitRecorderState('start');
+      return;
+    }
+    if (!PetTowerHostState.recorder || PetTowerHostState.recRecording) return;
+    try {
+      PetTowerHostState.recorder.start({ duration: dur });
+    } catch (e) {}
+  },
+
+  PetTowerHost_RecorderStop: function () {
+    if (PetTowerHostState.isDevtools && PetTowerHostState.recRecording && !PetTowerHostState.recorder) {
+      PetTowerHostState.recRecording = false;
+      PetTowerHostState.recDurationSec = Math.max(5, Math.round((Date.now() - PetTowerHostState.recStartMs) / 1000));
+      PetTowerHostState.recVideoPath = 'devtools://mock_battle_clip.mp4';
+      PetTowerHostState.emitRecorderState('stop');
+      return;
+    }
+    if (!PetTowerHostState.recorder || !PetTowerHostState.recRecording) return;
+    try {
+      PetTowerHostState.recorder.stop();
+    } catch (e) {}
+  },
+
+  PetTowerHost_RecorderRecordClip: function () {
+    if (!PetTowerHostState.recorder || !PetTowerHostState.recRecording) return;
+    try {
+      if (typeof PetTowerHostState.recorder.recordClip === 'function') {
+        PetTowerHostState.recorder.recordClip({ timeRange: [2, 1] });
+      }
+    } catch (e) {}
+  },
+
+  PetTowerHost_RecorderGetStateJson: function () {
+    var dur = PetTowerHostState.recRecording && PetTowerHostState.recStartMs > 0
+      ? Math.max(0, Math.round((Date.now() - PetTowerHostState.recStartMs) / 1000))
+      : Math.max(0, Math.round(PetTowerHostState.recDurationSec || 0));
+    return PetTowerHostState.allocStr(JSON.stringify({
+      supported: !!PetTowerHostState.recSupported,
+      recording: !!PetTowerHostState.recRecording,
+      hasVideo: !!(PetTowerHostState.recVideoPath && PetTowerHostState.recDurationSec >= 3),
+      durationSec: dur
+    }));
+  },
+
+  PetTowerHost_ShareRecordedVideo: function (reqIdPtr, titlePtr, topicsJsonPtr) {
+    var reqId = UTF8ToString(reqIdPtr);
+    var title = UTF8ToString(titlePtr) || '灵宠消消塔 · 精彩高连击战报！';
+    var topics = ['灵宠消消塔', '消除小游戏', '抖音小游戏'];
+    try {
+      var parsed = JSON.parse(UTF8ToString(topicsJsonPtr));
+      if (Array.isArray(parsed) && parsed.length > 0) topics = parsed;
+    } catch (_) {}
+    var h = PetTowerHostState.api();
+    if (!PetTowerHostState.recVideoPath || PetTowerHostState.recDurationSec < 3) {
+      PetTowerHostState.sendMsg('OnVideoShareResult', JSON.stringify({ id: reqId, ok: false, msg: 'too_short' }));
+      return;
+    }
+    if (PetTowerHostState.isDevtools && (h.tag === 'dy' || h.tag === 'ks')) {
+      PetTowerHostState.sendMsg('OnVideoShareResult', JSON.stringify({ id: reqId, ok: true, msg: '' }));
+      return;
+    }
+    if (!h.sdk || typeof h.sdk.shareAppMessage !== 'function') {
+      PetTowerHostState.sendMsg('OnVideoShareResult', JSON.stringify({ id: reqId, ok: false, msg: 'unsupported' }));
+      return;
+    }
+    try {
+      h.sdk.shareAppMessage({
+        channel: 'video',
+        title: title,
+        desc: title,
+        extra: {
+          videoPath: PetTowerHostState.recVideoPath,
+          videoTopics: topics,
+          hashtag_list: topics
+        },
+        success: function () {
+          PetTowerHostState.sendMsg('OnVideoShareResult', JSON.stringify({ id: reqId, ok: true, msg: '' }));
+        },
+        fail: function (e) {
+          PetTowerHostState.sendMsg('OnVideoShareResult', JSON.stringify({ id: reqId, ok: false, msg: (e && e.errMsg) || 'cancel' }));
+        }
+      });
+    } catch (e) {
+      PetTowerHostState.sendMsg('OnVideoShareResult', JSON.stringify({ id: reqId, ok: false, msg: String(e) }));
+    }
   },
 
   PetTowerHost_HideLoadingPage: function () {

@@ -570,7 +570,7 @@ namespace PetTower.UI
                 }
                 if ((PlatformService.IsDesktopShortcutAvailable() || PlatformService.IsDevtools) && !PlatformService.IsDesktopShortcutAdded())
                 {
-                    right.Add(("desktop", "桌面", "images/ui/icon/home_desktop.png", false,
+                    right.Add(("desktop", "桌面", "images/ui/icon/home_desktop.png", !pd.DesktopShortcutRewardClaimed,
                         () => router?.OpenOverlay(OverlayKind.DesktopShortcut)));
                 }
             }

@@ -71,6 +71,12 @@ namespace PetTower.TestHarness
         public bool IsDesktopShortcutAvailable() => SimulatedShortcutAvailable;
         public bool IsDesktopShortcutAdded() => false;
         public void AddDesktopShortcut(Action onOk, Action<string> onFail) => onFail?.Invoke("audit");
+        public bool IsRecorderSupported() => Platform == MinigamePlatform.Douyin;
+        public HostRecorderState GetRecorderState() => new HostRecorderState { Supported = Platform == MinigamePlatform.Douyin, HasVideo = true, DurationSec = 18 };
+        public void StartVideoRecording(int maxDurationSec = 120) { }
+        public void StopVideoRecording() { }
+        public void RecordVideoHighlightClip() { }
+        public void ShareRecordedVideo(string title, string[] topics, Action onOk, Action<string> onFail) => onOk?.Invoke();
         public Task<HostProfileData> FetchHostProfileAsync() => Task.FromResult<HostProfileData>(null);
         public INativeOverlayHandle BindUserInfoButton(float screenX, float screenY, float screenW, float screenH, Action<HostProfileData> onAuthorized) => null;
         public void ReportDouyinImRank(int floor) { }
@@ -680,6 +686,43 @@ namespace PetTower.TestHarness
                     ExitRoutine = () =>
                     {
                         CloseActiveOverlay();
+                        return Empty();
+                    },
+                },
+                // 27d. 抖音端战斗态（验证右上角「● 录屏」胶囊避让与视觉协调）
+                new AuditScenario
+                {
+                    Id = "battle_douyin_recorder",
+                    Label = "抖音端战斗内录屏胶囊",
+                    IsGameplayStage = true,
+                    EnterRoutine = () =>
+                    {
+                        CloseActiveOverlay();
+                        if (PlatformService.Host is AuditMockPlatformHost ah)
+                        {
+                            ah.OverridePlatform = MinigamePlatform.Douyin;
+                            ah.SimulatedFromSidebar = false;
+                            ah.SimulatedShortcutAvailable = true;
+                        }
+                        _boot.OpenBattle(new BattleLaunchContext { Mode = "mainline", StageId = "stage_2_8" });
+                        return Empty();
+                    },
+                    SettleFrames = 8,
+                    ExtraWaitSec = 0.25f,
+                },
+                // 27e. 抖音端胜利结算态（验证「拍抖音 +50」发视频奖励芯片布局与零遮挡）
+                new AuditScenario
+                {
+                    Id = "victory_douyin_share",
+                    Label = "抖音端胜利结算拍抖音芯片",
+                    EnterRoutine = ShowBattleVictoryAuditRoutine,
+                    SettleFrames = 14,
+                    ExtraWaitSec = 0.55f,
+                    ExitRoutine = () =>
+                    {
+                        CloseActiveOverlay();
+                        var bv = UnityEngine.Object.FindObjectOfType<BattleView>();
+                        bv?.HideSettlementOverlayForAudit();
                         if (PlatformService.Host is AuditMockPlatformHost ah)
                         {
                             ah.OverridePlatform = null;

@@ -252,11 +252,16 @@ namespace PetTower.Editor
                 return false;
             }
 
+            // 强制关闭开发调试构建标记，杜绝导出包泄漏 player-connection-ip 与调试弹窗
+            EditorUserBuildSettings.development = false;
+            EditorUserBuildSettings.allowDebugging = false;
+
             SetMember(starkSettings, "appId", DouyinAppId);
             SetMember(starkSettings, "CDN", UnitySharedCdnUrl);
             SetMember(starkSettings, "wasmMemorySize", 256);
             SetMember(starkSettings, "needCompress", true);
             SetMember(starkSettings, "profiling", false);
+            SetMember(starkSettings, "EnableProfiling", false);
             SetMember(starkSettings, "iOSPerformancePlus", false);
             SetMember(starkSettings, "clearStreamingAssets", false);
             SetMember(starkSettings, "isOldBuildFormat", false);

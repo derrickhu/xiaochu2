@@ -1204,6 +1204,43 @@ namespace PetTower.Data
             return true;
         }
 
+        // ── 抖音添加到桌面首次奖励（30 灵玉，单账号幂等）──
+
+        public bool DesktopShortcutRewardClaimed
+        {
+            get { EnsureLoaded(); return _data.DesktopShortcutClaimed; }
+        }
+
+        public const int DesktopShortcutLingyuReward = 30;
+
+        public bool ClaimDesktopShortcutReward()
+        {
+            EnsureLoaded();
+            if (_data.DesktopShortcutClaimed) return false;
+            _data.DesktopShortcutClaimed = true;
+            _data.Lingyu += DesktopShortcutLingyuReward;
+            Save();
+            return true;
+        }
+
+        // ── 抖音录屏分享每日首享奖励（50 灵玉，每日幂等）──
+
+        public bool VideoShareRewardClaimedToday =>
+            Raw.VideoShareRewardDate == DailyReset.LocalDateKey();
+
+        public const int VideoShareLingyuReward = 50;
+
+        public bool ClaimVideoShareReward()
+        {
+            EnsureLoaded();
+            string today = DailyReset.LocalDateKey();
+            if (_data.VideoShareRewardDate == today) return false;
+            _data.VideoShareRewardDate = today;
+            _data.Lingyu += VideoShareLingyuReward;
+            Save();
+            return true;
+        }
+
         // ── 七日签到（对齐 src/balance/checkin.ts）──
 
         public bool CanCheckinToday

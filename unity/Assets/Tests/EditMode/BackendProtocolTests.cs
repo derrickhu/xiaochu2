@@ -61,6 +61,12 @@ namespace PetTower.Tests
             public bool IsDesktopShortcutAvailable() => false;
             public bool IsDesktopShortcutAdded() => false;
             public void AddDesktopShortcut(Action onOk, Action<string> onFail) { }
+            public bool IsRecorderSupported() => false;
+            public HostRecorderState GetRecorderState() => new HostRecorderState();
+            public void StartVideoRecording(int maxDurationSec = 120) { }
+            public void StopVideoRecording() { }
+            public void RecordVideoHighlightClip() { }
+            public void ShareRecordedVideo(string title, string[] topics, Action onOk, Action<string> onFail) { }
             public Task<HostProfileData> FetchHostProfileAsync() => Task.FromResult<HostProfileData>(null);
             public INativeOverlayHandle BindUserInfoButton(float x, float y, float w, float h, Action<HostProfileData> onAuthorized) => null;
             public void ReportDouyinImRank(int floor) { }
