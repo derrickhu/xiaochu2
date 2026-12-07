@@ -32,7 +32,7 @@
 借助团结引擎 2022.3 内置的 `MiniGame` 编译引擎 + 字节跳动官方 `com.bytedance.starksdk` (TTSDK) 自动缓存 + 字节官方 `tmg` CLI，本机**无需额外安装 WebGLSupport 或手工下载插件**：
 
 1. **自动嵌入式挂载官方字节 TTSDK**：`release-unity-dy.mjs` 自动复用 `~/.config/minigame-export/sdks/com.bytedance.starksdk-*`（缺失时自动调用工作室 `ensure_ttsdk.mjs` 从字节官方接口拉取最新 stable 版），并以嵌入式包 `Packages/com.bytedance.ttsdk` 挂载到影子工程（绕过团结 `WeixinMiniGame` 子平台对 `com.bytedance.starksdk` 包名的过滤）。
-2. **微信/抖音双 SDK 物理隔离**：影子目录 `/tmp/xc2_dy_shadow` 自动剔除 `Packages/com.qq.weixin.minigame` 与 `Assets/WX-WASM-SDK-V2`，注入 `Packages/com.bytedance.ttsdk` 与 `DOUYIN_MINIGAME` 宏，全程不关已打开的团结 GUI 编辑器，并自动由 `scripts/patch-unity-dy-export.py` 补全 `tt-minigame/{project.config.json,game.json,game.js}`（屏蔽 8.8 MB `webgl.symbols.json`、`loadDataPackageFromSubpackage: false`、`usePrivacyCheck: true`、1080×1920 封面与 `GameGlobal.hideLoadingPage`）。
+2. **微信/抖音双 SDK 物理隔离**：影子目录 `/tmp/xc2_dy_shadow` 自动剔除 `Packages/com.qq.weixin.minigame` 与 `Assets/WX-WASM-SDK-V2`，注入 `Packages/com.bytedance.ttsdk` 与 `DOUYIN_MINIGAME` 宏，全程不关已打开的团结 GUI 编辑器，并自动由 `scripts/patch-unity-dy-export.py` 补全 `tt-minigame/{project.config.json,game.json,game.js}`（屏蔽 8.8 MB `webgl.symbols.json`、**保留 `game.json` 的 `data-package` 声明与 0KB 空 `data-package/game.js` + `loadDataPackageFromSubpackage: true` + 带尾斜杠 `DATA_CDN`** 以满足字节 `UnityPlugin 4.46.0` 的 `data-package -> DATA_CDN` 回退契约、`usePrivacyCheck: true`、1080×1920 封面进度条坐标对齐与 `GameGlobal.hideLoadingPage`）。
 3. **单一共享 CDN + 无代理冲突直传抖音开放平台**：`scripts/upload-unity-cdn.mjs` 统一增量同步微信/抖音 MD5 首包与公共大资源至 `petTower/unity_wx/` + `petTower/assets_cdn/`（One Game = One CDN）；`upload-dy.mjs` 自动剔除本地代理变量，先验证对应 MD5 `.bin.br` 首包 CDN 返回 HTTP 200，再调用 `tmg upload` 直传抖音开放平台并产出扫码二维码（`tmp/release_gate/douyin_upload_qr.png`）。
 
 ## 4. 一键命令速查

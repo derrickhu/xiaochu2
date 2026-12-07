@@ -12,15 +12,15 @@ namespace PetTower.Editor
     /// - 命令行：-buildTarget WeixinMiniGame -executeMethod PetTower.Editor.DyMiniGame.Export
     /// - 影子目录自动剥离 com.qq.weixin.minigame 与 WX-WASM-SDK-V2，挂载字节官方 com.bytedance.starksdk，绝不污染微信工程
     /// - 复用团结引擎内置 MiniGame（IL2CPP/WASM）编译管线，无需额外安装 WebGLSupport
-    /// - 自动注入 DOUYIN_MINIGAME 宏、固定自定义 Shader 防裁剪、对接抖音专属 CDN (petTower/unity_dy)
+    /// - 自动注入 DOUYIN_MINIGAME 宏、固定自定义 Shader 防裁剪、对接全渠道共享 CDN (petTower/unity_wx/)
     /// - 导出后同步 share_default.jpg 并执行 scripts/patch-unity-dy-export.py（印刻版本号封面、usePrivacyCheck 与 AppID 校验）
     /// </summary>
     public static class DyMiniGame
     {
         public const string DouyinAppId = "tt64d6126bfab7cc5502";
         public const string ProjectName = "灵宠消消塔";
-        // 全工作室「一款游戏一套共享 CDN」铁律：微信 (.bin.txt) 与抖音 (.bin.br) 首包按 MD5 哈希文件名天然共存于同一 CDN 根路径
-        public const string UnitySharedCdnUrl = "https://726f-rosa-env-d7grf78r5dbd37323-1414200063.tcb.qcloud.la/petTower/unity_wx";
+        // 全工作室「一款游戏一套共享 CDN」铁律：微信 (.bin.txt) 与抖音 (.bin.br) 首包按 MD5 哈希文件名天然共存于同一 CDN 根路径；尾斜杠兼容 DATA_CDN + dataFileSubPrefix + filename
+        public const string UnitySharedCdnUrl = "https://726f-rosa-env-d7grf78r5dbd37323-1414200063.tcb.qcloud.la/petTower/unity_wx/";
         public const string UnitySharedCdnHost = "726f-rosa-env-d7grf78r5dbd37323-1414200063.tcb.qcloud.la";
 
         private static string ProjectRoot => Path.GetFullPath(Path.Combine(Application.dataPath, ".."));

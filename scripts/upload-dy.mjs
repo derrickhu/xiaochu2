@@ -119,17 +119,36 @@ async function main() {
   if (gameJson.usePrivacyCheck !== true) {
     throw new Error('game.json 缺少 usePrivacyCheck: true（抖音提审硬性合规项）');
   }
+  const subpkgs = Array.isArray(gameJson.subpackages) ? gameJson.subpackages : [];
+  if (!subpkgs.some((s) => s && s.name === 'wasmcode')) {
+    throw new Error('game.json 缺少 wasmcode 分包声明');
+  }
+  if (!subpkgs.some((s) => s && s.name === 'data-package')) {
+    throw new Error('game.json 缺少 data-package 分包声明（字节 UnityPlugin 4.46.0 强制要求空 data-package 占位以回退 DATA_CDN，缺声明真机报 loadSubpackage:fail module not found）');
+  }
+  const dataPkgDir = path.join(projectDir, 'data-package');
+  if (!fs.existsSync(path.join(dataPkgDir, 'game.js'))) {
+    throw new Error(`缺少 ${path.join(dataPkgDir, 'game.js')}（空分包入口文件）`);
+  }
+  const strayBin = fs.readdirSync(dataPkgDir).filter((n) => n !== 'game.js');
+  if (strayBin.length > 0) {
+    throw new Error(`data-package/ 内存在未剥离的大文件: ${strayBin.join(', ')}（CDN 模式下仅应保留空 game.js）`);
+  }
 
   const pkgBytes = dirSizeBytes(projectDir);
   console.log(`[upload-dy] 目录: ${projectDir}`);
-  console.log(`[upload-dy] AppID: ${projCfg.appid}, 隐私开关: ${gameJson.usePrivacyCheck}, 代码包估算: ${(pkgBytes / 1048576).toFixed(2)} MB`);
+  console.log(`[upload-dy] AppID: ${projCfg.appid}, 隐私开关: ${gameJson.usePrivacyCheck}, 分包: ${subpkgs.map((s) => s.name).join('+')}, 代码包估算: ${(pkgBytes / 1048576).toFixed(2)} MB`);
 
   if (!skipCdnCheck) {
     const gameJsPath = path.join(projectDir, 'game.js');
     const gameJs = fs.existsSync(gameJsPath) ? fs.readFileSync(gameJsPath, 'utf-8') : '';
     const md5Match = gameJs.match(/DATA_FILE_MD5:\s*["']([a-f0-9]+)["']/i);
     const cdnMatch = gameJs.match(/DATA_CDN:\s*["']([^"']+)["']/i);
-    const cdnBase = (cdnMatch?.[1] || SHARED_CDN_BASE).replace(/\/+$/, '');
+    const rawCdn = cdnMatch?.[1] || `${SHARED_CDN_BASE}/`;
+    if (!rawCdn.endsWith('/')) {
+      throw new Error(`game.js 中 DATA_CDN 缺少尾斜杠 (${rawCdn})，可能导致 UnityPlugin 拼接 DATA_CDN + dataFileSubPrefix + filename 404`);
+    }
+    const cdnBase = rawCdn.replace(/\/+$/, '');
     const checkUrl = md5Match
       ? `${cdnBase}/${md5Match[1]}.webgl.data.unityweb.bin.br`
       : `${cdnBase}/datapack-manifest.json?t=${Date.now()}`;

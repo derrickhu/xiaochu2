@@ -3,10 +3,10 @@
 """
 灵宠消消塔 Unity 抖音小游戏导出后自动补丁脚本（精准定位 douyin-minigame/tt-minigame/）：
   1. 规范写入 tt-minigame/project.config.json（固定 AppID tt64d6126bfab7cc5502、项目名 灵宠消消塔、忽略 webgl.symbols.json 省 8.8MB）；
-  2. 规范写入 tt-minigame/game.json（竖屏 portrait、隐藏状态栏、开启官方 usePrivacyCheck: true 隐私合规门、移除空 data-package 分包）；
+  2. 规范写入 tt-minigame/game.json（竖屏 portrait、隐藏状态栏、开启官方 usePrivacyCheck: true 隐私合规门，并强制保留空 data-package 分包占位）；
   3. 修补 tt-minigame/game.js：
-       - 将 loadDataPackageFromSubpackage 置为 false（首包 .bin.br 从共享 CloudBase CDN 加载，绝不找空分包）；
-       - 统一 DATA_CDN 指向全渠道共享 CDN 根路径（petTower/unity_wx，MD5 文件名天然共存）；
+       - 严格遵循字节 UnityPlugin 4.46.0 契约：保留 loadDataPackageFromSubpackage: true 与 0KB 空 data-package/game.js（UnityPlugin 必先 loadSubpackage('data-package')，检出无本地 .bin.br 后自动回退 DATA_CDN；删掉分包声明会触发真机 loadSubpackage:fail module not found）；
+       - 统一 DATA_CDN 指向全渠道共享 CDN 根路径且带尾斜杠（petTower/unity_wx/，兼容 DATA_CDN + dataFileSubPrefix + filename 拼接）；
        - 替换启动背景为 1080×1920 统一青绿山水封面 images/background.jpg（隐藏默认 unity_logo、启用 scaleMode.noBorder）；
        - 挂载 GameGlobal.hideLoadingPage 桥接方法供 Unity 首帧落屏揭幕；
   4. 同步分享图 share_default.jpg。
@@ -27,7 +27,7 @@ from pathlib import Path
 DOUYIN_APP_ID = "tt64d6126bfab7cc5502"
 PROJECT_NAME = "灵宠消消塔"
 LIB_VERSION = "3.19.0"
-SHARED_CDN_URL = "https://726f-rosa-env-d7grf78r5dbd37323-1414200063.tcb.qcloud.la/petTower/unity_wx"
+SHARED_CDN_URL = "https://726f-rosa-env-d7grf78r5dbd37323-1414200063.tcb.qcloud.la/petTower/unity_wx/"
 
 
 def resolve_studio_compositor(unity_root: Path) -> Path | None:
@@ -107,13 +107,28 @@ def patch_game_json(out_dir: Path) -> None:
     net.setdefault("downloadFile", 10000)
     data["networkTimeout"] = net
 
-    if isinstance(data.get("subpackages"), list):
-        data["subpackages"] = [x for x in data["subpackages"] if x.get("name") != "data-package"]
+    # 抖音 UnityPlugin 4.46.0 硬契约（见 TTSDK TTMiniGamePackageValidator.InspectDataPackage）：
+    # game.json 必须声明 data-package -> data-package/ 且目录内含 0 字节 game.js（不含 .bin.br），
+    # 真机 loadSubpackage('data-package') 成功后检出无本地数据文件，即自动回退 DATA_CDN 下载；
+    # 若删除 data-package 分包声明，真机启动直接报 loadSubpackage:fail module not found！
+    subpackages = data.get("subpackages") if isinstance(data.get("subpackages"), list) else []
+    if not any(isinstance(x, dict) and x.get("name") == "wasmcode" for x in subpackages):
+        subpackages.append({"name": "wasmcode", "root": "wasmcode/"})
+    if not any(isinstance(x, dict) and x.get("name") == "data-package" for x in subpackages):
+        subpackages.append({"name": "data-package", "root": "data-package/"})
+    data["subpackages"] = subpackages
     gj_path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
     pack = out_dir / "data-package"
-    if pack.exists():
-        shutil.rmtree(pack)
-    print(f"已规范写入 {out_dir.name}/{gj_path.name} (portrait + usePrivacyCheck=true + 清理空 data-package)")
+    pack.mkdir(parents=True, exist_ok=True)
+    # 清除残留在分包内的 .bin/.br 大文件（已由 CDN 承载），仅保留官方空入口 game.js
+    for f in pack.iterdir():
+        if f.is_file() and f.name != "game.js":
+            f.unlink()
+    stub_js = pack / "game.js"
+    if not stub_js.exists():
+        stub_js.write_text("", encoding="utf-8")
+    print(f"已规范写入 {out_dir.name}/{gj_path.name} (portrait + usePrivacyCheck=true + 保留 0KB 空 data-package 分包以触发 DATA_CDN 回退)")
 
 
 def sync_loading_cover_and_share(unity_root: Path, out_dir: Path) -> None:
@@ -157,8 +172,10 @@ def patch_game_js(out_dir: Path) -> None:
         raise FileNotFoundError(f"缺少 {game_js}")
     src = game_js.read_text(encoding="utf-8")
 
-    # 1. 首包固定走共享 CDN，不走空 data-package 分包
-    src = re.sub(r"loadDataPackageFromSubpackage:\s*true", "loadDataPackageFromSubpackage: false", src)
+    # 1. 遵循字节 TTSDK 6.9.8 + UnityPlugin 4.46.0 官方契约：
+    #    保留 loadDataPackageFromSubpackage: true（走空 data-package -> 自动回退 DATA_CDN），
+    #    DATA_CDN 固定带尾斜杠以兼容 DATA_CDN + dataFileSubPrefix + datafilename 拼接
+    src = re.sub(r"loadDataPackageFromSubpackage:\s*false", "loadDataPackageFromSubpackage: true", src)
     src = re.sub(r'DATA_CDN:\s*"[^"]*"', f'DATA_CDN: "{SHARED_CDN_URL}"', src)
 
     # 2. 对齐统一 1080×1920 青绿山水启动封面（铺满无黑边、隐藏默认 Unity Logo、进度条落入设计槽位不遮挡底部版号与版本号）
@@ -193,7 +210,7 @@ def patch_game_js(out_dir: Path) -> None:
         )
 
     game_js.write_text(src, encoding="utf-8")
-    print(f"已修补 {out_dir.name}/game.js (loadDataPackageFromSubpackage=false, DATA_CDN={SHARED_CDN_URL}, 统一封面)")
+    print(f"已修补 {out_dir.name}/game.js (loadDataPackageFromSubpackage=true + 0KB data-package 回退, DATA_CDN={SHARED_CDN_URL}, 统一封面)")
 
 
 def main() -> int:
