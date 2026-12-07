@@ -508,4 +508,9 @@ if (sceneText.includes('m_Script: {fileID: 0}')) {
   process.exit(1);
 }
 console.log('[verify] Scene integrity OK: 0 Missing Scripts in Main.unity');
+// 5. WebGL .jslib Emscripten link-integrity check (blocks $Helper tree-shake crashes before 5-min export)
+const dyVerify = path.join(root, 'scripts/verify-douyin-export.mjs');
+if (fs.existsSync(dyVerify)) {
+  execFileSync(process.execPath, [dyVerify, '--jslib-only'], { stdio: 'inherit', cwd: root });
+}
 fs.rmSync(workDir, { recursive: true, force: true });

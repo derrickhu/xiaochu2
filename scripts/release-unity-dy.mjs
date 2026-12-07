@@ -264,6 +264,9 @@ function main() {
       throw new Error('未能获取字节官方 com.bytedance.starksdk，请检查网络或手动放入 unity/ThirdParty/DouyinSDK/');
     }
 
+    console.log('=== [0/4] 导出前 .jslib Emscripten 链接完整性预检（0.1 秒快速失败）===');
+    run(process.execPath, [path.join(REPO_ROOT, 'scripts', 'verify-douyin-export.mjs'), '--jslib-only']);
+
     console.log(`=== [1/4] 同步版本号 (v${targetVer}) 与统一 1080×1920 Loading 封面 ===`);
     if (explicitVer) syncVersionEverywhere(targetVer);
 

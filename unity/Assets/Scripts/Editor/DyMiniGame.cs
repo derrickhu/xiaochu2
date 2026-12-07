@@ -359,9 +359,11 @@ namespace PetTower.Editor
             string gameJson = Path.Combine(targetRoot, "game.json");
             string gameJs = Path.Combine(targetRoot, "game.js");
             bool okProj = File.Exists(projCfg) && File.ReadAllText(projCfg).Contains(DouyinAppId);
-            bool okGame = File.Exists(gameJson) && File.ReadAllText(gameJson).Contains("usePrivacyCheck");
-            bool okJs = File.Exists(gameJs) && File.ReadAllText(gameJs).Contains("loadDataPackageFromSubpackage: false");
-            Debug.Log($"[PetTower][抖音] 产物自检({Path.GetFileName(targetRoot)}): project.config.json(appId)={okProj}, game.json(privacy)={okGame}, game.js(cdnMode)={okJs}");
+            string gjText = File.Exists(gameJson) ? File.ReadAllText(gameJson) : "";
+            bool okGame = gjText.Contains("usePrivacyCheck") && gjText.Contains("data-package")
+                && File.Exists(Path.Combine(targetRoot, "data-package", "game.js"));
+            bool okJs = File.Exists(gameJs) && File.ReadAllText(gameJs).Contains(UnitySharedCdnUrl);
+            Debug.Log($"[PetTower][抖音] 产物自检({Path.GetFileName(targetRoot)}): project.config.json(appId)={okProj}, game.json(privacy+dataPkg)={okGame}, game.js(sharedCdn)={okJs}");
             return okProj && okGame && okJs;
         }
 

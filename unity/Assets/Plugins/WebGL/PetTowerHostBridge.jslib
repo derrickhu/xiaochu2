@@ -1,6 +1,6 @@
 // Multi-channel MiniGame WebGL JS bridge for Douyin (tt), Kuaishou (ks), TapTap (tap), Huawei QuickGame (qg).
 // WeChat (wx) uses the official com.qq.weixin.minigame WeChatWASM SDK directly.
-mergeInto(LibraryManager.library, {
+var LibraryPetTowerHost = {
   $PetTowerHostState: {
     inited: false,
     fromSidebar: false,
@@ -19,11 +19,15 @@ mergeInto(LibraryManager.library, {
     bgmCtx: null,
     bgmUrl: '',
     api: function () {
-      var g = typeof GameGlobal !== 'undefined' ? GameGlobal : (typeof window !== 'undefined' ? window : {});
-      if (g.tt) return { tag: 'dy', sdk: g.tt };
-      if (g.ks) return { tag: 'ks', sdk: g.ks };
-      if (g.qg) return { tag: 'hw', sdk: g.qg };
-      if (g.tap) return { tag: 'tap', sdk: g.tap };
+      var g = typeof GameGlobal !== 'undefined' ? GameGlobal : (typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : {}));
+      if (typeof tt !== 'undefined' && tt) return { tag: 'dy', sdk: tt };
+      if (g && g.tt) return { tag: 'dy', sdk: g.tt };
+      if (typeof ks !== 'undefined' && ks) return { tag: 'ks', sdk: ks };
+      if (g && g.ks) return { tag: 'ks', sdk: g.ks };
+      if (typeof qg !== 'undefined' && qg) return { tag: 'hw', sdk: qg };
+      if (g && g.qg) return { tag: 'hw', sdk: g.qg };
+      if (typeof tap !== 'undefined' && tap) return { tag: 'tap', sdk: tap };
+      if (g && g.tap) return { tag: 'tap', sdk: g.tap };
       return { tag: 'none', sdk: null };
     },
     sendMsg: function (method, payload) {
@@ -655,4 +659,7 @@ mergeInto(LibraryManager.library, {
       }
     } catch (e) {}
   }
-});
+};
+
+autoAddDeps(LibraryPetTowerHost, '$PetTowerHostState');
+mergeInto(LibraryManager.library, LibraryPetTowerHost);

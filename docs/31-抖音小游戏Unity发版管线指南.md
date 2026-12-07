@@ -41,13 +41,16 @@
 # 1) 1 秒体检本机抖音发版环境（检查团结 MiniGame / TTSDK / COS 凭证 / tmg 登录态）
 npm run unity:check-dy
 
-# 2) 一条龙抖音发版（版本号同步 → 影子目录隔离导出 → 统一传共享 CDN petTower/unity_wx 并校验 200 → tmg 自动上传）
+# 2) 2 秒执行 4 层真机等价导出自测门禁（.jslib 链接 + 包结构契约 + 真 WASM 编译与 100% ABI 对齐 + 30 个桥接函数沙盒实跑 + CDN 200）
+npm run unity:verify-dy
+
+# 3) 一条龙抖音发版（.jslib 预检 → 影子目录隔离导出 → 统一传共享 CDN → 4 层自测门禁阻断坏包 → tmg 自动上传）
 npm run unity:release-dy -- --ver 2.20.0 --desc "抖音首版：侧边栏+桌面+全榜"
 
-# 3) 仅导出 + 传共享 CDN（不上传开放平台），并用抖音开发者工具打开真机预览
+# 4) 仅导出 + 传共享 CDN（不上传开放平台），并用抖音开发者工具打开真机预览
 npm run unity:export-dy -- --ver 2.20.0
 node scripts/upload-dy.mjs --open-ide
 
-# 4) C# 11 程序集编译门禁（含无微信 SDK 纯净 DOUYIN_MINIGAME 目标）
+# 5) C# 11 程序集编译 + .jslib 链接门禁（含无微信 SDK 纯净 DOUYIN_MINIGAME 目标）
 npm run unity:verify
 ```

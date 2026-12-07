@@ -15,6 +15,7 @@
     "unity:upload-wx-cdn:dry": "node scripts/upload-unity-cdn.mjs --dry-run",
     "unity:release-wx": "node scripts/release-unity-wx.mjs",
     "unity:check-dy": "node scripts/release-unity-dy.mjs --check-env",
+    "unity:verify-dy": "node scripts/verify-douyin-export.mjs",
     "unity:export-dy": "node scripts/release-unity-dy.mjs --export-only",
     "unity:release-dy": "node scripts/release-unity-dy.mjs",
     "unity:upload-dy": "node scripts/upload-dy.mjs"

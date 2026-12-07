@@ -166,6 +166,17 @@ async function main() {
     return;
   }
 
+  // 上传前强制过 4 层真机等价自测门禁（.jslib + 包结构 + 真 WASM 编译与全量 ABI 对齐 + 真 game.js/framework.js 沙盒实跑 + CDN 200）
+  const verifyScript = path.join(ROOT, 'scripts', 'verify-douyin-export.mjs');
+  if (fs.existsSync(verifyScript)) {
+    const verifyArgs = [verifyScript, '--dir', projectDir];
+    if (skipCdnCheck) verifyArgs.push('--skip-cdn');
+    const vr = spawnSync(process.execPath, verifyArgs, { cwd: ROOT, stdio: 'inherit' });
+    if (vr.status !== 0) {
+      throw new Error('抖音 4 层真机等价自测门禁未通过，已阻断 tmg upload（严禁把坏包传上体验版）！');
+    }
+  }
+
   if (!ver) {
     const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf-8'));
     ver = String(pkg.version || '2.20.0');
