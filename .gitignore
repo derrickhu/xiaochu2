@@ -47,6 +47,8 @@ unity/UserSettings/
 unity/MemoryCaptures/
 unity/Recordings/
 unity/wechat-minigame/
+unity/douyin-minigame/
+unity/ThirdParty/DouyinSDK/
 unity/*.csproj
 unity/*.sln
 unity/*.userprefs

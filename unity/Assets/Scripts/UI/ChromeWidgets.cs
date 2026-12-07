@@ -535,7 +535,7 @@ namespace PetTower.UI
             bool shopBadge = Gameplay.ShopLiveOpsService.HasShopBadge(pd);
             string plat = PlatformService.BackendPlatformCode;
 
-            // 左翼（成长与日常 · 3~4 枚）
+            // 左翼（成长与日常 · 3~4 枚，全渠道均衡不挤底）
             var left = new List<(string key, string label, string icon, bool badge, Action onTap)>
             {
                 ("rank", "排行", "images/ui/icon/rail_rank.png", rankBadge, () => { MarkRankSeen(); router?.OpenOverlay(OverlayKind.Rank); }),
@@ -547,13 +547,8 @@ namespace PetTower.UI
                 left.Add(("catchup", "加速", "images/ui/icon/rail_catchup.png", pd.HasCatchupBadge,
                     () => router?.OpenOverlay(OverlayKind.CatchupHub)));
             }
-            if (plat == "dy" || plat == "ks")
-            {
-                left.Add(("sidebar", "侧边栏", "images/ui/icon/home_sidebar.png", !pd.SidebarRewardClaimedToday, () => router?.OpenOverlay(OverlayKind.Sidebar)));
-                left.Add(("desktop", "桌面", "images/ui/icon/home_desktop.png", false, () => router?.OpenOverlay(OverlayKind.DesktopShortcut)));
-            }
 
-            // 右翼（商业焦点、限时活动与微信生态 · 2~3 枚，安全避让微信胶囊且与左翼对称平衡！）
+            // 右翼（商业焦点、限时活动与渠道原生生态 · 3~4 枚，安全避让胶囊且左右双翼对称平衡）
             var right = new List<(string key, string label, string icon, bool badge, Action onTap)>
             {
                 ("shop", "商店", "images/ui/icon/nav_shop.png", shopBadge, () => router?.OpenShop("deals")),
@@ -565,7 +560,21 @@ namespace PetTower.UI
                 right.Add(("live_offer", activeOffer.railLabel, "images/ui/icon/rail_offer.png", true,
                     () => router?.OpenOverlay(OverlayKind.LiveOffer, capArg)));
             }
-            if (plat == "wx" || plat == "anon" || Application.isEditor || PlatformService.IsDevtools)
+            if (plat == "dy" || plat == "ks")
+            {
+                // 抖音/快手绝不展示微信游戏圈，右翼原地置换为官方审核强推的「侧边栏」+「桌面」双入口
+                if (PlatformService.IsSidebarSupported() || PlatformService.IsDevtools)
+                {
+                    right.Add(("sidebar", "侧边栏", "images/ui/icon/home_sidebar.png", !pd.SidebarRewardClaimedToday,
+                        () => router?.OpenOverlay(OverlayKind.Sidebar)));
+                }
+                if ((PlatformService.IsDesktopShortcutAvailable() || PlatformService.IsDevtools) && !PlatformService.IsDesktopShortcutAdded())
+                {
+                    right.Add(("desktop", "桌面", "images/ui/icon/home_desktop.png", false,
+                        () => router?.OpenOverlay(OverlayKind.DesktopShortcut)));
+                }
+            }
+            else if (plat == "wx" || plat == "anon" || Application.isEditor || PlatformService.IsDevtools)
             {
                 bool clubBadge = Gameplay.GameClubService.HasBadge(pd.Raw, DailyReset.LocalDateKey());
                 right.Add(("gameclub", "游戏圈", "images/ui/icon/rail_event.png", clubBadge, () => router?.OpenOverlay(OverlayKind.GameClub)));

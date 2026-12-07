@@ -939,7 +939,7 @@ namespace PetTower.Backend
             }
             return HasAuthorizedHostProfile()
                 ? $"{ResolveDisplayName()} · 持续精进稳步冲榜"
-                : "点击右侧「授权头像」展示微信名片";
+                : $"点击右侧「授权头像」展示{PlatformService.HostDisplayName}名片";
         }
     }
 }

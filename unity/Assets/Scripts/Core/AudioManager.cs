@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using Newtonsoft.Json;
 using UnityEngine;
 
@@ -38,6 +39,12 @@ namespace PetTower.Core
         };
 
         private static AudioSource _bgmSource;
+#if (DOUYIN_MINIGAME || KUAISHOU_MINIGAME) && UNITY_WEBGL && !UNITY_EDITOR
+        [DllImport("__Internal")] private static extern void PetTowerHost_BgmPlay(string url, float vol, int shouldPlay);
+        [DllImport("__Internal")] private static extern void PetTowerHost_BgmSetVolume(float vol);
+        [DllImport("__Internal")] private static extern void PetTowerHost_BgmPause();
+        [DllImport("__Internal")] private static extern void PetTowerHost_BgmResume(float vol);
+#endif
         private static AudioSource _stingSource;
         private static AudioSource[] _sfxPool;
         private static int _sfxCursor;
@@ -324,6 +331,16 @@ namespace PetTower.Core
             {
                 Debug.LogWarning($"[Audio] WXInnerAudioContext BGM fallback: {ex.Message}");
             }
+#elif (DOUYIN_MINIGAME || KUAISHOU_MINIGAME) && UNITY_WEBGL && !UNITY_EDITOR
+            try
+            {
+                PetTowerHost_BgmPlay(AssetLoader.GetCdnUrl(path), EffectiveBgmVolume, (BgmEnabled && !_adMuted) ? 1 : 0);
+                return;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[Audio] HostInnerAudio BGM fallback: {ex.Message}");
+            }
 #endif
 
             if (_bgmSource == null) return;
@@ -364,6 +381,8 @@ namespace PetTower.Core
         {
 #if UNITY_WEIXINMINIGAME && WECHAT_WASM_SDK && !UNITY_EDITOR
             try { _wxBgm?.Pause(); } catch { /* ignore */ }
+#elif (DOUYIN_MINIGAME || KUAISHOU_MINIGAME) && UNITY_WEBGL && !UNITY_EDITOR
+            try { PetTowerHost_BgmPause(); } catch { /* ignore */ }
 #endif
             if (_bgmSource != null && _bgmSource.isPlaying) _bgmSource.Pause();
         }
@@ -375,6 +394,12 @@ namespace PetTower.Core
             if (_wxBgm != null && !string.IsNullOrEmpty(_currentBgmPath))
             {
                 try { _wxBgm.volume = EffectiveBgmVolume; _wxBgm.Play(); } catch { /* ignore */ }
+                return;
+            }
+#elif (DOUYIN_MINIGAME || KUAISHOU_MINIGAME) && UNITY_WEBGL && !UNITY_EDITOR
+            if (!string.IsNullOrEmpty(_currentBgmPath))
+            {
+                try { PetTowerHost_BgmResume(EffectiveBgmVolume); } catch { /* ignore */ }
                 return;
             }
 #endif
@@ -760,6 +785,8 @@ namespace PetTower.Core
             float v = EffectiveBgmVolume;
 #if UNITY_WEIXINMINIGAME && WECHAT_WASM_SDK && !UNITY_EDITOR
             if (_wxBgm != null) { try { _wxBgm.volume = v; } catch { /* ignore */ } }
+#elif (DOUYIN_MINIGAME || KUAISHOU_MINIGAME) && UNITY_WEBGL && !UNITY_EDITOR
+            try { PetTowerHost_BgmSetVolume(v); } catch { /* ignore */ }
 #endif
             if (_bgmSource != null) _bgmSource.volume = v;
         }
@@ -776,6 +803,17 @@ namespace PetTower.Core
                     _wxBgm.volume = v;
                     if (shouldPlay) _wxBgm.Play();
                     else _wxBgm.Pause();
+                }
+                catch { /* ignore */ }
+                return;
+            }
+#elif (DOUYIN_MINIGAME || KUAISHOU_MINIGAME) && UNITY_WEBGL && !UNITY_EDITOR
+            if (!string.IsNullOrEmpty(_currentBgmPath))
+            {
+                try
+                {
+                    if (shouldPlay) PetTowerHost_BgmResume(v);
+                    else PetTowerHost_BgmPause();
                 }
                 catch { /* ignore */ }
                 return;

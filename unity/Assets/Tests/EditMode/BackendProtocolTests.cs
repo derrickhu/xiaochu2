@@ -55,6 +55,7 @@ namespace PetTower.Tests
             public void ShareAppMessage(string title, string imagePath, string query) { }
             public void VibrateShort(string type) { }
             public void VibrateLong() { }
+            public bool IsSidebarSupported() => Platform == MinigamePlatform.Douyin || Platform == MinigamePlatform.Kuaishou;
             public bool IsLaunchedFromSidebar() => false;
             public void NavigateToSidebar(Action onOk, Action<string> onFail) { }
             public bool IsDesktopShortcutAvailable() => false;

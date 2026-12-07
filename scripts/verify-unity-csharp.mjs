@@ -154,6 +154,26 @@ compileAssembly(
   wxDefines,
 );
 
+// 1b. Compile Gp.PublishSdk + PetTower.Runtime for DouyinMiniGame (WebGL, ZERO WeChat SDK / Wx.dll!)
+const dyDefines = ['UNITY_2022_3', 'DOUYIN_MINIGAME', 'UNITY_WEBGL', 'NET_STANDARD_2_1'];
+const dyBaseRefs = [...netRefs, ...listDlls(wxManagedDir), uguiDll];
+const publishSdkDyDll = path.join(workDir, 'Gp.PublishSdk.Douyin.dll');
+compileAssembly(
+  'Gp.PublishSdk.DouyinMiniGame',
+  publishSdkDyDll,
+  publishSdkCoreCs,
+  dyBaseRefs,
+  dyDefines,
+);
+const dyDllOut = path.join(workDir, 'PetTower.Runtime.Douyin.dll');
+compileAssembly(
+  'PetTower.Runtime.DouyinMiniGame',
+  dyDllOut,
+  allRuntimeCs,
+  [...dyBaseRefs, newtonsoftDll, publishSdkDyDll],
+  dyDefines,
+);
+
 // 2. Compile Gp.PublishSdk + PetTower.Runtime + Editor + Tests for Unity Editor target
 const editorBaseRefs = [...netRefs, ...listDlls(editorManagedDir), uguiDll];
 const publishSdkEditorDll = path.join(workDir, 'Gp.PublishSdk.Editor.dll');

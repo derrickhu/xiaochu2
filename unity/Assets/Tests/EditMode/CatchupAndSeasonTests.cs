@@ -41,6 +41,7 @@ namespace PetTower.Tests
             public void ShareAppMessage(string title, string imagePath, string query) { }
             public void VibrateShort(string type) { }
             public void VibrateLong() { }
+            public bool IsSidebarSupported() => false;
             public bool IsLaunchedFromSidebar() => false;
             public void NavigateToSidebar(Action onOk, Action<string> onFail) { }
             public bool IsDesktopShortcutAvailable() => false;

@@ -29,6 +29,8 @@ namespace PetTower.UI
         public static GameObject Show(OverlayKind kind, IAppRouter router, string arg = null, Action onClosed = null)
         {
             if (kind == OverlayKind.Gm && !PlatformService.IsGmAllowed) return null;
+            if (kind == OverlayKind.GameClub && (PlatformService.Platform == MinigamePlatform.Douyin || PlatformService.Platform == MinigamePlatform.Kuaishou))
+                return null;
 
             var go = new GameObject($"Overlay_{kind}", typeof(RectTransform));
             go.transform.SetParent(PortraitViewport.OverlayLayer, false);
@@ -112,7 +114,11 @@ namespace PetTower.UI
                         });
                         break;
                     case OverlayKind.DesktopShortcut:
-                        BuildDesktopShortcut(holder, close);
+                        BuildDesktopShortcut(holder, router, close, () =>
+                        {
+                            router?.RefreshActiveScene();
+                            rebuild();
+                        });
                         break;
                     case OverlayKind.GameClub:
                         GameClubView.BuildModal(holder, root, router, close, () =>
@@ -186,8 +192,10 @@ namespace PetTower.UI
             var db = BalanceDatabase.Instance;
             string playerId = GameManageService.Instance.ResolveNeutralPlayerId();
             bool isWx = PlatformService.Platform == MinigamePlatform.WeChat;
+            bool isDyOrKs = PlatformService.Platform == MinigamePlatform.Douyin || PlatformService.Platform == MinigamePlatform.Kuaishou;
+            string hostName = PlatformService.HostDisplayName;
             bool hasHostProfile = RankCloudService.HasAuthorizedHostProfile();
-            bool needWxAuth = isWx && !hasHostProfile;
+            bool needHostAuth = (isWx || isDyOrKs) && !hasHostProfile;
 
             var crt = CreateModalShell(root, "个人中心", 868f, 1066f, close, plaqueTopOffset: -36f);
 
@@ -230,10 +238,10 @@ namespace PetTower.UI
             nickTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
             UiKit.AnchorTopLeft((RectTransform)nickTxt.transform, 156f, 20f, 350f, 42f);
 
-            string badgeText = hasHostProfile ? "✓ 微信资料已同步" : (isWx ? "未同步微信头像" : "仙灵旅人档案");
-            Color badgeBg = hasHostProfile ? UiTheme.Hex(0x164E3C, 0.96f) : (isWx ? UiTheme.Hex(0x4D3314, 0.96f) : UiTheme.Hex(0x1E3D4A, 0.96f));
-            Color badgeRim = hasHostProfile ? UiTheme.Hex(0x7AE4BC) : (isWx ? UiTheme.Hex(0xF2C264) : UiTheme.Hex(0x88BECA));
-            Color badgeFg = hasHostProfile ? UiTheme.Hex(0xE8FFF6) : (isWx ? UiTheme.Hex(0xFFE9AD) : UiTheme.Hex(0xDCF2F7));
+            string badgeText = hasHostProfile ? $"✓ {hostName}资料已同步" : ((isWx || isDyOrKs) ? $"未同步{hostName}头像" : "仙灵旅人档案");
+            Color badgeBg = hasHostProfile ? UiTheme.Hex(0x164E3C, 0.96f) : ((isWx || isDyOrKs) ? UiTheme.Hex(0x4D3314, 0.96f) : UiTheme.Hex(0x1E3D4A, 0.96f));
+            Color badgeRim = hasHostProfile ? UiTheme.Hex(0x7AE4BC) : ((isWx || isDyOrKs) ? UiTheme.Hex(0xF2C264) : UiTheme.Hex(0x88BECA));
+            Color badgeFg = hasHostProfile ? UiTheme.Hex(0xE8FFF6) : ((isWx || isDyOrKs) ? UiTheme.Hex(0xFFE9AD) : UiTheme.Hex(0xDCF2F7));
             var statusPill = UiKit.CreatePill("AuthStatusPill", prt, badgeBg, badgeRim, 1.8f);
             var sprt = UiKit.AnchorTopLeft((RectTransform)statusPill.transform, 156f, 66f, 212f, 34f);
             var spTxt = UiKit.CreateText("T", sprt, badgeText, 22, badgeFg, TextAnchor.MiddleCenter, false, true);
@@ -242,24 +250,44 @@ namespace PetTower.UI
             var idLine = UiKit.CreateText("IdLine", prt, $"玩家 ID：{playerId}", 23, UiTheme.Hex(0xD8EAE6), TextAnchor.MiddleLeft, false, true);
             UiKit.AnchorTopLeft((RectTransform)idLine.transform, 156f, 108f, 360f, 34f);
 
-            // 右侧操作：微信未授权时优先呈现原生授权按钮（内嵌防穿透 OverlayWatcher），同步保留复制 ID
-            if (needWxAuth)
+            // 右侧操作：微信用原生授权透明按钮，抖音/快手用交互式 getUserInfo 授权，同步保留复制 ID
+            if (needHostAuth)
             {
-                var authBtn = UiKit.CreateActionButton("WxProfileAuthBtn", prt, "同步微信头像", null, 224f, 56f, "success", () =>
+                var authBtn = UiKit.CreateActionButton("WxProfileAuthBtn", prt, $"同步{hostName}头像", null, 224f, 56f, "success", async () =>
                 {
-                    UiKit.ShowToast("请轻点授权以同步微信头像与昵称");
+                    if (isWx)
+                    {
+                        UiKit.ShowToast($"请轻点授权以同步{hostName}头像与昵称");
+                        return;
+                    }
+                    var profile = await PlatformService.RequestHostProfileInteractiveAsync();
+                    if (profile != null && (!string.IsNullOrEmpty(profile.Name) || !string.IsNullOrEmpty(profile.AvatarUrl)))
+                    {
+                        RankCloudService.SaveHostProfile(profile.Name, profile.AvatarUrl);
+                        _ = RankCloudService.Instance.SubmitAllBoardsIfDirtyAsync(profile.Name, profile.AvatarUrl);
+                        UiKit.ShowToast($"已同步{hostName}资料：{profile.Name}");
+                        router?.RefreshActiveScene();
+                        rebuild();
+                    }
+                    else
+                    {
+                        UiKit.ShowToast($"请在{hostName}弹窗中同意授权头像昵称");
+                    }
                 }, fontSize: 24);
                 var abrt = UiKit.AnchorTopRight((RectTransform)authBtn.transform, 22f, 20f, 224f, 56f);
-                var binder = authBtn.gameObject.AddComponent<WxProfileButtonBinder>();
-                binder.Bind(abrt, profile =>
+                if (isWx)
                 {
-                    if (profile == null) return;
-                    RankCloudService.SaveHostProfile(profile.Name, profile.AvatarUrl);
-                    _ = RankCloudService.Instance.SubmitAllBoardsIfDirtyAsync(profile.Name, profile.AvatarUrl);
-                    UiKit.ShowToast($"已同步微信资料：{profile.Name}");
-                    router?.RefreshActiveScene();
-                    rebuild();
-                });
+                    var binder = authBtn.gameObject.AddComponent<WxProfileButtonBinder>();
+                    binder.Bind(abrt, profile =>
+                    {
+                        if (profile == null) return;
+                        RankCloudService.SaveHostProfile(profile.Name, profile.AvatarUrl);
+                        _ = RankCloudService.Instance.SubmitAllBoardsIfDirtyAsync(profile.Name, profile.AvatarUrl);
+                        UiKit.ShowToast($"已同步{hostName}资料：{profile.Name}");
+                        router?.RefreshActiveScene();
+                        rebuild();
+                    });
+                }
 
                 var copyBtn = UiKit.CreateActionButton("CopyIdBtn", prt, "复制 ID", null, 156f, 56f, "gold", () =>
                 {
@@ -419,14 +447,17 @@ namespace PetTower.UI
 
                 var box = UiKit.CreateRoundedPanel("DiagCard", crt, UiTheme.Hex(0xF7F1E3), UiTheme.PanelBorderSoft, 22, 2.2f);
                 var brt = UiKit.AnchorTop((RectTransform)box.transform, 148f, 742f, 476f);
+                string channelDiag = (PlatformService.Platform == MinigamePlatform.Douyin || PlatformService.Platform == MinigamePlatform.Kuaishou)
+                    ? $"侧边栏支持：{(PlatformService.IsSidebarSupported() ? "是" : "否")} · 侧边栏进入：{(PlatformService.IsLaunchedFromSidebar() ? "是" : "否")} · 桌面：{(PlatformService.IsDesktopShortcutAdded() ? "已添加" : "未添加")}"
+                    : $"游戏圈诊断：{GameClubWatcher.LastDiag}";
                 string info =
-                    $"客户端版本：{AppVersionInfo.DiagnosticSummary} · 游戏标识：{CloudConfig.BaseGameKey}\n\n" +
+                    $"客户端版本：{AppVersionInfo.DiagnosticSummary} · 渠道：{PlatformService.BackendPlatformCode} · 标识：{PlatformService.GetScopedGameKey()}\n\n" +
                     $"一次性认领码：{claimLine}\n\n" +
                     $"玩家短码：{playerCode}\n" +
                     $"OpenID：{(string.IsNullOrEmpty(openId) ? "未绑定" : openId)}\n" +
                     $"UnionID：{(string.IsNullOrEmpty(unionId) ? "未绑定" : unionId)}\n" +
                     $"云存档状态：{CloudSyncManager.Instance.StatusSummary}\n" +
-                    $"游戏圈诊断：{GameClubWatcher.LastDiag}";
+                    channelDiag;
                 var txt = UiKit.CreateText("DiagTxt", brt, info, 25, UiTheme.TextMain, TextAnchor.UpperLeft, false, true);
                 UiKit.Stretch((RectTransform)txt.transform, 28, 22, 28, 22);
 
@@ -1436,11 +1467,22 @@ namespace PetTower.UI
             UiKit.AnchorBottom((RectTransform)confirmBtn.transform, 36f, 340f, 88f, 180f);
         }
 
-        // ═══════════ 8. 侧边栏复访奖励（1:1 复刻 SidebarPanel.ts 合规逻辑 + 30 灵玉） ═══════════
+        // ═══════════ 8. 侧边栏复访奖励（视觉优先 Qinglv 奖台 + 抖音审核合规 + onShow 自动刷新） ═══════════
+
+        private sealed class HostForegroundRefresher : MonoBehaviour
+        {
+            private Action _onShow;
+            public void Bind(Action onShow) => _onShow = onShow;
+            private void OnEnable() => PetTowerHostCallback.HostShow += HandleShow;
+            private void OnDisable() => PetTowerHostCallback.HostShow -= HandleShow;
+            private void HandleShow() => _onShow?.Invoke();
+        }
 
         private static void BuildSidebar(RectTransform root, IAppRouter router, Action close, Action rebuild)
         {
-            var crt = CreateModalShell(root, "侧边栏复访奖励", 840f, 560f, close, plaqueTopOffset: -42f);
+            var crt = CreateModalShell(root, "侧边栏福利", 868f, 740f, close, plaqueTopOffset: -40f);
+            crt.gameObject.AddComponent<HostForegroundRefresher>().Bind(rebuild);
+
             var pd = PlayerData.Instance;
             int reward = pd.SidebarLingyuReward;
             bool claimed = pd.SidebarRewardClaimedToday;
@@ -1448,97 +1490,210 @@ namespace PetTower.UI
             bool canClaim = fromSidebar && !claimed;
             string host = PlatformService.Platform == MinigamePlatform.Kuaishou ? "快手" : "抖音";
 
-            string bodyStr;
-            if (canClaim)
+            // 1. 顶部深青玉鎏金奖励展示台（图大于文：精绘侧边栏挂坠 + 灵玉图标奖励芯片）
+            var heroCard = UiKit.CreateRoundedPanel("SidebarHero", crt,
+                UiTheme.Hex(0x132832, 0.96f), UiTheme.ChampagneGold, 24, 2.6f);
+            var hrt = UiKit.AnchorTop((RectTransform)heroCard.transform, 124f, 784f, 214f);
+            var hInner = UiKit.CreateRoundedPanel("InnerRim", hrt, Color.clear,
+                new Color(UiTheme.JadeAccent.r, UiTheme.JadeAccent.g, UiTheme.JadeAccent.b, 0.34f), 19, 1.4f);
+            UiKit.Stretch((RectTransform)hInner.transform, 5, 5, 5, 5);
+
+            var heroAura = UiKit.CreateImage("HeroAura", hrt, new Color(1.00f, 0.84f, 0.42f, 0.34f));
+            heroAura.sprite = UiSprites.SoftRadialAura();
+            UiKit.AnchorTopLeft((RectTransform)heroAura.transform, 20f, 18f, 178f, 178f);
+
+            var heroIcon = UiKit.CreateSpriteImage("HeroIcon", hrt, "images/ui/icon/home_sidebar.png", preserveAspect: true);
+            UiKit.AnchorTopLeft((RectTransform)heroIcon.transform, 44f, 40f, 132f, 132f);
+
+            string badgeStr = canClaim ? "✓ 侧边栏进入 · 可领" : (claimed ? "✓ 今日奖励已领取" : "每日复访专属礼");
+            Color bBg = canClaim ? UiTheme.Hex(0x165A42) : (claimed ? UiTheme.Hex(0x23444A) : UiTheme.Hex(0x4D3314));
+            Color bRim = canClaim ? UiTheme.Hex(0x7AE4BC) : (claimed ? UiTheme.Hex(0x88BECA) : UiTheme.Gold);
+            Color bFg = canClaim ? UiTheme.Hex(0xE8FFF6) : (claimed ? UiTheme.Hex(0xD8F0F4) : UiTheme.Hex(0xFFE9AD));
+            var statusPill = UiKit.CreatePill("StatusPill", hrt, bBg, bRim, 1.8f);
+            var sprt = UiKit.AnchorTopLeft((RectTransform)statusPill.transform, 206f, 24f, 260f, 38f);
+            var spTxt = UiKit.CreateText("T", sprt, badgeStr, 22, bFg, TextAnchor.MiddleCenter, false, true);
+            UiKit.Stretch((RectTransform)spTxt.transform, 10, 2, 10, 2);
+
+            var hTitle = UiKit.CreateText("HeroTitle", hrt, $"每日从{host}侧边栏进入即领", 28, UiTheme.Hex(0xFFFBF0), TextAnchor.MiddleLeft, false, true);
+            UiKit.AnchorTopLeft((RectTransform)hTitle.transform, 206f, 74f, 540f, 40f);
+
+            // 视觉图标奖励芯片（灵玉图 + 数量，绝不纯文字写奖励）
+            var rewChip = UiKit.CreatePill("LingyuRewardChip", hrt, UiTheme.Hex(0x0B1A22, 0.96f), UiTheme.Gold, 2.2f);
+            var rcrt = UiKit.AnchorBottomLeft((RectTransform)rewChip.transform, 206f, 24f, 224f, 62f);
+            var rcIc = UiKit.CreateSpriteImage("Ic", rcrt, "images/ui/icon/currency_lingyu.png", preserveAspect: true);
+            UiKit.AnchorTopLeft((RectTransform)rcIc.transform, 18f, 9f, 44f, 44f);
+            var rcVal = UiKit.CreateText("Val", rcrt, $"×{reward}", 32, UiTheme.Hex(0xFFE898), TextAnchor.MiddleLeft, false, true);
+            UiKit.AnchorTopLeft((RectTransform)rcVal.transform, 72f, 6f, 136f, 50f);
+
+            // 2. 中部三步极简引导图卡（无大段说明文，一眼 1 秒读完）
+            var stepBoard = UiKit.CreateRoundedPanel("StepBoard", crt, UiTheme.Hex(0xF7F1E3), UiTheme.PanelBorderSoft, 22, 2.2f);
+            var sbrt = UiKit.AnchorTop((RectTransform)stepBoard.transform, 356f, 784f, 204f);
+
+            var steps = new (string num, string title, string sub, bool done)[]
             {
-                bodyStr = $"你从侧边栏进入了游戏！\n\n每日复访奖励：灵玉 +{reward}";
-            }
-            else if (claimed)
+                ("1", $"去{host}首页", "打开侧边栏", fromSidebar || claimed),
+                ("2", "点击游戏卡片", "灵宠消消塔", fromSidebar || claimed),
+                ("3", "返回立领", "每日刷新", claimed),
+            };
+            const float tileW = 228f;
+            const float tileGap = 24f;
+            float startX = (784f - (3 * tileW + 2 * tileGap)) * 0.5f;
+            for (int i = 0; i < steps.Length; i++)
             {
-                bodyStr = $"今日奖励已领取，明天再来吧~\n\n每天从{host}首页侧边栏进入游戏，\n即可领取灵玉 +{reward}。";
-            }
-            else
-            {
-                bodyStr = $"1. 点击下方按钮前往{host}首页侧边栏\n2. 在侧边栏找到本游戏并进入\n3. 返回后即可领取灵玉 +{reward}";
+                var st = steps[i];
+                float tx = startX + i * (tileW + tileGap);
+                var tile = UiKit.CreateRoundedPanel($"Step_{i + 1}", sbrt,
+                    st.done ? UiTheme.Hex(0xE6F4EC) : UiTheme.Hex(0xFFFDF7),
+                    st.done ? UiTheme.Hex(0x48A886) : UiTheme.PanelBorderSoft, 18, 2.0f);
+                var trt = UiKit.AnchorTopLeft((RectTransform)tile.transform, tx, 20f, tileW, 164f);
+
+                var numDot = UiKit.CreateImage("NumDot", trt, Color.white);
+                numDot.sprite = UiSprites.Circle(
+                    st.done ? UiTheme.Hex(0x1E7D5A) : (i == 2 ? UiTheme.Hex(0xC28624) : UiTheme.Hex(0x1B4C58)),
+                    UiTheme.ChampagneGold, 2.0f, 48);
+                var ndrt = UiKit.AnchorTop((RectTransform)numDot.transform, 14f, 44f, 44f);
+                var ndTxt = UiKit.CreateText("N", ndrt, st.done ? "✓" : st.num, 24, Color.white, TextAnchor.MiddleCenter, false, true);
+                UiKit.Stretch((RectTransform)ndTxt.transform);
+
+                var stTitle = UiKit.CreateText("T", trt, st.title, 25, UiTheme.TextMain, TextAnchor.MiddleCenter, false, true);
+                UiKit.AnchorTop((RectTransform)stTitle.transform, 68f, tileW - 16f, 36f);
+
+                var stSub = UiKit.CreateText("S", trt, st.sub, 22, st.done ? UiTheme.TextPositive : UiTheme.TextSub, TextAnchor.MiddleCenter, false, true);
+                UiKit.AnchorBottom((RectTransform)stSub.transform, 18f, tileW - 16f, 34f);
+
+                if (i < 2)
+                {
+                    var arrow = UiKit.CreateText($"Arr_{i}", sbrt, "›", 34, UiTheme.Hex(0xB28B4E), TextAnchor.MiddleCenter, false, true);
+                    UiKit.AnchorTopLeft((RectTransform)arrow.transform, tx + tileW + 2f, 80f, tileGap - 4f, 42f);
+                }
             }
 
-            var body = UiKit.CreateText("Body", crt, bodyStr, 27, UiTheme.TextMain, TextAnchor.MiddleLeft, false, true);
-            UiKit.AnchorTop((RectTransform)body.transform, 144f, 680f, 210f);
-
+            // 3. 底部主行动按钮
             if (canClaim)
             {
-                var btn = UiKit.CreateActionButton("SidebarCta", crt, "领取奖励", null, 420f, 102f, "success", () =>
+                var btn = UiKit.CreateActionButton("SidebarCta", crt, "立即领取福利", null, 480f, 102f, "success", () =>
                 {
                     if (pd.ClaimSidebarReward())
                     {
                         AudioManager.PlaySfx("reward_get", 0.85f);
                         PlatformService.VibrateShort("light");
-                        UiKit.ShowToast($"灵玉 +{reward}");
+                        ResourceFlyFx.SpawnFlyToTopBar("images/ui/icon/currency_lingyu.png", 6);
+                        UiKit.ShowToast($"侧边栏复访礼已到账 · 灵玉 +{reward}");
                         rebuild();
                     }
                 }, fontSize: 34);
-                UiKit.AnchorBottom((RectTransform)btn.transform, 48f, 420f, 102f);
+                UiKit.AnchorBottom((RectTransform)btn.transform, 42f, 480f, 102f);
             }
-            else if (!claimed)
+            else if (claimed)
             {
-                var goBtn = UiKit.CreateActionButton("SidebarGo", crt, "去首页侧边栏", null, 440f, 102f, "gold", () =>
+                var doneBtn = UiKit.CreateActionButton("SidebarDone", crt, "今日已领 · 明日再来", null, 460f, 96f, "cream", close, fontSize: 30);
+                UiKit.AnchorBottom((RectTransform)doneBtn.transform, 44f, 460f, 96f);
+            }
+            else
+            {
+                var goBtn = UiKit.CreateActionButton("SidebarGo", crt, $"前往{host}侧边栏", null, 480f, 102f, "gold", () =>
                 {
                     PlatformService.NavigateToSidebar(
-                        onOk: () => close(),
+                        onOk: () => UiKit.ShowToast($"请从{host}侧边栏卡片返回游戏即可领奖"),
                         onFail: msg =>
                         {
                             if (!string.IsNullOrEmpty(msg) && msg.Contains("-20041"))
-                                UiKit.ShowToast("今天打开侧边栏的次数到了，明天再来");
+                                UiKit.ShowToast("今日跳转侧边栏次数已达上限，明天再来");
                             else
-                                UiKit.ShowToast("暂时无法打开侧边栏，请稍后再试");
-                            close();
+                                UiKit.ShowToast($"请在{host}手机客户端内打开侧边栏");
                         });
                 }, fontSize: 34);
-                UiKit.AnchorBottom((RectTransform)goBtn.transform, 48f, 440f, 102f);
+                UiKit.AnchorBottom((RectTransform)goBtn.transform, 42f, 480f, 102f);
             }
         }
 
-        // ═══════════ 9. 添加到桌面引导（1:1 复刻 DesktopShortcutPanel.ts） ═══════════
+        // ═══════════ 9. 添加到桌面引导（视觉优先 Qinglv 展台 + onShow 自动刷新） ═══════════
 
-        private static void BuildDesktopShortcut(RectTransform root, Action close)
+        private static void BuildDesktopShortcut(RectTransform root, IAppRouter router, Action close, Action rebuild)
         {
-            var crt = CreateModalShell(root, "添加到桌面", 840f, 510f, close, plaqueTopOffset: -42f);
+            var crt = CreateModalShell(root, "添加到桌面", 868f, 600f, close, plaqueTopOffset: -40f);
+            crt.gameObject.AddComponent<HostForegroundRefresher>().Bind(rebuild);
+
             string host = PlatformService.Platform == MinigamePlatform.Kuaishou ? "快手" : "抖音";
             bool added = PlatformService.IsDesktopShortcutAdded();
             bool available = PlatformService.IsDesktopShortcutAvailable();
 
-            string bodyStr = added
-                ? "桌面快捷方式已添加。\n\n下次可直接从手机桌面图标进入游戏。"
+            // 1. 顶部深青玉展台（图大于文：手机桌面精绘图标 + 两个高频亮点胶囊）
+            var heroCard = UiKit.CreateRoundedPanel("DesktopHero", crt,
+                UiTheme.Hex(0x132832, 0.96f), UiTheme.ChampagneGold, 24, 2.6f);
+            var hrt = UiKit.AnchorTop((RectTransform)heroCard.transform, 126f, 784f, 224f);
+            var hInner = UiKit.CreateRoundedPanel("InnerRim", hrt, Color.clear,
+                new Color(UiTheme.JadeAccent.r, UiTheme.JadeAccent.g, UiTheme.JadeAccent.b, 0.34f), 19, 1.4f);
+            UiKit.Stretch((RectTransform)hInner.transform, 5, 5, 5, 5);
+
+            var heroAura = UiKit.CreateImage("HeroAura", hrt, new Color(0.42f, 0.94f, 0.78f, 0.32f));
+            heroAura.sprite = UiSprites.SoftRadialAura();
+            UiKit.AnchorTopLeft((RectTransform)heroAura.transform, 20f, 22f, 180f, 180f);
+
+            var heroIcon = UiKit.CreateSpriteImage("HeroIcon", hrt, "images/ui/icon/home_desktop.png", preserveAspect: true);
+            UiKit.AnchorTopLeft((RectTransform)heroIcon.transform, 42f, 44f, 136f, 136f);
+
+            var tagPill = UiKit.CreatePill("DesktopStatusPill", hrt,
+                added ? UiTheme.Hex(0x165A42) : UiTheme.Hex(0x1E4652),
+                added ? UiTheme.Hex(0x7AE4BC) : UiTheme.ChampagneGold, 1.8f);
+            var tprt = UiKit.AnchorTopLeft((RectTransform)tagPill.transform, 206f, 26f, 214f, 38f);
+            var tpTxt = UiKit.CreateText("T", tprt, added ? "✓ 已固定桌面" : "快捷入口推荐", 22,
+                added ? UiTheme.Hex(0xE8FFF6) : UiTheme.Hex(0xFFE9AD), TextAnchor.MiddleCenter, false, true);
+            UiKit.Stretch((RectTransform)tpTxt.transform, 8, 2, 8, 2);
+
+            var hTitle = UiKit.CreateText("HeroTitle", hrt, "灵宠消消塔 · 桌面直达", 30, UiTheme.Hex(0xFFFBF0), TextAnchor.MiddleLeft, false, true);
+            UiKit.AnchorTopLeft((RectTransform)hTitle.transform, 206f, 76f, 540f, 42f);
+
+            string[] perks = { "桌面一键秒进", "免搜索不迷路" };
+            for (int i = 0; i < perks.Length; i++)
+            {
+                var p = UiKit.CreatePill($"Perk_{i}", hrt, UiTheme.Hex(0x0D1E27, 0.94f), UiTheme.Hex(0x69C8A8, 0.72f), 1.6f);
+                var prt = UiKit.AnchorBottomLeft((RectTransform)p.transform, 206f + i * 244f, 28f, 226f, 48f);
+                var pt = UiKit.CreateText("T", prt, perks[i], 22, UiTheme.Hex(0xD8FFF0), TextAnchor.MiddleCenter, false, true);
+                UiKit.Stretch((RectTransform)pt.transform, 8, 2, 8, 2);
+            }
+
+            // 2. 简洁状态提示条
+            string hintStr = added
+                ? "桌面快捷图标已就绪，随时点击直达游戏"
                 : (available
-                    ? "将「灵宠消消塔」添加到手机桌面，\n下次可从桌面图标快速进入游戏。"
-                    : $"将「灵宠消消塔」添加到手机桌面，\n下次可从桌面图标快速进入游戏。\n\n（当前为预览环境，真机{host}可添加）");
+                    ? "点击下方按钮，将图标固定到手机桌面"
+                    : $"当前为预览环境，{host}安卓真机可一键添加");
+            var hintTxt = UiKit.CreateText("DesktopHint", crt, hintStr, 24,
+                added ? UiTheme.TextPositive : UiTheme.TextSub, TextAnchor.MiddleCenter, false, true);
+            UiKit.AnchorTop((RectTransform)hintTxt.transform, 376f, 760f, 44f);
 
-            var body = UiKit.CreateText("Body", crt, bodyStr, 27, UiTheme.TextMain, TextAnchor.MiddleCenter, false, true);
-            UiKit.AnchorTop((RectTransform)body.transform, 146f, 700f, 186f);
-
-            if (!added)
+            // 3. 底部主 CTA
+            if (added)
+            {
+                var okBtn = UiKit.CreateActionButton("DesktopDone", crt, "已添加 · 知道了", null, 440f, 96f, "cream", close, fontSize: 30);
+                UiKit.AnchorBottom((RectTransform)okBtn.transform, 46f, 440f, 96f);
+            }
+            else
             {
                 var btn = UiKit.CreateActionButton(
                     "DesktopCta", crt,
-                    available ? "立即添加" : "预览 · 知道了",
-                    null, 420f, 98f, "success",
+                    available ? "立即添加到桌面" : "知道了",
+                    null, 460f, 100f, available ? "success" : "cream",
                     () =>
                     {
                         if (!available) { close(); return; }
                         PlatformService.AddDesktopShortcut(
                             onOk: () =>
                             {
-                                UiKit.ShowToast("已添加到桌面");
+                                AudioManager.PlaySfx("reward_get", 0.80f);
+                                UiKit.ShowToast("已添加到手机桌面");
+                                router?.RefreshActiveScene();
                                 close();
                             },
                             onFail: msg =>
                             {
-                                UiKit.ShowToast(!string.IsNullOrEmpty(msg) && msg.Contains("cancel") ? "已取消" : "添加失败，请稍后重试");
+                                UiKit.ShowToast(!string.IsNullOrEmpty(msg) && msg.Contains("cancel") ? "已取消添加" : "添加失败，请稍后重试");
                                 close();
                             });
                     },
                     fontSize: 32);
-                UiKit.AnchorBottom((RectTransform)btn.transform, 46f, 420f, 98f);
+                UiKit.AnchorBottom((RectTransform)btn.transform, 46f, 460f, 100f);
             }
         }
 

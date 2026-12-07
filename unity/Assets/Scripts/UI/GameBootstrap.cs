@@ -111,6 +111,10 @@ namespace PetTower.UI
             if (_initialSaveLoaded)
             {
                 _ = RankCloudService.Instance.SubmitAllBoardsIfDirtyAsync();
+                if (_activeView != null && _activeView.name == "TitleView")
+                {
+                    RefreshActiveScene();
+                }
             }
             GameManageService.Instance.OnForeground();
         }
@@ -234,16 +238,22 @@ namespace PetTower.UI
             }
             PlatformService.HideWeChatLoadingPage();
 
-            // 揭掉微信启动封面后 1 帧拉起官方隐私保护指引（已同意静默回调零打扰，对齐 minigame-save-liveops §10.1）
+            // 揭掉启动封面后 1 帧拉起微信官方隐私保护指引（抖音走 game.json usePrivacyCheck 原生门，不重复弹）
             yield return null;
-            WxPrivacyGate.EnsurePrivacy(this, interactive: true);
+            if (PlatformService.Platform == MinigamePlatform.WeChat)
+            {
+                WxPrivacyGate.EnsurePrivacy(this, interactive: true);
+            }
 
             AudioManager.PlayMainBgm();
             AudioManager.PrewarmCoreSfx();
             AnalyticsService.Instance.TrackSessionStart("main_boot", syncResult.Status);
             _ = GameManageService.Instance.RefreshAsync(true);
             _ = RefreshProfileAndRankOnBootAsync();
-            GameClubWatcher.EnsureBackgroundHook();
+            if (PlatformService.Platform == MinigamePlatform.WeChat || Application.isEditor)
+            {
+                GameClubWatcher.EnsureBackgroundHook();
+            }
             AssetLoader.PrewarmHubAssets();
             StartCoroutine(IdlePrewarmBattleAndTeamRoutine());
             StartCoroutine(BackgroundTelemetryAndRankLoop());

@@ -1084,9 +1084,11 @@ namespace PetTower.UI
             BuildOrnateAvatar(meSlot, myPetId, me.AvatarUrl, gold: true, -304f, 2f, 108f);
 
             // 3. 中部本榜成绩 + 精准实时追赶目标
-            bool needWxAuth = PlatformService.Platform == MinigamePlatform.WeChat && !RankCloudService.HasAuthorizedHostProfile();
-            float scoreW = needWxAuth ? 296f : 446f;
-            float scoreCx = needWxAuth ? -86f : -12f;
+            bool isWxPlat = PlatformService.Platform == MinigamePlatform.WeChat;
+            bool isDyOrKsPlat = PlatformService.Platform == MinigamePlatform.Douyin || PlatformService.Platform == MinigamePlatform.Kuaishou;
+            bool needHostAuth = (isWxPlat || isDyOrKsPlat) && !RankCloudService.HasAuthorizedHostProfile();
+            float scoreW = needHostAuth ? 296f : 446f;
+            float scoreCx = needHostAuth ? -86f : -12f;
 
             var myScoreTxt = UiKit.CreateText("MyScore", meSlot, RankCloudService.FormatBoardScore(_activeBoard, me, _activeScope),
                 28, UiTheme.Hex(0x4A2D0C), TextAnchor.MiddleLeft, false, true);
@@ -1098,7 +1100,7 @@ namespace PetTower.UI
 
             // 点击左侧个人信息区 → 打开「我的灵师名片」
             var selfHit = UiKit.CreateImage("SelfCardHit", meSlot, new Color(0f, 0f, 0f, 0.002f), raycast: true);
-            UiKit.AnchorCenter((RectTransform)selfHit.transform, needWxAuth ? -210f : -124f, 0f, needWxAuth ? 520f : 700f, MeRowH - 12f);
+            UiKit.AnchorCenter((RectTransform)selfHit.transform, needHostAuth ? -210f : -124f, 0f, needHostAuth ? 520f : 700f, MeRowH - 12f);
             var selfBtn = selfHit.gameObject.AddComponent<Button>();
             selfBtn.targetGraphic = selfHit;
             selfBtn.transition = Selectable.Transition.None;
@@ -1109,21 +1111,39 @@ namespace PetTower.UI
                 ShowPlayerCard(me, myRank > 0 ? myRank : 0);
             });
 
-            // 微信端未授权时，榜内直出「授权头像」钮（绑定防穿透原生 WXUserInfoButton）
-            if (needWxAuth)
+            // 微信/抖音/快手端未授权时，榜内直出「授权头像」钮
+            if (needHostAuth)
             {
-                var authBtn = UiKit.CreateButton("RankWxAuthBtn", meSlot, "授权头像", UiTheme.Hex(0x1E7B74), Color.white, 23, () =>
+                string hostLabel = PlatformService.HostDisplayName;
+                var authBtn = UiKit.CreateButton("RankWxAuthBtn", meSlot, "授权头像", UiTheme.Hex(0x1E7B74), Color.white, 23, async () =>
                 {
-                    UiKit.ShowToast("请点击授权微信头像昵称，即可上榜展示名片");
+                    if (isWxPlat)
+                    {
+                        UiKit.ShowToast($"请点击授权{hostLabel}头像昵称，即可上榜展示名片");
+                        return;
+                    }
+                    var prof = await PlatformService.RequestHostProfileInteractiveAsync();
+                    if (prof != null && (!string.IsNullOrEmpty(prof.Name) || !string.IsNullOrEmpty(prof.AvatarUrl)))
+                    {
+                        RankCloudService.SaveHostProfile(prof.Name, prof.AvatarUrl);
+                        LoadBoard(forceRefresh: true, showRefreshToast: true);
+                    }
+                    else
+                    {
+                        UiKit.ShowToast($"请授权{hostLabel}头像昵称以上榜展示名片");
+                    }
                 }, cornerRadius: 16, addLabelOutline: false);
                 var authRt = UiKit.AnchorCenter((RectTransform)authBtn.transform, 152f, 22f, 148f, 56f);
-                var binder = authBtn.gameObject.AddComponent<WxProfileButtonBinder>();
-                binder.Bind(authRt, prof =>
+                if (isWxPlat)
                 {
-                    if (prof == null) return;
-                    RankCloudService.SaveHostProfile(prof.Name, prof.AvatarUrl);
-                    LoadBoard(forceRefresh: true, showRefreshToast: true);
-                });
+                    var binder = authBtn.gameObject.AddComponent<WxProfileButtonBinder>();
+                    binder.Bind(authRt, prof =>
+                    {
+                        if (prof == null) return;
+                        RankCloudService.SaveHostProfile(prof.Name, prof.AvatarUrl);
+                        LoadBoard(forceRefresh: true, showRefreshToast: true);
+                    });
+                }
             }
 
             // 4. 最右侧：暖金呼吸光晕 + 发光【冲榜奖励】大宝箱按钮

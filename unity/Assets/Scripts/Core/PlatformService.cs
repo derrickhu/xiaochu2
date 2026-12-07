@@ -79,6 +79,7 @@ namespace PetTower.Core
         void ShareAppMessage(string title, string imagePath, string query);
         void VibrateShort(string type);
         void VibrateLong();
+        bool IsSidebarSupported();
         bool IsLaunchedFromSidebar();
         void NavigateToSidebar(Action onOk, Action<string> onFail);
         bool IsDesktopShortcutAvailable();
@@ -126,6 +127,21 @@ namespace PetTower.Core
 
         public static string BackendPlatformCode => ToBackendPlatformCode(Platform);
         public static string AnalyticsPlatformName => ToAnalyticsPlatformName(Platform);
+
+        public static string HostDisplayName
+        {
+            get
+            {
+                switch (Platform)
+                {
+                    case MinigamePlatform.Douyin: return "抖音";
+                    case MinigamePlatform.Kuaishou: return "快手";
+                    case MinigamePlatform.TapTap: return "TapTap";
+                    case MinigamePlatform.Huawei: return "华为";
+                    default: return "微信";
+                }
+            }
+        }
 
         public static string ToBackendPlatformCode(MinigamePlatform p)
         {
@@ -352,12 +368,15 @@ namespace PetTower.Core
             if (!AudioManager.HapticEnabled) return;
             Host.VibrateLong();
         }
+        public static bool IsSidebarSupported() => Host.IsSidebarSupported();
         public static bool IsLaunchedFromSidebar() => Host.IsLaunchedFromSidebar();
         public static void NavigateToSidebar(Action onOk = null, Action<string> onFail = null) => Host.NavigateToSidebar(onOk, onFail);
         public static bool IsDesktopShortcutAvailable() => Host.IsDesktopShortcutAvailable();
         public static bool IsDesktopShortcutAdded() => Host.IsDesktopShortcutAdded();
         public static void AddDesktopShortcut(Action onOk = null, Action<string> onFail = null) => Host.AddDesktopShortcut(onOk, onFail);
         public static Task<HostProfileData> FetchHostProfileAsync() => Host.FetchHostProfileAsync();
+        public static Task<HostProfileData> RequestHostProfileInteractiveAsync()
+            => Host is UnityPlatformHost uh ? uh.RequestHostProfileInteractiveAsync() : Host.FetchHostProfileAsync();
         public static INativeOverlayHandle BindUserInfoButton(float x, float y, float w, float h, Action<HostProfileData> onAuthorized)
             => Host.BindUserInfoButton(x, y, w, h, onAuthorized);
         public static void ReportDouyinImRank(int floor) => Host.ReportDouyinImRank(floor);
@@ -377,6 +396,7 @@ namespace PetTower.Core
         public static readonly Dictionary<string, TaskCompletionSource<string>> LoginWaiters = new Dictionary<string, TaskCompletionSource<string>>();
         public static readonly Dictionary<string, TaskCompletionSource<HuaweiAccountData>> HuaweiWaiters = new Dictionary<string, TaskCompletionSource<HuaweiAccountData>>();
         public static readonly Dictionary<string, TaskCompletionSource<bool>> BoolWaiters = new Dictionary<string, TaskCompletionSource<bool>>();
+        public static readonly Dictionary<string, TaskCompletionSource<HostProfileData>> ProfileWaiters = new Dictionary<string, TaskCompletionSource<HostProfileData>>();
         public static readonly Dictionary<string, (Action onOk, Action<string> onFail)> ActionWaiters = new Dictionary<string, (Action, Action<string>)>();
 
         private static PetTowerHostCallback _instance;
@@ -447,6 +467,27 @@ namespace PetTower.Core
 
         public void OnSidebarNavResult(string json) => ResolveAction(json);
         public void OnShortcutResult(string json) => ResolveAction(json);
+        public void OnClipboardResult(string json) => ResolveAction(json);
+
+        public void OnProfileResult(string json)
+        {
+            try
+            {
+                var jo = JObject.Parse(json);
+                string id = jo["id"]?.Value<string>() ?? "";
+                if (ProfileWaiters.TryGetValue(id, out var tcs))
+                {
+                    ProfileWaiters.Remove(id);
+                    string n = (jo["name"]?.Value<string>() ?? "").Trim();
+                    string a = (jo["avatarUrl"]?.Value<string>() ?? "").Trim();
+                    if (n == "微信用户" || n == "抖音用户" || n == "快手用户") n = "";
+                    tcs.TrySetResult(string.IsNullOrEmpty(n) && string.IsNullOrEmpty(a)
+                        ? null
+                        : new HostProfileData { Name = n, AvatarUrl = a });
+                }
+            }
+            catch { /* ignore */ }
+        }
 
         private static void ResolveAction(string json)
         {
@@ -491,6 +532,9 @@ namespace PetTower.Core
 
 #if (DOUYIN_MINIGAME || KUAISHOU_MINIGAME || TAPTAP_MINIGAME || HUAWEI_QUICKGAME) && UNITY_WEBGL && !UNITY_EDITOR
         [DllImport("__Internal")] private static extern void PetTowerHost_Init();
+        [DllImport("__Internal")] private static extern int PetTowerHost_IsDevtools();
+        [DllImport("__Internal")] private static extern int PetTowerHost_GetCapsuleBottomPx();
+        [DllImport("__Internal")] private static extern string PetTowerHost_GetDeviceInfoJson();
         [DllImport("__Internal")] private static extern string PetTowerHost_GetStorageSync(string key);
         [DllImport("__Internal")] private static extern void PetTowerHost_SetStorageSync(string key, string val);
         [DllImport("__Internal")] private static extern void PetTowerHost_RemoveStorageSync(string key);
@@ -498,15 +542,21 @@ namespace PetTower.Core
         [DllImport("__Internal")] private static extern void PetTowerHost_LoginHuawei(string reqId);
         [DllImport("__Internal")] private static extern void PetTowerHost_ShowRewardedAd(string reqId, string adUnitId);
         [DllImport("__Internal")] private static extern void PetTowerHost_ShowInterstitialAd(string reqId, string adUnitId);
+        [DllImport("__Internal")] private static extern void PetTowerHost_ConfigureShare(string title, string imageUrl, string query);
         [DllImport("__Internal")] private static extern void PetTowerHost_Share(string title, string imageUrl, string query);
         [DllImport("__Internal")] private static extern void PetTowerHost_Vibrate(string type);
+        [DllImport("__Internal")] private static extern int PetTowerHost_IsSidebarSupported();
         [DllImport("__Internal")] private static extern int PetTowerHost_IsFromSidebar();
         [DllImport("__Internal")] private static extern void PetTowerHost_NavigateToSidebar(string reqId);
+        [DllImport("__Internal")] private static extern int PetTowerHost_IsShortcutAvailable();
         [DllImport("__Internal")] private static extern int PetTowerHost_IsShortcutAdded();
         [DllImport("__Internal")] private static extern void PetTowerHost_AddShortcut(string reqId);
+        [DllImport("__Internal")] private static extern void PetTowerHost_CopyToClipboard(string reqId, string text);
+        [DllImport("__Internal")] private static extern void PetTowerHost_FetchUserProfile(string reqId, int interactive);
         [DllImport("__Internal")] private static extern void PetTowerHost_RequestSubscribe(string reqId, string jsonIds);
         [DllImport("__Internal")] private static extern void PetTowerHost_ReportImRank(int floor);
         [DllImport("__Internal")] private static extern int PetTowerHost_IsHarmony();
+        [DllImport("__Internal")] private static extern void PetTowerHost_HideLoadingPage();
 #endif
 
         private static int _reqSeq;
@@ -516,16 +566,17 @@ namespace PetTower.Core
         {
             get
             {
-#if UNITY_WEIXINMINIGAME && !UNITY_EDITOR
-                return MinigamePlatform.WeChat;
-#elif DOUYIN_MINIGAME && !UNITY_EDITOR
+                // 团结引擎构建抖音小游戏同样走 BuildTarget.MiniGame（同时带 UNITY_WEIXINMINIGAME），必须严格遵循「先判抖音/快手/Tap/华为，最后判微信」！
+#if DOUYIN_MINIGAME && !UNITY_EDITOR
                 return MinigamePlatform.Douyin;
+#elif KUAISHOU_MINIGAME && !UNITY_EDITOR
+                return MinigamePlatform.Kuaishou;
 #elif TAPTAP_MINIGAME && !UNITY_EDITOR
                 return MinigamePlatform.TapTap;
 #elif HUAWEI_QUICKGAME && !UNITY_EDITOR
                 return MinigamePlatform.Huawei;
-#elif KUAISHOU_MINIGAME && !UNITY_EDITOR
-                return MinigamePlatform.Kuaishou;
+#elif UNITY_WEIXINMINIGAME && !UNITY_EDITOR
+                return MinigamePlatform.WeChat;
 #else
                 return MinigamePlatform.Unknown;
 #endif
@@ -553,6 +604,8 @@ namespace PetTower.Core
                     _wxDevtoolsCached = false;
                 }
                 return _wxDevtoolsCached.Value;
+#elif (DOUYIN_MINIGAME || KUAISHOU_MINIGAME || TAPTAP_MINIGAME || HUAWEI_QUICKGAME) && UNITY_WEBGL
+                try { return PetTowerHost_IsDevtools() != 0; } catch { return false; }
 #else
                 return false;
 #endif
@@ -949,6 +1002,26 @@ namespace PetTower.Core
                 }
             }
             catch { /* fallback */ }
+#elif (DOUYIN_MINIGAME || KUAISHOU_MINIGAME || TAPTAP_MINIGAME || HUAWEI_QUICKGAME) && UNITY_WEBGL && !UNITY_EDITOR
+            try
+            {
+                string raw = PetTowerHost_GetDeviceInfoJson();
+                if (!string.IsNullOrEmpty(raw))
+                {
+                    var jo = JObject.Parse(raw);
+                    return new DeviceInfoData
+                    {
+                        Brand = jo["brand"]?.Value<string>() ?? "",
+                        Model = jo["model"]?.Value<string>() ?? "",
+                        System = jo["system"]?.Value<string>() ?? "",
+                        SdkVersion = jo["sdkVersion"]?.Value<string>() ?? "",
+                        ScreenWidth = jo["screenWidth"]?.Value<int>() ?? Screen.width,
+                        ScreenHeight = jo["screenHeight"]?.Value<int>() ?? Screen.height,
+                        Network = Application.internetReachability == NetworkReachability.ReachableViaLocalAreaNetwork ? "wifi" : "cellular",
+                    };
+                }
+            }
+            catch { /* fallback */ }
 #endif
             return new DeviceInfoData
             {
@@ -1039,7 +1112,13 @@ namespace PetTower.Core
             return tcs.Task;
 #elif (DOUYIN_MINIGAME || KUAISHOU_MINIGAME || TAPTAP_MINIGAME || HUAWEI_QUICKGAME) && UNITY_WEBGL && !UNITY_EDITOR
             PetTowerHostCallback.EnsureCreated();
-            try { PetTowerHost_Init(); } catch { /* ignore */ }
+            try
+            {
+                PetTowerHost_Init();
+                int capsulePx = PetTowerHost_GetCapsuleBottomPx();
+                if (capsulePx > 0) PortraitViewport.SetHostCapsuleBottomPx(capsulePx);
+            }
+            catch { /* ignore */ }
             return Task.CompletedTask;
 #else
             Debug.Log($"[Platform] Host SDK ready platform={Platform} backendCode={PlatformService.BackendPlatformCode}");
@@ -1077,6 +1156,8 @@ namespace PetTower.Core
                 });
             }
             catch (Exception ex) { Debug.LogWarning($"[Platform] ConfigureShare failed: {ex.Message}"); }
+#elif (DOUYIN_MINIGAME || KUAISHOU_MINIGAME || TAPTAP_MINIGAME) && UNITY_WEBGL && !UNITY_EDITOR
+            try { PetTowerHost_ConfigureShare(title ?? "", imagePath ?? "", query ?? ""); } catch { /* ignore */ }
 #endif
         }
 
@@ -1119,6 +1200,15 @@ namespace PetTower.Core
 #endif
         }
 
+        public bool IsSidebarSupported()
+        {
+#if (DOUYIN_MINIGAME || KUAISHOU_MINIGAME) && UNITY_WEBGL && !UNITY_EDITOR
+            try { return PetTowerHost_IsSidebarSupported() != 0; } catch { return false; }
+#else
+            return false;
+#endif
+        }
+
         public bool IsLaunchedFromSidebar()
         {
 #if (DOUYIN_MINIGAME || KUAISHOU_MINIGAME) && UNITY_WEBGL && !UNITY_EDITOR
@@ -1143,7 +1233,7 @@ namespace PetTower.Core
         public bool IsDesktopShortcutAvailable()
         {
 #if (DOUYIN_MINIGAME || KUAISHOU_MINIGAME) && UNITY_WEBGL && !UNITY_EDITOR
-            return true;
+            try { return PetTowerHost_IsShortcutAvailable() != 0; } catch { return false; }
 #else
             return false;
 #endif
@@ -1170,7 +1260,11 @@ namespace PetTower.Core
 #endif
         }
 
-        public Task<HostProfileData> FetchHostProfileAsync()
+        public Task<HostProfileData> FetchHostProfileAsync() => FetchHostProfileInternalAsync(interactive: false);
+
+        public Task<HostProfileData> RequestHostProfileInteractiveAsync() => FetchHostProfileInternalAsync(interactive: true);
+
+        private Task<HostProfileData> FetchHostProfileInternalAsync(bool interactive)
         {
 #if UNITY_WEIXINMINIGAME && WECHAT_WASM_SDK && !UNITY_EDITOR
             var tcs = new TaskCompletionSource<HostProfileData>();
@@ -1203,6 +1297,17 @@ namespace PetTower.Core
             }
             catch { tcs.TrySetResult(null); }
             return tcs.Task;
+#elif (DOUYIN_MINIGAME || KUAISHOU_MINIGAME) && UNITY_WEBGL && !UNITY_EDITOR
+            PetTowerHostCallback.EnsureCreated();
+            var tcs = new TaskCompletionSource<HostProfileData>();
+            string id = NextReqId();
+            PetTowerHostCallback.ProfileWaiters[id] = tcs;
+            PetTowerHost_FetchUserProfile(id, interactive ? 1 : 0);
+            GameCoroutineRunner.Delay(8f, () =>
+            {
+                if (PetTowerHostCallback.ProfileWaiters.Remove(id)) tcs.TrySetResult(null);
+            });
+            return tcs.Task;
 #else
             return Task.FromResult<HostProfileData>(null);
 #endif
@@ -1229,12 +1334,23 @@ namespace PetTower.Core
 
         public void CopyToClipboard(string text, Action onDone = null, Action onFail = null)
         {
+#if (DOUYIN_MINIGAME || KUAISHOU_MINIGAME || TAPTAP_MINIGAME || HUAWEI_QUICKGAME) && UNITY_WEBGL && !UNITY_EDITOR
+            PetTowerHostCallback.EnsureCreated();
+            string id = NextReqId();
+            PetTowerHostCallback.ActionWaiters[id] = (onDone, _ => onFail?.Invoke());
+            PetTowerHost_CopyToClipboard(id, text ?? "");
+#else
             WxClipboard.Copy(text, onDone, onFail);
+#endif
         }
 
         public void HideLoadingPage()
         {
+#if (DOUYIN_MINIGAME || KUAISHOU_MINIGAME || TAPTAP_MINIGAME || HUAWEI_QUICKGAME) && UNITY_WEBGL && !UNITY_EDITOR
+            try { PetTowerHost_HideLoadingPage(); } catch { /* ignore */ }
+#else
             WxLoadingPage.Hide();
+#endif
         }
     }
 }

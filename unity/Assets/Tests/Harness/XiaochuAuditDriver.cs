@@ -24,16 +24,19 @@ namespace PetTower.TestHarness
     {
         private readonly Dictionary<string, string> _mem = new Dictionary<string, string>();
         private readonly bool _simulateWeChat;
+        public MinigamePlatform? OverridePlatform;
+        public bool SimulatedFromSidebar;
+        public bool SimulatedShortcutAvailable;
 
         public AuditMockPlatformHost(bool simulateWeChat)
         {
             _simulateWeChat = simulateWeChat;
         }
 
-        public MinigamePlatform Platform => _simulateWeChat ? MinigamePlatform.WeChat : MinigamePlatform.Unknown;
+        public MinigamePlatform Platform => OverridePlatform ?? (_simulateWeChat ? MinigamePlatform.WeChat : MinigamePlatform.Unknown);
         public bool CanUseBackend => false;
         public bool IsDevtools => false;
-        public bool IsMinigame => _simulateWeChat;
+        public bool IsMinigame => OverridePlatform.HasValue || _simulateWeChat;
         public bool IsHarmonyOS => false;
 
         public string GetStorageSync(string key) => _mem.TryGetValue(key, out var v) ? v : "";
@@ -62,9 +65,10 @@ namespace PetTower.TestHarness
         public void ShareAppMessage(string title, string imagePath, string query) { }
         public void VibrateShort(string type) { }
         public void VibrateLong() { }
-        public bool IsLaunchedFromSidebar() => false;
+        public bool IsSidebarSupported() => Platform == MinigamePlatform.Douyin || Platform == MinigamePlatform.Kuaishou;
+        public bool IsLaunchedFromSidebar() => SimulatedFromSidebar;
         public void NavigateToSidebar(Action onOk, Action<string> onFail) => onFail?.Invoke("audit");
-        public bool IsDesktopShortcutAvailable() => false;
+        public bool IsDesktopShortcutAvailable() => SimulatedShortcutAvailable;
         public bool IsDesktopShortcutAdded() => false;
         public void AddDesktopShortcut(Action onOk, Action<string> onFail) => onFail?.Invoke("audit");
         public Task<HostProfileData> FetchHostProfileAsync() => Task.FromResult<HostProfileData>(null);
@@ -598,6 +602,93 @@ namespace PetTower.TestHarness
                 MakeOverlayScenario("modal_offer_vault", "触发式活动（破境典藏礼·玄墨鎏金）", OverlayKind.LiveOffer, "vault"),
                 MakeOverlayScenario("modal_catchup_hub", "新秀追赶加速与7步养成目标弹窗", OverlayKind.CatchupHub),
                 MakeOverlayScenario("modal_settings", "系统设置弹窗", OverlayKind.Settings),
+                // 抖音渠道专项视觉验收（验证右翼侧边栏+桌面、零游戏圈、侧边栏福利弹窗、添加桌面弹窗）
+                new AuditScenario
+                {
+                    Id = "home_douyin",
+                    Label = "抖音首页（右翼侧边栏+桌面·零游戏圈）",
+                    EnterRoutine = () =>
+                    {
+                        CloseActiveOverlay();
+                        if (PlatformService.Host is AuditMockPlatformHost ah)
+                        {
+                            ah.OverridePlatform = MinigamePlatform.Douyin;
+                            ah.SimulatedFromSidebar = false;
+                            ah.SimulatedShortcutAvailable = true;
+                        }
+                        SeedMidgameState();
+                        _boot.OpenHome(3);
+                        return Empty();
+                    },
+                    ExitRoutine = () =>
+                    {
+                        if (PlatformService.Host is AuditMockPlatformHost ah)
+                        {
+                            ah.OverridePlatform = null;
+                            ah.SimulatedFromSidebar = false;
+                            ah.SimulatedShortcutAvailable = false;
+                        }
+                        return Empty();
+                    },
+                },
+                new AuditScenario
+                {
+                    Id = "modal_sidebar_douyin",
+                    Label = "抖音侧边栏复访福利弹窗（可领态）",
+                    EnterRoutine = () =>
+                    {
+                        CloseActiveOverlay();
+                        if (PlatformService.Host is AuditMockPlatformHost ah)
+                        {
+                            ah.OverridePlatform = MinigamePlatform.Douyin;
+                            ah.SimulatedFromSidebar = true;
+                            ah.SimulatedShortcutAvailable = true;
+                        }
+                        _boot.OpenHome(3);
+                        _activeOverlay = ModalOverlays.Show(OverlayKind.Sidebar, _boot);
+                        return Empty();
+                    },
+                    ExitRoutine = () =>
+                    {
+                        CloseActiveOverlay();
+                        if (PlatformService.Host is AuditMockPlatformHost ah)
+                        {
+                            ah.OverridePlatform = null;
+                            ah.SimulatedFromSidebar = false;
+                            ah.SimulatedShortcutAvailable = false;
+                        }
+                        return Empty();
+                    },
+                },
+                new AuditScenario
+                {
+                    Id = "modal_desktop_douyin",
+                    Label = "抖音添加到桌面引导弹窗",
+                    EnterRoutine = () =>
+                    {
+                        CloseActiveOverlay();
+                        if (PlatformService.Host is AuditMockPlatformHost ah)
+                        {
+                            ah.OverridePlatform = MinigamePlatform.Douyin;
+                            ah.SimulatedFromSidebar = false;
+                            ah.SimulatedShortcutAvailable = true;
+                        }
+                        _boot.OpenHome(3);
+                        _activeOverlay = ModalOverlays.Show(OverlayKind.DesktopShortcut, _boot);
+                        return Empty();
+                    },
+                    ExitRoutine = () =>
+                    {
+                        CloseActiveOverlay();
+                        if (PlatformService.Host is AuditMockPlatformHost ah)
+                        {
+                            ah.OverridePlatform = null;
+                            ah.SimulatedFromSidebar = false;
+                            ah.SimulatedShortcutAvailable = false;
+                        }
+                        return Empty();
+                    },
+                },
             };
             return list;
         }
