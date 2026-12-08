@@ -89,11 +89,11 @@ namespace PetTower.UI
             var chipImg = UiKit.CreatePill(
                 "CurrencyChip",
                 parent,
-                new Color(UiTheme.ObsidianBg.r, UiTheme.ObsidianBg.g, UiTheme.ObsidianBg.b, 0.92f),
-                UiTheme.ChampagneGold,
-                2.5f,
+                new Color(UiTheme.ObsidianBg.r, UiTheme.ObsidianBg.g, UiTheme.ObsidianBg.b, 0.94f),
+                UiTheme.Hex(0xE8C87A),
+                2.6f,
                 raycast: onTap != null,
-                innerBorder: new Color(UiTheme.JadeAccent.r, UiTheme.JadeAccent.g, UiTheme.JadeAccent.b, 0.42f));
+                innerBorder: new Color(UiTheme.JadeAccent.r, UiTheme.JadeAccent.g, UiTheme.JadeAccent.b, 0.52f));
 
             var rt = (RectTransform)chipImg.transform;
             rt.sizeDelta = new Vector2(width, h);
@@ -162,9 +162,10 @@ namespace PetTower.UI
 
             // 昵称底托柔和暗青胶囊（与左侧头像无缝衔接，一眼识别可点击展开个人中心）
             var namePlate = UiKit.CreatePill("NamePlate", phRt,
-                new Color(UiTheme.ObsidianBg.r, UiTheme.ObsidianBg.g, UiTheme.ObsidianBg.b, 0.72f),
-                new Color(UiTheme.ChampagneGold.r, UiTheme.ChampagneGold.g, UiTheme.ChampagneGold.b, 0.58f),
-                1.6f);
+                new Color(UiTheme.ObsidianBg.r, UiTheme.ObsidianBg.g, UiTheme.ObsidianBg.b, 0.84f),
+                new Color(UiTheme.ChampagneGold.r, UiTheme.ChampagneGold.g, UiTheme.ChampagneGold.b, 0.76f),
+                2.0f,
+                innerBorder: new Color(UiTheme.JadeAccent.r, UiTheme.JadeAccent.g, UiTheme.JadeAccent.b, 0.36f));
             var nprt = (RectTransform)namePlate.transform;
             nprt.anchorMin = nprt.anchorMax = new Vector2(0f, 0.5f);
             nprt.pivot = new Vector2(0f, 0.5f);
@@ -283,24 +284,27 @@ namespace PetTower.UI
             float ratio = stages.Count > 0 ? Mathf.Clamp01((float)cleared / stages.Count) : 0f;
 
             float ribbonTop = topY > 1f ? topY : (PortraitViewport.TopSafeInsetDesign + 204f);
-            float ribbonW = quietDone ? 286f : 464f;
-            float ribbonH = quietDone ? 38f : 46f;
-            const float hitH = 58f;
+            float ribbonW = quietDone ? 292f : 476f;
+            float ribbonH = quietDone ? 40f : 48f;
+            const float hitH = 60f;
 
-            // 外层 58px 透明高容错触控热区 + 内层纤薄 46px/38px 视觉玉带（既保持精致轻盈外观，又满足移动端 >=56px 触控热区标准）
+            // 外层 60px 透明高容错触控热区 + 内层纤薄 48px/40px 青玉鎏金视觉玉带（既保持精致轻盈外观，又满足移动端 >=56px 触控热区标准）
             var hitHost = UiKit.CreateImage("ChapterRewardRibbon", parent, new Color(0, 0, 0, 0), raycast: true);
             var hitRt = UiKit.AnchorTop((RectTransform)hitHost.transform, ribbonTop - (hitH - ribbonH) * 0.5f, ribbonW, hitH);
 
             Color bgCol = quietDone
-                ? UiTheme.Hex(0x0E2826, 0.82f)
-                : (claimable ? UiTheme.Hex(0x3D1E0B, 0.94f) : UiTheme.Hex(0x0B2028, 0.88f));
+                ? UiTheme.Hex(0x0E2B2A, 0.88f)
+                : (claimable ? UiTheme.Hex(0x46200A, 0.96f) : UiTheme.Hex(0x0A242E, 0.92f));
             Color rimCol = quietDone
-                ? UiTheme.Hex(0x64CAA8, 0.62f)
-                : (claimable ? UiTheme.Gold : new Color(UiTheme.ChampagneGold.r, UiTheme.ChampagneGold.g, UiTheme.ChampagneGold.b, 0.78f));
+                ? UiTheme.Hex(0x72DBB8, 0.74f)
+                : (claimable ? UiTheme.Hex(0xFFE07D) : UiTheme.Hex(0xE8C87A, 0.88f));
+            Color innerRimCol = quietDone
+                ? new Color(0.45f, 0.92f, 0.76f, 0.24f)
+                : (claimable ? new Color(1f, 0.88f, 0.48f, 0.38f) : new Color(0.32f, 0.82f, 0.72f, 0.32f));
 
-            var ribbon = UiKit.CreatePill("RibbonVisual", hitRt, bgCol, rimCol, quietDone ? 1.5f : 2.0f, raycast: false);
+            var ribbon = UiKit.CreatePill("RibbonVisual", hitRt, bgCol, rimCol, quietDone ? 1.8f : 2.2f, raycast: false, innerBorder: innerRimCol);
             var rt = UiKit.AnchorCenter((RectTransform)ribbon.transform, 0f, 0f, ribbonW, ribbonH);
-            UiKit.AddShadow(ribbon, new Color(0.02f, 0.08f, 0.10f, 0.34f), 0f, -3f);
+            UiKit.AddShadow(ribbon, new Color(0.02f, 0.08f, 0.10f, 0.40f), 0f, -3f);
 
             var btn = hitHost.gameObject.AddComponent<Button>();
             btn.targetGraphic = hitHost;
@@ -321,22 +325,22 @@ namespace PetTower.UI
                 return hitRt;
             }
 
-            // 左侧迷你精绘宝箱（无圆环，柔光承托，微探出丝带边缘营造 3D 浮雕层次）
+            // 左侧迷你精绘宝箱（无圆环，暖金柔光承托，微探出丝带边缘营造 3D 浮雕层次）
             var halo = UiKit.CreateImage("ChestHalo", rt,
-                claimable ? new Color(1f, 0.84f, 0.36f, 0.56f) : new Color(0.95f, 0.82f, 0.48f, 0.34f));
+                claimable ? new Color(1f, 0.86f, 0.38f, 0.68f) : new Color(0.96f, 0.84f, 0.50f, 0.44f));
             halo.sprite = UiSprites.SoftRadialAura();
             var hrt = (RectTransform)halo.transform;
             hrt.anchorMin = hrt.anchorMax = new Vector2(0f, 0.5f);
             hrt.pivot = new Vector2(0.5f, 0.5f);
-            hrt.anchoredPosition = new Vector2(26f, 0f);
-            hrt.sizeDelta = new Vector2(70f, 70f);
+            hrt.anchoredPosition = new Vector2(28f, 0f);
+            hrt.sizeDelta = new Vector2(74f, 74f);
 
             var chestImg = UiKit.CreateSpriteImage("ChestIcon", rt, "subpackages/pkg-scene/images/ui/icon/quest_chest.png", preserveAspect: true);
             var crt = (RectTransform)chestImg.transform;
             crt.anchorMin = crt.anchorMax = new Vector2(0f, 0.5f);
             crt.pivot = new Vector2(0.5f, 0.5f);
-            crt.anchoredPosition = new Vector2(26f, 2f);
-            crt.sizeDelta = new Vector2(52f, 52f);
+            crt.anchoredPosition = new Vector2(28f, 2f);
+            crt.sizeDelta = new Vector2(54f, 54f);
 
             if (claimable)
             {
@@ -345,32 +349,32 @@ namespace PetTower.UI
                 var drt = (RectTransform)dot.transform;
                 drt.anchorMin = drt.anchorMax = new Vector2(0f, 1f);
                 drt.pivot = new Vector2(0.5f, 0.5f);
-                drt.anchoredPosition = new Vector2(46f, -4f);
+                drt.anchoredPosition = new Vector2(48f, -4f);
                 drt.sizeDelta = new Vector2(18f, 18f);
             }
 
             string shortPet = pet.Name != null && pet.Name.Length > 4 ? pet.Name.Substring(0, 4) : (pet.Name ?? "首领");
             string nameLabel = claimable ? $"可领 · {shortPet}" : $"通关宝箱 · {shortPet}";
-            var nameTxt = UiKit.CreateText("DockTitle", rt, nameLabel, 21, UiTheme.PlaqueGoldText, TextAnchor.MiddleLeft, false, true);
+            var nameTxt = UiKit.CreateText("DockTitle", rt, nameLabel, 21, UiTheme.Hex(0xFFF3C8), TextAnchor.MiddleLeft, false, true);
             var nrt = (RectTransform)nameTxt.transform;
             nrt.anchorMin = nrt.anchorMax = new Vector2(0f, 0.5f);
             nrt.pivot = new Vector2(0f, 0.5f);
-            nrt.anchoredPosition = new Vector2(58f, 0f);
+            nrt.anchoredPosition = new Vector2(60f, 0f);
             nrt.sizeDelta = new Vector2(216f, 34f);
 
-            // 精致迷你翠玉进度条
-            const float barW = 104f;
-            const float barH = 10f;
-            var track = UiKit.CreatePill("ProgTrack", rt, UiTheme.Hex(0x061216, 0.94f), UiTheme.Hex(0x3D6A68, 0.72f), 1.0f);
+            // 精致荧光翠玉进度条（加深凹槽与高对比翠玉金光填充，一眼清晰可读）
+            const float barW = 108f;
+            const float barH = 12f;
+            var track = UiKit.CreatePill("ProgTrack", rt, UiTheme.Hex(0x05141A, 0.96f), UiTheme.Hex(0x599D94, 0.82f), 1.2f);
             var trt = (RectTransform)track.transform;
             trt.anchorMin = trt.anchorMax = new Vector2(0f, 0.5f);
             trt.pivot = new Vector2(0f, 0.5f);
-            trt.anchoredPosition = new Vector2(276f, 0f);
+            trt.anchoredPosition = new Vector2(280f, 0f);
             trt.sizeDelta = new Vector2(barW, barH);
             if (ratio > 0.005f)
             {
                 float fw = Mathf.Max(barH, barW * ratio);
-                var fill = UiKit.CreatePill("ProgFill", trt, allCleared ? UiTheme.ChampagneGold : UiTheme.Hex(0x42CC9E), Color.clear, 0f);
+                var fill = UiKit.CreatePill("ProgFill", trt, allCleared ? UiTheme.Hex(0xFFE07D) : UiTheme.Hex(0x4CE3B1), Color.clear, 0f);
                 var frt = (RectTransform)fill.transform;
                 frt.anchorMin = frt.anchorMax = new Vector2(0f, 0.5f);
                 frt.pivot = new Vector2(0f, 0.5f);
@@ -378,12 +382,12 @@ namespace PetTower.UI
                 frt.sizeDelta = new Vector2(fw, barH);
             }
 
-            var progTxt = UiKit.CreateText("ProgTxt", rt, $"{cleared}/{stages.Count} ›", 20, UiTheme.Hex(0x98F4DA), TextAnchor.MiddleRight, false, true);
+            var progTxt = UiKit.CreateText("ProgTxt", rt, $"{cleared}/{stages.Count} ›", 21, UiTheme.Hex(0xA8FBE2), TextAnchor.MiddleRight, false, true);
             var prt = (RectTransform)progTxt.transform;
             prt.anchorMin = prt.anchorMax = new Vector2(1f, 0.5f);
             prt.pivot = new Vector2(1f, 0.5f);
             prt.anchoredPosition = new Vector2(-14f, 0f);
-            prt.sizeDelta = new Vector2(72f, 34f);
+            prt.sizeDelta = new Vector2(74f, 34f);
 
             return hitRt;
         }
@@ -400,8 +404,8 @@ namespace PetTower.UI
             bool isAdvanceChapter,
             Action onTap)
         {
-            const float ctaW = 496f;
-            const float ctaH = 98f;
+            const float ctaW = 516f;
+            const float ctaH = 104f;
             float ctaBottom = EffectiveBottomNavReserve + 18f;
 
             var host = UiKit.CreateRect("HomePrimaryCta", parent);
@@ -409,17 +413,17 @@ namespace PetTower.UI
 
             // 底层暖金/翡翠呼吸柔光（无圆环，营造高级聚焦磁场）
             Color glowCol = isAdvanceChapter
-                ? new Color(0.32f, 0.94f, 0.72f, 0.44f)
-                : new Color(1.00f, 0.78f, 0.28f, 0.48f);
+                ? new Color(0.32f, 0.94f, 0.72f, 0.50f)
+                : new Color(1.00f, 0.80f, 0.30f, 0.56f);
             var glow = UiKit.CreateImage("CtaBreathGlow", host, glowCol);
             glow.sprite = UiSprites.SoftRadialAura();
-            var glowRt = UiKit.AnchorCenter((RectTransform)glow.transform, 0f, -2f, ctaW + 86f, ctaH + 44f);
+            var glowRt = UiKit.AnchorCenter((RectTransform)glow.transform, 0f, -2f, ctaW + 96f, ctaH + 52f);
 
             string platePath = isAdvanceChapter ? "images/ui/shop/shop_btn_jade.png" : "images/ui/shop/shop_btn_gold.png";
             var plate = UiKit.CreateSpriteImage("CtaPlate", host, platePath, preserveAspect: false, raycast: true, sliced: true);
             var prt = UiKit.Stretch((RectTransform)plate.transform);
             UiKit.ApplySmartNineSlice(plate, ctaH, ctaW);
-            UiKit.AddShadow(plate, new Color(0.05f, 0.03f, 0.01f, 0.48f), 0f, -6f);
+            UiKit.AddShadow(plate, new Color(0.05f, 0.03f, 0.01f, 0.52f), 0f, -7f);
 
             var btn = plate.gameObject.AddComponent<Button>();
             btn.targetGraphic = plate;
@@ -436,47 +440,47 @@ namespace PetTower.UI
             var ert = (RectTransform)emblem.transform;
             ert.anchorMin = ert.anchorMax = new Vector2(0f, 0.5f);
             ert.pivot = new Vector2(0.5f, 0.5f);
-            ert.anchoredPosition = new Vector2(56f, 2f);
-            ert.sizeDelta = new Vector2(74f, 74f);
-            UiKit.AddShadow(emblem, new Color(0.18f, 0.08f, 0.02f, 0.42f), 0f, -3f);
+            ert.anchoredPosition = new Vector2(58f, 2f);
+            ert.sizeDelta = new Vector2(78f, 78f);
+            UiKit.AddShadow(emblem, new Color(0.18f, 0.08f, 0.02f, 0.45f), 0f, -3f);
 
-            // 中部主标 + 关名副标
-            float textRightPad = staminaCost > 0 ? 110f : 34f;
-            float textLeftPad = 94f;
+            // 中部主标 + 关名副标（拉开清晰呼吸间距，一眼锁定核心关卡目标）
+            float textRightPad = staminaCost > 0 ? 118f : 36f;
+            float textLeftPad = 98f;
             float textW = ctaW - textLeftPad - textRightPad;
             Color outlineCol = isAdvanceChapter ? UiTheme.Hex(0x08342A, 0.96f) : UiTheme.Hex(0x4E1F05, 0.96f);
 
             bool hasSub = !string.IsNullOrEmpty(subLabel);
-            var title = UiKit.CreateText("CtaTitle", prt, mainLabel, hasSub ? 36 : 38, UiTheme.Hex(0xFFFDF5), TextAnchor.MiddleCenter, useTitleFont: true, bold: false);
+            var title = UiKit.CreateText("CtaTitle", prt, mainLabel, hasSub ? 37 : 39, UiTheme.Hex(0xFFFDF5), TextAnchor.MiddleCenter, useTitleFont: true, bold: false);
             var trt = (RectTransform)title.transform;
             trt.anchorMin = trt.anchorMax = new Vector2(0f, 0.5f);
             trt.pivot = new Vector2(0f, 0.5f);
-            trt.anchoredPosition = new Vector2(textLeftPad, hasSub ? 15f : 2f);
+            trt.anchoredPosition = new Vector2(textLeftPad, hasSub ? 17f : 2f);
             trt.sizeDelta = new Vector2(textW, 48f);
-            UiKit.AddOutline(title, outlineCol, 2.6f);
-            UiKit.AddShadow(title, new Color(0f, 0f, 0f, 0.36f), 0f, -2f);
+            UiKit.AddOutline(title, outlineCol, 2.8f);
+            UiKit.AddShadow(title, new Color(0f, 0f, 0f, 0.40f), 0f, -2f);
 
             if (hasSub)
             {
-                var sub = UiKit.CreateText("CtaSub", prt, subLabel, 21,
-                    isAdvanceChapter ? UiTheme.Hex(0xD8FFF0) : UiTheme.Hex(0xFFF2C8), TextAnchor.MiddleCenter, false, true);
+                var sub = UiKit.CreateText("CtaSub", prt, subLabel, 22,
+                    isAdvanceChapter ? UiTheme.Hex(0xDCFFF2) : UiTheme.Hex(0xFFF6D6), TextAnchor.MiddleCenter, false, true);
                 var srt = (RectTransform)sub.transform;
                 srt.anchorMin = srt.anchorMax = new Vector2(0f, 0.5f);
                 srt.pivot = new Vector2(0f, 0.5f);
-                srt.anchoredPosition = new Vector2(textLeftPad, -22f);
-                srt.sizeDelta = new Vector2(textW, 28f);
-                UiKit.AddOutline(sub, outlineCol, 1.8f);
+                srt.anchoredPosition = new Vector2(textLeftPad, -24f);
+                srt.sizeDelta = new Vector2(textW, 30f);
+                UiKit.AddOutline(sub, outlineCol, 1.9f);
             }
 
-            // 右侧紧凑体力消费胶囊（仅需消耗体力时展示）
+            // 右侧高对比鎏金体力消费胶囊（仅需消耗体力时展示）
             if (staminaCost > 0)
             {
-                var costPill = UiKit.CreatePill("CostPill", prt, UiTheme.Hex(0x3B1A06, 0.78f), UiTheme.Hex(0xFFE08C, 0.85f), 1.6f);
+                var costPill = UiKit.CreatePill("CostPill", prt, UiTheme.Hex(0x3B1805, 0.86f), UiTheme.Hex(0xFFE79E, 0.94f), 2.0f);
                 var cprt = (RectTransform)costPill.transform;
                 cprt.anchorMin = cprt.anchorMax = new Vector2(1f, 0.5f);
                 cprt.pivot = new Vector2(1f, 0.5f);
                 cprt.anchoredPosition = new Vector2(-22f, 0f);
-                cprt.sizeDelta = new Vector2(82f, 44f);
+                cprt.sizeDelta = new Vector2(88f, 46f);
 
                 var stIc = UiKit.CreateSpriteImage("StIc", cprt, "images/ui/icon/currency_stamina.png", preserveAspect: true);
                 var sirt = (RectTransform)stIc.transform;
@@ -658,16 +662,16 @@ namespace PetTower.UI
 
                 // 底层极柔和环境对比柔影（无边界无方框，确保亮云/深林背景上图标都自带立体浮空感）
                 var backing = UiKit.CreateImage("Aura", srt,
-                    isLiveOffer ? new Color(1.00f, 0.74f, 0.26f, 0.44f) : new Color(0.02f, 0.08f, 0.11f, 0.36f));
+                    isLiveOffer ? new Color(1.00f, 0.76f, 0.28f, 0.52f) : new Color(0.03f, 0.11f, 0.15f, 0.44f));
                 backing.sprite = UiSprites.SoftRadialAura();
-                UiKit.AnchorTop((RectTransform)backing.transform, -10f, iconSz + 26f, iconSz + 26f);
+                UiKit.AnchorTop((RectTransform)backing.transform, -10f, iconSz + 28f, iconSz + 28f);
 
-                // 104px 无框精雕 3D 大图标（严格顶对齐 0..104px，与底部文字零重叠！）
+                // 104px 无框精雕 3D 大图标（严格顶对齐 0..104px，与底部丝带铭牌零重叠！）
                 var ic = UiKit.CreateSpriteImage("Icon", srt, it.icon, preserveAspect: true);
                 UiKit.AnchorTop((RectTransform)ic.transform, 0f, iconSz, iconSz);
-                UiKit.AddShadow(ic, new Color(0.02f, 0.07f, 0.09f, 0.48f), 0f, -4f);
+                UiKit.AddShadow(ic, new Color(0.02f, 0.07f, 0.09f, 0.52f), 0f, -4f);
 
-                // 底部文字：严格与 Icon 保留 4px 洁净间隔（常规入口高对比无框粗描边浮字；限时活动挂红金实时倒计时胶囊）
+                // 底部铭牌：统一升级为青绿墨金丝带胶囊（解决亮云/深松背景上裸字对比割裂感，与限时活动红金胶囊统一视觉体系）
                 var offerInfo = isLiveOffer
                     ? Gameplay.ShopLiveOpsService.ResolveHomeActiveOffer(PlayerData.Instance, Gameplay.ShopLiveOpsService.NowMs())
                     : default;
@@ -675,8 +679,8 @@ namespace PetTower.UI
 
                 if (hasLiveTimer)
                 {
-                    var lblPill = UiKit.CreatePill("LblBg", srt, UiTheme.Hex(0x460D17, 0.94f), UiTheme.Gold, 1.6f);
-                    var lprt = UiKit.AnchorBottom((RectTransform)lblPill.transform, 2f, 108f, 27f);
+                    var lblPill = UiKit.CreatePill("LblBg", srt, UiTheme.Hex(0x460D17, 0.94f), UiTheme.Gold, 1.8f);
+                    var lprt = UiKit.AnchorBottom((RectTransform)lblPill.transform, 2f, 110f, 28f);
                     var lbl = UiKit.CreateText("Label", lprt, it.label, 19, UiTheme.Hex(0xFFEC9E), TextAnchor.MiddleCenter, false, true);
                     UiKit.Stretch((RectTransform)lbl.transform, 4, 1, 4, 1);
                     var capKind = offerInfo.kind;
@@ -688,10 +692,12 @@ namespace PetTower.UI
                 }
                 else
                 {
-                    var lbl = UiKit.CreateText("Label", srt, it.label, 23, UiTheme.Hex(0xFFFDF2), TextAnchor.MiddleCenter, false, true);
-                    UiKit.AnchorBottom((RectTransform)lbl.transform, 0f, 124f, 30f);
-                    UiKit.AddOutline(lbl, UiTheme.Hex(0x07151B, 0.96f), 2.8f);
-                    UiKit.AddShadow(lbl, new Color(0f, 0f, 0f, 0.45f), 0f, -2f);
+                    float pillW = Mathf.Clamp(it.label.Length * 24f + 34f, 84f, 112f);
+                    var lblPill = UiKit.CreatePill("LblBg", srt, UiTheme.Hex(0x0B1F28, 0.88f), UiTheme.Hex(0xDFC17C, 0.80f), 1.5f);
+                    var lprt = UiKit.AnchorBottom((RectTransform)lblPill.transform, 2f, pillW, 28f);
+                    UiKit.AddShadow(lblPill, new Color(0f, 0f, 0f, 0.34f), 0f, -2f);
+                    var lbl = UiKit.CreateText("Label", lprt, it.label, 20, UiTheme.Hex(0xFFF8E6), TextAnchor.MiddleCenter, false, true);
+                    UiKit.Stretch((RectTransform)lbl.transform, 4, 1, 4, 1);
                 }
 
                 if (it.badge)

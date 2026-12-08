@@ -14,15 +14,148 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import http from 'node:http';
 import https from 'node:https';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const GAME_KEY = 'petTower';
 const DY_APP_ID = 'tt64d6126bfab7cc5502';
 const DY_IDE_APP = '/Applications/抖音开发者工具.app';
 const SHARED_CDN_BASE = 'https://726f-rosa-env-d7grf78r5dbd37323-1414200063.tcb.qcloud.la/petTower/unity_wx';
 const VERSIONS_DIR = path.join(os.homedir(), '.config', 'douyin-devtools-upload', 'versions');
+
+function readGaBasicPassword() {
+  if (process.env.GA_BASIC_AUTH_PASSWORD) return process.env.GA_BASIC_AUTH_PASSWORD.trim();
+  if (process.env.GA_ACCESS_PASSWORD) return process.env.GA_ACCESS_PASSWORD.trim();
+  const parent = path.resolve(ROOT, '..');
+  const candidates = [
+    { p: path.join(parent, 'game-analysis', 'Dockerfile'), rx: /^\s*ENV\s+GA_BASIC_AUTH_PASSWORD\s*=\s*(.+)\s*$/m },
+    { p: path.join(parent, 'babySaver', 'miniprogram', 'utils', 'config.js'), rx: /accessPassword\s*:\s*['"]([^'"]+)['"]/ },
+    { p: path.join(parent, 'game-analysis', '.env'), rx: /^\s*GA_BASIC_AUTH_PASSWORD\s*=\s*(.+)\s*$/m },
+  ];
+  for (const c of candidates) {
+    try {
+      if (!fs.existsSync(c.p)) continue;
+      const m = fs.readFileSync(c.p, 'utf-8').match(c.rx);
+      if (m && m[1]) return m[1].trim().replace(/^['"]|['"]$/g, '');
+    } catch (_) {}
+  }
+  return '';
+}
+
+function runCommandStreaming(bin, argv, opts) {
+  return new Promise((resolve) => {
+    let stdout = '';
+    let stderr = '';
+    const child = spawn(bin, argv, { cwd: opts.cwd, env: opts.env, stdio: ['inherit', 'pipe', 'pipe'] });
+    child.stdout.on('data', (chunk) => {
+      const text = chunk.toString('utf-8');
+      stdout += text;
+      process.stdout.write(text);
+    });
+    child.stderr.on('data', (chunk) => {
+      const text = chunk.toString('utf-8');
+      stderr += text;
+      process.stderr.write(text);
+    });
+    child.on('close', (code) => resolve({ status: code ?? 1, stdout, stderr }));
+    child.on('error', (err) => resolve({ status: 1, stdout, stderr: `${stderr}\n${err.message}` }));
+  });
+}
+
+async function reportDouyinUploadToReleaseCenter({
+  version,
+  desc,
+  packageSizeKb,
+  cdnDataUrl,
+  qrFilePath,
+  qrShortUrl,
+  testChannel,
+}) {
+  const password = readGaBasicPassword();
+  if (!password) {
+    console.warn('[upload-dy] 未读取到 GA_BASIC_AUTH_PASSWORD，跳过经分版本中心上报');
+    return;
+  }
+  const endpoint =
+    process.env.GA_RELEASE_REPORT_URL ||
+    'https://www.luckygua.cn/game-analysis/api/manage/releases/report';
+  let gitCommit = '';
+  try {
+    gitCommit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], {
+      cwd: ROOT,
+      encoding: 'utf-8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+  } catch (_) {}
+  let qrDataUrl = '';
+  try {
+    if (qrFilePath && fs.existsSync(qrFilePath)) {
+      qrDataUrl = `data:image/png;base64,${fs.readFileSync(qrFilePath).toString('base64')}`;
+    }
+  } catch (_) {}
+
+  const payload = JSON.stringify({
+    game_key: GAME_KEY,
+    app_id: DY_APP_ID,
+    platform: 'douyin',
+    version,
+    description: desc,
+    package_size_kb: packageSizeKb,
+    cdn_data_url: cdnDataUrl,
+    git_commit: gitCommit,
+    qr_data_url: qrDataUrl,
+    qr_short_url: qrShortUrl || '',
+    test_channel: testChannel || '1',
+    uploaded_by: os.userInfo().username || 'tmg',
+    source: 'cli',
+  });
+  const authHeader = `Basic ${Buffer.from(`ga:${password}`).toString('base64')}`;
+  await new Promise((resolve) => {
+    try {
+      const u = new URL(endpoint);
+      const lib = u.protocol === 'https:' ? https : http;
+      const req = lib.request(
+        u,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Content-Length': Buffer.byteLength(payload),
+            Authorization: authHeader,
+          },
+          timeout: 10000,
+        },
+        (res) => {
+          let body = '';
+          res.on('data', (d) => (body += d));
+          res.on('end', () => {
+            if (res.statusCode && res.statusCode >= 200 && res.statusCode < 300) {
+              console.log(`  📋 已自动同步抖音测试版 v${version} 与测试码到经分版本管理中心 (通道=${testChannel || '1'}${qrShortUrl ? ', ' + qrShortUrl : ''})`);
+            } else {
+              console.warn(`  ⚠️ 上报经分版本中心返回 HTTP ${res.statusCode}: ${body.slice(0, 200)}`);
+            }
+            resolve();
+          });
+        },
+      );
+      req.on('error', (err) => {
+        console.warn(`  ⚠️ 上报经分版本中心失败: ${err.message}`);
+        resolve();
+      });
+      req.on('timeout', () => {
+        req.destroy();
+        resolve();
+      });
+      req.write(payload);
+      req.end();
+    } catch (_) {
+      resolve();
+    }
+  });
+}
 
 function resolveProjectDir(explicit) {
   if (explicit) return path.resolve(explicit);
@@ -139,6 +272,7 @@ async function main() {
   console.log(`[upload-dy] 目录: ${projectDir}`);
   console.log(`[upload-dy] AppID: ${projCfg.appid}, 隐私开关: ${gameJson.usePrivacyCheck}, 分包: ${subpkgs.map((s) => s.name).join('+')}, 代码包估算: ${(pkgBytes / 1048576).toFixed(2)} MB`);
 
+  let checkedCdnUrl = '';
   if (!skipCdnCheck) {
     const gameJsPath = path.join(projectDir, 'game.js');
     const gameJs = fs.existsSync(gameJsPath) ? fs.readFileSync(gameJsPath, 'utf-8') : '';
@@ -152,6 +286,7 @@ async function main() {
     const checkUrl = md5Match
       ? `${cdnBase}/${md5Match[1]}.webgl.data.unityweb.bin.br`
       : `${cdnBase}/datapack-manifest.json?t=${Date.now()}`;
+    checkedCdnUrl = checkUrl;
     const st = await httpGetStatus(checkUrl);
     if (st !== 200) {
       throw new Error(`共享 CDN 校验失败 (HTTP ${st}): ${checkUrl}，请先运行 npm run unity:upload-cdn`);
@@ -196,7 +331,7 @@ async function main() {
   }
 
   console.log(`\n▶ ${cli.bin} ${cliArgs.join(' ')}`);
-  const res = spawnSync(cli.bin, cliArgs, { cwd: ROOT, env: cleanTmgEnv(), stdio: 'inherit' });
+  const res = await runCommandStreaming(cli.bin, cliArgs, { cwd: ROOT, env: cleanTmgEnv() });
   if (res.status !== 0) {
     throw new Error(
       `字节官方 CLI (${mode}) 返回 exit ${res.status}。` +
@@ -204,14 +339,31 @@ async function main() {
     );
   }
 
+  const combinedOut = `${res.stdout}\n${res.stderr}`;
+  const shortUrlMatch =
+    combinedOut.match(/二维码信息[：:]\s*(https?:\/\/\S+)/i) ||
+    combinedOut.match(/(https?:\/\/t\.zijieimg\.com\/[^\s"'<>]+)/i);
+  const qrShortUrl = shortUrlMatch ? shortUrlMatch[1].trim() : '';
+  const channelMatch = combinedOut.match(/测试通道[：:\s]*([0-9A-Za-z_-]+)/i);
+  const resolvedChannel = channel || (channelMatch ? channelMatch[1] : '1');
+
   if (mode === 'upload') {
     fs.mkdirSync(VERSIONS_DIR, { recursive: true });
     fs.writeFileSync(
       path.join(VERSIONS_DIR, `${DY_APP_ID}.json`),
-      JSON.stringify({ appId: DY_APP_ID, version: ver, desc, channel, qrOut: finalQr, uploadedAt: new Date().toISOString() }, null, 2) + '\n',
+      JSON.stringify({ appId: DY_APP_ID, version: ver, desc, channel: resolvedChannel, qrShortUrl, qrOut: finalQr, uploadedAt: new Date().toISOString() }, null, 2) + '\n',
       'utf-8',
     );
-    console.log(`\n🎉 抖音小游戏 v${ver} 上传成功！测试码: ${finalQr}`);
+    await reportDouyinUploadToReleaseCenter({
+      version: ver,
+      desc,
+      packageSizeKb: Math.round(pkgBytes / 1024),
+      cdnDataUrl: checkedCdnUrl,
+      qrFilePath: finalQr,
+      qrShortUrl,
+      testChannel: resolvedChannel,
+    });
+    console.log(`\n🎉 抖音小游戏 v${ver} 上传成功！测试码: ${finalQr}${qrShortUrl ? ' (' + qrShortUrl + ')' : ''}`);
   } else {
     console.log(`\n🎉 抖音真机预览二维码已生成: ${finalQr}`);
   }
