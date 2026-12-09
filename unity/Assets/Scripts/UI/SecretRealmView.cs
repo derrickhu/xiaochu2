@@ -115,7 +115,7 @@ namespace PetTower.UI
                 runsLeft > 0 ? UiTheme.ChampagneGold : UiTheme.Danger,
                 2.2f);
             var rprt = UiKit.AnchorTopRight((RectTransform)runPill.transform, 22f, headerY - 27f, 206f, 54f);
-            var runTxt = UiKit.CreateText("RunTxt", rprt, $"剩余 {runsLeft}/{dailyCap}", 26,
+            var runTxt = UiKit.CreateText("RunTxt", rprt, $"剩余 {runsLeft}/{dailyCap}", 30,
                 runsLeft > 0 ? UiTheme.PlaqueGoldText : UiTheme.Hex(0xFF9A8A), TextAnchor.MiddleCenter, false, true);
             UiKit.Stretch((RectTransform)runTxt.transform, 8, 2, 8, 2);
 
@@ -169,11 +169,11 @@ namespace PetTower.UI
                 {
                     var tag = UiKit.CreateRoundedPanel("Today", hrt, UiTheme.Hex(0xC94C38), UiTheme.Hex(0xF8E2A6), 11, 1.6f);
                     var trt = UiKit.AnchorTop((RectTransform)tag.transform, -20f, 78f, 34f);
-                    var tt = UiKit.CreateText("T", trt, "今日", 26, Color.white, TextAnchor.MiddleCenter, false, true);
+                    var tt = UiKit.CreateText("T", trt, "今日", 30, Color.white, TextAnchor.MiddleCenter, false, true);
                     UiKit.Stretch((RectTransform)tt.transform);
                 }
 
-                var lbl = UiKit.CreateText("L", hrt, BalanceDatabase.ElementName(r.Element), 28,
+                var lbl = UiKit.CreateText("L", hrt, BalanceDatabase.ElementName(r.Element), 32,
                     sel ? UiTheme.PlaqueGoldText : UiTheme.Hex(0xD8EAE6), TextAnchor.LowerCenter, useTitleFont: false, bold: true);
                 UiKit.AnchorBottom((RectTransform)lbl.transform, 6f, 120f, 38f);
             }
@@ -228,7 +228,7 @@ namespace PetTower.UI
                     ? tDef.Name
                     : (unl ? $"{tDef.Name}·{tDef.ScaleChapter}章" : $"{tDef.Name}·{tDef.UnlockChapter}章");
                 Color txtCol = sel ? UiTheme.Hex(0x2E1804) : (unl ? UiTheme.Hex(0xEDF5F2) : UiTheme.Hex(0x9BB0B4));
-                var nTxt = UiKit.CreateText("N", trt, tierLabel, 28, txtCol, TextAnchor.MiddleCenter, false, true);
+                var nTxt = UiKit.CreateText("N", trt, tierLabel, 32, txtCol, TextAnchor.MiddleCenter, false, true);
                 UiKit.Stretch((RectTransform)nTxt.transform, 14, 4, 14, 4);
                 if (sel) UiKit.AddOutline(nTxt, UiTheme.Hex(0xFFF4D4, 0.65f), 1.0f);
             }
@@ -303,10 +303,10 @@ namespace PetTower.UI
             UiKit.AddShadow(realmTitle, new Color(elCol.r * 0.45f, elCol.g * 0.45f, elCol.b * 0.45f, 0.55f), 0f, -4f);
 
             float diaOffset = Mathf.Max(140f, realm.Name.Length * 30f + 34f);
-            var diaL = UiKit.CreateText("RealmDiaL", root, "◆", 26, UiTheme.ChampagneGold, TextAnchor.MiddleCenter, useTitleFont: false, bold: true);
+            var diaL = UiKit.CreateText("RealmDiaL", root, "◆", 30, UiTheme.ChampagneGold, TextAnchor.MiddleCenter, useTitleFont: false, bold: true);
             UiKit.AnchorTop((RectTransform)diaL.transform, stageTop + 18f, 44f, 44f, -diaOffset);
             UiKit.AddOutline(diaL, UiTheme.Hex(0x0B1E26, 0.94f), 2.0f);
-            var diaR = UiKit.CreateText("RealmDiaR", root, "◆", 26, UiTheme.ChampagneGold, TextAnchor.MiddleCenter, useTitleFont: false, bold: true);
+            var diaR = UiKit.CreateText("RealmDiaR", root, "◆", 30, UiTheme.ChampagneGold, TextAnchor.MiddleCenter, useTitleFont: false, bold: true);
             UiKit.AnchorTop((RectTransform)diaR.transform, stageTop + 18f, 44f, 44f, diaOffset);
             UiKit.AddOutline(diaR, UiTheme.Hex(0x0B1E26, 0.94f), 2.0f);
 
@@ -352,22 +352,22 @@ namespace PetTower.UI
             // 左半：五行克制情报
             var bigOrb = UiKit.CreateSpriteImage("CounterOrb", drt, AssetLoader.RealmOrbPath(counterEl), preserveAspect: true);
             var ort = UiKit.AnchorTopLeft((RectTransform)bigOrb.transform, 16f, (height - 80f) * 0.5f, 80f, 80f);
-            var kanji = UiKit.CreateText("K", ort, BalanceDatabase.ElementName(counterEl), 30, Color.white, TextAnchor.MiddleCenter, useTitleFont: false, bold: true);
+            var kanji = UiKit.CreateText("K", ort, BalanceDatabase.ElementName(counterEl), 34, Color.white, TextAnchor.MiddleCenter, useTitleFont: false, bold: true);
             UiKit.Stretch((RectTransform)kanji.transform);
             UiKit.AddOutline(kanji, UiTheme.Hex(0x0B1E26, 0.95f), 2.0f);
 
             string mainTip = $"{BalanceDatabase.ElementName(counterEl)}属灵宠克制{BalanceDatabase.ElementName(realm.Element)}敌人";
-            var tipMain = UiKit.CreateText("TipMain", drt, mainTip, 26, UiTheme.PlaqueGoldText, TextAnchor.MiddleLeft, false, true);
+            var tipMain = UiKit.CreateText("TipMain", drt, mainTip, 30, UiTheme.PlaqueGoldText, TextAnchor.MiddleLeft, false, true);
             UiKit.AnchorTopLeft((RectTransform)tipMain.transform, 106f, 22f, 366f, 40f);
 
             string subTip = tier.DynamicScale
                 ? $"克制 ×1.75 · 第{tier.ScaleChapter}章难度"
                 : "克制 ×1.75 · 推荐优先上阵";
-            var tipSub = UiKit.CreateText("TipSub", drt, subTip, 26, UiTheme.Hex(0x90EBD0), TextAnchor.MiddleLeft, false, false);
+            var tipSub = UiKit.CreateText("TipSub", drt, subTip, 30, UiTheme.Hex(0x90EBD0), TextAnchor.MiddleLeft, false, false);
             UiKit.AnchorTopLeft((RectTransform)tipSub.transform, 106f, 68f, 366f, 38f);
 
             // 右半：挑战奖励双筹码
-            var rHdr = UiKit.CreateText("RewardHdr", drt, "◆ 挑战奖励", 26, UiTheme.PlaqueGoldText, TextAnchor.MiddleLeft, false, true);
+            var rHdr = UiKit.CreateText("RewardHdr", drt, "◆ 挑战奖励", 30, UiTheme.PlaqueGoldText, TextAnchor.MiddleLeft, false, true);
             UiKit.AnchorTopLeft((RectTransform)rHdr.transform, 496f, 14f, 220f, 36f);
 
             BuildRewardChip(drt, 496f, 56f, 250f, 58f, "images/ui/icon/currency_lingyu.png", $"灵玉 ×{tier.Lingyu}");
@@ -382,7 +382,7 @@ namespace PetTower.UI
             var ic = UiKit.CreateSpriteImage("Ic", brt, iconPath, preserveAspect: true);
             UiKit.AnchorTopLeft((RectTransform)ic.transform, 8f, (h - 40f) * 0.5f, 40f, 40f);
 
-            var txt = UiKit.CreateText("Val", brt, text, 26, UiTheme.Hex(0xFFF9EA), TextAnchor.MiddleLeft, false, true);
+            var txt = UiKit.CreateText("Val", brt, text, 30, UiTheme.Hex(0xFFF9EA), TextAnchor.MiddleLeft, false, true);
             UiKit.AnchorTopLeft((RectTransform)txt.transform, 54f, 4f, w - 60f, h - 8f);
         }
     }

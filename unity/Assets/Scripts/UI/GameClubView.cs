@@ -97,14 +97,14 @@ namespace PetTower.UI
 
             // 中段主标题 + 状态副标题 + 实时进度摘要胶囊
             bool joined = gc.Joined;
-            var hTitle = UiKit.CreateText("HeroTitle", hrt, "加入灵宠游戏圈 · 领灵玉好礼", 32, UiTheme.PlaqueGoldText, TextAnchor.MiddleLeft, useTitleFont: true, bold: false);
+            var hTitle = UiKit.CreateText("HeroTitle", hrt, "加入灵宠游戏圈 · 领灵玉好礼", 36, UiTheme.PlaqueGoldText, TextAnchor.MiddleLeft, useTitleFont: true, bold: false);
             UiKit.AnchorTopLeft((RectTransform)hTitle.transform, 188f, 22f, 466f, 46f);
             UiKit.AddOutline(hTitle, UiTheme.Hex(0x071419, 0.95f), 2.0f);
 
             string subLine = joined
                 ? "已加入游戏圈 · 圈内点赞评论返回领奖"
                 : "首次加圈领 180灵玉 + 2券 + 1500币";
-            var hSub = UiKit.CreateText("HeroSub", hrt, subLine, 26, joined ? UiTheme.Hex(0x8EF0CE) : UiTheme.Hex(0xE8F2F0), TextAnchor.UpperLeft, false, true);
+            var hSub = UiKit.CreateText("HeroSub", hrt, subLine, 30, joined ? UiTheme.Hex(0x8EF0CE) : UiTheme.Hex(0xE8F2F0), TextAnchor.UpperLeft, false, true);
             UiKit.AnchorTopLeft((RectTransform)hSub.transform, 188f, 76f, 456f, 84f);
 
             string statLine = joined
@@ -112,7 +112,7 @@ namespace PetTower.UI
                 : "入圈或互动后返回同步领奖";
             var statPill = UiKit.CreatePill("StatPill", hrt, UiTheme.Hex(0x08171E, 0.88f), new Color(UiTheme.ChampagneGold.r, UiTheme.ChampagneGold.g, UiTheme.ChampagneGold.b, 0.55f), 1.6f);
             var sprt = UiKit.AnchorBottomLeft((RectTransform)statPill.transform, 188f, 20f, 456f, 54f);
-            var statTxt = UiKit.CreateText("StatTxt", sprt, statLine, 26, UiTheme.Hex(0xF6E5BA), TextAnchor.MiddleLeft, false, true);
+            var statTxt = UiKit.CreateText("StatTxt", sprt, statLine, 30, UiTheme.Hex(0xF6E5BA), TextAnchor.MiddleLeft, false, true);
             UiKit.Stretch((RectTransform)statTxt.transform, 16, 4, 14, 4);
 
             // 右侧主 CTA：「前往游戏圈」（真机由 GameClubWatcher 在此按钮精确叠放透明原生 WXGameClubButton）
@@ -129,13 +129,13 @@ namespace PetTower.UI
                     return;
                 }
                 UiKit.ShowToast("正在前往微信游戏圈…");
-            }, fontSize: 30);
+            }, fontSize: 34);
             goBtnRt = UiKit.AnchorTopRight((RectTransform)goBtn.transform, 20f, 34f, 226f, 92f);
 
             // 右下辅助「刷新进度」按钮（≥ 62px 高满足 1080p 人体工学触控红线）
             var syncBtn = UiKit.CreatePill("SyncProgressBtn", hrt, UiTheme.Hex(0x143840, 0.94f), new Color(UiTheme.JadeAccent.r, UiTheme.JadeAccent.g, UiTheme.JadeAccent.b, 0.72f), 1.8f, raycast: true);
             var syrt = UiKit.AnchorBottomRight((RectTransform)syncBtn.transform, 20f, 24f, 226f, 64f);
-            var syTxt = UiKit.CreateText("SyncTxt", syrt, "刷新同步进度", 26, UiTheme.Hex(0xC6F7E8), TextAnchor.MiddleCenter, false, true);
+            var syTxt = UiKit.CreateText("SyncTxt", syrt, "刷新同步进度", 30, UiTheme.Hex(0xC6F7E8), TextAnchor.MiddleCenter, false, true);
             UiKit.Stretch((RectTransform)syTxt.transform, 6, 2, 6, 2);
             var syBtnComp = syncBtn.gameObject.AddComponent<Button>();
             syBtnComp.targetGraphic = syncBtn;
@@ -161,7 +161,7 @@ namespace PetTower.UI
             string listHdrText = claimable > 0
                 ? $"◆ 游戏圈福利任务（当前可领 {claimable} 项）"
                 : "◆ 游戏圈福利任务（每日 0 点刷新日常互动）";
-            var secHdr = UiKit.CreateText("ListHdr", crt, listHdrText, 26, UiTheme.TextTitle, TextAnchor.MiddleLeft, false, true);
+            var secHdr = UiKit.CreateText("ListHdr", crt, listHdrText, 30, UiTheme.TextTitle, TextAnchor.MiddleLeft, false, true);
             UiKit.AnchorTopLeft((RectTransform)secHdr.transform, 42f, secTop, 880f, 38f);
 
             // 3. 任务排序：可领优先 → 已解锁进行中 → 前置未解锁 → 已领取沉底（1:1 对齐 code_2）
@@ -236,7 +236,7 @@ namespace PetTower.UI
 
             var row = UiKit.CreateRoundedPanel($"ClubTask_{t.Id}", parent, cardBg, cardBorder, 20, can ? 3.0f : 2.0f);
             var rrt = (RectTransform)row.transform;
-            UiKit.SetLayoutHeight(row, 174f);
+            UiKit.SetLayoutHeight(row, 186f);
 
             // 左上：任务名 + 日常/里程碑角标
             Color titleCol = taken ? UiTheme.TextDisabled : (!unlocked ? UiTheme.Hex(0x6E787A) : UiTheme.TextMain);
@@ -247,14 +247,14 @@ namespace PetTower.UI
                 Color.clear,
                 0f);
             var tagRt = UiKit.AnchorTopLeft((RectTransform)tagPill.transform, 18f, 14f, 88f, 38f);
-            var tagTxt = UiKit.CreateText("T", tagRt, t.Daily ? "日常" : "成就", 26, Color.white, TextAnchor.MiddleCenter, false, true);
+            var tagTxt = UiKit.CreateText("T", tagRt, t.Daily ? "日常" : "成就", 30, Color.white, TextAnchor.MiddleCenter, false, true);
             UiKit.Stretch((RectTransform)tagTxt.transform);
 
-            var nameTxt = UiKit.CreateText("Name", rrt, t.Name, 29, titleCol, TextAnchor.MiddleLeft, false, true);
+            var nameTxt = UiKit.CreateText("Name", rrt, t.Name, 33, titleCol, TextAnchor.MiddleLeft, false, true);
             UiKit.AnchorTopLeft((RectTransform)nameTxt.transform, 116f, 12f, 540f, 42f);
 
-            // 底部整行：3 枚高清资源奖励筹码（独享整行宽，零碰撞右侧按钮！）
-            float chipX = 18f;
+            // 底部整行：3 枚高清资源奖励筹码（独享整行宽，按字长动态舒展宽度，零折行零碰撞！）
+            float chipX = 16f;
             if (t.Rewards != null)
             {
                 for (int i = 0; i < t.Rewards.Length; i++)
@@ -268,14 +268,17 @@ namespace PetTower.UI
                         14,
                         1.4f);
                     string valStr = $"{rew.DisplayName}×{rew.Count}";
-                    float cw = Mathf.Clamp(valStr.Length * 24f + 62f, 164f, 272f);
-                    var crt = UiKit.AnchorBottomLeft((RectTransform)chip.transform, chipX, 14f, cw, 50f);
+                    int cjkCount = 0;
+                    for (int ci = 0; ci < valStr.Length; ci++) if (valStr[ci] > 127) cjkCount++;
+                    int asciiCount = valStr.Length - cjkCount;
+                    float cw = Mathf.Clamp(cjkCount * 32f + asciiCount * 19f + 68f, 184f, 304f);
+                    var crt = UiKit.AnchorBottomLeft((RectTransform)chip.transform, chipX, 14f, cw, 54f);
                     var ic = UiKit.CreateSpriteImage("Ic", crt, rew.IconPath, preserveAspect: true);
                     if (taken || !unlocked) ic.color = new Color(0.82f, 0.82f, 0.82f, 0.78f);
-                    UiKit.AnchorTopLeft((RectTransform)ic.transform, 8f, 7f, 36f, 36f);
-                    var txt = UiKit.CreateText("V", crt, valStr, 26, taken ? UiTheme.TextDisabled : UiTheme.TextMain, TextAnchor.MiddleLeft, false, true);
-                    UiKit.AnchorTopLeft((RectTransform)txt.transform, 48f, 4f, cw - 54f, 42f);
-                    chipX += cw + 12f;
+                    UiKit.AnchorTopLeft((RectTransform)ic.transform, 8f, 8f, 38f, 38f);
+                    var txt = UiKit.CreateText("V", crt, valStr, 30, taken ? UiTheme.TextDisabled : UiTheme.TextMain, TextAnchor.MiddleLeft, false, true);
+                    UiKit.AnchorTopLeft((RectTransform)txt.transform, 50f, 4f, cw - 54f, 46f);
+                    chipX += cw + 10f;
                 }
             }
 
@@ -290,12 +293,12 @@ namespace PetTower.UI
                 lockIc.preserveAspect = true;
                 UiKit.AnchorTopLeft((RectTransform)lockIc.transform, 18f, 64f, 32f, 32f);
 
-                var lockTxt = UiKit.CreateText("LockTip", rrt, $"完成并领取「{preName}」后解锁", 26, UiTheme.TextSub, TextAnchor.MiddleLeft, false, true);
+                var lockTxt = UiKit.CreateText("LockTip", rrt, $"完成并领取「{preName}」后解锁", 30, UiTheme.TextSub, TextAnchor.MiddleLeft, false, true);
                 UiKit.AnchorTopLeft((RectTransform)lockTxt.transform, 56f, 60f, 620f, 38f);
 
                 var lockBadge = UiKit.CreateRoundedPanel("LockBadge", rrt, UiTheme.Hex(0xD8D3C4), UiTheme.Hex(0xB4AE9D), 16, 1.8f, raycast: true);
                 var lbrt = UiKit.AnchorTopRight((RectTransform)lockBadge.transform, 20f, 20f, 174f, 76f);
-                var lbTxt = UiKit.CreateText("L", lbrt, "未解锁", 26, UiTheme.TextDisabled, TextAnchor.MiddleCenter, false, true);
+                var lbTxt = UiKit.CreateText("L", lbrt, "未解锁", 30, UiTheme.TextDisabled, TextAnchor.MiddleCenter, false, true);
                 UiKit.Stretch((RectTransform)lbTxt.transform);
                 var lbBtn = lockBadge.gameObject.AddComponent<Button>();
                 lbBtn.targetGraphic = lockBadge;
@@ -319,7 +322,7 @@ namespace PetTower.UI
                 trackColor: UiTheme.Hex(0xDBD4C0));
             UiKit.AnchorTopLeft(barRt, 18f, 66f, 440f, 24f);
 
-            var progTxt = UiKit.CreateText("Prog", rrt, $"{cur}/{t.Need}", 26, can ? UiTheme.TextPositive : UiTheme.TextSub, TextAnchor.MiddleLeft, false, true);
+            var progTxt = UiKit.CreateText("Prog", rrt, $"{cur}/{t.Need}", 30, can ? UiTheme.TextPositive : UiTheme.TextSub, TextAnchor.MiddleLeft, false, true);
             UiKit.AnchorTopLeft((RectTransform)progTxt.transform, 472f, 60f, 156f, 36f);
 
             // 右栏状态按钮（与底行筹码零碰撞）
@@ -330,7 +333,7 @@ namespace PetTower.UI
             }
             else if (can)
             {
-                var claimBtn = UiKit.CreateActionButton("ClaimBtn", rrt, "领取", null, 174f, 76f, "success", onClaim, fontSize: 30);
+                var claimBtn = UiKit.CreateActionButton("ClaimBtn", rrt, "领取", null, 174f, 76f, "success", onClaim, fontSize: 34);
                 var cbrt = UiKit.AnchorTopRight((RectTransform)claimBtn.transform, 20f, 20f, 174f, 76f);
                 var dot = UiKit.CreateImage("Dot", cbrt, Color.white);
                 dot.sprite = UiSprites.Circle(UiTheme.Hex(0xE85A4A), Color.white, 2.2f, 36);
@@ -342,7 +345,7 @@ namespace PetTower.UI
                 {
                     if (GameClubWatcher.TryManualSync(goBtnRt)) return;
                     UiKit.ShowToast("请点上方「前往游戏圈」完成后返回领奖");
-                }, fontSize: 27);
+                }, fontSize: 31);
                 UiKit.AnchorTopRight((RectTransform)todoBtn.transform, 20f, 20f, 174f, 76f);
             }
         }

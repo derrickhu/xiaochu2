@@ -197,7 +197,7 @@ namespace PetTower.UI.Battle
             _suffixRt = UiKit.AnchorCenter((RectTransform)_suffixImg.transform, 0f, 0f, 80f, 60f);
 
             // 倍率文字 x1.5
-            _mulText = UiKit.CreateText("MulText", _rootRt, "x1.0", _L.FontPx(22f), UiTheme.Hex(0xFFE082), TextAnchor.UpperCenter, bold: true);
+            _mulText = UiKit.CreateText("MulText", _rootRt, "x1.0", _L.FontPx(24.8f), UiTheme.Hex(0xFFE082), TextAnchor.UpperCenter, bold: true);
             _mulText.horizontalOverflow = HorizontalWrapMode.Overflow;
             UiKit.AddOutline(_mulText, UiTheme.Hex(0x1A1028), 2.4f);
 

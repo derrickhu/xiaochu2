@@ -739,7 +739,7 @@ namespace PetTower.UI.Battle
             var plate = UiKit.CreateRoundedPanel("EnemySkillPlaque", _floatLayerRt,
                 UiTheme.Hex(0x1C1224, 0.92f), color, 14, 3f, false, false);
             var prt = (RectTransform)plate.transform;
-            var txt = UiKit.CreateText("T", prt, label, _L.FontPx(26f), UiTheme.Hex(0xF6EFE4), TextAnchor.MiddleCenter, bold: true);
+            var txt = UiKit.CreateText("T", prt, label, _L.FontPx(28.8f), UiTheme.Hex(0xF6EFE4), TextAnchor.MiddleCenter, bold: true);
             txt.horizontalOverflow = HorizontalWrapMode.Overflow;
             UiKit.AddOutline(txt, UiTheme.Hex(0x1A1020), 1.8f);
             float w750 = Mathf.Clamp(txt.preferredWidth / _L.Scale + 44f, 120f, BattleLayoutMetrics.LogicW - 48f);

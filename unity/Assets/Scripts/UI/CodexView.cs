@@ -157,7 +157,7 @@ namespace PetTower.UI
                 ShowCodexRewardModal();
             });
 
-            var title = UiKit.CreateText("MTitle", brt, $"◆ 图鉴收集进度   {owned} / {total}", 28, UiTheme.PlaqueGoldText, TextAnchor.MiddleLeft, false, true);
+            var title = UiKit.CreateText("MTitle", brt, $"◆ 图鉴收集进度   {owned} / {total}", 32, UiTheme.PlaqueGoldText, TextAnchor.MiddleLeft, false, true);
             UiKit.AnchorTopLeft((RectTransform)title.transform, 26f, 12f, 540f, 40f);
 
             // 翠玉进度条
@@ -182,7 +182,7 @@ namespace PetTower.UI
             Color ctaInk = hasClaim ? UiTheme.Hex(0x2E1904) : UiTheme.PlaqueGoldText;
             var ctaPill = UiKit.CreatePill("RewardCta", brt, ctaFill, ctaRim, 2.2f, raycast: true);
             var crt = UiKit.AnchorTopRight((RectTransform)ctaPill.transform, 18f, 17f, 240f, 62f);
-            var ctaTxt = UiKit.CreateText("T", crt, hasClaim ? "领取灵玉 ›" : "收集奖励 ›", 26, ctaInk, TextAnchor.MiddleCenter, false, true);
+            var ctaTxt = UiKit.CreateText("T", crt, hasClaim ? "领取灵玉 ›" : "收集奖励 ›", 30, ctaInk, TextAnchor.MiddleCenter, false, true);
             UiKit.Stretch((RectTransform)ctaTxt.transform, 8, 2, 8, 2);
 
             if (hasClaim)
@@ -234,7 +234,7 @@ namespace PetTower.UI
                     UiKit.Stretch((RectTransform)selImg.transform, selPadX, selPadY, selPadX, selPadY);
                 }
 
-                var lbl = UiKit.CreateText("L", trt, tabs[i].label, 31, selected ? UiTheme.Hex(0xFFFBF0) : UiTheme.NavText, TextAnchor.MiddleCenter, false, true);
+                var lbl = UiKit.CreateText("L", trt, tabs[i].label, 35, selected ? UiTheme.Hex(0xFFFBF0) : UiTheme.NavText, TextAnchor.MiddleCenter, false, true);
                 UiKit.Stretch((RectTransform)lbl.transform);
                 UiKit.AddOutline(lbl, UiTheme.Hex(0x0B1E24), 1.6f);
 
@@ -309,7 +309,7 @@ namespace PetTower.UI
 
             if (pool.Count == 0)
             {
-                var empty = UiKit.CreateText("Empty", contentRt, "暂无灵宠", 34, UiTheme.TextSub, TextAnchor.MiddleCenter, false, true);
+                var empty = UiKit.CreateText("Empty", contentRt, "暂无灵宠", 38, UiTheme.TextSub, TextAnchor.MiddleCenter, false, true);
                 UiKit.AnchorTop((RectTransform)empty.transform, 24f, viewportW, 120f);
                 return;
             }
@@ -415,16 +415,16 @@ namespace PetTower.UI
             // 等级叠在立绘左下角深墨青玉描金胶囊中（稳居分界线之上）
             var lvBg = UiKit.CreatePill("LvPill", crt, UiTheme.Hex(0x0A1820, 0.92f), UiTheme.ChampagneGold, 1.6f);
             var lvBgRt = UiKit.AnchorTopLeft((RectTransform)lvBg.transform, 14f, 200f, 114f, 36f);
-            var lvTxt = UiKit.CreateText("Lv", lvBgRt, $"Lv.{lv}", 26, UiTheme.PlaqueGoldText, TextAnchor.MiddleCenter, false, true);
+            var lvTxt = UiKit.CreateText("Lv", lvBgRt, $"Lv.{lv}", 30, UiTheme.PlaqueGoldText, TextAnchor.MiddleCenter, false, true);
             UiKit.Stretch((RectTransform)lvTxt.transform, 6, 0, 6, 0);
 
             // 下半深邃天鹅绒名牌带：暖白鎏金名 → 定位胶囊 → 5 颗高亮星（CR > 13）
             string dispName = pet.Name != null && pet.Name.Length > 5 ? pet.Name.Substring(0, 5) + "…" : (pet.Name ?? pet.Id);
-            var nm = UiKit.CreateText("Name", crt, dispName, 32, UiTheme.Hex(0xFFFBF0), TextAnchor.MiddleCenter, true, false);
+            var nm = UiKit.CreateText("Name", crt, dispName, 36, UiTheme.Hex(0xFFFBF0), TextAnchor.MiddleCenter, true, false);
             UiKit.AnchorBottom((RectTransform)nm.transform, 118f, cardW - 22f, 40f);
             UiKit.AddOutline(nm, UiTheme.Hex(0x060A12, 0.96f), 2.2f);
 
-            var roleBadge = UiKit.CreateRoleBadge(crt, pet.Role, height: 38f, fontSize: 26);
+            var roleBadge = UiKit.CreateRoleBadge(crt, pet.Role, height: 38f, fontSize: 30);
             UiKit.AnchorBottom(roleBadge, 72f, roleBadge.sizeDelta.x, roleBadge.sizeDelta.y);
 
             var stars = UiKit.CreateStarRow(crt, star, 5, starSize: 30f, gap: 6f, darkBg: true);
@@ -468,11 +468,11 @@ namespace PetTower.UI
             if (isRecruit)
             {
                 string dispName = pet.Name != null && pet.Name.Length > 5 ? pet.Name.Substring(0, 5) + "…" : (pet.Name ?? pet.Id);
-                var nm = UiKit.CreateText("Name", crt, dispName, 31, UiTheme.Hex(0xFFF3D4), TextAnchor.MiddleCenter, true, false);
+                var nm = UiKit.CreateText("Name", crt, dispName, 35, UiTheme.Hex(0xFFF3D4), TextAnchor.MiddleCenter, true, false);
                 UiKit.AnchorBottom((RectTransform)nm.transform, 126f, cardW - 22f, 38f);
                 UiKit.AddOutline(nm, UiTheme.Hex(0x060A12, 0.94f), 2.0f);
 
-                var roleBadge = UiKit.CreateRoleBadge(crt, pet.Role, height: 38f, fontSize: 26, alpha: 0.92f);
+                var roleBadge = UiKit.CreateRoleBadge(crt, pet.Role, height: 38f, fontSize: 30, alpha: 0.92f);
                 UiKit.AnchorBottom(roleBadge, 80f, roleBadge.sizeDelta.x, roleBadge.sizeDelta.y);
 
                 // 卡底统一琉璃招募胶囊
@@ -481,17 +481,17 @@ namespace PetTower.UI
                     affordable ? UiTheme.Recruit : UiTheme.Hex(0x283444, 0.96f),
                     affordable ? UiTheme.Hex(0xD8A8FF) : UiTheme.Hex(0x6E829C, 0.75f), 2.0f);
                 var brt = UiKit.AnchorBottom((RectTransform)bar.transform, 16f, cardW - 32f, barH);
-                var bl = UiKit.CreateText("L", brt, $"招募 {recruitPrice}", 27,
+                var bl = UiKit.CreateText("L", brt, $"招募 {recruitPrice}", 31,
                     affordable ? Color.white : UiTheme.Hex(0xDCE8F4), TextAnchor.MiddleCenter, false, true);
                 UiKit.Stretch((RectTransform)bl.transform);
                 if (affordable) UiKit.AddOutline(bl, UiTheme.Hex(0x3E1E6A), 1.6f);
             }
             else
             {
-                var lockLbl = UiKit.CreateText("Locked", crt, "未获得", 31, UiTheme.Hex(0xC2D4DC), TextAnchor.MiddleCenter, false, true);
+                var lockLbl = UiKit.CreateText("Locked", crt, "未获得", 35, UiTheme.Hex(0xC2D4DC), TextAnchor.MiddleCenter, false, true);
                 UiKit.AnchorBottom((RectTransform)lockLbl.transform, 118f, cardW - 22f, 40f);
 
-                var roleBadge = UiKit.CreateRoleBadge(crt, pet.Role, height: 38f, fontSize: 26, alpha: 0.85f);
+                var roleBadge = UiKit.CreateRoleBadge(crt, pet.Role, height: 38f, fontSize: 30, alpha: 0.85f);
                 UiKit.AnchorBottom(roleBadge, 72f, roleBadge.sizeDelta.x, roleBadge.sizeDelta.y);
 
                 var stars = UiKit.CreateStarRow(crt, 0, 5, starSize: 30f, gap: 6f, darkBg: true);
@@ -539,7 +539,7 @@ namespace PetTower.UI
             UiKit.ClearChildren(_modalLayer);
             _modalLayer.gameObject.SetActive(true);
 
-            var scrim = UiKit.CreateButton("Scrim", _modalLayer, "", new Color(0f, 0f, 0f, 0.56f), Color.white, 26, CloseModal);
+            var scrim = UiKit.CreateButton("Scrim", _modalLayer, "", new Color(0f, 0f, 0f, 0.56f), Color.white, 30, CloseModal);
             UiKit.Stretch((RectTransform)scrim.transform);
 
             const float panelW = 806f;
@@ -573,7 +573,7 @@ namespace PetTower.UI
                 var row = UiKit.CreateRect($"Tier_{tier}", prt);
                 UiKit.AnchorTop(row, rowTop, panelW - padX * 2f, rowH);
 
-                var needTxt = UiKit.CreateText("Need", row, $"集齐 {need} 只", 32,
+                var needTxt = UiKit.CreateText("Need", row, $"集齐 {need} 只", 36,
                     claimable ? UiTheme.TextMain : UiTheme.TextDisabled, TextAnchor.MiddleLeft, false, true);
                 UiKit.AnchorTopLeft((RectTransform)needTxt.transform, 0f, 20f, 210f, 52f);
 
@@ -581,7 +581,7 @@ namespace PetTower.UI
                 var rewIc = UiKit.CreateSpriteImage("Ic", row, "images/ui/icon/currency_lingyu.png", preserveAspect: true);
                 rewIc.color = claimable ? Color.white : new Color(1f, 1f, 1f, 0.5f);
                 UiKit.AnchorTopLeft((RectTransform)rewIc.transform, 226f, 21f, 50f, 50f);
-                var rewTxt = UiKit.CreateText("Rew", row, $"×{rewardPer}", 32,
+                var rewTxt = UiKit.CreateText("Rew", row, $"×{rewardPer}", 36,
                     claimable ? UiTheme.GoldDeep : UiTheme.TextDisabled, TextAnchor.MiddleLeft, false, true);
                 UiKit.AnchorTopLeft((RectTransform)rewTxt.transform, 286f, 20f, 144f, 52f);
 
@@ -590,7 +590,7 @@ namespace PetTower.UI
                 const float chipH = 64f;
                 if (claimable)
                 {
-                    var claimBtn = UiKit.CreateButton("Claim", row, "领取", UiTheme.Success, Color.white, 28, () =>
+                    var claimBtn = UiKit.CreateButton("Claim", row, "领取", UiTheme.Success, Color.white, 32, () =>
                     {
                         CloseModal();
                         ClaimCodexRewards();
@@ -601,21 +601,21 @@ namespace PetTower.UI
                 {
                     var st = UiKit.CreateRoundedPanel("Claimed", row, new Color(0.42f, 0.66f, 0.31f, 0.18f), UiTheme.SuccessBorder, 22, 2.6f);
                     var srt = UiKit.AnchorTopRight((RectTransform)st.transform, 0f, 14f, chipW, chipH);
-                    var sl = UiKit.CreateText("L", srt, "✓ 已领取", 26, UiTheme.TextPositive, TextAnchor.MiddleCenter, false, true);
+                    var sl = UiKit.CreateText("L", srt, "✓ 已领取", 30, UiTheme.TextPositive, TextAnchor.MiddleCenter, false, true);
                     UiKit.Stretch((RectTransform)sl.transform);
                 }
                 else
                 {
                     var st = UiKit.CreateRoundedPanel("Locked", row, new Color(0.79f, 0.75f, 0.64f, 0.72f), UiTheme.Hex(0xB0A488), 22, 2.4f);
                     var srt = UiKit.AnchorTopRight((RectTransform)st.transform, 0f, 14f, chipW, chipH);
-                    var sl = UiKit.CreateText("L", srt, "未达成", 26, UiTheme.TextDisabled, TextAnchor.MiddleCenter, false, true);
+                    var sl = UiKit.CreateText("L", srt, "未达成", 30, UiTheme.TextDisabled, TextAnchor.MiddleCenter, false, true);
                     UiKit.Stretch((RectTransform)sl.transform);
                 }
 
                 rowTop += rowH;
             }
 
-            var tip = UiKit.CreateText("Tip", prt, "初始阵容不计 · 每再集齐 5 只可领 · 点条目领取", 26, UiTheme.TextSub, TextAnchor.MiddleCenter, false, true);
+            var tip = UiKit.CreateText("Tip", prt, "初始阵容不计 · 每再集齐 5 只可领 · 点条目领取", 30, UiTheme.TextSub, TextAnchor.MiddleCenter, false, true);
             UiKit.AnchorBottom((RectTransform)tip.transform, 48f, panelW - 72f, 40f);
 
             // 面板正下方关闭叉号（对齐 CodexScene.ts line 878）
@@ -637,7 +637,7 @@ namespace PetTower.UI
             int price = pd.NextRecruitPrice();
             bool affordable = pd.Coins >= price;
 
-            var scrim = UiKit.CreateButton("Scrim", _modalLayer, "", new Color(0f, 0f, 0f, 0.60f), Color.white, 26, CloseModal);
+            var scrim = UiKit.CreateButton("Scrim", _modalLayer, "", new Color(0f, 0f, 0f, 0.60f), Color.white, 30, CloseModal);
             UiKit.Stretch((RectTransform)scrim.transform);
 
             const float panelW = 806f;
@@ -649,20 +649,20 @@ namespace PetTower.UI
             UiKit.AnchorTop((RectTransform)title.transform, 38f, 640f, 52f);
 
             string roleName = db.GetRole(pet.Role)?.Name ?? pet.Role;
-            var petLine = UiKit.CreateText("PetLine", prt, $"{pet.Name} · {roleName}", 34, UiTheme.Gold, TextAnchor.MiddleCenter, false, true);
+            var petLine = UiKit.CreateText("PetLine", prt, $"{pet.Name} · {roleName}", 38, UiTheme.Gold, TextAnchor.MiddleCenter, false, true);
             UiKit.AnchorTop((RectTransform)petLine.transform, 122f, 680f, 46f);
 
             var costRow = UiKit.CreateRect("CostRow", prt);
             UiKit.AnchorTop(costRow, 198f, 460f, 54f);
             var cIc = UiKit.CreateSpriteImage("Ic", costRow, "images/ui/icon/currency_coin.png", preserveAspect: true);
             UiKit.AnchorCenter((RectTransform)cIc.transform, -146f, 0f, 54f, 54f);
-            var cTxt = UiKit.CreateText("C", costRow, $"{price}   （持有 {pd.Coins}）", 32,
+            var cTxt = UiKit.CreateText("C", costRow, $"{price}   （持有 {pd.Coins}）", 36,
                 affordable ? UiTheme.TextMain : UiTheme.TextDisabled, TextAnchor.MiddleLeft, false, true);
             UiKit.AnchorCenter((RectTransform)cTxt.transform, 40f, 0f, 320f, 48f);
 
             var tip = UiKit.CreateText("Tip", prt,
                 affordable ? "招募按稀有度顺序解锁下一只" : "灵宠币不足 · 通关主线与日常可获得",
-                26, UiTheme.TextSub, TextAnchor.MiddleCenter, false, false);
+                30, UiTheme.TextSub, TextAnchor.MiddleCenter, false, false);
             UiKit.AnchorTop((RectTransform)tip.transform, 282f, 700f, 40f);
 
             const float btnW = 324f;

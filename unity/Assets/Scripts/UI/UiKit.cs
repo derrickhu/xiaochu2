@@ -57,12 +57,12 @@ namespace PetTower.UI
         public static readonly Color TrackFill = Hex(0x2B957A);
         public static readonly Color DarkOverlay = new Color(0.04f, 0.08f, 0.11f, 0.68f);
 
-        /// <summary>1080×1920 竖屏黄金 5 级舒适大字阶（26px 全局硬底线，仅启动页合规脚标豁免 20px）。</summary>
-        public const int FontMin = 26;
-        public const int FontBody = 28;
-        public const int FontSubBtn = 32;
-        public const int FontCta = 38;
-        public const int FontTitle = 46;
+        /// <summary>1080×1920 竖屏黄金 5 级护眼大字阶（30px 全局硬底线，仅启动页合规脚标豁免 20px）。</summary>
+        public const int FontMin = 30;
+        public const int FontBody = 32;
+        public const int FontSubBtn = 36;
+        public const int FontCta = 42;
+        public const int FontTitle = 50;
 
         private static Font _bodyFont;
         private static Font _mediumFont;
@@ -116,10 +116,10 @@ namespace PetTower.UI
                 "首页编队召唤图鉴商店通天塔秘境排行签到日常设置游戏圈关卡详情出战普通精英" +
                 "体力灵玉灵宠币经验碎片领取已领取确认取消关闭返回主页下一关再打一次" +
                 "战斗胜利虽败犹荣暴击克制总伤害连击第章回波层星级阶品攻血防";
-            BodyFont?.RequestCharactersInTexture(commonUi, 30, FontStyle.Normal);
-            BodyFont?.RequestCharactersInTexture(commonUi, 30, FontStyle.Bold);
-            MediumFont?.RequestCharactersInTexture(commonUi, 28, FontStyle.Normal);
-            TitleFont?.RequestCharactersInTexture(commonUi, 48, FontStyle.Normal);
+            BodyFont?.RequestCharactersInTexture(commonUi, 34, FontStyle.Normal);
+            BodyFont?.RequestCharactersInTexture(commonUi, 34, FontStyle.Bold);
+            MediumFont?.RequestCharactersInTexture(commonUi, 32, FontStyle.Normal);
+            TitleFont?.RequestCharactersInTexture(commonUi, 50, FontStyle.Normal);
         }
 
         public static Color Hex(int rgb, float alpha = 1f)
@@ -1005,7 +1005,7 @@ namespace PetTower.UI
                 ? UiTheme.Hex(0x0B2B25)
                 : (isGold ? UiTheme.Hex(0x42160C) : UiTheme.Hex(0xF7F5EE));
             bool hasSub = !string.IsNullOrEmpty(subtitle);
-            int tSize = fontSize ?? (hasSub ? 36 : 40);
+            int tSize = fontSize ?? (hasSub ? 40 : 44);
 
             if (!hasSub)
             {
@@ -1050,7 +1050,7 @@ namespace PetTower.UI
             float height,
             Action onClick,
             string iconPath = null,
-            int fontSize = 28,
+            int fontSize = 32,
             bool enabled = true)
         {
             string v = !enabled ? "slate" : (string.IsNullOrEmpty(variant) ? "gold" : variant);
@@ -1090,7 +1090,7 @@ namespace PetTower.UI
                 hl.childForceExpandWidth = false;
                 hl.childForceExpandHeight = false;
 
-                float icSz = Mathf.Clamp(height * 0.56f, 34f, 44f);
+                float icSz = Mathf.Clamp(height * 0.60f, 38f, 48f);
                 var ic = CreateSpriteImage("Ic", rrt, iconPath, preserveAspect: true, raycast: false);
                 var icLe = ic.gameObject.AddComponent<LayoutElement>();
                 icLe.minWidth = icSz;
@@ -1397,10 +1397,10 @@ namespace PetTower.UI
             var root = CreateRect(name, parent);
             root.sizeDelta = new Vector2(680f, 132f);
 
-            var title = CreateText("Label", root, label, 34, UiTheme.TextMain, TextAnchor.MiddleLeft, false, true);
+            var title = CreateText("Label", root, label, 38, UiTheme.TextMain, TextAnchor.MiddleLeft, false, true);
             AnchorTopLeft((RectTransform)title.transform, 38f, 4f, 240f, 46f);
 
-            var pct = CreateText("Pct", root, $"{Mathf.RoundToInt(initialValue * 100f)}%", 30, UiTheme.TextSub, TextAnchor.MiddleRight, false, true);
+            var pct = CreateText("Pct", root, $"{Mathf.RoundToInt(initialValue * 100f)}%", 34, UiTheme.TextSub, TextAnchor.MiddleRight, false, true);
             AnchorTopRight((RectTransform)pct.transform, 38f, 4f, 150f, 46f);
 
             // 轨道宿主（放宽竖向热区方便手指拖动）
@@ -1439,7 +1439,7 @@ namespace PetTower.UI
                 var bg = CreateImage("Step_" + sym, root, Color.white, raycast: true);
                 bg.sprite = UiSprites.Circle(UiTheme.PanelBg, UiTheme.PanelBorder, 3f, 64);
                 var brt = AnchorBottom((RectTransform)bg.transform, 18f, 60f, 60f, xOff);
-                var t = CreateText("T", brt, sym, 36, UiTheme.TextMain, TextAnchor.MiddleCenter, false, true);
+                var t = CreateText("T", brt, sym, 40, UiTheme.TextMain, TextAnchor.MiddleCenter, false, true);
                 Stretch((RectTransform)t.transform);
                 var b = bg.gameObject.AddComponent<Button>();
                 b.targetGraphic = bg;
@@ -1463,13 +1463,13 @@ namespace PetTower.UI
         }
 
         /// <summary>斜盖绿色「已领取」印章（rot = -16°，1:1 对齐 CheckinPanel / DailyQuestPanel）。</summary>
-        public static RectTransform CreateClaimedStamp(Transform parent, string label = "已领取", float width = 138f, float height = 50f)
+        public static RectTransform CreateClaimedStamp(Transform parent, string label = "已领取", float width = 148f, float height = 54f)
         {
-            var stamp = CreateRoundedPanel("ClaimedStamp", parent, new Color(0.85f, 0.94f, 0.82f, 0.82f), UiTheme.Hex(0x5A9A4A), 12, 3.5f);
+            var stamp = CreateRoundedPanel("ClaimedStamp", parent, new Color(0.85f, 0.94f, 0.82f, 0.86f), UiTheme.Hex(0x5A9A4A), 12, 3.5f);
             var rt = (RectTransform)stamp.transform;
             rt.sizeDelta = new Vector2(width, height);
             rt.localEulerAngles = new Vector3(0f, 0f, 16f);
-            var txt = CreateText("Lbl", rt, label, 26, UiTheme.Hex(0x3D7A36), TextAnchor.MiddleCenter, false, true);
+            var txt = CreateText("Lbl", rt, label, 34, UiTheme.Hex(0x3D7A36), TextAnchor.MiddleCenter, false, true);
             Stretch((RectTransform)txt.transform);
             return rt;
         }
@@ -1507,7 +1507,7 @@ namespace PetTower.UI
             if (PortraitViewport.FloatLayer == null || string.IsNullOrEmpty(message)) return;
             var bg = CreatePill("Toast", PortraitViewport.FloatLayer, new Color(0.18f, 0.13f, 0.08f, 0.92f), UiTheme.PanelBorder, 2.4f, raycast: false);
             var rt = AnchorCenter((RectTransform)bg.transform, 0, 260, 780, 86);
-            var txt = CreateText("Text", rt, message, 30, UiTheme.TextInverse, TextAnchor.MiddleCenter, false, true);
+            var txt = CreateText("Text", rt, message, 34, UiTheme.TextInverse, TextAnchor.MiddleCenter, false, true);
             Stretch((RectTransform)txt.transform, 28, 8, 28, 8);
             GameCoroutineRunner.Run(FadeAndDestroy(bg.gameObject, duration));
         }
@@ -1740,7 +1740,7 @@ namespace PetTower.UI
         }
 
         /// <summary>1:1 复刻 src/ui/RoleVisual.ts makeRoleBadge：深宝石底 + 亮描边 + 白字深描边定位胶囊。</summary>
-        public static RectTransform CreateRoleBadge(Transform parent, string role, float height = 42f, int fontSize = 26, float alpha = 1f)
+        public static RectTransform CreateRoleBadge(Transform parent, string role, float height = 44f, int fontSize = 30, float alpha = 1f)
         {
             string label;
             Color bg;
@@ -1971,10 +1971,10 @@ namespace PetTower.UI
         }
 
         /// <summary>1:1 复刻 skinShowcase.ts makeLimitedTag：朱红底 + 金边「限定」标签。</summary>
-        public static RectTransform CreateLimitedTag(Transform parent, string label = "限定", int fontSize = 26)
+        public static RectTransform CreateLimitedTag(Transform parent, string label = "限定", int fontSize = 30)
         {
-            float w = Mathf.Max(100f, label.Length * fontSize * 1.08f + 36f);
-            float h = 48f;
+            float w = Mathf.Max(110f, label.Length * fontSize * 1.12f + 38f);
+            float h = 52f;
             var bg = CreateRoundedPanel("LimitedTag", parent, UiTheme.Hex(0xC8463A), UiTheme.Hex(0xF0CF7A), 14, 2.6f);
             var rt = (RectTransform)bg.transform;
             rt.sizeDelta = new Vector2(w, h);

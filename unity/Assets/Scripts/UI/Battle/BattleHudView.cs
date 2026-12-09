@@ -220,7 +220,7 @@ namespace PetTower.UI.Battle
             var cdPill = UiKit.CreatePill("Frame", _enemyCdBadgeRt,
                 UiTheme.Hex(0x3A2412, 0.96f), UiTheme.Hex(0xF0C86C, 0.96f), 2.0f);
             UiKit.Stretch((RectTransform)cdPill.transform);
-            _enemyCdText = UiKit.CreateText("CdText", _enemyCdBadgeRt, "", _L.FontPx(18.2f),
+            _enemyCdText = UiKit.CreateText("CdText", _enemyCdBadgeRt, "", _L.FontPx(21f),
                 UiTheme.Hex(0xFFE9A8), TextAnchor.MiddleCenter, bold: true);
             _enemyCdText.horizontalOverflow = HorizontalWrapMode.Overflow;
             UiKit.Stretch((RectTransform)_enemyCdText.transform, _L.Px(4f), 0f, _L.Px(4f), 0f);
@@ -273,7 +273,7 @@ namespace PetTower.UI.Battle
             var shImg = UiKit.CreateSpriteImage("Icon", _shieldBadgeRt,
                 "subpackages/pkg-battle/images/ui/battle/battle_shield_badge.png", preserveAspect: true);
             UiKit.AnchorTopLeft((RectTransform)shImg.transform, _L.Px(8f), _L.Px(4f), _L.Px(26f), _L.Px(26f));
-            _shieldText = UiKit.CreateText("Txt", _shieldBadgeRt, "+0", _L.FontPx(18.2f),
+            _shieldText = UiKit.CreateText("Txt", _shieldBadgeRt, "+0", _L.FontPx(21f),
                 UiTheme.Hex(0xE8FBFF), TextAnchor.MiddleLeft, bold: true);
             _shieldText.horizontalOverflow = HorizontalWrapMode.Overflow;
             UiKit.Stretch((RectTransform)_shieldText.transform, _L.Px(38f), 0f, _L.Px(6f), 0f);
@@ -286,7 +286,7 @@ namespace PetTower.UI.Battle
             _enemyStatusRowRt = UiKit.CreateRect("EnemyStatusRow", parent);
             _L.SetCenter(_enemyStatusRowRt, _L.EnemyStatusIconX, _L.EnemyStatusIconY, 224f, 48f);
 
-            _gateBarText = UiKit.CreateText("GateBar", parent, "", _L.FontPx(18.2f),
+            _gateBarText = UiKit.CreateText("GateBar", parent, "", _L.FontPx(21f),
                 UiTheme.Hex(0xFFE9B0), TextAnchor.UpperCenter, bold: true);
             _L.SetBox((RectTransform)_gateBarText.transform, 24f, _L.EnemyStatusIconY + 30f,
                 BattleLayoutMetrics.LogicW - 48f, 64f);
@@ -399,7 +399,7 @@ namespace PetTower.UI.Battle
             _stageBannerRt = (RectTransform)_stageBannerImg.transform;
             _L.SetCenter(_stageBannerRt, BattleLayoutMetrics.LogicW * 0.5f, _L.HeaderY, BattleLayoutMetrics.StageBannerW, BattleLayoutMetrics.StageBannerH);
 
-            _stageTitleText = UiKit.CreateText("StageTitle", parent, "", _L.FontPx(20.5f),
+            _stageTitleText = UiKit.CreateText("StageTitle", parent, "", _L.FontPx(23.3f),
                 UiTheme.Hex(0xFFF3D4), TextAnchor.MiddleLeft, useTitleFont: false, bold: true);
             _stageTitleText.horizontalOverflow = HorizontalWrapMode.Overflow;
             UiKit.AddOutline(_stageTitleText, UiTheme.Hex(0x0D181E), 1.6f);
@@ -414,11 +414,11 @@ namespace PetTower.UI.Battle
             UiKit.Stretch((RectTransform)_starTurnPillImg.transform);
 
             _starTurnStarsRt = UiKit.CreateRect("Stars", _starTurnChipRt);
-            _starTurnPrefix = UiKit.CreateText("Prefix", _starTurnChipRt, "", _L.FontPx(18.2f),
+            _starTurnPrefix = UiKit.CreateText("Prefix", _starTurnChipRt, "", _L.FontPx(21f),
                 UiTheme.Hex(0xE8FFF0), TextAnchor.MiddleCenter, bold: true);
             _starTurnPrefix.horizontalOverflow = HorizontalWrapMode.Overflow;
 
-            _starTurnValue = UiKit.CreateText("Value", _starTurnChipRt, "0/5", _L.FontPx(18.2f),
+            _starTurnValue = UiKit.CreateText("Value", _starTurnChipRt, "0/5", _L.FontPx(21f),
                 UiTheme.Hex(0xF2FFF4), TextAnchor.MiddleCenter, bold: true);
             _starTurnValue.horizontalOverflow = HorizontalWrapMode.Overflow;
             UiKit.AddOutline(_starTurnValue, UiTheme.Hex(0x0E2418), 1.4f);
@@ -428,7 +428,7 @@ namespace PetTower.UI.Battle
             _enemyNameBgRt = (RectTransform)_enemyNameBgImg.transform;
             _enemyNameBgRt.gameObject.SetActive(false);
 
-            _enemyNameText = UiKit.CreateText("EnemyNameText", parent, "", _L.FontPx(18.2f),
+            _enemyNameText = UiKit.CreateText("EnemyNameText", parent, "", _L.FontPx(21.6f),
                 UiTheme.Hex(0xFFF1C6), TextAnchor.MiddleLeft, bold: true);
             _enemyNameText.horizontalOverflow = HorizontalWrapMode.Overflow;
             UiKit.AddOutline(_enemyNameText, UiTheme.Hex(0x2B100A), 1.9f);
@@ -559,7 +559,7 @@ namespace PetTower.UI.Battle
             UiKit.ApplySmartNineSlice(frameImg, _L.Px(bh750), _L.Px(bw750));
 
             // HP 文本（与加厚血条高度保持充足上下呼吸留白，清晰醒目绝不贴边）
-            float hpFont750 = Mathf.Clamp(bh750 * 0.46f, 18.5f, 21.5f);
+            float hpFont750 = Mathf.Clamp(bh750 * 0.50f, 21.2f, 23.0f);
             hpText = UiKit.CreateText(name + "Text", parent, "", _L.FontPx(hpFont750), Color.white, TextAnchor.MiddleCenter, bold: true);
             _L.SetCenter((RectTransform)hpText.transform, x750 + bw750 * 0.5f, y750 + bh750 * 0.5f, bw750, bh750);
             UiKit.AddOutline(hpText, isEnemy ? UiTheme.Hex(0x3D140A) : UiTheme.Hex(0x102D0E), 2.2f);
@@ -1038,7 +1038,7 @@ namespace PetTower.UI.Battle
                 bgCol, rimCol, 2.0f);
             var rt = (RectTransform)tag.transform;
 
-            var txt = UiKit.CreateText("Txt", rt, label, _L.FontPx(18.2f),
+            var txt = UiKit.CreateText("Txt", rt, label, _L.FontPx(21f),
                 txtCol, TextAnchor.MiddleLeft, bold: true);
             txt.horizontalOverflow = HorizontalWrapMode.Overflow;
             UiKit.AddOutline(txt, UiTheme.Hex(0x0B1216), 1.5f);
@@ -1331,13 +1331,13 @@ namespace PetTower.UI.Battle
             rt.pivot = new Vector2(0.5f, 0.5f);
             rt.sizeDelta = new Vector2(sz, sz);
 
-            var gTxt = UiKit.CreateText("G", rt, glyph, _L.FontPx(22f), color, TextAnchor.UpperLeft, bold: true);
+            var gTxt = UiKit.CreateText("G", rt, glyph, _L.FontPx(24.8f), color, TextAnchor.UpperLeft, bold: true);
             UiKit.Stretch((RectTransform)gTxt.transform, 8, 12, 12, 4);
             UiKit.AddOutline(gTxt, UiTheme.Hex(0x1A120C), 1.5f);
 
             if (turns.HasValue)
             {
-                var tTxt = UiKit.CreateText("T", rt, turns.Value.ToString(), _L.FontPx(18.2f),
+                var tTxt = UiKit.CreateText("T", rt, turns.Value.ToString(), _L.FontPx(21f),
                     UiTheme.Hex(0xFFF6E0), TextAnchor.LowerRight, bold: true);
                 UiKit.Stretch((RectTransform)tTxt.transform, 10, 2, 6, 8);
                 UiKit.AddOutline(tTxt, UiTheme.Hex(0x1A120C), 1.5f);
@@ -1356,7 +1356,7 @@ namespace PetTower.UI.Battle
             rt.pivot = new Vector2(0.5f, 0.5f);
 
             string full = turns.HasValue ? $"{glyph} {text} {turns.Value}" : $"{glyph} {text}";
-            var lbl = UiKit.CreateText("Lbl", rt, full, _L.FontPx(18.2f),
+            var lbl = UiKit.CreateText("Lbl", rt, full, _L.FontPx(21f),
                 debuff ? UiTheme.Hex(0xFFD6FF) : UiTheme.Hex(0xFFF0C8), TextAnchor.MiddleCenter, bold: true);
             lbl.horizontalOverflow = HorizontalWrapMode.Overflow;
             UiKit.AddOutline(lbl, UiTheme.Hex(0x1A120C), 1.4f);
@@ -1781,7 +1781,7 @@ namespace PetTower.UI.Battle
             string weak = BalanceDatabase.ElementName(db.CounterElementOf(def.Element));
             string resist = BalanceDatabase.ElementName(db.ResistedElementOf(def.Element));
 
-            var scrim = UiKit.CreateButton("DetailScrim", _enemyDetailLayer, "", UiTheme.DarkOverlay, Color.white, 26, CloseEnemyDetail);
+            var scrim = UiKit.CreateButton("DetailScrim", _enemyDetailLayer, "", UiTheme.DarkOverlay, Color.white, 30, CloseEnemyDetail);
             UiKit.Stretch((RectTransform)scrim.transform);
 
             var card = UiKit.CreateRoundedPanel("DetailCard", _enemyDetailLayer, UiTheme.Hex(0xFBF3E0), UiTheme.PanelBorder, 28, 4f, raycast: true, doubleBorder: true);
@@ -1797,7 +1797,7 @@ namespace PetTower.UI.Battle
             UiKit.AnchorTopLeft((RectTransform)orb.transform, 38f, 90f, 42f, 42f);
             var metaTxt = UiKit.CreateText("Meta", crt,
                 $"{BalanceDatabase.ElementName(def.Element)}属性    第 {_ctrl.WaveIndex + 1}/{_ctrl.TotalWaves} 波",
-                28, UiTheme.TextSub, TextAnchor.MiddleLeft, bold: true);
+                32, UiTheme.TextSub, TextAnchor.MiddleLeft, bold: true);
             UiKit.AnchorTopLeft((RectTransform)metaTxt.transform, 88f, 90f, 760f, 42f);
 
             // HP / ATK / 现防（含破防明细）
@@ -1809,7 +1809,7 @@ namespace PetTower.UI.Battle
                 : $"DEF：{baseDef}";
             var statsTxt = UiKit.CreateText("Stats", crt,
                 $"HP：{enemy.Hp} / {enemy.MaxHp}    ATK：{enemy.Atk}    {defStr}",
-                28, UiTheme.TextMain, TextAnchor.MiddleLeft, bold: true);
+                32, UiTheme.TextMain, TextAnchor.MiddleLeft, bold: true);
             UiKit.AnchorTopLeft((RectTransform)statsTxt.transform, 38f, 138f, 872f, 42f);
 
             // 行动节奏预测（威吓推迟优先于技能预告）
@@ -1830,7 +1830,7 @@ namespace PetTower.UI.Battle
             double resMul = db.Root.Combat.CounteredMultiplier;
             var rhythmTxt = UiKit.CreateText("Rhythm", crt,
                 $"{rhythm}  |  克制【{weak}】×{ctrMul:0.##} · 抵抗【{resist}】×{resMul:0.##}",
-                26, UiTheme.Hex(0x6B5B50), TextAnchor.MiddleLeft, bold: true);
+                30, UiTheme.Hex(0x6B5B50), TextAnchor.MiddleLeft, bold: true);
             UiKit.AnchorTopLeft((RectTransform)rhythmTxt.transform, 38f, 184f, 872f, 42f);
 
             // 可滚动内容体：技能列表 + 敌方状态 + 己方状态
@@ -1907,7 +1907,7 @@ namespace PetTower.UI.Battle
             var le = go.GetComponent<LayoutElement>();
             le.preferredHeight = 40f;
             le.flexibleWidth = 1f;
-            var t = UiKit.CreateText("T", go.transform, text, 29, color, TextAnchor.MiddleLeft, bold: true);
+            var t = UiKit.CreateText("T", go.transform, text, 33, color, TextAnchor.MiddleLeft, bold: true);
             UiKit.Stretch((RectTransform)t.transform);
         }
 
@@ -1918,7 +1918,7 @@ namespace PetTower.UI.Battle
             var le = go.GetComponent<LayoutElement>();
             le.preferredHeight = 48f;
             le.flexibleWidth = 1f;
-            var t = UiKit.CreateText("T", go.transform, text, 27, color, TextAnchor.MiddleLeft, bold: true);
+            var t = UiKit.CreateText("T", go.transform, text, 31, color, TextAnchor.MiddleLeft, bold: true);
             UiKit.Stretch((RectTransform)t.transform, 8, 2, 8, 2);
         }
 
@@ -1944,14 +1944,14 @@ namespace PetTower.UI.Battle
             else
             {
                 var glyph = UiKit.CreateText("G", iconBg.transform, string.IsNullOrEmpty(name) ? "技" : name.Substring(0, 1),
-                    36, Color.white, TextAnchor.MiddleCenter, bold: true);
+                    40, Color.white, TextAnchor.MiddleCenter, bold: true);
                 UiKit.Stretch((RectTransform)glyph.transform);
             }
 
-            var nm = UiKit.CreateText("Name", rt, name, 30, UiTheme.Hex(0x7A5C30), TextAnchor.MiddleLeft, bold: true);
+            var nm = UiKit.CreateText("Name", rt, name, 34, UiTheme.Hex(0x7A5C30), TextAnchor.MiddleLeft, bold: true);
             UiKit.AnchorTopLeft((RectTransform)nm.transform, 118f, 14f, 680f, 40f);
 
-            var desc = UiKit.CreateText("Desc", rt, detail, 26, UiTheme.TextSub, TextAnchor.UpperLeft);
+            var desc = UiKit.CreateText("Desc", rt, detail, 30, UiTheme.TextSub, TextAnchor.UpperLeft);
             UiKit.Stretch((RectTransform)desc.transform, 118f, 12f, 18f, 58f);
         }
 

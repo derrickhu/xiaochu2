@@ -59,7 +59,7 @@ namespace PetTower.UI
             float textW = boxW - textX - padX;
             float topY = (boxH - totalTextH) * 0.5f;
 
-            var speaker = UiKit.CreateText("Speaker", rt, "小灵", 28, UiTheme.Hex(0xB8863A), TextAnchor.MiddleLeft, false, true);
+            var speaker = UiKit.CreateText("Speaker", rt, "小灵", 32, UiTheme.Hex(0xB8863A), TextAnchor.MiddleLeft, false, true);
             UiKit.AnchorTopLeft((RectTransform)speaker.transform, textX, topY, textW, 38f);
 
             var body = UiKit.CreateText("Body", rt, text, textSize, UiTheme.Hex(0x5B4632), TextAnchor.UpperLeft, false, true);
@@ -67,7 +67,7 @@ namespace PetTower.UI
 
             if (!string.IsNullOrEmpty(footer))
             {
-                var foot = UiKit.CreateText("Footer", rt, footer, 26, UiTheme.Hex(0xB8863A), TextAnchor.MiddleRight, false, true);
+                var foot = UiKit.CreateText("Footer", rt, footer, 30, UiTheme.Hex(0xB8863A), TextAnchor.MiddleRight, false, true);
                 UiKit.AnchorBottomRight((RectTransform)foot.transform, padX, padY - 4f, textW, 38f);
             }
 
@@ -151,7 +151,7 @@ namespace PetTower.UI
                 ShowFeatureUnlockAt(parent, router, queue, idx + 1);
             };
 
-            var scrim = UiKit.CreateButton("Scrim", ort, "", new Color(0.05f, 0.04f, 0.03f, 0.56f), Color.white, 26, dismiss);
+            var scrim = UiKit.CreateButton("Scrim", ort, "", new Color(0.05f, 0.04f, 0.03f, 0.56f), Color.white, 30, dismiss);
             UiKit.Stretch((RectTransform)scrim.transform);
 
             // 动态定位底部真实 Tab 中心位置，自动适配动态解锁时的栏位数量
@@ -183,10 +183,10 @@ namespace PetTower.UI
                 if (overlay != null) UnityEngine.Object.Destroy(overlay);
                 if (gate.Id == "tower") router?.OpenTower();
                 else router?.OpenSecretRealm();
-            }, fontSize: 32);
+            }, fontSize: 36);
             UiKit.AnchorBottom((RectTransform)goBtn.transform, bubbleBotY + bubble.sizeDelta.y + 24f, 340f, 92f, 178f);
 
-            var okBtn = UiKit.CreateActionButton("OkFeature", ort, "稍后再看", null, 280f, 92f, "cream", dismiss, fontSize: 30);
+            var okBtn = UiKit.CreateActionButton("OkFeature", ort, "稍后再看", null, 280f, 92f, "cream", dismiss, fontSize: 34);
             UiKit.AnchorBottom((RectTransform)okBtn.transform, bubbleBotY + bubble.sizeDelta.y + 24f, 280f, 92f, -158f);
         }
 
@@ -276,10 +276,10 @@ namespace PetTower.UI
             UiKit.AddOutline(nm, UiTheme.TextMain, 3f);
             UiKit.AnchorCenter((RectTransform)nm.transform, 24f, -264f, 480f, 72f);
 
-            var roleBadge = UiKit.CreateRoleBadge(rt, pet.Role, height: 48f, fontSize: 26);
+            var roleBadge = UiKit.CreateRoleBadge(rt, pet.Role, height: 48f, fontSize: 30);
             UiKit.AnchorCenter(roleBadge, 0f, -334f, roleBadge.sizeDelta.x, roleBadge.sizeDelta.y);
 
-            var sub = UiKit.CreateText("Sub", rt, "已加入灵宠图鉴，可在编队中上阵并肩作战！", 30, UiTheme.Hex(0xFFEBC2), TextAnchor.MiddleCenter, false, true);
+            var sub = UiKit.CreateText("Sub", rt, "已加入灵宠图鉴，可在编队中上阵并肩作战！", 34, UiTheme.Hex(0xFFEBC2), TextAnchor.MiddleCenter, false, true);
             UiKit.AnchorCenter((RectTransform)sub.transform, 0f, -402f, 820f, 44f);
 
             // 粒子爆发
@@ -290,7 +290,7 @@ namespace PetTower.UI
                 AudioManager.PlayRewardGet();
                 if (go != null) UnityEngine.Object.Destroy(go);
                 onDone?.Invoke();
-            }, fontSize: 38);
+            }, fontSize: 42);
             UiKit.AnchorBottom((RectTransform)okBtn.transform, 148f, 420f, 108f);
         }
     }
@@ -314,7 +314,7 @@ namespace PetTower.UI
             _welcomeRoot = UiKit.CreateRect("WelcomePhase", root);
             UiKit.Stretch(_welcomeRoot);
 
-            var scrim = UiKit.CreateButton("WelcomeHit", _welcomeRoot, "", new Color(0.05f, 0.04f, 0.03f, 0.44f), Color.white, 26, AdvanceToPoint);
+            var scrim = UiKit.CreateButton("WelcomeHit", _welcomeRoot, "", new Color(0.05f, 0.04f, 0.03f, 0.44f), Color.white, 30, AdvanceToPoint);
             UiKit.Stretch((RectTransform)scrim.transform);
 
             var card = GuideOverlays.CreateLingGuideBubble(

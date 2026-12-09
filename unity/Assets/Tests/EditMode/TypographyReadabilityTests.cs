@@ -14,7 +14,7 @@ namespace PetTower.Tests
     /// </summary>
     public sealed class TypographyReadabilityTests
     {
-        private const int DesignFloorPx = 26;
+        private const int DesignFloorPx = 30;
         private const float BattleLogicScale = 1.44f;
 
         private static string ResolveUiScriptsDir()
@@ -52,10 +52,10 @@ namespace PetTower.Tests
             var expectedFloors = new (string Name, int Floor)[]
             {
                 ("FontMin", DesignFloorPx),
-                ("FontBody", 28),
-                ("FontSubBtn", 32),
-                ("FontCta", 38),
-                ("FontTitle", 46),
+                ("FontBody", 32),
+                ("FontSubBtn", 36),
+                ("FontCta", 42),
+                ("FontTitle", 50),
             };
 
             foreach (var (name, floor) in expectedFloors)
@@ -68,7 +68,7 @@ namespace PetTower.Tests
         }
 
         [Test]
-        public void AllGameplayAndMetaUiScripts_EnforceMinimum26PxFontSize()
+        public void AllGameplayAndMetaUiScripts_EnforceMinimum30PxFontSize()
         {
             string uiDir = ResolveUiScriptsDir();
 
@@ -122,8 +122,10 @@ namespace PetTower.Tests
                         }
                     }
 
-                    if (expr == null && (fn == "CreateText" || fn == "CreateButton") && args.Count > 3)
+                    if (expr == null && fn == "CreateText" && args.Count > 3)
                         expr = args[3];
+                    else if (expr == null && fn == "CreateButton" && args.Count > 5)
+                        expr = args[5];
 
                     if (string.IsNullOrEmpty(expr) || expr.Contains("FontPx") || expr.Contains("Mathf."))
                         continue;
@@ -143,7 +145,7 @@ namespace PetTower.Tests
             Assert.AreEqual(
                 0,
                 violations.Count,
-                "检测到低于 26px 设计字号的 UI 代码，请放大字号与容器以保持手机护眼可读性:\n" + string.Join("\n", violations));
+                $"检测到低于 {DesignFloorPx}px 设计字号的 UI 代码，请放大字号与容器以保持手机护眼可读性:\n" + string.Join("\n", violations));
         }
 
         private static int CountLine(string text, int index)

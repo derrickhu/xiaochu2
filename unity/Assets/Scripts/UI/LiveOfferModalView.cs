@@ -75,7 +75,7 @@ namespace PetTower.UI
             // 顶部赤焰雕花卷轴（标题直挂卷轴内部，零越界！）
             var hdr = UiKit.CreateSpriteImage("OfferHeader", prt, "images/ui/shop/shop_hdr_crimson.png", preserveAspect: true);
             var hrt = UiKit.AnchorTop((RectTransform)hdr.transform, -44f, 540f, 112f);
-            var hTxt = UiKit.CreateText("Title", hrt, "初遇仙礼", 36, UiTheme.PlaqueGoldText, TextAnchor.MiddleCenter, true, false);
+            var hTxt = UiKit.CreateText("Title", hrt, "初遇仙礼", 40, UiTheme.PlaqueGoldText, TextAnchor.MiddleCenter, true, false);
             UiKit.AnchorCenter((RectTransform)hTxt.transform, 0f, 4f, 360f, 52f);
             UiKit.AddOutline(hTxt, UiTheme.Hex(0x280608), 2.6f);
 
@@ -116,7 +116,7 @@ namespace PetTower.UI
             BuildTag(stageClip, "hot", "新人 3.6折", 16f, 16f, 192f, 48f);
             var cdPill = UiKit.CreatePill("CountdownPill", stageClip, UiTheme.Hex(0x14080C, 0.88f), UiTheme.Hex(0xF6CA6A), 2.0f);
             var cdrt = UiKit.AnchorTopRight((RectTransform)cdPill.transform, 16f, 16f, 272f, 48f);
-            var cdTxt = UiKit.CreateText("Cd", cdrt, "", 26, UiTheme.Hex(0xFFE89E), TextAnchor.MiddleCenter, false, true);
+            var cdTxt = UiKit.CreateText("Cd", cdrt, "", 30, UiTheme.Hex(0xFFE89E), TextAnchor.MiddleCenter, false, true);
             UiKit.Stretch((RectTransform)cdTxt.transform);
             UiKit.AttachCountdown(cdTxt, () => ShopLiveOpsService.NewbieOfferRemainingMs(pd, ShopLiveOpsService.NowMs()), prefix: "剩余 ", endText: "已结束");
 
@@ -124,18 +124,18 @@ namespace PetTower.UI
             var capScrim = UiKit.CreateImage("CapScrim", stageClip, UiTheme.Hex(0x0D0508, 0.78f));
             var csrt = UiKit.AnchorBottom((RectTransform)capScrim.transform, 0f, innerW, 108f);
 
-            var sn = UiKit.CreateText("SName", csrt, $"{sk.Name}  ·  {pet?.Name ?? ""}", 30, UiTheme.PlaqueGoldText, TextAnchor.MiddleCenter, true, false);
+            var sn = UiKit.CreateText("SName", csrt, $"{sk.Name}  ·  {pet?.Name ?? ""}", 34, UiTheme.PlaqueGoldText, TextAnchor.MiddleCenter, true, false);
             UiKit.AnchorTop((RectTransform)sn.transform, 6f, innerW - 24f, 42f);
             UiKit.AddOutline(sn, UiTheme.Hex(0x160406), 1.8f);
 
             var sp1 = UiKit.CreatePill("Stat1", csrt, UiTheme.Hex(0x165446, 0.94f), UiTheme.Hex(0x74ECC8), 1.6f);
             var sp1rt = UiKit.AnchorBottom((RectTransform)sp1.transform, 10f, 364f, 44f, -194f);
-            var sp1t = UiKit.CreateText("T", sp1rt, "全队攻血 +1.5%", 26, UiTheme.Hex(0xC2FFE8), TextAnchor.MiddleCenter, false, true);
+            var sp1t = UiKit.CreateText("T", sp1rt, "全队攻血 +1.5%", 30, UiTheme.Hex(0xC2FFE8), TextAnchor.MiddleCenter, false, true);
             UiKit.Stretch((RectTransform)sp1t.transform);
 
             var sp2 = UiKit.CreatePill("Stat2", csrt, UiTheme.Hex(0x521822, 0.94f), UiTheme.Hex(0xF6C868), 1.6f);
             var sp2rt = UiKit.AnchorBottom((RectTransform)sp2.transform, 10f, 364f, 44f, +194f);
-            var sp2t = UiKit.CreateText("T", sp2rt, $"局内：{meta.PerkCompactTag}", 26, UiTheme.Hex(0xFFF0C6), TextAnchor.MiddleCenter, false, true);
+            var sp2t = UiKit.CreateText("T", sp2rt, $"局内：{meta.PerkCompactTag}", 30, UiTheme.Hex(0xFFF0C6), TextAnchor.MiddleCenter, false, true);
             UiKit.Stretch((RectTransform)sp2t.transform);
 
             // ── 焦点 2：3 枚横向简洁奖励条（纯图标 + 数量，1 秒看全附赠！） ──
@@ -147,16 +147,16 @@ namespace PetTower.UI
                 ("images/ui/icon/currency_shard.png", "专属碎片×15"),
                 ("images/ui/icon/currency_coin.png", "灵宠币×2000"),
             };
-            const float rGap = 16f;
-            float rW = (innerW - rGap * 2f) / 3f; // 288px
+            const float rGap = 12f;
+            float rW = (innerW - rGap * 2f) / 3f; // 291px
             for (int i = 0; i < rewards.Length; i++)
             {
                 var bc = UiKit.CreateRoundedPanel($"Bonus_{i}", rewRow, UiTheme.Hex(0x280B12, 0.92f), UiTheme.Hex(0xE0AE54, 0.72f), 16, 1.8f);
                 var brt = UiKit.AnchorTopLeft((RectTransform)bc.transform, i * (rW + rGap), 0f, rW, 114f);
                 var bic = UiKit.CreateSpriteImage("Ic", brt, rewards[i].ic, preserveAspect: true);
-                UiKit.AnchorTopLeft((RectTransform)bic.transform, 14f, 19f, 76f, 76f);
-                var bt = UiKit.CreateText("T", brt, rewards[i].txt, 26, UiTheme.Hex(0xFFF6DC), TextAnchor.MiddleLeft, false, true);
-                UiKit.AnchorTopLeft((RectTransform)bt.transform, 96f, 19f, rW - 104f, 76f);
+                UiKit.AnchorTopLeft((RectTransform)bic.transform, 10f, 24f, 64f, 64f);
+                var bt = UiKit.CreateText("T", brt, rewards[i].txt, 30, UiTheme.Hex(0xFFF6DC), TextAnchor.MiddleLeft, false, true);
+                UiKit.AnchorTopLeft((RectTransform)bt.transform, 80f, 18f, rW - 84f, 78f);
             }
 
             // ── 焦点 3：5 套皮肤直选切换条（点击立即切换上方大舞台！） ──
@@ -180,7 +180,7 @@ namespace PetTower.UI
                 }
                 var av = UiKit.CreateSpriteImage("Av", crt, !string.IsNullOrEmpty(sItem.PortraitPath) ? sItem.PortraitPath : sItem.BodyPath, preserveAspect: true);
                 UiKit.AnchorTop((RectTransform)av.transform, 14f, 94f, 94f);
-                var nm = UiKit.CreateText("Nm", crt, itOwned ? "已收藏" : sItem.Name, 26,
+                var nm = UiKit.CreateText("Nm", crt, itOwned ? "已收藏" : sItem.Name, 30,
                     itOwned ? UiTheme.Hex(0x88F4CC) : (sel ? UiTheme.PlaqueGoldText : UiTheme.Hex(0xE6EAE8)), TextAnchor.MiddleCenter, false, true);
                 UiKit.AnchorBottom((RectTransform)nm.transform, 10f, pW - 6f, 38f);
 
@@ -209,7 +209,7 @@ namespace PetTower.UI
                 {
                     silentClose?.Invoke();
                     router?.OpenShop("skin");
-                }, fontSize: 28);
+                }, fontSize: 32);
                 UiKit.AnchorCenter((RectTransform)goShop.transform, 0f, 0f, 620f, 74f);
             }
             else
@@ -228,7 +228,7 @@ namespace PetTower.UI
                             UiKit.ShowToast($"已免费试穿【{sk.Name}】1 局！进关卡即见专属战姿与特效");
                         }
                         silentClose?.Invoke();
-                    }, fontSize: 26, enabled: (canTrial || isTrial));
+                    }, fontSize: 30, enabled: (canTrial || isTrial));
                 UiKit.AnchorBottomLeft((RectTransform)trialBtn.transform, 0f, 2f, 264f, 76f);
 
                 int price = ShopLiveOpsService.Config.NewbieSkinPriceLingyu;
@@ -240,7 +240,7 @@ namespace PetTower.UI
                     AudioManager.PlaySfx("shop_purchase", 0.94f);
                     UiKit.ShowToast($"获得【{sk.Name}】+ 专属碎片×15 + 灵宠币×2000！");
                     rebuild?.Invoke();
-                }, iconPath: "images/ui/icon/currency_lingyu.png", fontSize: 26);
+                }, iconPath: "images/ui/icon/currency_lingyu.png", fontSize: 30);
                 UiKit.AnchorBottomLeft((RectTransform)buyBtn.transform, 276f, 2f, 304f, 76f);
 
                 int watched = pd.SkinAdWatchedCount(sk.Id);
@@ -271,7 +271,7 @@ namespace PetTower.UI
                         }
                         rebuild?.Invoke();
                     }, () => _adBusy = false));
-                }, iconPath: "images/ui/shop/shop_icon_play.png", fontSize: 26);
+                }, iconPath: "images/ui/shop/shop_icon_play.png", fontSize: 30);
                 UiKit.AnchorBottomRight((RectTransform)adBtn.transform, 0f, 2f, 304f, 76f);
             }
         }
@@ -299,7 +299,7 @@ namespace PetTower.UI
 
             var hdr = UiKit.CreateSpriteImage("OfferHeader", prt, "images/ui/shop/shop_hdr_moon.png", preserveAspect: true);
             var hrt = UiKit.AnchorTop((RectTransform)hdr.transform, -44f, 540f, 112f);
-            var hTxt = UiKit.CreateText("Title", hrt, "五行破局锦囊", 36, UiTheme.PlaqueGoldText, TextAnchor.MiddleCenter, true, false);
+            var hTxt = UiKit.CreateText("Title", hrt, "五行破局锦囊", 40, UiTheme.PlaqueGoldText, TextAnchor.MiddleCenter, true, false);
             UiKit.AnchorCenter((RectTransform)hTxt.transform, 0f, 4f, 360f, 52f);
             UiKit.AddOutline(hTxt, UiTheme.Hex(0x0A1630), 2.6f);
 
@@ -330,7 +330,7 @@ namespace PetTower.UI
 
             var capScrim = UiKit.CreateImage("CapScrim", stClip, UiTheme.Hex(0x09162E, 0.82f));
             var csrt = UiKit.AnchorBottom((RectTransform)capScrim.transform, 0f, innerW, 66f);
-            var cap = UiKit.CreateText("Cap", csrt, $"【{counterCn}系】克制 {stageLbl}（{enemyCn}）· 伤害 +50%", 26, UiTheme.PlaqueGoldText, TextAnchor.MiddleCenter, true, false);
+            var cap = UiKit.CreateText("Cap", csrt, $"【{counterCn}系】克制 {stageLbl}（{enemyCn}）· 伤害 +50%", 30, UiTheme.PlaqueGoldText, TextAnchor.MiddleCenter, true, false);
             UiKit.Stretch((RectTransform)cap.transform, 16f, 4f, 16f, 4f);
 
             // 3 件清晰补给大卡
@@ -354,7 +354,7 @@ namespace PetTower.UI
                 AudioManager.PlaySfx("shop_purchase", 0.90f);
                 UiKit.ShowToast($"破局补给到手：{recPetName}碎片 +20 · 经验 +3000 · 体力 +30！");
                 silentClose?.Invoke();
-            }, iconPath: "images/ui/icon/currency_lingyu.png", fontSize: 28);
+            }, iconPath: "images/ui/icon/currency_lingyu.png", fontSize: 32);
             UiKit.AnchorBottomLeft((RectTransform)buyBtn.transform, 0f, 2f, 420f, 74f);
 
             var adBtn = UiKit.CreateShopPillButton("StuckAdBtn", actRow, "看广告免费领", "ad", 420f, 74f, () =>
@@ -373,7 +373,7 @@ namespace PetTower.UI
                     }
                     silentClose?.Invoke();
                 }, () => _adBusy = false));
-            }, iconPath: "images/ui/shop/shop_icon_play.png", fontSize: 28);
+            }, iconPath: "images/ui/shop/shop_icon_play.png", fontSize: 32);
             UiKit.AnchorBottomRight((RectTransform)adBtn.transform, 0f, 2f, 420f, 74f);
         }
 
@@ -396,7 +396,7 @@ namespace PetTower.UI
 
             var hdr = UiKit.CreateSpriteImage("OfferHeader", prt, "images/ui/shop/shop_hdr_inkgold.png", preserveAspect: true);
             var hrt = UiKit.AnchorTop((RectTransform)hdr.transform, -44f, 540f, 112f);
-            var hTxt = UiKit.CreateText("Title", hrt, "破境典藏至尊礼", 36, UiTheme.PlaqueGoldText, TextAnchor.MiddleCenter, true, false);
+            var hTxt = UiKit.CreateText("Title", hrt, "破境典藏至尊礼", 40, UiTheme.PlaqueGoldText, TextAnchor.MiddleCenter, true, false);
             UiKit.AnchorCenter((RectTransform)hTxt.transform, 0f, 4f, 360f, 52f);
             UiKit.AddOutline(hTxt, UiTheme.Hex(0x090A10), 2.6f);
 
@@ -414,7 +414,7 @@ namespace PetTower.UI
             BuildTag(stClip, "limit", "超值 5折", 16f, 16f, 188f, 48f);
             var cdPill = UiKit.CreatePill("VaultCd", stClip, UiTheme.Hex(0x0D0E14, 0.88f), UiTheme.Hex(0xF6CA6A), 2.0f);
             var cdrt = UiKit.AnchorTopRight((RectTransform)cdPill.transform, 16f, 16f, 272f, 48f);
-            var cdTxt = UiKit.CreateText("Cd", cdrt, "", 26, UiTheme.Hex(0xFFE89E), TextAnchor.MiddleCenter, false, true);
+            var cdTxt = UiKit.CreateText("Cd", cdrt, "", 30, UiTheme.Hex(0xFFE89E), TextAnchor.MiddleCenter, false, true);
             UiKit.Stretch((RectTransform)cdTxt.transform);
             UiKit.AttachCountdown(cdTxt, () => ShopLiveOpsService.VaultOfferRemainingMs(pd, ShopLiveOpsService.NowMs(), startIfPending: false), prefix: "剩余 ", endText: "已结束");
 
@@ -431,7 +431,7 @@ namespace PetTower.UI
 
             var capScrim = UiKit.CreateImage("CapScrim", stClip, UiTheme.Hex(0x0B0C12, 0.80f));
             var csrt = UiKit.AnchorBottom((RectTransform)capScrim.transform, 0f, innerW, 64f);
-            var cap = UiKit.CreateText("VaultCap", csrt, $"恭贺突破第 {ch} 章仙境 · 限时玄墨典藏", 26, UiTheme.PlaqueGoldText, TextAnchor.MiddleCenter, true, false);
+            var cap = UiKit.CreateText("VaultCap", csrt, $"恭贺突破第 {ch} 章仙境 · 限时玄墨典藏", 30, UiTheme.PlaqueGoldText, TextAnchor.MiddleCenter, true, false);
             UiKit.Stretch((RectTransform)cap.transform, 16f, 4f, 16f, 4f);
 
             var items = new (string ic, string txt)[]
@@ -454,7 +454,7 @@ namespace PetTower.UI
                 AudioManager.PlaySfx("shop_purchase", 0.94f);
                 UiKit.ShowToast("获得万能碎片 ×30 · 高级召唤券 ×3 · 灵宠币 ×5000！");
                 silentClose?.Invoke();
-            }, iconPath: "images/ui/icon/currency_lingyu.png", fontSize: 28);
+            }, iconPath: "images/ui/icon/currency_lingyu.png", fontSize: 32);
             UiKit.AnchorBottomLeft((RectTransform)buyBtn.transform, 0f, 2f, 420f, 74f);
 
             var adBtn = UiKit.CreateShopPillButton("VaultAdBtn", actRow, "看广告免费领", "ad", 420f, 74f, () =>
@@ -473,7 +473,7 @@ namespace PetTower.UI
                     }
                     silentClose?.Invoke();
                 }, () => _adBusy = false));
-            }, iconPath: "images/ui/shop/shop_icon_play.png", fontSize: 28);
+            }, iconPath: "images/ui/shop/shop_icon_play.png", fontSize: 32);
             UiKit.AnchorBottomRight((RectTransform)adBtn.transform, 0f, 2f, 420f, 74f);
         }
 
@@ -492,7 +492,7 @@ namespace PetTower.UI
                 UiKit.AnchorTop((RectTransform)halo.transform, 16f, 160f, 160f);
                 var ic = UiKit.CreateSpriteImage("Ic", brt, items[i].ic, preserveAspect: true);
                 UiKit.AnchorTop((RectTransform)ic.transform, 30f, 128f, 128f);
-                var lb = UiKit.CreateText("Lb", brt, items[i].txt, 26, UiTheme.Hex(0xFFF6DC), TextAnchor.MiddleCenter, false, true);
+                var lb = UiKit.CreateText("Lb", brt, items[i].txt, 30, UiTheme.Hex(0xFFF6DC), TextAnchor.MiddleCenter, false, true);
                 UiKit.AnchorBottom((RectTransform)lb.transform, 22f, w - 12f, 42f);
             }
         }
@@ -501,7 +501,7 @@ namespace PetTower.UI
         {
             var img = UiKit.CreateSpriteImage("Tag_" + kind, parent, $"images/ui/shop/shop_tag_{kind}.png", preserveAspect: false, raycast: false, sliced: true);
             var rt = UiKit.AnchorTopLeft((RectTransform)img.transform, x, y, w, h);
-            var t = UiKit.CreateText("T", rt, text, 26, UiTheme.Hex(0xFFFDF2), TextAnchor.MiddleCenter, false, true);
+            var t = UiKit.CreateText("T", rt, text, 30, UiTheme.Hex(0xFFFDF2), TextAnchor.MiddleCenter, false, true);
             UiKit.Stretch((RectTransform)t.transform, 8f, 2f, 8f, 2f);
             UiKit.AddOutline(t, UiTheme.Hex(0x1E0806, 0.90f), 1.6f);
         }

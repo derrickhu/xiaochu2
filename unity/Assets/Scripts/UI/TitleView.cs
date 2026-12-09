@@ -75,9 +75,9 @@ namespace PetTower.UI
 
             float plaqueTop = 116f + topSafe;
             BuildChapterHeader(_chromeRoot, plaqueTop);
-            ChromeWidgets.BuildChapterRewardDock(_chromeRoot, _currentChapter, _router, topY: plaqueTop + 98f);
+            ChromeWidgets.BuildChapterRewardDock(_chromeRoot, _currentChapter, _router, topY: plaqueTop + 102f);
 
-            ChromeWidgets.BuildHomeLeftRail(_chromeRoot, plaqueTop + 162f, _router);
+            ChromeWidgets.BuildHomeLeftRail(_chromeRoot, plaqueTop + 174f, _router);
             BuildPrimaryStartCta(_chromeRoot);
             ChromeWidgets.BuildBottomNav(_chromeRoot, BottomTab.Home, _router);
 
@@ -177,9 +177,9 @@ namespace PetTower.UI
             var pd = PlayerData.Instance;
             string name = db.GetChapterName(_currentChapter);
 
-            const float plaqueW = 548f;
-            const float plaqueH = 94f;
-            var plaque = UiKit.CreateNamePlaque("ChapterPlaque", parent, name, plate: "scene", width: plaqueW, height: plaqueH, fontSize: 40);
+            const float plaqueW = 568f;
+            const float plaqueH = 98f;
+            var plaque = UiKit.CreateNamePlaque("ChapterPlaque", parent, name, plate: "scene", width: plaqueW, height: plaqueH, fontSize: 44);
             UiKit.AnchorTop(plaque, topY, plaqueW, plaqueH);
             _chapterPlaqueRt = plaque;
             _gmTapMounted = false;
@@ -297,7 +297,7 @@ namespace PetTower.UI
                 bool isActive = stage.Id == highlightId;
                 bool showElite = !stage.IsBoss && unlocked && stage.Type == "normal" && stars >= eliteUnlockStars;
 
-                float px = Mathf.Clamp((pt.X - 0.5f) * coverW, -328f, 328f);
+                float px = Mathf.Clamp((pt.X - 0.5f) * coverW, -292f, 292f);
                 float py = Mathf.Clamp((0.5f - pt.Y) * coverH, botLimitY, topLimitY);
                 var nodePos = new Vector2(px, py);
                 allNodeCenters.Add(nodePos);
@@ -363,31 +363,31 @@ namespace PetTower.UI
                 if (unlocked)
                 {
                     Color numCol = isActive && stars == 0 ? UiTheme.Hex(0x6E3A08) : UiTheme.Hex(0x134239);
-                    var numTxt = UiKit.CreateText("Num", wrt, stage.Index.ToString(), 32, numCol, TextAnchor.MiddleCenter, false, true);
-                    UiKit.AnchorCenter((RectTransform)numTxt.transform, 0f, 18f, 66f, 42f);
-                    UiKit.AddOutline(numTxt, UiTheme.Hex(0xFFFDF6), 2.4f);
+                    var numTxt = UiKit.CreateText("Num", wrt, stage.Index.ToString(), 36, numCol, TextAnchor.MiddleCenter, false, true);
+                    UiKit.AnchorCenter((RectTransform)numTxt.transform, 0f, 18f, 70f, 46f);
+                    UiKit.AddOutline(numTxt, UiTheme.Hex(0xFFFDF6), 2.6f);
                 }
                 else
                 {
                     var lockImg = UiKit.CreateImage("Lock", wrt, UiTheme.Hex(0x7A6848, 0.86f));
                     lockImg.sprite = UiSprites.PadlockIcon();
                     lockImg.preserveAspect = true;
-                    float lockSz = stage.IsBoss ? 34f : 28f;
+                    float lockSz = stage.IsBoss ? 36f : 30f;
                     UiKit.AnchorCenter((RectTransform)lockImg.transform, 0f, 14f, lockSz, lockSz);
                 }
 
                 if (stars > 0)
                 {
-                    var starRow = UiKit.CreateStarRow(wrt, stars, 3, starSize: 32f, gap: 3f);
-                    UiKit.AnchorCenter(starRow, 0f, 58f, starRow.sizeDelta.x, starRow.sizeDelta.y);
+                    var starRow = UiKit.CreateStarRow(wrt, stars, 3, starSize: 36f, gap: 3f);
+                    UiKit.AnchorCenter(starRow, 0f, 60f, starRow.sizeDelta.x, starRow.sizeDelta.y);
                 }
 
-                // 无白边红色 New 标签（26px 清晰可读）
+                // 无白边红色 New 标签（30px 超清可读）
                 if (isActive && unlocked && stars == 0)
                 {
                     var newPill = UiKit.CreateRoundedPanel("NewBadge", wrt, UiTheme.Hex(0xE8554D), Color.clear, 10, 0f);
-                    var nrt = UiKit.AnchorCenter((RectTransform)newPill.transform, 48f, 54f, 78f, 34f);
-                    var nt = UiKit.CreateText("T", nrt, "New", 26, Color.white, TextAnchor.MiddleCenter, false, true);
+                    var nrt = UiKit.AnchorCenter((RectTransform)newPill.transform, 52f, 56f, 88f, 38f);
+                    var nt = UiKit.CreateText("T", nrt, "New", 30, Color.white, TextAnchor.MiddleCenter, false, true);
                     UiKit.Stretch((RectTransform)nt.transform);
                 }
 
@@ -398,19 +398,19 @@ namespace PetTower.UI
                         "StageLabel",
                         wrt,
                         $"{stage.Index}. {stage.Name}",
-                        27,
+                        31,
                         UiTheme.Hex(0xFFFDF6),
                         TextAnchor.UpperCenter,
                         false,
                         true);
-                    UiKit.AnchorCenter((RectTransform)nameTxt.transform, 0f, -44f, 260f, 38f);
-                    UiKit.AddOutline(nameTxt, UiTheme.Hex(0x0B1A20, 0.94f), 2.4f);
+                    UiKit.AnchorCenter((RectTransform)nameTxt.transform, 0f, -46f, 290f, 42f);
+                    UiKit.AddOutline(nameTxt, UiTheme.Hex(0x0B1A20, 0.96f), 2.6f);
                 }
                 else if (stage.IsBoss)
                 {
-                    var bossPill = UiKit.CreatePill("BossTag", wrt, UiTheme.Hex(0x5E1816, 0.92f), UiTheme.Gold, 1.8f);
-                    var bprt = UiKit.AnchorCenter((RectTransform)bossPill.transform, 0f, -44f, 118f, 36f);
-                    var bt = UiKit.CreateText("T", bprt, "★ 首领", 26, UiTheme.Hex(0xFFE9A0), TextAnchor.MiddleCenter, false, true);
+                    var bossPill = UiKit.CreatePill("BossTag", wrt, UiTheme.Hex(0x5E1816, 0.94f), UiTheme.Gold, 1.8f);
+                    var bprt = UiKit.AnchorCenter((RectTransform)bossPill.transform, 0f, -46f, 134f, 40f);
+                    var bt = UiKit.CreateText("T", bprt, "★ 首领", 30, UiTheme.Hex(0xFFE9A0), TextAnchor.MiddleCenter, false, true);
                     UiKit.Stretch((RectTransform)bt.transform);
                 }
             }
@@ -482,8 +482,8 @@ namespace PetTower.UI
             {
                 // 仅首关新手期显示深墨青玉鎏金气泡，中后期保持仙山中景通透干净
                 var bubble = UiKit.CreateRoundedPanel("SpeechBubble", marker, UiTheme.Hex(0x10242C, 0.96f), UiTheme.ChampagneGold, 14, 2.4f);
-                var brt = UiKit.AnchorTop((RectTransform)bubble.transform, -6f, 206f, 48f);
-                var tip = UiKit.CreateText("Tip", brt, "从这里出发!", 26, UiTheme.Hex(0xFFF7DE), TextAnchor.MiddleCenter, false, true);
+                var brt = UiKit.AnchorTop((RectTransform)bubble.transform, -10f, 226f, 52f);
+                var tip = UiKit.CreateText("Tip", brt, "从这里出发!", 30, UiTheme.Hex(0xFFF7DE), TextAnchor.MiddleCenter, false, true);
                 UiKit.Stretch((RectTransform)tip.transform, 8, 2, 8, 2);
 
                 var tailBorder = UiKit.CreateImage("TailBorder", marker, UiTheme.ChampagneGold);
@@ -531,15 +531,15 @@ namespace PetTower.UI
             UiKit.ClearChildren(_dialogRoot);
             _dialogRoot.gameObject.SetActive(true);
 
-            var scrim = UiKit.CreateButton("Scrim", _dialogRoot, "", new Color(0.08f, 0.06f, 0.04f, 0.55f), Color.white, 26, CloseDialog);
+            var scrim = UiKit.CreateButton("Scrim", _dialogRoot, "", new Color(0.08f, 0.06f, 0.04f, 0.55f), Color.white, 30, CloseDialog);
             UiKit.Stretch((RectTransform)scrim.transform);
 
-            const float panelW = 956f;
-            const float innerW = 844f;
+            const float panelW = 988f;
+            const float innerW = 892f;
             // 按是否含精英双胶囊与敌情对策动态计算高度（杜绝 Boss 关留大白或精英关拥挤）
             var mechPreview = Formulas.ResolveMechanics(activeStage.Mechanics, db);
-            float enemyBoxH = mechPreview.CounterTags.Count > 0 ? 222f : 178f;
-            float panelH = (canElite ? 1168f : 1020f) + enemyBoxH;
+            float enemyBoxH = mechPreview.CounterTags.Count > 0 ? 244f : 194f;
+            float panelH = (canElite ? 1234f : 1084f) + enemyBoxH;
             Color boxBg = UiTheme.RankRowBg;
 
             var card = UiKit.CreateRoundedPanel("Card", _dialogRoot, UiTheme.PanelBg, UiTheme.PanelBorder, 32, 4.5f, raycast: true);
@@ -557,21 +557,21 @@ namespace PetTower.UI
 
             // 关卡名 + 真居中「章 · 属性 + 元素珠」行
             string shortLabel = $"{baseStage.Chapter}-{baseStage.Index} {baseStage.Name}";
-            var stageTitle = UiKit.CreateText("StageName", crt, shortLabel, 48, UiTheme.TextMain, TextAnchor.MiddleCenter, false, true);
-            UiKit.AnchorTop((RectTransform)stageTitle.transform, y, innerW, 58f);
+            var stageTitle = UiKit.CreateText("StageName", crt, shortLabel, 50, UiTheme.TextMain, TextAnchor.MiddleCenter, false, true);
+            UiKit.AnchorTop((RectTransform)stageTitle.transform, y, innerW, 62f);
             UiKit.AddOutline(stageTitle, UiTheme.Hex(0xFFF8EC), 2.5f);
-            y += 64f;
+            y += 68f;
 
             string metaStr = $"{db.GetChapterName(baseStage.Chapter)} · {BalanceDatabase.ElementName(baseStage.Element)}";
-            float metaTextW = metaStr.Length * 28f + 18f;
-            float metaTotalW = metaTextW + 52f;
+            float metaTextW = metaStr.Length * 32f + 22f;
+            float metaTotalW = metaTextW + 56f;
             var metaRow = UiKit.CreateRect("MetaRow", crt);
-            UiKit.AnchorTop(metaRow, y, metaTotalW, 46f);
-            var metaTxt = UiKit.CreateText("MetaTxt", metaRow, metaStr, 28, UiTheme.TextSub, TextAnchor.MiddleLeft, false, true);
-            UiKit.AnchorTopLeft((RectTransform)metaTxt.transform, 0f, 2f, metaTextW, 42f);
+            UiKit.AnchorTop(metaRow, y, metaTotalW, 50f);
+            var metaTxt = UiKit.CreateText("MetaTxt", metaRow, metaStr, 32, UiTheme.TextSub, TextAnchor.MiddleLeft, false, true);
+            UiKit.AnchorTopLeft((RectTransform)metaTxt.transform, 0f, 2f, metaTextW, 46f);
             var metaOrb = UiKit.CreateSpriteImage("MetaOrb", metaRow, AssetLoader.OrbImagePath(baseStage.Element), preserveAspect: true);
-            UiKit.AnchorTopRight((RectTransform)metaOrb.transform, 0f, 1f, 44f, 44f);
-            y += 58f;
+            UiKit.AnchorTopRight((RectTransform)metaOrb.transform, 0f, 1f, 48f, 48f);
+            y += 62f;
 
             // 普通 | 精英 双胶囊（凡普通非 Boss 关始终展示，未三星显示「精英 · 锁」）
             if (canElite)
@@ -580,7 +580,7 @@ namespace PetTower.UI
                 int normStars = pd.StarsOf(baseStage.Id);
                 int elStars = pd.StarsOf(baseStage.Id + eliteSuffix);
                 float segW = (innerW - 20f) * 0.5f;
-                const float segH = 132f;
+                const float segH = 140f;
 
                 BuildDifficultyPill(crt, "NormalPill", -(segW * 0.5f + 10f), y, segW, segH, "普通", normStars, !_dialogEliteMode, false, () =>
                 {
@@ -605,58 +605,58 @@ namespace PetTower.UI
                     ? $"难度 ×{db.Root.EliteMode?.DifficultyMult ?? 1.35:0.##} · 掉通用碎片"
                     : (eliteUnlocked ? "默认难度 · 标准奖励" : $"{db.Root.EliteMode?.UnlockStars ?? 3} 星通关本关后解锁精英");
                 Color hintCol = _dialogEliteMode ? UiTheme.Recruit : UiTheme.TextSub;
-                var mHint = UiKit.CreateText("ModeHint", crt, hintLine, 27, hintCol, TextAnchor.MiddleCenter, false, true);
-                UiKit.AnchorTop((RectTransform)mHint.transform, y, innerW, 38f);
-                y += 50f;
+                var mHint = UiKit.CreateText("ModeHint", crt, hintLine, 30, hintCol, TextAnchor.MiddleCenter, false, true);
+                UiKit.AnchorTop((RectTransform)mHint.transform, y, innerW, 42f);
+                y += 54f;
             }
             else
             {
                 string typeName = db.GetStageType(baseStage.Type)?.Name ?? "首领";
-                var tLine = UiKit.CreateText("TypeLine", crt, $"关卡类型 · {typeName}", 28, UiTheme.TextSub, TextAnchor.MiddleCenter, false, true);
-                UiKit.AnchorTop((RectTransform)tLine.transform, y, innerW, 40f);
-                y += 52f;
+                var tLine = UiKit.CreateText("TypeLine", crt, $"关卡类型 · {typeName}", 32, UiTheme.TextSub, TextAnchor.MiddleCenter, false, true);
+                UiKit.AnchorTop((RectTransform)tLine.transform, y, innerW, 44f);
+                y += 56f;
             }
 
             // 已获星级 | 体力消耗 双并排浅奶油框
             int curStars = pd.StarsOf(activeStage.Id);
             int stamCost = StaminaService.StageStaminaCost(activeStage, false, false, db);
             float halfW = (innerW - 20f) * 0.5f;
-            const float statH = 122f;
+            const float statH = 128f;
 
             var leftStat = UiKit.CreateRoundedPanel("StarBox", crt, boxBg, UiTheme.PanelBorder, 18, 2.4f);
             var lsrt = UiKit.AnchorTop((RectTransform)leftStat.transform, y, halfW, statH, -(halfW * 0.5f + 10f));
-            var lsLbl = UiKit.CreateText("L", lsrt, "已获星级", 26, UiTheme.TextSub, TextAnchor.MiddleCenter, false, true);
-            UiKit.AnchorTop((RectTransform)lsLbl.transform, 10f, halfW, 36f);
-            var lsStars = UiKit.CreateStarRow(lsrt, curStars, 3, starSize: 44f, gap: 6f);
+            var lsLbl = UiKit.CreateText("L", lsrt, "已获星级", 30, UiTheme.TextSub, TextAnchor.MiddleCenter, false, true);
+            UiKit.AnchorTop((RectTransform)lsLbl.transform, 10f, halfW, 40f);
+            var lsStars = UiKit.CreateStarRow(lsrt, curStars, 3, starSize: 48f, gap: 6f);
             UiKit.AnchorBottom(lsStars, 18f, lsStars.sizeDelta.x, lsStars.sizeDelta.y);
 
             var rightStat = UiKit.CreateRoundedPanel("StamBox", crt, boxBg, UiTheme.PanelBorder, 18, 2.4f);
             var rsrt = UiKit.AnchorTop((RectTransform)rightStat.transform, y, halfW, statH, halfW * 0.5f + 10f);
-            var rsLbl = UiKit.CreateText("L", rsrt, "体力消耗", 26, UiTheme.TextSub, TextAnchor.MiddleCenter, false, true);
-            UiKit.AnchorTop((RectTransform)rsLbl.transform, 10f, halfW, 36f);
-            var rsVal = UiKit.CreateText("V", rsrt, stamCost.ToString(), 50, UiTheme.TextMain, TextAnchor.MiddleCenter, true, false);
-            UiKit.AnchorBottom((RectTransform)rsVal.transform, 10f, halfW, 58f);
+            var rsLbl = UiKit.CreateText("L", rsrt, "体力消耗", 30, UiTheme.TextSub, TextAnchor.MiddleCenter, false, true);
+            UiKit.AnchorTop((RectTransform)rsLbl.transform, 10f, halfW, 40f);
+            var rsVal = UiKit.CreateText("V", rsrt, stamCost.ToString(), 52, UiTheme.TextMain, TextAnchor.MiddleCenter, true, false);
+            UiKit.AnchorBottom((RectTransform)rsVal.transform, 10f, halfW, 60f);
             y += statH + 24f;
 
             // 1. 星级回合门槛
             var (star2, star3) = Formulas.StarTurnThresholds(activeStage.StarTurnLimit);
-            var threshBox = CreateDiamondHeaderBox(crt, "ThreshBox", "星级回合门槛", y, innerW, 216f, boxBg);
+            var threshBox = CreateDiamondHeaderBox(crt, "ThreshBox", "星级回合门槛", y, innerW, 228f, boxBg);
             string[] tTexts = { $"≤ {star3} 回合", $"≤ {star2} 回合", "通关即可" };
             int[] tStars = { 3, 2, 1 };
             for (int r = 0; r < 3; r++)
             {
-                float ry = 40f + r * 54f;
+                float ry = 42f + r * 58f;
                 if (r > 0)
                 {
                     var sep = UiKit.CreateImage($"Sep_{r}", threshBox, new Color(0.79f, 0.63f, 0.39f, 0.35f));
                     UiKit.AnchorTop((RectTransform)sep.transform, ry - 4f, innerW - 56f, 2f);
                 }
-                var sr = UiKit.CreateStarRow(threshBox, tStars[r], tStars[r], starSize: 34f, gap: 4f);
+                var sr = UiKit.CreateStarRow(threshBox, tStars[r], tStars[r], starSize: 38f, gap: 4f);
                 UiKit.AnchorTopLeft(sr, 36f, ry + 8f, sr.sizeDelta.x, sr.sizeDelta.y);
-                var vt = UiKit.CreateText($"V_{r}", threshBox, tTexts[r], 28, UiTheme.TextMain, TextAnchor.MiddleRight, false, true);
-                UiKit.AnchorTopRight((RectTransform)vt.transform, 36f, ry + 4f, 280f, 44f);
+                var vt = UiKit.CreateText($"V_{r}", threshBox, tTexts[r], 32, UiTheme.TextMain, TextAnchor.MiddleRight, false, true);
+                UiKit.AnchorTopRight((RectTransform)vt.transform, 36f, ry + 4f, 300f, 48f);
             }
-            y += 216f + 24f;
+            y += 228f + 24f;
 
             // 2. 敌情摘要（分层排版：大字波次 + 清晰提示 + 琥珀色必带对策）
             var waveNames = new List<string>();
@@ -672,36 +672,36 @@ namespace PetTower.UI
                 : (mechPreview.Hints.Count > 0 ? string.Join("；", mechPreview.Hints) : $"推荐【{BalanceDatabase.ElementName(db.CounterElementOf(activeStage.Element))}】系克制 ×1.75");
 
             var enemyBox = CreateDiamondHeaderBox(crt, "EnemyBox", "敌情摘要", y, innerW, enemyBoxH, boxBg);
-            var eSum = UiKit.CreateText("ESum", enemyBox, summaryLine, 32, UiTheme.TextMain, TextAnchor.MiddleCenter, false, true);
-            UiKit.AnchorTop((RectTransform)eSum.transform, 34f, innerW - 48f, 44f);
+            var eSum = UiKit.CreateText("ESum", enemyBox, summaryLine, 35, UiTheme.TextMain, TextAnchor.MiddleCenter, false, true);
+            UiKit.AnchorTop((RectTransform)eSum.transform, 34f, innerW - 44f, 48f);
 
-            var eHint = UiKit.CreateText("EHint", enemyBox, hintPart, 26, UiTheme.TextSub, TextAnchor.MiddleCenter, false, false);
-            UiKit.AnchorTop((RectTransform)eHint.transform, 84f, innerW - 48f, 68f);
+            var eHint = UiKit.CreateText("EHint", enemyBox, hintPart, 30, UiTheme.TextSub, TextAnchor.MiddleCenter, false, false);
+            UiKit.AnchorTop((RectTransform)eHint.transform, 88f, innerW - 44f, 80f);
 
             if (mechPreview.CounterTags.Count > 0)
             {
-                var eCtr = UiKit.CreateText("ECtr", enemyBox, $"必带对策：{string.Join(" / ", mechPreview.CounterTags)}", 26, UiTheme.Hex(0xB0722C), TextAnchor.MiddleCenter, false, true);
-                UiKit.AnchorBottom((RectTransform)eCtr.transform, 16f, innerW - 48f, 40f);
+                var eCtr = UiKit.CreateText("ECtr", enemyBox, $"必带对策：{string.Join(" / ", mechPreview.CounterTags)}", 30, UiTheme.Hex(0xB0722C), TextAnchor.MiddleCenter, false, true);
+                UiKit.AnchorBottom((RectTransform)eCtr.transform, 16f, innerW - 44f, 44f);
             }
             y += enemyBoxH + 24f;
 
             // 3. 通关奖励（居中对称）
             var rewardBox = UiKit.CreateRoundedPanel("RewardBox", crt, boxBg, UiTheme.PanelBorder, 18, 2.4f);
-            var rbrt = UiKit.AnchorTop((RectTransform)rewardBox.transform, y, innerW, 96f);
+            var rbrt = UiKit.AnchorTop((RectTransform)rewardBox.transform, y, innerW, 102f);
             var rGroup = UiKit.CreateRect("RGroup", rbrt);
-            UiKit.AnchorCenter(rGroup, 0f, 0f, 740f, 58f);
-            var rLbl = UiKit.CreateText("RLbl", rGroup, "通关奖励：", 28, UiTheme.TextMain, TextAnchor.MiddleLeft, false, true);
-            UiKit.AnchorTopLeft((RectTransform)rLbl.transform, 0f, 7f, 152f, 44f);
+            UiKit.AnchorCenter(rGroup, 0f, 0f, 820f, 62f);
+            var rLbl = UiKit.CreateText("RLbl", rGroup, "通关奖励：", 32, UiTheme.TextMain, TextAnchor.MiddleLeft, false, true);
+            UiKit.AnchorTopLeft((RectTransform)rLbl.transform, 0f, 7f, 174f, 48f);
 
             var rIc1 = UiKit.CreateSpriteImage("RIc1", rGroup, "images/ui/icon/currency_exp.png", preserveAspect: true);
-            UiKit.AnchorTopLeft((RectTransform)rIc1.transform, 158f, 3f, 52f, 52f);
-            var rT1 = UiKit.CreateText("RT1", rGroup, _dialogEliteMode ? "更高经验  /" : "标准经验  /", 27, UiTheme.TextMain, TextAnchor.MiddleLeft, false, true);
-            UiKit.AnchorTopLeft((RectTransform)rT1.transform, 218f, 7f, 206f, 44f);
+            UiKit.AnchorTopLeft((RectTransform)rIc1.transform, 178f, 3f, 56f, 56f);
+            var rT1 = UiKit.CreateText("RT1", rGroup, _dialogEliteMode ? "更高经验  /" : "标准经验  /", 31, UiTheme.TextMain, TextAnchor.MiddleLeft, false, true);
+            UiKit.AnchorTopLeft((RectTransform)rT1.transform, 242f, 7f, 232f, 48f);
 
             var rIc2 = UiKit.CreateSpriteImage("RIc2", rGroup, _dialogEliteMode ? "images/ui/icon/currency_shard.png" : "images/ui/icon/currency_coin.png", preserveAspect: true);
-            UiKit.AnchorTopLeft((RectTransform)rIc2.transform, 434f, 3f, 52f, 52f);
-            var rT2 = UiKit.CreateText("RT2", rGroup, _dialogEliteMode ? "通用碎片" : "灵宠币", 27, UiTheme.TextMain, TextAnchor.MiddleLeft, false, true);
-            UiKit.AnchorTopLeft((RectTransform)rT2.transform, 494f, 7f, 220f, 44f);
+            UiKit.AnchorTopLeft((RectTransform)rIc2.transform, 482f, 3f, 56f, 56f);
+            var rT2 = UiKit.CreateText("RT2", rGroup, _dialogEliteMode ? "通用碎片" : "灵宠币", 31, UiTheme.TextMain, TextAnchor.MiddleLeft, false, true);
+            UiKit.AnchorTopLeft((RectTransform)rT2.transform, 546f, 7f, 240f, 48f);
 
             // 单一底部绿色主 CTA：「出战编队」→ 始终进入编队页（对齐 StageEntryDialog.ts）
             var cta = UiKit.CreateActionButton(
@@ -709,8 +709,8 @@ namespace PetTower.UI
                 crt,
                 "出战编队",
                 $"体力 {stamCost} · 当前 {pd.Stamina}/{pd.StaminaCap}",
-                796f,
-                140f,
+                820f,
+                148f,
                 "success",
                 () =>
                 {
@@ -722,8 +722,8 @@ namespace PetTower.UI
                     });
                 },
                 enabled: true,
-                fontSize: 42);
-            UiKit.AnchorBottom((RectTransform)cta.transform, 42f, 796f, 140f);
+                fontSize: 44);
+            UiKit.AnchorBottom((RectTransform)cta.transform, 38f, 820f, 148f);
         }
 
         private static void BuildDifficultyPill(
@@ -739,15 +739,15 @@ namespace PetTower.UI
             UiKit.Stretch((RectTransform)core.transform, 7, 7, 7, 7);
 
             Color titleCol = selected ? Color.white : (locked ? UiTheme.TextDisabled : UiTheme.TextMain);
-            var t = UiKit.CreateText("Title", ort, title, 40, titleCol, TextAnchor.MiddleCenter, true, false);
-            UiKit.AnchorTop((RectTransform)t.transform, 14f, w - 24f, 54f);
+            var t = UiKit.CreateText("Title", ort, title, 42, titleCol, TextAnchor.MiddleCenter, true, false);
+            UiKit.AnchorTop((RectTransform)t.transform, 14f, w - 24f, 58f);
             if (selected) UiKit.AddOutline(t, UiTheme.Hex(0x164215), 2.4f);
 
-            var starIcon = UiKit.CreateStarRow(ort, 1, 1, starSize: 34f, gap: 0f);
-            UiKit.AnchorBottom(starIcon, 22f, 34f, 34f, -38f);
+            var starIcon = UiKit.CreateStarRow(ort, 1, 1, starSize: 38f, gap: 0f);
+            UiKit.AnchorBottom(starIcon, 22f, 38f, 38f, -42f);
             Color starCol = selected ? Color.white : (locked ? UiTheme.TextDisabled : UiTheme.Hex(0x2A63AD));
-            var stTxt = UiKit.CreateText("Stars", ort, $"{stars}/3", 28, starCol, TextAnchor.MiddleLeft, false, true);
-            UiKit.AnchorBottom((RectTransform)stTxt.transform, 18f, 96f, 38f, 30f);
+            var stTxt = UiKit.CreateText("Stars", ort, $"{stars}/3", 32, starCol, TextAnchor.MiddleLeft, false, true);
+            UiKit.AnchorBottom((RectTransform)stTxt.transform, 18f, 108f, 42f, 32f);
             if (selected) UiKit.AddOutline(stTxt, UiTheme.Hex(0x164215), 1.8f);
 
             var btn = outer.gameObject.AddComponent<Button>();
@@ -766,12 +766,12 @@ namespace PetTower.UI
             var box = UiKit.CreateRoundedPanel(name, parent, boxBg, UiTheme.PanelBorder, 18, 2.4f);
             var rt = UiKit.AnchorTop((RectTransform)box.transform, yTop, w, h);
 
-            float capW = title.Length * 32f + 64f;
+            float capW = title.Length * 36f + 72f;
             var cap = UiKit.CreateImage("TitleCap", rt, boxBg);
-            UiKit.AnchorTop((RectTransform)cap.transform, -16f, capW, 34f);
+            UiKit.AnchorTop((RectTransform)cap.transform, -18f, capW, 38f);
 
-            var t = UiKit.CreateText("BoxTitle", rt, $"◆  {title}  ◆", 27, UiTheme.TextTitle, TextAnchor.MiddleCenter, false, true);
-            UiKit.AnchorTop((RectTransform)t.transform, -20f, capW + 30f, 40f);
+            var t = UiKit.CreateText("BoxTitle", rt, $"◆  {title}  ◆", 31, UiTheme.TextTitle, TextAnchor.MiddleCenter, false, true);
+            UiKit.AnchorTop((RectTransform)t.transform, -22f, capW + 32f, 44f);
             return rt;
         }
 
