@@ -238,13 +238,13 @@ namespace PetTower.UI.Battle
                         : (sm.Theme == SkinThemeKind.Moon ? UiTheme.Hex(0x1E3D76, 0.96f)
                         : (sm.Theme == SkinThemeKind.Jade ? UiTheme.Hex(0x186058, 0.96f) : UiTheme.Hex(0x1B1D26, 0.96f)));
                     Color badgeRim = sm.Theme == SkinThemeKind.Moon ? UiTheme.Hex(0xB8E8FF) : UiTheme.Hex(0xFFE082);
-                    var perkPill = UiKit.CreatePill("SkinPerkTag", slotRoot, badgeFill, badgeRim, 1.4f);
+                    var perkPill = UiKit.CreatePill("SkinPerkTag", slotRoot, badgeFill, badgeRim, 1.6f);
                     var pprt = (RectTransform)perkPill.transform;
                     pprt.anchorMin = pprt.anchorMax = new Vector2(0.5f, 0.5f);
                     pprt.pivot = new Vector2(1f, 1f);
                     pprt.anchoredPosition = new Vector2(_L.Px(petSize * 0.5f - 1f), _L.Px(petSize * 0.5f - 2f));
-                    pprt.sizeDelta = new Vector2(_L.Px(38f), _L.Px(21f));
-                    var pt = UiKit.CreateText("T", pprt, isTrialSkin ? "试穿" : sm.PerkShortTag, _L.FontPx(14.0f),
+                    pprt.sizeDelta = new Vector2(_L.Px(48f), _L.Px(26f));
+                    var pt = UiKit.CreateText("T", pprt, isTrialSkin ? "试穿" : sm.PerkShortTag, _L.FontPx(18.2f),
                         UiTheme.Hex(0xFFF6D4), TextAnchor.MiddleCenter, bold: true);
                     pt.horizontalOverflow = HorizontalWrapMode.Overflow;
                     UiKit.Stretch((RectTransform)pt.transform, 2, 0, 2, 0);
@@ -254,13 +254,13 @@ namespace PetTower.UI.Battle
                 {
                     Color badgeFill = pet.IsAssist ? UiTheme.Hex(0x145E6C, 0.96f) : UiTheme.Hex(0x1C6A50, 0.96f);
                     Color badgeRim = pet.IsAssist ? UiTheme.Hex(0x9EF2FF) : UiTheme.Hex(0xA4F4D8);
-                    var modePill = UiKit.CreatePill(pet.IsAssist ? "AssistTag" : "ResonanceTag", slotRoot, badgeFill, badgeRim, 1.4f);
+                    var modePill = UiKit.CreatePill(pet.IsAssist ? "AssistTag" : "ResonanceTag", slotRoot, badgeFill, badgeRim, 1.6f);
                     var mprt = (RectTransform)modePill.transform;
                     mprt.anchorMin = mprt.anchorMax = new Vector2(0.5f, 0.5f);
                     mprt.pivot = new Vector2(1f, 1f);
                     mprt.anchoredPosition = new Vector2(_L.Px(petSize * 0.5f - 1f), _L.Px(petSize * 0.5f - 2f));
-                    mprt.sizeDelta = new Vector2(_L.Px(38f), _L.Px(21f));
-                    var mt = UiKit.CreateText("T", mprt, pet.IsAssist ? "助战" : "共鸣", _L.FontPx(14.0f),
+                    mprt.sizeDelta = new Vector2(_L.Px(48f), _L.Px(26f));
+                    var mt = UiKit.CreateText("T", mprt, pet.IsAssist ? "助战" : "共鸣", _L.FontPx(18.2f),
                         UiTheme.Hex(0xFFFDF2), TextAnchor.MiddleCenter, bold: true);
                     mt.horizontalOverflow = HorizontalWrapMode.Overflow;
                     UiKit.Stretch((RectTransform)mt.transform, 2, 0, 2, 0);
@@ -293,15 +293,15 @@ namespace PetTower.UI.Battle
                 float initRatio = Mathf.Clamp01((float)pet.Charge / Mathf.Max(1, pet.ChargeMax));
                 fillRt.sizeDelta = new Vector2(fillMaxW * initRatio, Mathf.Max(3f, barHpx - 3f));
 
-                // 框内右下角（充能条正上方）清晰高对比 Lv.X 胶囊（1080p ≥22px 字号底线）
+                // 框内右下角（充能条正上方）清晰高对比 Lv.X 胶囊（1080p ≥26px 字号底线）
                 var lvPill = UiKit.CreatePill("LvPill", slotRoot, UiTheme.Hex(0x0B1922, 0.94f), UiTheme.Hex(0xE5C170, 0.92f), 1.5f);
                 var lvPillRt = (RectTransform)lvPill.transform;
                 lvPillRt.anchorMin = lvPillRt.anchorMax = new Vector2(0.5f, 0.5f);
                 lvPillRt.pivot = new Vector2(1f, 0f);
                 lvPillRt.anchoredPosition = new Vector2(_L.Px(petSize * 0.5f - 4f), -_L.Px(petSize * 0.5f - ChargeBarH750 - 7f));
-                lvPillRt.sizeDelta = new Vector2(_L.Px(56f), _L.Px(22f));
+                lvPillRt.sizeDelta = new Vector2(_L.Px(68f), _L.Px(26f));
 
-                var lvTxt = UiKit.CreateText("LvText", lvPillRt, $"Lv.{pet.Level}", _L.FontPx(15.5f),
+                var lvTxt = UiKit.CreateText("LvText", lvPillRt, $"Lv.{pet.Level}", _L.FontPx(18.2f),
                     UiTheme.Hex(0xFFF3CF), TextAnchor.MiddleCenter, bold: true);
                 lvTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
                 UiKit.Stretch((RectTransform)lvTxt.transform, 2, 0, 2, 0);
@@ -649,12 +649,12 @@ namespace PetTower.UI.Battle
             bool ready = !_isBusy() && _ctrl.CanCastSkill(petIndex);
 
             bool hasDmgFactors = TryInspectDirectDamageSkill(skill, out string dmgEl, out bool dmgCountered);
-            float panelW750 = 348f;
+            float panelW750 = 408f;
             int descLen = (skill.Desc ?? "").Length;
-            int descLines = Mathf.Clamp(Mathf.CeilToInt(descLen / 14f), 2, 5);
-            float contentTopBase = hasDmgFactors ? 150f : 118f;
-            float panelH750 = contentTopBase + 16f + descLines * 26f + 22f;
-            float anchorX750 = Mathf.Clamp(sv.BaseX750, 25f + panelW750 * 0.5f, BattleLayoutMetrics.LogicW - 25f - panelW750 * 0.5f);
+            int descLines = Mathf.Clamp(Mathf.CeilToInt(descLen / 15f), 2, 5);
+            float contentTopBase = hasDmgFactors ? 168f : 128f;
+            float panelH750 = contentTopBase + 18f + descLines * 30f + 24f;
+            float anchorX750 = Mathf.Clamp(sv.BaseX750, 20f + panelW750 * 0.5f, BattleLayoutMetrics.LogicW - 20f - panelW750 * 0.5f);
             float baseTop750 = Mathf.Min(sv.BaseY750 - _L.PetSize * 0.5f, _L.HeroBarY);
             float anchorY750 = baseTop750 - 10f - panelH750 * 0.5f;
 
@@ -669,21 +669,21 @@ namespace PetTower.UI.Battle
             UiKit.Stretch((RectTransform)innerRim.transform, 5, 5, 5, 5);
 
             // 顶栏：技能圆标 + 技能名 + 充能消耗徽标（深琥珀底保 WCAG 对比度）
-            float topPad = _L.Px(18f);
+            float topPad = _L.Px(16f);
             var iconImg = UiKit.CreateSpriteImage("SkillIcon", _activeBubbleRt, AssetLoader.SkillIconPath(skill.Id), preserveAspect: true);
-            UiKit.AnchorTopLeft((RectTransform)iconImg.transform, _L.Px(20f), topPad, _L.Px(42f), _L.Px(42f));
+            UiKit.AnchorTopLeft((RectTransform)iconImg.transform, _L.Px(18f), topPad, _L.Px(48f), _L.Px(48f));
 
-            var titleTxt = UiKit.CreateText("Title", _activeBubbleRt, skill.Name, _L.FontPx(25f),
+            var titleTxt = UiKit.CreateText("Title", _activeBubbleRt, skill.Name, _L.FontPx(26f),
                 BubbleTitleColor(pet.Def.Element), TextAnchor.MiddleLeft, bold: true);
-            UiKit.AnchorTopLeft((RectTransform)titleTxt.transform, _L.Px(68f), topPad + _L.Px(3f), _L.Px(168f), _L.Px(36f));
+            UiKit.AnchorTopLeft((RectTransform)titleTxt.transform, _L.Px(74f), topPad + _L.Px(4f), _L.Px(194f), _L.Px(40f));
 
             var costPill = UiKit.CreatePill("Cost", _activeBubbleRt, UiTheme.Hex(0x8A5616), UiTheme.Hex(0x633B0A), 1.8f);
             var cRt = (RectTransform)costPill.transform;
             cRt.anchorMin = cRt.anchorMax = new Vector2(1f, 1f);
             cRt.pivot = new Vector2(1f, 1f);
             cRt.anchoredPosition = new Vector2(-_L.Px(18f), -(topPad + _L.Px(7f)));
-            cRt.sizeDelta = new Vector2(_L.Px(88f), _L.Px(28f));
-            var costTxt = UiKit.CreateText("T", cRt, $"充能 {pet.ChargeMax}", _L.FontPx(15f), Color.white, TextAnchor.MiddleCenter, bold: true);
+            cRt.sizeDelta = new Vector2(_L.Px(112f), _L.Px(34f));
+            var costTxt = UiKit.CreateText("T", cRt, $"充能 {pet.ChargeMax}", _L.FontPx(18.2f), Color.white, TextAnchor.MiddleCenter, bold: true);
             UiKit.Stretch((RectTransform)costTxt.transform);
 
             // 充能状态胶囊（就绪时深翡翠绿底 + 白字，高对比一目了然）
@@ -694,7 +694,7 @@ namespace PetTower.UI.Battle
             var statusPill = UiKit.CreateButton("StatusPill", _activeBubbleRt, statusStr,
                 ready ? UiTheme.Hex(0x2F7D2E) : UiTheme.Hex(0xD8CFC0),
                 ready ? Color.white : UiTheme.Hex(0x3D2918),
-                _L.FontPx(17f),
+                _L.FontPx(18.5f),
                 () =>
                 {
                     if (ready && !_isBusy() && _ctrl.CanCastSkill(petIndex))
@@ -708,9 +708,9 @@ namespace PetTower.UI.Battle
                     }
                 },
                 addLabelOutline: ready, cornerRadius: 20);
-            UiKit.AnchorTop((RectTransform)statusPill.transform, _L.Px(68f), _L.Px(panelW750 - 44f), _L.Px(42f));
+            UiKit.AnchorTop((RectTransform)statusPill.transform, _L.Px(72f), _L.Px(panelW750 - 40f), _L.Px(46f));
 
-            float contentTop750 = 116f;
+            float contentTop750 = 126f;
             // 乘区胶囊行（1:1 对齐 PetSkillPreviewBubble.ts buildFactorRow）
             if (hasDmgFactors)
             {
@@ -736,18 +736,18 @@ namespace PetTower.UI.Battle
                     ctrFg = UiTheme.Hex(0x5A4A33);
                 }
 
-                float pillW750 = (panelW750 - 54f) * 0.5f;
+                float pillW750 = (panelW750 - 52f) * 0.5f;
                 var p1 = UiKit.CreatePill("FactorCombo", _activeBubbleRt, comboBg, Color.clear, 0f);
-                UiKit.AnchorTopLeft((RectTransform)p1.transform, _L.Px(22f), _L.Px(108f), _L.Px(pillW750), _L.Px(28f));
-                var t1 = UiKit.CreateText("T", p1.transform, comboLabel, _L.FontPx(15f), comboFg, TextAnchor.MiddleCenter, bold: true);
+                UiKit.AnchorTopLeft((RectTransform)p1.transform, _L.Px(20f), _L.Px(124f), _L.Px(pillW750), _L.Px(34f));
+                var t1 = UiKit.CreateText("T", p1.transform, comboLabel, _L.FontPx(18.2f), comboFg, TextAnchor.MiddleCenter, bold: true);
                 UiKit.Stretch((RectTransform)t1.transform);
 
                 var p2 = UiKit.CreatePill("FactorCounter", _activeBubbleRt, ctrBg, Color.clear, 0f);
-                UiKit.AnchorTopRight((RectTransform)p2.transform, _L.Px(22f), _L.Px(108f), _L.Px(pillW750), _L.Px(28f));
-                var t2 = UiKit.CreateText("T", p2.transform, ctrLabel, _L.FontPx(15f), ctrFg, TextAnchor.MiddleCenter, bold: true);
+                UiKit.AnchorTopRight((RectTransform)p2.transform, _L.Px(20f), _L.Px(124f), _L.Px(pillW750), _L.Px(34f));
+                var t2 = UiKit.CreateText("T", p2.transform, ctrLabel, _L.FontPx(18.2f), ctrFg, TextAnchor.MiddleCenter, bold: true);
                 UiKit.Stretch((RectTransform)t2.transform);
 
-                contentTop750 = 144f;
+                contentTop750 = 166f;
             }
 
             // 分割线
@@ -755,7 +755,7 @@ namespace PetTower.UI.Battle
             UiKit.AnchorTop((RectTransform)div.transform, _L.Px(contentTop750), _L.Px(panelW750 - 52f), 2f);
 
             // 技能描述
-            var descTxt = UiKit.CreateText("Desc", _activeBubbleRt, skill.Desc, _L.FontPx(19f),
+            var descTxt = UiKit.CreateText("Desc", _activeBubbleRt, skill.Desc, _L.FontPx(20f),
                 UiTheme.Hex(0x3E260B), TextAnchor.UpperLeft, bold: true);
             UiKit.Stretch((RectTransform)descTxt.transform, _L.Px(22f), _L.Px(18f), _L.Px(22f), _L.Px(contentTop750 + 10f));
 

@@ -44,7 +44,7 @@ namespace PetTower.UI
                 router?.RefreshActiveScene();
             };
 
-            var scrim = UiKit.CreateButton("Scrim", root, "", UiTheme.DarkOverlay, Color.white, 24, close);
+            var scrim = UiKit.CreateButton("Scrim", root, "", UiTheme.DarkOverlay, Color.white, 26, close);
             UiKit.Stretch((RectTransform)scrim.transform);
 
             var holder = UiKit.CreateRect("ContentHolder", root);
@@ -197,12 +197,12 @@ namespace PetTower.UI
             bool hasHostProfile = RankCloudService.HasAuthorizedHostProfile();
             bool needHostAuth = (isWx || isDyOrKs) && !hasHostProfile;
 
-            var crt = CreateModalShell(root, "个人中心", 868f, 1066f, close, plaqueTopOffset: -36f);
+            var crt = CreateModalShell(root, "个人中心", 936f, 1120f, close, plaqueTopOffset: -36f);
 
             // ── 1. 顶部深青玉鎏金「玩家名片 + 微信授权 + 战绩概览」卡 ──
             var profileCard = UiKit.CreateRoundedPanel("ProfileHeaderCard", crt,
                 UiTheme.Hex(0x132832, 0.96f), UiTheme.ChampagneGold, 24, 2.6f);
-            var prt = UiKit.AnchorTop((RectTransform)profileCard.transform, 126f, 784f, 274f);
+            var prt = UiKit.AnchorTop((RectTransform)profileCard.transform, 126f, 852f, 290f);
             var pInner = UiKit.CreateRoundedPanel("InnerRim", prt, Color.clear,
                 new Color(UiTheme.JadeAccent.r, UiTheme.JadeAccent.g, UiTheme.JadeAccent.b, 0.36f), 19, 1.4f);
             UiKit.Stretch((RectTransform)pInner.transform, 5, 5, 5, 5);
@@ -210,7 +210,7 @@ namespace PetTower.UI
             // 左侧三环描金大头像
             var ring = UiKit.CreateImage("ProfileAvatarRing", prt, Color.white);
             ring.sprite = UiSprites.AvatarGoldRing();
-            var ringRt = UiKit.AnchorTopLeft((RectTransform)ring.transform, 24f, 22f, 116f, 116f);
+            var ringRt = UiKit.AnchorTopLeft((RectTransform)ring.transform, 24f, 22f, 120f, 120f);
 
             var maskGo = new GameObject("AvatarMask", typeof(RectTransform), typeof(Image), typeof(Mask));
             maskGo.transform.SetParent(ringRt, false);
@@ -233,27 +233,27 @@ namespace PetTower.UI
             // 中部：玩家昵称 + 授权态标签 + 玩家 ID
             string dispName = RankCloudService.ResolveDisplayName();
             if (dispName.Length > 8) dispName = dispName.Substring(0, 8) + "…";
-            var nickTxt = UiKit.CreateText("Nickname", prt, dispName, 32, UiTheme.Hex(0xFFFBF0), TextAnchor.MiddleLeft, false, true);
+            var nickTxt = UiKit.CreateText("Nickname", prt, dispName, 34, UiTheme.Hex(0xFFFBF0), TextAnchor.MiddleLeft, false, true);
             nickTxt.font = UiTheme.NicknameFont;
             nickTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
-            UiKit.AnchorTopLeft((RectTransform)nickTxt.transform, 156f, 20f, 350f, 42f);
+            UiKit.AnchorTopLeft((RectTransform)nickTxt.transform, 160f, 18f, 380f, 44f);
 
             string badgeText = hasHostProfile ? $"✓ {hostName}资料已同步" : ((isWx || isDyOrKs) ? $"未同步{hostName}头像" : "仙灵旅人档案");
             Color badgeBg = hasHostProfile ? UiTheme.Hex(0x164E3C, 0.96f) : ((isWx || isDyOrKs) ? UiTheme.Hex(0x4D3314, 0.96f) : UiTheme.Hex(0x1E3D4A, 0.96f));
             Color badgeRim = hasHostProfile ? UiTheme.Hex(0x7AE4BC) : ((isWx || isDyOrKs) ? UiTheme.Hex(0xF2C264) : UiTheme.Hex(0x88BECA));
             Color badgeFg = hasHostProfile ? UiTheme.Hex(0xE8FFF6) : ((isWx || isDyOrKs) ? UiTheme.Hex(0xFFE9AD) : UiTheme.Hex(0xDCF2F7));
             var statusPill = UiKit.CreatePill("AuthStatusPill", prt, badgeBg, badgeRim, 1.8f);
-            var sprt = UiKit.AnchorTopLeft((RectTransform)statusPill.transform, 156f, 66f, 212f, 34f);
-            var spTxt = UiKit.CreateText("T", sprt, badgeText, 22, badgeFg, TextAnchor.MiddleCenter, false, true);
+            var sprt = UiKit.AnchorTopLeft((RectTransform)statusPill.transform, 160f, 66f, 272f, 40f);
+            var spTxt = UiKit.CreateText("T", sprt, badgeText, 26, badgeFg, TextAnchor.MiddleCenter, false, true);
             UiKit.Stretch((RectTransform)spTxt.transform, 8, 2, 8, 2);
 
-            var idLine = UiKit.CreateText("IdLine", prt, $"玩家 ID：{playerId}", 23, UiTheme.Hex(0xD8EAE6), TextAnchor.MiddleLeft, false, true);
-            UiKit.AnchorTopLeft((RectTransform)idLine.transform, 156f, 108f, 360f, 34f);
+            var idLine = UiKit.CreateText("IdLine", prt, $"玩家 ID：{playerId}", 26, UiTheme.Hex(0xD8EAE6), TextAnchor.MiddleLeft, false, true);
+            UiKit.AnchorTopLeft((RectTransform)idLine.transform, 160f, 114f, 410f, 38f);
 
             // 右侧操作：微信用原生授权透明按钮，抖音/快手用交互式 getUserInfo 授权，同步保留复制 ID
             if (needHostAuth)
             {
-                var authBtn = UiKit.CreateActionButton("WxProfileAuthBtn", prt, $"同步{hostName}头像", null, 224f, 56f, "success", async () =>
+                var authBtn = UiKit.CreateActionButton("WxProfileAuthBtn", prt, $"同步{hostName}头像", null, 250f, 60f, "success", async () =>
                 {
                     if (isWx)
                     {
@@ -273,8 +273,8 @@ namespace PetTower.UI
                     {
                         UiKit.ShowToast($"请在{hostName}弹窗中同意授权头像昵称");
                     }
-                }, fontSize: 24);
-                var abrt = UiKit.AnchorTopRight((RectTransform)authBtn.transform, 22f, 20f, 224f, 56f);
+                }, fontSize: 26);
+                var abrt = UiKit.AnchorTopRight((RectTransform)authBtn.transform, 22f, 18f, 250f, 60f);
                 if (isWx)
                 {
                     var binder = authBtn.gameObject.AddComponent<WxProfileButtonBinder>();
@@ -289,23 +289,23 @@ namespace PetTower.UI
                     });
                 }
 
-                var copyBtn = UiKit.CreateActionButton("CopyIdBtn", prt, "复制 ID", null, 156f, 56f, "gold", () =>
-                {
-                    PlatformService.CopyToClipboard(playerId,
-                        onDone: () => UiKit.ShowToast($"已复制玩家 ID：{playerId}"),
-                        onFail: () => UiKit.ShowToast("复制失败，请稍后重试"));
-                }, fontSize: 23);
-                UiKit.AnchorTopRight((RectTransform)copyBtn.transform, 22f, 86f, 156f, 56f);
-            }
-            else
-            {
-                var copyBtn = UiKit.CreateActionButton("CopyIdBtn", prt, "复制 ID", null, 180f, 62f, "gold", () =>
+                var copyBtn = UiKit.CreateActionButton("CopyIdBtn", prt, "复制 ID", null, 174f, 60f, "gold", () =>
                 {
                     PlatformService.CopyToClipboard(playerId,
                         onDone: () => UiKit.ShowToast($"已复制玩家 ID：{playerId}"),
                         onFail: () => UiKit.ShowToast("复制失败，请稍后重试"));
                 }, fontSize: 26);
-                UiKit.AnchorTopRight((RectTransform)copyBtn.transform, 22f, 44f, 180f, 62f);
+                UiKit.AnchorTopRight((RectTransform)copyBtn.transform, 22f, 88f, 174f, 60f);
+            }
+            else
+            {
+                var copyBtn = UiKit.CreateActionButton("CopyIdBtn", prt, "复制 ID", null, 192f, 64f, "gold", () =>
+                {
+                    PlatformService.CopyToClipboard(playerId,
+                        onDone: () => UiKit.ShowToast($"已复制玩家 ID：{playerId}"),
+                        onFail: () => UiKit.ShowToast("复制失败，请稍后重试"));
+                }, fontSize: 27);
+                UiKit.AnchorTopRight((RectTransform)copyBtn.transform, 22f, 44f, 192f, 64f);
             }
 
             // 名片底栏：三枚核心战绩徽卡（阵容战力 / 灵宠图鉴 / 主线总星）
@@ -319,66 +319,66 @@ namespace PetTower.UI
                 ("灵宠图鉴", $"{ownedPets}/{totalPets}", UiTheme.Hex(0x8EF0CC)),
                 ("主线总星", $"★ {totalStars}", UiTheme.Hex(0xFFF3D4)),
             };
-            const float statW = 234f;
-            const float statGap = 16f;
+            const float statW = 256f;
+            const float statGap = 18f;
             for (int i = 0; i < statSpecs.Length; i++)
             {
                 var st = statSpecs[i];
                 var sBox = UiKit.CreateRoundedPanel($"Stat_{i}", prt,
                     UiTheme.Hex(0x0D1D25, 0.92f), new Color(UiTheme.ChampagneGold.r, UiTheme.ChampagneGold.g, UiTheme.ChampagneGold.b, 0.45f), 16, 1.6f);
-                var srt = UiKit.AnchorTopLeft((RectTransform)sBox.transform, 25f + i * (statW + statGap), 160f, statW, 92f);
+                var srt = UiKit.AnchorTopLeft((RectTransform)sBox.transform, 24f + i * (statW + statGap), 166f, statW, 102f);
 
-                var sTitle = UiKit.CreateText("L", srt, st.title, 22, UiTheme.Hex(0xA4C6CE), TextAnchor.MiddleCenter, false, true);
-                UiKit.AnchorTop((RectTransform)sTitle.transform, 10f, statW - 12f, 30f);
+                var sTitle = UiKit.CreateText("L", srt, st.title, 26, UiTheme.Hex(0xA4C6CE), TextAnchor.MiddleCenter, false, true);
+                UiKit.AnchorTop((RectTransform)sTitle.transform, 10f, statW - 12f, 36f);
 
-                var sVal = UiKit.CreateText("V", srt, st.val, 29, st.col, TextAnchor.MiddleCenter, false, true);
-                UiKit.AnchorBottom((RectTransform)sVal.transform, 10f, statW - 12f, 40f);
+                var sVal = UiKit.CreateText("V", srt, st.val, 31, st.col, TextAnchor.MiddleCenter, false, true);
+                UiKit.AnchorBottom((RectTransform)sVal.transform, 10f, statW - 12f, 44f);
             }
 
             // ── 2. 声音与手感设置卡（背景音乐 / 游戏音效 / 触感震动开关） ──
             var audioCard = UiKit.CreateRoundedPanel("AudioHapticCard", crt, UiTheme.Hex(0xF7F1E3), UiTheme.PanelBorderSoft, 22, 2.2f);
-            var acrt = UiKit.AnchorTop((RectTransform)audioCard.transform, 418f, 784f, 388f);
+            var acrt = UiKit.AnchorTop((RectTransform)audioCard.transform, 434f, 852f, 404f);
 
             var accentBar = UiKit.CreateImage("Accent", acrt, UiTheme.ChampagneGold);
-            UiKit.AnchorTopLeft((RectTransform)accentBar.transform, 24f, 20f, 6f, 26f);
-            var secAudio = UiKit.CreateText("SecAudio", acrt, "声音与手感", 25, UiTheme.TextTitle, TextAnchor.MiddleLeft, false, true);
-            UiKit.AnchorTopLeft((RectTransform)secAudio.transform, 40f, 14f, 240f, 38f);
+            UiKit.AnchorTopLeft((RectTransform)accentBar.transform, 24f, 20f, 6f, 28f);
+            var secAudio = UiKit.CreateText("SecAudio", acrt, "声音与手感", 28, UiTheme.TextTitle, TextAnchor.MiddleLeft, false, true);
+            UiKit.AnchorTopLeft((RectTransform)secAudio.transform, 40f, 14f, 260f, 42f);
 
             var bgmSlider = UiKit.CreateVolumeSlider(
                 "BgmSlider", acrt, "音乐", AudioManager.BgmVolume,
                 v => AudioManager.SetBgmVolume(v), previewSfx: false);
-            UiKit.AnchorTop((RectTransform)bgmSlider.transform.parent, 52f, 720f, 120f);
+            UiKit.AnchorTop((RectTransform)bgmSlider.transform.parent, 56f, 780f, 122f);
 
             var sfxSlider = UiKit.CreateVolumeSlider(
                 "SfxSlider", acrt, "音效", AudioManager.SfxVolume,
                 v => AudioManager.SetSfxVolume(v), previewSfx: true);
-            UiKit.AnchorTop((RectTransform)sfxSlider.transform.parent, 178f, 720f, 120f);
+            UiKit.AnchorTop((RectTransform)sfxSlider.transform.parent, 184f, 780f, 122f);
 
             var divAudio = UiKit.CreateImage("DivAudio", acrt, new Color(UiTheme.PanelBorderSoft.r, UiTheme.PanelBorderSoft.g, UiTheme.PanelBorderSoft.b, 0.55f));
-            UiKit.AnchorTop((RectTransform)divAudio.transform, 306f, 728f, 2f);
+            UiKit.AnchorTop((RectTransform)divAudio.transform, 316f, 796f, 2f);
 
-            var hapticLbl = UiKit.CreateText("HapticLbl", acrt, "触感震动", 26, UiTheme.TextMain, TextAnchor.MiddleLeft, false, true);
-            UiKit.AnchorTopLeft((RectTransform)hapticLbl.transform, 34f, 326f, 140f, 40f);
-            var hapticHint = UiKit.CreateText("HapticHint", acrt, "消除与技能释放轻震反馈", 22, UiTheme.TextSub, TextAnchor.MiddleLeft, false, false);
-            UiKit.AnchorTopLeft((RectTransform)hapticHint.transform, 176f, 328f, 390f, 36f);
+            var hapticLbl = UiKit.CreateText("HapticLbl", acrt, "触感震动", 28, UiTheme.TextMain, TextAnchor.MiddleLeft, false, true);
+            UiKit.AnchorTopLeft((RectTransform)hapticLbl.transform, 34f, 336f, 146f, 44f);
+            var hapticHint = UiKit.CreateText("HapticHint", acrt, "消除与技能释放轻震反馈", 26, UiTheme.TextSub, TextAnchor.MiddleLeft, false, false);
+            UiKit.AnchorTopLeft((RectTransform)hapticHint.transform, 184f, 338f, 438f, 40f);
 
             bool hapticOn = AudioManager.HapticEnabled;
-            var hapticBtn = UiKit.CreateActionButton("HapticToggleBtn", acrt, hapticOn ? "已开启" : "已关闭", null, 162f, 58f,
+            var hapticBtn = UiKit.CreateActionButton("HapticToggleBtn", acrt, hapticOn ? "已开启" : "已关闭", null, 174f, 62f,
                 hapticOn ? "success" : "cream", () =>
                 {
                     bool next = !AudioManager.HapticEnabled;
                     AudioManager.SetHapticEnabled(next);
                     if (next) PlatformService.VibrateShort("light");
                     rebuild();
-                }, fontSize: 24);
-            UiKit.AnchorTopRight((RectTransform)hapticBtn.transform, 28f, 317f, 162f, 58f);
+                }, fontSize: 26);
+            UiKit.AnchorTopRight((RectTransform)hapticBtn.transform, 28f, 326f, 174f, 62f);
 
             // ── 3. 隐私保护与好友分享基础服务卡（云存档在后台默认自动静默同步，不打扰玩家） ──
             var svcCard = UiKit.CreateRoundedPanel("AccountServiceCard", crt, UiTheme.Hex(0xF7F1E3), UiTheme.PanelBorderSoft, 22, 2.2f);
-            var scrt = UiKit.AnchorTop((RectTransform)svcCard.transform, 824f, 784f, 116f);
+            var scrt = UiKit.AnchorTop((RectTransform)svcCard.transform, 856f, 852f, 122f);
 
             string privacyLabel = WxPrivacyGate.PrivacyAgreed ? "隐私授权 · 已同意" : "隐私保护授权";
-            var privacyBtn = UiKit.CreateActionButton("PrivacyBtn", scrt, privacyLabel, null, 354f, 76f, "cream", () =>
+            var privacyBtn = UiKit.CreateActionButton("PrivacyBtn", scrt, privacyLabel, null, 386f, 80f, "cream", () =>
             {
                 if (isWx)
                 {
@@ -392,21 +392,21 @@ namespace PetTower.UI
                 {
                     UiKit.ShowToast("当前环境已自动完成隐私合规校验");
                 }
-            }, fontSize: 25);
-            UiKit.AnchorBottomLeft((RectTransform)privacyBtn.transform, 26f, 20f, 354f, 76f);
+            }, fontSize: 27);
+            UiKit.AnchorBottomLeft((RectTransform)privacyBtn.transform, 26f, 21f, 386f, 80f);
 
-            var shareBtn = UiKit.CreateActionButton("ShareFriendBtn", scrt, "分享给好友", null, 354f, 76f, "gold", () =>
+            var shareBtn = UiKit.CreateActionButton("ShareFriendBtn", scrt, "分享给好友", null, 386f, 80f, "gold", () =>
             {
                 PlatformService.ShareAppMessage("灵宠消消塔2 · 五行转珠收百宠！");
                 if (!PlatformService.IsMinigame) UiKit.ShowToast("已在小游戏端启用好友分享");
-            }, fontSize: 25);
-            UiKit.AnchorBottomRight((RectTransform)shareBtn.transform, 26f, 20f, 354f, 76f);
+            }, fontSize: 27);
+            UiKit.AnchorBottomRight((RectTransform)shareBtn.transform, 26f, 21f, 386f, 80f);
 
             // ── 4. 底部纯净动态版本号条（不外露任何调试/GM 按钮；保留 3 秒 5 连点隐式弹出中性「账号诊断信息」窗） ──
             string verLabel = AppVersionInfo.FormatFooter("灵宠消消塔2");
             var verCard = UiKit.CreateRoundedPanel("VersionRow", crt, UiTheme.Hex(0xF2E8D4), UiTheme.PanelBorderSoft, 18, 2f, raycast: true);
-            var vrt = UiKit.AnchorBottom((RectTransform)verCard.transform, 36f, 784f, 72f);
-            var vTxt = UiKit.CreateText("VerTxt", vrt, verLabel, 25, UiTheme.TextSub, TextAnchor.MiddleCenter, false, true);
+            var vrt = UiKit.AnchorBottom((RectTransform)verCard.transform, 36f, 852f, 76f);
+            var vTxt = UiKit.CreateText("VerTxt", vrt, verLabel, 26, UiTheme.TextSub, TextAnchor.MiddleCenter, false, true);
             UiKit.Stretch((RectTransform)vTxt.transform);
 
             var vBtn = verCard.gameObject.AddComponent<Button>();
@@ -433,7 +433,7 @@ namespace PetTower.UI
             {
                 if (root == null) return;
                 UiKit.ClearChildren(root);
-                var crt = CreateModalShell(root, "账号诊断信息", 846f, 840f, rebuildSettings, plaqueTopOffset: -36f);
+                var crt = CreateModalShell(root, "账号诊断信息", 900f, 880f, rebuildSettings, plaqueTopOffset: -36f);
 
                 var gm = GameManageService.Instance;
                 string playerCode = !string.IsNullOrEmpty(latest?.PlayerCode) ? latest.PlayerCode : gm.ResolveNeutralPlayerId();
@@ -446,7 +446,7 @@ namespace PetTower.UI
                         : (!string.IsNullOrEmpty(latest?.Error) ? latest.Error : "暂不可用"));
 
                 var box = UiKit.CreateRoundedPanel("DiagCard", crt, UiTheme.Hex(0xF7F1E3), UiTheme.PanelBorderSoft, 22, 2.2f);
-                var brt = UiKit.AnchorTop((RectTransform)box.transform, 148f, 742f, 476f);
+                var brt = UiKit.AnchorTop((RectTransform)box.transform, 144f, 816f, 520f);
                 string channelDiag = (PlatformService.Platform == MinigamePlatform.Douyin || PlatformService.Platform == MinigamePlatform.Kuaishou)
                     ? $"侧边栏支持：{(PlatformService.IsSidebarSupported() ? "是" : "否")} · 侧边栏进入：{(PlatformService.IsLaunchedFromSidebar() ? "是" : "否")} · 桌面：{(PlatformService.IsDesktopShortcutAdded() ? "已添加" : "未添加")}"
                     : $"游戏圈诊断：{GameClubWatcher.LastDiag}";
@@ -458,7 +458,7 @@ namespace PetTower.UI
                     $"UnionID：{(string.IsNullOrEmpty(unionId) ? "未绑定" : unionId)}\n" +
                     $"云存档状态：{CloudSyncManager.Instance.StatusSummary}\n" +
                     channelDiag;
-                var txt = UiKit.CreateText("DiagTxt", brt, info, 25, UiTheme.TextMain, TextAnchor.UpperLeft, false, true);
+                var txt = UiKit.CreateText("DiagTxt", brt, info, 26, UiTheme.TextMain, TextAnchor.UpperLeft, false, true);
                 UiKit.Stretch((RectTransform)txt.transform, 28, 22, 28, 22);
 
                 var copyBtn = UiKit.CreateActionButton("CopyDiagBtn", crt, "复制诊断信息", null, 344f, 88f, "gold", () =>
@@ -498,7 +498,7 @@ namespace PetTower.UI
 
         private static void BuildCheckin(RectTransform root, IAppRouter router, Action close, Action rebuild)
         {
-            var crt = CreateModalShell(root, "每日签到", 979f, 1086f, close);
+            var crt = CreateModalShell(root, "每日签到", 984f, 1136f, close);
             var db = BalanceDatabase.Instance;
             var pd = PlayerData.Instance;
             var days = db.Root.Checkin?.Days;
@@ -509,13 +509,13 @@ namespace PetTower.UI
 
             // 连签条（左连签天数 + 右断签提示）
             var streakBar = UiKit.CreatePill("StreakBar", crt, UiTheme.Hex(0xF7ECDA), UiTheme.PanelBorderSoft, 2.4f);
-            var sbrt = UiKit.AnchorTop((RectTransform)streakBar.transform, 108f, 876f, 64f);
+            var sbrt = UiKit.AnchorTop((RectTransform)streakBar.transform, 108f, 902f, 68f);
             var sIc = UiKit.CreateSpriteImage("Ic", sbrt, "images/ui/icon/rail_checkin.png", preserveAspect: true);
-            UiKit.AnchorTopLeft((RectTransform)sIc.transform, 22f, 9f, 46f, 46f);
-            var sLeft = UiKit.CreateText("STxt", sbrt, $"连续签到 {pd.Raw.Checkin.Streak} 天", 28, UiTheme.TextMain, TextAnchor.MiddleLeft, false, true);
-            UiKit.AnchorTopLeft((RectTransform)sLeft.transform, 78f, 4f, 380f, 56f);
-            var sRight = UiKit.CreateText("SRule", sbrt, "断签从第1天重新开始", 21, UiTheme.TextSub, TextAnchor.MiddleRight, false, true);
-            UiKit.AnchorTopRight((RectTransform)sRight.transform, 24f, 4f, 390f, 56f);
+            UiKit.AnchorTopLeft((RectTransform)sIc.transform, 20f, 9f, 50f, 50f);
+            var sLeft = UiKit.CreateText("STxt", sbrt, $"连续签到 {pd.Raw.Checkin.Streak} 天", 29, UiTheme.TextMain, TextAnchor.MiddleLeft, false, true);
+            UiKit.AnchorTopLeft((RectTransform)sLeft.transform, 82f, 4f, 380f, 60f);
+            var sRight = UiKit.CreateText("SRule", sbrt, "断签从第1天重新开始", 26, UiTheme.TextSub, TextAnchor.MiddleRight, false, true);
+            UiKit.AnchorTopRight((RectTransform)sRight.transform, 24f, 4f, 410f, 60f);
 
             // Day 1~6: 先绘下排(row 1)再绘上排(row 0)，避免今日高亮光晕盖压上排卡片
             int[] drawOrder = { 3, 4, 5, 0, 1, 2 };
@@ -529,13 +529,13 @@ namespace PetTower.UI
                 bool isToday = d.Day == activeDay && canSign;
                 bool claimed = d.Day < activeDay || (d.Day == activeDay && !canSign);
 
-                float cx = (col - 1) * 296f;
-                float cy = 196f + row * 240f;
+                float cx = (col - 1) * 300f;
+                float cy = 198f + row * 252f;
 
                 if (isToday)
                 {
                     var glow = UiKit.CreateRoundedPanel($"Glow_{d.Day}", crt, new Color(1f, 0.85f, 0.35f, 0.34f), UiTheme.Gold, 24, 4f);
-                    UiKit.AnchorTop((RectTransform)glow.transform, cy - 6f, 286f, 232f, cx);
+                    UiKit.AnchorTop((RectTransform)glow.transform, cy - 6f, 294f, 244f, cx);
                 }
 
                 string bgPath = isToday
@@ -543,33 +543,33 @@ namespace PetTower.UI
                     : "subpackages/pkg-scene/images/ui/checkin/checkin_card_normal.png";
                 var cell = UiKit.CreateSpriteImage($"Day_{d.Day}", crt, bgPath, preserveAspect: false);
                 if (claimed) cell.color = new Color(0.84f, 0.82f, 0.78f, 0.86f);
-                var drt = UiKit.AnchorTop((RectTransform)cell.transform, cy, 274f, 220f, cx);
+                var drt = UiKit.AnchorTop((RectTransform)cell.transform, cy, 282f, 232f, cx);
 
-                var dTitle = UiKit.CreateText("DayNum", drt, $"第 {d.Day} 天", 25,
+                var dTitle = UiKit.CreateText("DayNum", drt, $"第 {d.Day} 天", 27,
                     claimed ? UiTheme.TextDisabled : (isToday ? UiTheme.TextTitle : UiTheme.TextMain),
                     TextAnchor.MiddleCenter, false, true);
-                UiKit.AnchorTop((RectTransform)dTitle.transform, 14f, 240f, 34f);
+                UiKit.AnchorTop((RectTransform)dTitle.transform, 12f, 246f, 38f);
 
                 if (isToday)
                 {
-                    var tag = UiKit.CreateRoundedPanel("TodayTag", drt, UiTheme.Hex(0xE8554D), Color.clear, 10, 0f);
-                    var trt = UiKit.AnchorTopRight((RectTransform)tag.transform, 12f, 12f, 64f, 28f);
-                    var tt = UiKit.CreateText("T", trt, "今日", 18, Color.white, TextAnchor.MiddleCenter, false, true);
+                    var tag = UiKit.CreateRoundedPanel("TodayTag", drt, UiTheme.Hex(0xE8554D), Color.clear, 11, 0f);
+                    var trt = UiKit.AnchorTopRight((RectTransform)tag.transform, 10f, 10f, 78f, 34f);
+                    var tt = UiKit.CreateText("T", trt, "今日", 26, Color.white, TextAnchor.MiddleCenter, false, true);
                     UiKit.Stretch((RectTransform)tt.transform);
                 }
 
                 var ic = UiKit.CreateSpriteImage("Ic", drt, RewardIcon(d.Reward), preserveAspect: true);
                 if (claimed) ic.color = new Color(1f, 1f, 1f, 0.45f);
-                UiKit.AnchorCenter((RectTransform)ic.transform, 0f, 4f, 92f, 92f);
+                UiKit.AnchorCenter((RectTransform)ic.transform, 0f, 4f, 102f, 102f);
 
-                var rTxt = UiKit.CreateText("Rew", drt, FormatRewardPrimary(d.Reward), 24,
+                var rTxt = UiKit.CreateText("Rew", drt, FormatRewardPrimary(d.Reward), 27,
                     claimed ? UiTheme.TextDisabled : UiTheme.TextMain, TextAnchor.MiddleCenter, false, true);
-                UiKit.AnchorBottom((RectTransform)rTxt.transform, 14f, 246f, 36f);
+                UiKit.AnchorBottom((RectTransform)rTxt.transform, 14f, 252f, 40f);
 
                 if (claimed)
                 {
-                    var stamp = UiKit.CreateClaimedStamp(drt, "已领取", 120f, 44f);
-                    UiKit.AnchorCenter(stamp, 0f, -4f, 120f, 44f);
+                    var stamp = UiKit.CreateClaimedStamp(drt, "已领取", 138f, 50f);
+                    UiKit.AnchorCenter(stamp, 0f, -4f, 138f, 50f);
                 }
             }
 
@@ -583,39 +583,39 @@ namespace PetTower.UI
                 if (isToday7)
                 {
                     var glow7 = UiKit.CreateRoundedPanel("Glow_Day7", crt, new Color(1f, 0.85f, 0.35f, 0.36f), UiTheme.Gold, 24, 4.5f);
-                    UiKit.AnchorTop((RectTransform)glow7.transform, 680f, 882f, 196f);
+                    UiKit.AnchorTop((RectTransform)glow7.transform, 704f, 902f, 206f);
                 }
 
                 var b7 = UiKit.CreateSpriteImage("Day7", crt, "subpackages/pkg-scene/images/ui/checkin/checkin_banner_day7.png", preserveAspect: false);
                 if (claimed7) b7.color = new Color(0.84f, 0.82f, 0.78f, 0.86f);
-                var b7rt = UiKit.AnchorTop((RectTransform)b7.transform, 686f, 868f, 184f);
+                var b7rt = UiKit.AnchorTop((RectTransform)b7.transform, 710f, 888f, 194f);
 
                 var icLeft = UiKit.CreateSpriteImage("IcTicket", b7rt, "images/ui/icon/currency_ticket.png", preserveAspect: true);
                 if (claimed7) icLeft.color = new Color(1f, 1f, 1f, 0.55f);
-                UiKit.AnchorTopLeft((RectTransform)icLeft.transform, 38f, 32f, 118f, 118f);
+                UiKit.AnchorTopLeft((RectTransform)icLeft.transform, 34f, 34f, 124f, 124f);
 
                 var icRight = UiKit.CreateSpriteImage("IcShard", b7rt, "images/ui/icon/currency_shard.png", preserveAspect: true);
                 if (claimed7) icRight.color = new Color(1f, 1f, 1f, 0.55f);
-                UiKit.AnchorTopRight((RectTransform)icRight.transform, 38f, 32f, 110f, 110f);
+                UiKit.AnchorTopRight((RectTransform)icRight.transform, 34f, 38f, 118f, 118f);
 
                 string head7 = isToday7 ? "第 7 天 · 今日大奖" : "第 7 天终极大奖";
-                var t7 = UiKit.CreateText("T7", b7rt, $"{head7}\n{FormatRewardShort(d7.Reward)}", 30,
+                var t7 = UiKit.CreateText("T7", b7rt, $"{head7}\n{FormatRewardShort(d7.Reward)}", 32,
                     claimed7 ? UiTheme.TextDisabled : UiTheme.Hex(0x4A2204), TextAnchor.MiddleCenter, true, false);
                 UiKit.Stretch((RectTransform)t7.transform, 174, 18, 174, 18);
                 if (!claimed7) UiKit.AddOutline(t7, UiTheme.Hex(0xFFF8E6, 0.92f), 2.0f);
 
                 if (isToday7)
                 {
-                    var tag7 = UiKit.CreateRoundedPanel("TodayTag7", b7rt, UiTheme.Hex(0xE8554D), Color.clear, 10, 0f);
-                    var t7rt = UiKit.AnchorTopRight((RectTransform)tag7.transform, 16f, 14f, 68f, 30f);
-                    var t7t = UiKit.CreateText("T", t7rt, "今日", 19, Color.white, TextAnchor.MiddleCenter, false, true);
+                    var tag7 = UiKit.CreateRoundedPanel("TodayTag7", b7rt, UiTheme.Hex(0xE8554D), Color.clear, 11, 0f);
+                    var t7rt = UiKit.AnchorTopRight((RectTransform)tag7.transform, 16f, 14f, 82f, 36f);
+                    var t7t = UiKit.CreateText("T", t7rt, "今日", 26, Color.white, TextAnchor.MiddleCenter, false, true);
                     UiKit.Stretch((RectTransform)t7t.transform);
                 }
 
                 if (claimed7)
                 {
-                    var stamp = UiKit.CreateClaimedStamp(b7rt, "已领取", 136f, 48f);
-                    UiKit.AnchorCenter(stamp, 0f, 0f, 136f, 48f);
+                    var stamp = UiKit.CreateClaimedStamp(b7rt, "已领取", 142f, 52f);
+                    UiKit.AnchorCenter(stamp, 0f, 0f, 142f, 52f);
                 }
             }
 
@@ -674,7 +674,7 @@ namespace PetTower.UI
 
         private static void BuildDailyQuest(RectTransform root, IAppRouter router, Action close, Action rebuild)
         {
-            var crt = CreateModalShell(root, "每日任务", 979f, 1340f, close);
+            var crt = CreateModalShell(root, "每日任务", 984f, 1372f, close);
             var db = BalanceDatabase.Instance;
             var pd = PlayerData.Instance;
             var cfg = db.Root.DailyQuests;
@@ -686,18 +686,18 @@ namespace PetTower.UI
             bool hasClaimable = pd.HasClaimableDailyQuest();
 
             // 牌匾下方刷新副标题
-            var refreshSub = UiKit.CreateText("RefreshSub", crt, "每日 0 点刷新", 22, UiTheme.TextSub, TextAnchor.MiddleCenter, false, true);
-            UiKit.AnchorTop((RectTransform)refreshSub.transform, 102f, 400f, 32f);
+            var refreshSub = UiKit.CreateText("RefreshSub", crt, "每日 0 点刷新", 26, UiTheme.TextSub, TextAnchor.MiddleCenter, false, true);
+            UiKit.AnchorTop((RectTransform)refreshSub.transform, 100f, 420f, 38f);
 
             // 活跃度卡（温润玉瓷柔白，彻底消除纯白过曝 P2）
             var actCard = UiKit.CreateRoundedPanel("ActCard", crt, UiTheme.Parchment, UiTheme.PanelBorder, 22, 2.4f);
-            var acrt = UiKit.AnchorTop((RectTransform)actCard.transform, 140f, 898f, 200f);
+            var acrt = UiKit.AnchorTop((RectTransform)actCard.transform, 144f, 908f, 214f);
 
-            var actTxt = UiKit.CreateText("ActTxt", acrt, $"今日活跃度  {dispAct} / {cap}", 26, UiTheme.TextTitle, TextAnchor.MiddleLeft, false, true);
-            UiKit.AnchorTopLeft((RectTransform)actTxt.transform, 28f, 18f, 420f, 42f);
+            var actTxt = UiKit.CreateText("ActTxt", acrt, $"今日活跃度  {dispAct} / {cap}", 28, UiTheme.TextTitle, TextAnchor.MiddleLeft, false, true);
+            UiKit.AnchorTopLeft((RectTransform)actTxt.transform, 28f, 18f, 440f, 44f);
 
             var claimAll = UiKit.CreateActionButton(
-                "ClaimAllBtn", acrt, "一键领取", null, 204f, 60f,
+                "ClaimAllBtn", acrt, "一键领取", null, 214f, 64f,
                 hasClaimable ? "success" : "cream",
                 () =>
                 {
@@ -713,12 +713,12 @@ namespace PetTower.UI
                         rebuild();
                     }
                 },
-                enabled: hasClaimable, fontSize: 26);
-            UiKit.AnchorTopRight((RectTransform)claimAll.transform, 22f, 12f, 204f, 60f);
+                enabled: hasClaimable, fontSize: 27);
+            UiKit.AnchorTopRight((RectTransform)claimAll.transform, 22f, 12f, 214f, 64f);
 
-            const float trackW = 740f;
+            const float trackW = 748f;
             var barBg = UiKit.CreatePill("TrackBg", acrt, UiTheme.TrackBg, UiTheme.PanelBorder, 2f);
-            var bbrt = UiKit.AnchorTop((RectTransform)barBg.transform, 114f, trackW, 24f);
+            var bbrt = UiKit.AnchorTop((RectTransform)barBg.transform, 118f, trackW, 24f);
             var fill = UiKit.CreateFilledImage("TrackFill", bbrt, UiTheme.Hex(0x66B85C), Mathf.Clamp01((float)act / cap));
             UiKit.Stretch((RectTransform)fill.transform, 3, 3, 3, 3);
 
@@ -765,22 +765,22 @@ namespace PetTower.UI
                         claimed ? UiTheme.Hex(0xEAE0CC) : (ready ? UiTheme.Hex(0xFFF3CF) : UiTheme.Hex(0xFAF1DE)),
                         ready ? UiTheme.Gold : UiTheme.PanelBorder,
                         ready ? 3.2f : 2.2f, 96);
-                    UiKit.AnchorTop((RectTransform)ring.transform, 4f, 74f, 74f);
+                    UiKit.AnchorTop((RectTransform)ring.transform, 2f, 80f, 80f);
 
                     var ic = UiKit.CreateSpriteImage("ChestIc", ring.transform, "subpackages/pkg-scene/images/ui/icon/quest_chest.png", preserveAspect: true);
                     ic.color = claimed ? new Color(0.62f, 0.60f, 0.56f, 0.58f) : Color.white;
                     UiKit.Stretch((RectTransform)ic.transform, 8, 8, 8, 8);
 
-                    var lbl = UiKit.CreateText("L", chrt, claimed ? "✓ 已领" : $"{ch.Need}", 21,
+                    var lbl = UiKit.CreateText("L", chrt, claimed ? "✓已领" : $"{ch.Need}", 26,
                         claimed ? UiTheme.TextDisabled : (ready ? UiTheme.TextPositive : UiTheme.TextMain),
                         TextAnchor.LowerCenter, false, true);
-                    UiKit.AnchorBottom((RectTransform)lbl.transform, 4f, 110f, 30f);
+                    UiKit.AnchorBottom((RectTransform)lbl.transform, 0f, 124f, 36f);
                 }
             }
 
             // 任务滚动列表（走 UiKit.CreateVerticalScrollView，100% 可拖动 + 零重叠）
             var (sr, scrollRt, contentRt) = UiKit.CreateVerticalScrollView(
-                "Scroll", crt, 38f, 66f, 38f, 354f, spacing: 12f, padding: new RectOffset(4, 4, 4, 18));
+                "Scroll", crt, 36f, 72f, 36f, 372f, spacing: 12f, padding: new RectOffset(4, 4, 4, 18));
 
             if (cfg.Quests != null)
             {
@@ -798,7 +798,7 @@ namespace PetTower.UI
                         dimmed ? UiTheme.Hex(0xE2DCC8) : UiTheme.Parchment,
                         ready ? UiTheme.Gold : UiTheme.PanelBorder,
                         18, ready ? 3f : 2.2f);
-                    UiKit.SetLayoutHeight(row, 148f);
+                    UiKit.SetLayoutHeight(row, 168f);
                     var rrt = (RectTransform)row.transform;
 
                     // 左：触发源圆形图标底 + 图标
@@ -806,49 +806,49 @@ namespace PetTower.UI
                     iconBg.sprite = UiSprites.Circle(
                         dimmed ? UiTheme.Hex(0xE8DEC8) : UiTheme.Hex(0xF6EAD4),
                         UiTheme.PanelBorderSoft, 2.2f, 96);
-                    UiKit.AnchorTopLeft((RectTransform)iconBg.transform, 18f, 32f, 84f, 84f);
+                    UiKit.AnchorTopLeft((RectTransform)iconBg.transform, 16f, 38f, 90f, 90f);
                     var ic = UiKit.CreateSpriteImage("Ic", iconBg.transform, QuestTriggerIcon(q.Trigger), preserveAspect: true);
                     if (dimmed) ic.color = new Color(1f, 1f, 1f, 0.48f);
                     UiKit.Stretch((RectTransform)ic.transform, 12, 12, 12, 12);
 
                     // 中：标题 + 绿进度条 + 奖励代币 + 活跃胶囊
-                    var titleTxt = UiKit.CreateText("Title", rrt, q.Name, 26,
+                    var titleTxt = UiKit.CreateText("Title", rrt, q.Name, 28,
                         dimmed ? UiTheme.TextDisabled : UiTheme.TextMain, TextAnchor.MiddleLeft, false, true);
-                    UiKit.AnchorTopLeft((RectTransform)titleTxt.transform, 118f, 14f, 520f, 36f);
+                    UiKit.AnchorTopLeft((RectTransform)titleTxt.transform, 120f, 14f, 540f, 40f);
 
                     var qBarBg = UiKit.CreatePill("QBarBg", rrt, UiTheme.TrackBg, Color.clear, 0f);
-                    var qbrt = UiKit.AnchorTopLeft((RectTransform)qBarBg.transform, 118f, 60f, 300f, 18f);
+                    var qbrt = UiKit.AnchorTopLeft((RectTransform)qBarBg.transform, 120f, 66f, 294f, 18f);
                     var qFill = UiKit.CreateFilledImage("QFill", qbrt,
                         dimmed ? UiTheme.Hex(0xA4B89A) : UiTheme.Hex(0x66B85C),
                         Mathf.Clamp01((float)prog / Math.Max(1, q.Target)));
                     UiKit.Stretch((RectTransform)qFill.transform, 2, 2, 2, 2);
 
-                    var progTxt = UiKit.CreateText("Prog", rrt, $"{Mathf.Min(prog, q.Target)}/{q.Target}", 21,
+                    var progTxt = UiKit.CreateText("Prog", rrt, $"{Mathf.Min(prog, q.Target)}/{q.Target}", 26,
                         dimmed ? UiTheme.TextDisabled : UiTheme.TextSub, TextAnchor.MiddleLeft, false, true);
-                    UiKit.AnchorTopLeft((RectTransform)progTxt.transform, 430f, 52f, 120f, 32f);
+                    UiKit.AnchorTopLeft((RectTransform)progTxt.transform, 426f, 56f, 138f, 38f);
 
                     // 底部奖励行：最多 2 个奖励代币 + 金色 +N活跃 胶囊
-                    float rx = 118f;
+                    float rx = 120f;
                     var tokens = BuildRewardTokens(q.Reward);
                     for (int t = 0; t < Mathf.Min(2, tokens.Count); t++)
                     {
                         var tok = tokens[t];
                         var rewIc = UiKit.CreateSpriteImage($"RewIc_{t}", rrt, tok.icon, preserveAspect: true);
                         if (dimmed) rewIc.color = new Color(1f, 1f, 1f, 0.52f);
-                        UiKit.AnchorBottomLeft((RectTransform)rewIc.transform, rx, 14f, 34f, 34f);
-                        rx += 38f;
-                        var rewTxt = UiKit.CreateText($"RewTxt_{t}", rrt, tok.label, 22,
+                        UiKit.AnchorBottomLeft((RectTransform)rewIc.transform, rx, 14f, 40f, 40f);
+                        rx += 44f;
+                        var rewTxt = UiKit.CreateText($"RewTxt_{t}", rrt, tok.label, 26,
                             dimmed ? UiTheme.TextDisabled : UiTheme.TextTitle, TextAnchor.MiddleLeft, false, true);
-                        float tw = Mathf.Clamp(tok.label.Length * 18f + 16f, 64f, 160f);
-                        UiKit.AnchorBottomLeft((RectTransform)rewTxt.transform, rx, 14f, tw, 34f);
+                        float tw = Mathf.Clamp(tok.label.Length * 21f + 16f, 76f, 178f);
+                        UiKit.AnchorBottomLeft((RectTransform)rewTxt.transform, rx, 14f, tw, 40f);
                         rx += tw + 12f;
                     }
 
                     var actPill = UiKit.CreatePill("ActPill", rrt,
                         dimmed ? UiTheme.Hex(0xE6DAC4) : UiTheme.Hex(0xFFF0C6),
                         dimmed ? UiTheme.PanelBorderSoft : UiTheme.Gold, 1.8f);
-                    var aprt = UiKit.AnchorBottomLeft((RectTransform)actPill.transform, rx, 14f, 126f, 34f);
-                    var apTxt = UiKit.CreateText("T", aprt, $"+{q.Activity}活跃", 19,
+                    var aprt = UiKit.AnchorBottomLeft((RectTransform)actPill.transform, rx, 14f, 152f, 40f);
+                    var apTxt = UiKit.CreateText("T", aprt, $"+{q.Activity}活跃", 26,
                         dimmed ? UiTheme.TextDisabled : UiTheme.Hex(0x6E3B04), TextAnchor.MiddleCenter, false, true);
                     UiKit.Stretch((RectTransform)apTxt.transform, 4, 0, 4, 0);
 
@@ -909,8 +909,8 @@ namespace PetTower.UI
             UiKit.FinalizeScrollLayout(sr, snapToTop: true);
 
             // 底部提示页脚
-            var footer = UiKit.CreateText("Footer", crt, "完成任务攒活跃，开宝箱领大奖", 22, UiTheme.TextSub, TextAnchor.MiddleCenter, false, true);
-            UiKit.AnchorBottom((RectTransform)footer.transform, 20f, 760f, 34f);
+            var footer = UiKit.CreateText("Footer", crt, "完成任务攒活跃，开宝箱领大奖", 26, UiTheme.TextSub, TextAnchor.MiddleCenter, false, true);
+            UiKit.AnchorBottom((RectTransform)footer.transform, 20f, 800f, 40f);
         }
 
         private static List<(string icon, string label)> BuildRewardTokens(RewardBundleDef r)
@@ -1002,35 +1002,35 @@ namespace PetTower.UI
             int shortfall = Mathf.Max(0, needCost - cur);
             // 标题与真实状态一致：不足时显示「体力不足」，够开战/日常查看时显示「体力恢复」
             string modalTitle = shortfall > 0 ? "体力不足" : "体力恢复";
-            var crt = CreateModalShell(root, modalTitle, 806f, 760f, close);
+            var crt = CreateModalShell(root, modalTitle, 872f, 804f, close);
             float ratio = max > 0 ? Mathf.Clamp01((float)cur / max) : 0f;
 
-            // 仙桃图标 + 当前(58px) / 上限(38px 弱化) + 差额提示（无需求时垂直居中）
+            // 仙桃图标 + 当前(60px) / 上限(40px 弱化) + 差额提示（无需求时垂直居中）
             var icon = UiKit.CreateSpriteImage("StamIc", crt, "images/ui/icon/currency_stamina.png", preserveAspect: true);
-            UiKit.AnchorTop((RectTransform)icon.transform, 134f, 104f, 104f, -126f);
+            UiKit.AnchorTop((RectTransform)icon.transform, 134f, 112f, 112f, -132f);
 
             var stockTxt = UiKit.CreateText(
                 "Stock", crt,
-                $"{cur}<size=38><color=#7A6A52> / {max}</color></size>",
-                58, UiTheme.TextMain, TextAnchor.MiddleLeft, true, false);
+                $"{cur}<size=40><color=#7A6A52> / {max}</color></size>",
+                60, UiTheme.TextMain, TextAnchor.MiddleLeft, true, false);
             stockTxt.supportRichText = true;
-            UiKit.AnchorTop((RectTransform)stockTxt.transform, needCost > 0 ? 132f : 152f, 340f, 68f, 108f);
+            UiKit.AnchorTop((RectTransform)stockTxt.transform, needCost > 0 ? 132f : 154f, 360f, 72f, 116f);
 
             if (needCost > 0)
             {
-                var needTxt = UiKit.CreateText("Need", crt, shortfall > 0 ? $"本关还需 {shortfall} 点" : "体力已够开战", 24,
+                var needTxt = UiKit.CreateText("Need", crt, shortfall > 0 ? $"本关还需 {shortfall} 点" : "体力已够开战", 26,
                     shortfall > 0 ? UiTheme.Hex(0xC45A2A) : UiTheme.Hex(0x3D9A5C), TextAnchor.MiddleLeft, false, true);
-                UiKit.AnchorTop((RectTransform)needTxt.transform, 202f, 340f, 36f, 108f);
+                UiKit.AnchorTop((RectTransform)needTxt.transform, 206f, 360f, 40f, 116f);
             }
 
             // 雕花进度条（progress_frame.png）
-            var bar = UiKit.CreateFramedProgressBar("StamBar", crt, 668f, 52f, ratio,
+            var bar = UiKit.CreateFramedProgressBar("StamBar", crt, 720f, 54f, ratio,
                 shortfall > 0 ? UiTheme.Gold : UiTheme.Hex(0x5CBF4A), out _);
-            UiKit.AnchorTop(bar, 258f, 668f, 52f);
+            UiKit.AnchorTop(bar, 266f, 720f, 54f);
 
             // 三行恢复信息卡（恢复节奏 / 下一点 / 全部回满）
             var infoCard = UiKit.CreateRoundedPanel("InfoCard", crt, UiTheme.Hex(0xFFF8EC), UiTheme.PanelBorderSoft, 22, 2.4f);
-            var icrt = UiKit.AnchorTop((RectTransform)infoCard.transform, 336f, 702f, 168f);
+            var icrt = UiKit.AnchorTop((RectTransform)infoCard.transform, 344f, 766f, 190f);
 
             int mins = Mathf.Max(1, Mathf.RoundToInt(pd.EffectiveStaminaRegenSeconds / 60f));
             string rateVal = pd.IsCatchupActive ? $"每 {mins} 分钟 +1 (新秀加速)" : $"每 {mins} 分钟 +1";
@@ -1043,12 +1043,12 @@ namespace PetTower.UI
             };
             for (int i = 0; i < 3; i++)
             {
-                float ry = 22f + i * 44f;
-                var l = UiKit.CreateText($"L_{i}", icrt, labels[i], 25, UiTheme.TextSub, TextAnchor.MiddleLeft, false, true);
-                UiKit.AnchorTopLeft((RectTransform)l.transform, 34f, ry, 240f, 36f);
+                float ry = 22f + i * 52f;
+                var l = UiKit.CreateText($"L_{i}", icrt, labels[i], 27, UiTheme.TextSub, TextAnchor.MiddleLeft, false, true);
+                UiKit.AnchorTopLeft((RectTransform)l.transform, 34f, ry, 240f, 40f);
                 Color vc = (i == 1 && cur >= max) ? UiTheme.Hex(0x3D9A5C) : (i == 1 ? UiTheme.TextTitle : UiTheme.TextMain);
-                var v = UiKit.CreateText($"V_{i}", icrt, vals[i], 25, vc, TextAnchor.MiddleRight, false, true);
-                UiKit.AnchorTopRight((RectTransform)v.transform, 34f, ry, 340f, 36f);
+                var v = UiKit.CreateText($"V_{i}", icrt, vals[i], 27, vc, TextAnchor.MiddleRight, false, true);
+                UiKit.AnchorTopRight((RectTransform)v.transform, 34f, ry, 420f, 40f);
             }
 
             // 底部双行绿钮 CTA
@@ -1110,34 +1110,34 @@ namespace PetTower.UI
                 sources.Add(("通天塔", "里程碑给灵玉，印记也可在商店兑换", "images/ui/icon/rail_tower.png", "前往", false, () => { close(); if (PlayerData.Instance.IsFeatureUnlocked("tower")) router.OpenTower(); else UiKit.ShowToast(PlayerData.Instance.FeatureUnlockHint("tower")); }));
             }
 
-            const float rowH = 122f;
+            const float rowH = 138f;
             const float rowGap = 12f;
-            float panelH = 148f + sources.Count * (rowH + rowGap) + 32f;
-            var crt = CreateModalShell(root, title, 864f, panelH, close);
+            float panelH = 152f + sources.Count * (rowH + rowGap) + 32f;
+            var crt = CreateModalShell(root, title, 924f, panelH, close);
 
             for (int i = 0; i < sources.Count; i++)
             {
                 var src = sources[i];
                 var row = UiKit.CreateRoundedPanel($"Src_{i}", crt, UiTheme.Hex(0xF7F3E9), UiTheme.PanelBorderSoft, 18, 2.2f);
-                var rrt = UiKit.AnchorTop((RectTransform)row.transform, 134f + i * (rowH + rowGap), 792f, rowH);
+                var rrt = UiKit.AnchorTop((RectTransform)row.transform, 136f + i * (rowH + rowGap), 852f, rowH);
 
                 var ic = UiKit.CreateSpriteImage("Ic", rrt, src.icon, preserveAspect: true);
-                UiKit.AnchorTopLeft((RectTransform)ic.transform, 20f, 27f, 68f, 68f);
+                UiKit.AnchorTopLeft((RectTransform)ic.transform, 20f, 31f, 76f, 76f);
 
-                var t = UiKit.CreateText("T", rrt, src.title, 28, UiTheme.TextMain, TextAnchor.MiddleLeft, true, false);
-                UiKit.AnchorTopLeft((RectTransform)t.transform, 106f, 14f, 470f, 38f);
-                var h = UiKit.CreateText("H", rrt, src.hint, 21, UiTheme.TextSub, TextAnchor.UpperLeft, false, true);
-                UiKit.AnchorTopLeft((RectTransform)h.transform, 106f, 56f, 480f, 56f);
+                var t = UiKit.CreateText("T", rrt, src.title, 30, UiTheme.TextMain, TextAnchor.MiddleLeft, true, false);
+                UiKit.AnchorTopLeft((RectTransform)t.transform, 114f, 16f, 520f, 40f);
+                var h = UiKit.CreateText("H", rrt, src.hint, 26, UiTheme.TextSub, TextAnchor.UpperLeft, false, true);
+                UiKit.AnchorTopLeft((RectTransform)h.transform, 114f, 60f, 540f, 66f);
 
                 if (src.go != null)
                 {
-                    var btn = UiKit.CreateActionButton("Go", rrt, src.btnLabel ?? "前往", null, 158f, 68f, src.isSuccess ? "success" : "cream", src.go, fontSize: 28);
-                    UiKit.AnchorTopRight((RectTransform)btn.transform, 18f, 27f, 158f, 68f);
+                    var btn = UiKit.CreateActionButton("Go", rrt, src.btnLabel ?? "前往", null, 164f, 72f, src.isSuccess ? "success" : "cream", src.go, fontSize: 28);
+                    UiKit.AnchorTopRight((RectTransform)btn.transform, 18f, 33f, 164f, 72f);
                 }
                 else
                 {
-                    var auto = UiKit.CreateText("Auto", rrt, "自动", 24, UiTheme.TextSub, TextAnchor.MiddleCenter, false, true);
-                    UiKit.AnchorTopRight((RectTransform)auto.transform, 18f, 37f, 158f, 46f);
+                    var auto = UiKit.CreateText("Auto", rrt, "自动", 26, UiTheme.TextSub, TextAnchor.MiddleCenter, false, true);
+                    UiKit.AnchorTopRight((RectTransform)auto.transform, 18f, 44f, 164f, 50f);
                 }
             }
         }
@@ -1184,8 +1184,8 @@ namespace PetTower.UI
             var closeBtn = UiKit.CreateButton("CloseGm", crt, "关闭", new Color(0, 0, 0, 0), accent, 30, close, addLabelOutline: false);
             UiKit.AnchorTopRight((RectTransform)closeBtn.transform, 24f, 18f, 120f, 56f);
 
-            var sub = UiKit.CreateText("Sub", crt, $"授权来源：{GameManageService.Instance.GmSourceSummary} · 真机默认关闭", 22, mutedCol, TextAnchor.MiddleLeft, false, true);
-            UiKit.AnchorTopLeft((RectTransform)sub.transform, 28f, 76f, 880f, 34f);
+            var sub = UiKit.CreateText("Sub", crt, $"授权来源：{GameManageService.Instance.GmSourceSummary} · 真机默认关闭", 26, mutedCol, TextAnchor.MiddleLeft, false, true);
+            UiKit.AnchorTopLeft((RectTransform)sub.transform, 28f, 76f, 896f, 38f);
 
             var (sr, scrollRt, contentRt) = UiKit.CreateVerticalScrollView(
                 "GmScroll", crt, 24f, 92f, 24f, 122f, spacing: 14f, padding: new RectOffset(6, 6, 6, 20));
@@ -1207,8 +1207,8 @@ namespace PetTower.UI
             string targetStageId = $"{curCh}-{curIdx}";
             var targetStage = db.GetStage(targetStageId);
             string stageTitle = targetStage != null ? $"{targetStageId} {targetStage.Name}" : targetStageId;
-            var jTarget = UiKit.CreateText("JTarget", jrt, $"目标关卡：{stageTitle}", 23, accent, TextAnchor.MiddleLeft, false, true);
-            UiKit.AnchorTopLeft((RectTransform)jTarget.transform, 20f, 56f, 840f, 34f);
+            var jTarget = UiKit.CreateText("JTarget", jrt, $"目标关卡：{stageTitle}", 26, accent, TextAnchor.MiddleLeft, false, true);
+            UiKit.AnchorTopLeft((RectTransform)jTarget.transform, 20f, 56f, 840f, 38f);
 
             // 章 / 关步进器
             BuildGmStepper(jrt, 20f, 102f, 412f, $"第 {curCh} 章", chipFill, titleCol,
@@ -1227,7 +1227,7 @@ namespace PetTower.UI
                 bool activePreset = curCh == pch;
                 var pb = UiKit.CreateButton($"Pre_{pch}", jrt, $"第{pch}章",
                     activePreset ? UiTheme.Hex(0x3D6A80) : chipFill,
-                    titleCol, 22, () =>
+                    titleCol, 26, () =>
                     {
                         setChapter(pch);
                         setIndex(1);
@@ -1239,7 +1239,7 @@ namespace PetTower.UI
             }
 
             // 解锁到此关 / 进入此关开战 / 重置引导
-            var unlockBtn = UiKit.CreateButton("UnlockToBtn", jrt, "解锁到此关", accentFill, accent, 25, () =>
+            var unlockBtn = UiKit.CreateButton("UnlockToBtn", jrt, "解锁到此关", accentFill, accent, 26, () =>
             {
                 pd.GmUnlockToStage(curCh, curIdx);
                 setResult($"已解锁到 {stageTitle}", false);
@@ -1247,7 +1247,7 @@ namespace PetTower.UI
             }, cornerRadius: 14, addLabelOutline: false);
             UiKit.AnchorTopLeft((RectTransform)unlockBtn.transform, 20f, 246f, 412f, 68f);
 
-            var enterBtn = UiKit.CreateButton("EnterStageBtn", jrt, "进入此关开战", okFill, okCol, 25, () =>
+            var enterBtn = UiKit.CreateButton("EnterStageBtn", jrt, "进入此关开战", okFill, okCol, 26, () =>
             {
                 pd.GmUnlockToStage(curCh, curIdx);
                 close();
@@ -1255,7 +1255,7 @@ namespace PetTower.UI
             }, cornerRadius: 14, addLabelOutline: false);
             UiKit.AnchorTopLeft((RectTransform)enterBtn.transform, 452f, 246f, 412f, 68f);
 
-            var resetTutBtn = UiKit.CreateButton("ResetTutBtn", jrt, "重置引导", chipFill, titleCol, 24, () =>
+            var resetTutBtn = UiKit.CreateButton("ResetTutBtn", jrt, "重置引导", chipFill, titleCol, 26, () =>
             {
                 pd.GmResetTutorials();
                 setResult("已重置全部新手引导标记", false);
@@ -1263,7 +1263,7 @@ namespace PetTower.UI
             }, cornerRadius: 14, addLabelOutline: false);
             UiKit.AnchorTopLeft((RectTransform)resetTutBtn.transform, 20f, 330f, 412f, 64f);
 
-            var jumpHomeBtn = UiKit.CreateButton("JumpHomeBtn", jrt, "切主线看本章", chipFill, accent, 24, () =>
+            var jumpHomeBtn = UiKit.CreateButton("JumpHomeBtn", jrt, "切主线看本章", chipFill, accent, 26, () =>
             {
                 pd.GmUnlockToStage(curCh, curIdx);
                 close();
@@ -1325,20 +1325,20 @@ namespace PetTower.UI
             for (int g = 0; g < groups.Length; g++)
             {
                 var grp = groups[g];
-                var gLbl = UiKit.CreateText($"Grp_{g}", contentRt, grp.name, 24, groupCol, TextAnchor.MiddleLeft, true, false);
-                UiKit.SetLayoutHeight(gLbl, 38f);
+                var gLbl = UiKit.CreateText($"Grp_{g}", contentRt, grp.name, 26, groupCol, TextAnchor.MiddleLeft, true, false);
+                UiKit.SetLayoutHeight(gLbl, 40f);
 
                 for (int c = 0; c < grp.cmds.Length; c++)
                 {
                     var cmd = grp.cmds[c];
                     var row = UiKit.CreateRoundedPanel($"Cmd_{g}_{c}", contentRt, btnFill, btnStroke, 14, 2f, raycast: true);
-                    UiKit.SetLayoutHeight(row, 96f);
+                    UiKit.SetLayoutHeight(row, 110f);
                     var rrt = (RectTransform)row.transform;
 
-                    var ct = UiKit.CreateText("T", rrt, cmd.title, 26, titleCol, TextAnchor.MiddleLeft, true, false);
-                    UiKit.AnchorTopLeft((RectTransform)ct.transform, 20f, 12f, 840f, 36f);
-                    var cd = UiKit.CreateText("D", rrt, cmd.desc, 20, UiTheme.Hex(0x8A93A8), TextAnchor.MiddleLeft, false, true);
-                    UiKit.AnchorBottomLeft((RectTransform)cd.transform, 20f, 12f, 840f, 34f);
+                    var ct = UiKit.CreateText("T", rrt, cmd.title, 28, titleCol, TextAnchor.MiddleLeft, true, false);
+                    UiKit.AnchorTopLeft((RectTransform)ct.transform, 20f, 12f, 840f, 40f);
+                    var cd = UiKit.CreateText("D", rrt, cmd.desc, 26, UiTheme.Hex(0x8A93A8), TextAnchor.MiddleLeft, false, true);
+                    UiKit.AnchorBottomLeft((RectTransform)cd.transform, 20f, 12f, 840f, 42f);
 
                     var captured = cmd;
                     UiKit.AttachScrollSafeClick(row.gameObject, () =>
@@ -1354,7 +1354,7 @@ namespace PetTower.UI
 
             // 底部执行结果反馈栏
             var (resText, resWarn) = getResult();
-            var footer = UiKit.CreateText("GmResult", crt, resText, 23, resWarn ? warnCol : okCol, TextAnchor.MiddleLeft, false, true);
+            var footer = UiKit.CreateText("GmResult", crt, resText, 26, resWarn ? warnCol : okCol, TextAnchor.MiddleLeft, false, true);
             UiKit.AnchorBottomLeft((RectTransform)footer.transform, 28f, 22f, 904f, 52f);
         }
 
@@ -1368,7 +1368,7 @@ namespace PetTower.UI
             var minus = UiKit.CreateButton("Minus", brt, "−", UiTheme.Hex(0x2A314F), txtCol, 34, onMinus, cornerRadius: 12, addLabelOutline: false);
             UiKit.AnchorTopLeft((RectTransform)minus.transform, 6f, 5f, 78f, 58f);
 
-            var lbl = UiKit.CreateText("Lbl", brt, label, 25, txtCol, TextAnchor.MiddleCenter, true, false);
+            var lbl = UiKit.CreateText("Lbl", brt, label, 26, txtCol, TextAnchor.MiddleCenter, true, false);
             UiKit.Stretch((RectTransform)lbl.transform, 88, 4, 88, 4);
 
             var plus = UiKit.CreateButton("Plus", brt, "+", UiTheme.Hex(0x2A314F), txtCol, 34, onPlus, cornerRadius: 12, addLabelOutline: false);
@@ -1393,19 +1393,19 @@ namespace PetTower.UI
             UiKit.Stretch(mrt);
 
             bool busy = false;
-            var scrim = UiKit.CreateButton("Scrim", mrt, "", new Color(0.03f, 0.04f, 0.08f, 0.72f), Color.white, 24, () =>
+            var scrim = UiKit.CreateButton("Scrim", mrt, "", new Color(0.03f, 0.04f, 0.08f, 0.72f), Color.white, 26, () =>
             {
                 if (!busy && modal != null) UnityEngine.Object.Destroy(modal);
             });
             UiKit.Stretch((RectTransform)scrim.transform);
 
             var card = UiKit.CreateRoundedPanel("ConfirmCard", mrt, UiTheme.Hex(0x1A1D33), UiTheme.Hex(0xD9534F), 24, 3f, raycast: true);
-            var crt = UiKit.AnchorCenter((RectTransform)card.transform, 0f, 0f, 800f, 470f);
+            var crt = UiKit.AnchorCenter((RectTransform)card.transform, 0f, 0f, 840f, 490f);
 
             var title = UiKit.CreateText("Title", crt, GameManageClient.StandardWipeConfirmTitle, 38, UiTheme.Hex(0xFFE0B2), TextAnchor.MiddleCenter, true, false);
-            UiKit.AnchorTop((RectTransform)title.transform, 34f, 720f, 52f);
+            UiKit.AnchorTop((RectTransform)title.transform, 34f, 740f, 52f);
 
-            var body = UiKit.CreateText("Body", crt, GameManageClient.StandardWipeConfirmBody, 25, UiTheme.Hex(0xDCE4F2), TextAnchor.MiddleCenter, false, true);
+            var body = UiKit.CreateText("Body", crt, GameManageClient.StandardWipeConfirmBody, 26, UiTheme.Hex(0xDCE4F2), TextAnchor.MiddleCenter, false, true);
             UiKit.AnchorTop((RectTransform)body.transform, 108f, 710f, 190f);
 
             Button cancelBtn = null;
@@ -1480,7 +1480,7 @@ namespace PetTower.UI
 
         private static void BuildSidebar(RectTransform root, IAppRouter router, Action close, Action rebuild)
         {
-            var crt = CreateModalShell(root, "侧边栏福利", 868f, 740f, close, plaqueTopOffset: -40f);
+            var crt = CreateModalShell(root, "侧边栏福利", 936f, 790f, close, plaqueTopOffset: -40f);
             crt.gameObject.AddComponent<HostForegroundRefresher>().Bind(rebuild);
 
             var pd = PlayerData.Instance;
@@ -1493,41 +1493,41 @@ namespace PetTower.UI
             // 1. 顶部深青玉鎏金奖励展示台（图大于文：精绘侧边栏挂坠 + 灵玉图标奖励芯片）
             var heroCard = UiKit.CreateRoundedPanel("SidebarHero", crt,
                 UiTheme.Hex(0x132832, 0.96f), UiTheme.ChampagneGold, 24, 2.6f);
-            var hrt = UiKit.AnchorTop((RectTransform)heroCard.transform, 124f, 784f, 214f);
+            var hrt = UiKit.AnchorTop((RectTransform)heroCard.transform, 124f, 852f, 228f);
             var hInner = UiKit.CreateRoundedPanel("InnerRim", hrt, Color.clear,
                 new Color(UiTheme.JadeAccent.r, UiTheme.JadeAccent.g, UiTheme.JadeAccent.b, 0.34f), 19, 1.4f);
             UiKit.Stretch((RectTransform)hInner.transform, 5, 5, 5, 5);
 
             var heroAura = UiKit.CreateImage("HeroAura", hrt, new Color(1.00f, 0.84f, 0.42f, 0.34f));
             heroAura.sprite = UiSprites.SoftRadialAura();
-            UiKit.AnchorTopLeft((RectTransform)heroAura.transform, 20f, 18f, 178f, 178f);
+            UiKit.AnchorTopLeft((RectTransform)heroAura.transform, 20f, 20f, 186f, 186f);
 
             var heroIcon = UiKit.CreateSpriteImage("HeroIcon", hrt, "images/ui/icon/home_sidebar.png", preserveAspect: true);
-            UiKit.AnchorTopLeft((RectTransform)heroIcon.transform, 44f, 40f, 132f, 132f);
+            UiKit.AnchorTopLeft((RectTransform)heroIcon.transform, 42f, 42f, 142f, 142f);
 
             string badgeStr = canClaim ? "✓ 侧边栏进入 · 可领" : (claimed ? "✓ 今日奖励已领取" : "每日复访专属礼");
             Color bBg = canClaim ? UiTheme.Hex(0x165A42) : (claimed ? UiTheme.Hex(0x23444A) : UiTheme.Hex(0x4D3314));
             Color bRim = canClaim ? UiTheme.Hex(0x7AE4BC) : (claimed ? UiTheme.Hex(0x88BECA) : UiTheme.Gold);
             Color bFg = canClaim ? UiTheme.Hex(0xE8FFF6) : (claimed ? UiTheme.Hex(0xD8F0F4) : UiTheme.Hex(0xFFE9AD));
             var statusPill = UiKit.CreatePill("StatusPill", hrt, bBg, bRim, 1.8f);
-            var sprt = UiKit.AnchorTopLeft((RectTransform)statusPill.transform, 206f, 24f, 260f, 38f);
-            var spTxt = UiKit.CreateText("T", sprt, badgeStr, 22, bFg, TextAnchor.MiddleCenter, false, true);
+            var sprt = UiKit.AnchorTopLeft((RectTransform)statusPill.transform, 210f, 22f, 308f, 44f);
+            var spTxt = UiKit.CreateText("T", sprt, badgeStr, 26, bFg, TextAnchor.MiddleCenter, false, true);
             UiKit.Stretch((RectTransform)spTxt.transform, 10, 2, 10, 2);
 
-            var hTitle = UiKit.CreateText("HeroTitle", hrt, $"每日从{host}侧边栏进入即领", 28, UiTheme.Hex(0xFFFBF0), TextAnchor.MiddleLeft, false, true);
-            UiKit.AnchorTopLeft((RectTransform)hTitle.transform, 206f, 74f, 540f, 40f);
+            var hTitle = UiKit.CreateText("HeroTitle", hrt, $"每日从{host}侧边栏进入即领", 30, UiTheme.Hex(0xFFFBF0), TextAnchor.MiddleLeft, false, true);
+            UiKit.AnchorTopLeft((RectTransform)hTitle.transform, 210f, 78f, 590f, 44f);
 
             // 视觉图标奖励芯片（灵玉图 + 数量，绝不纯文字写奖励）
             var rewChip = UiKit.CreatePill("LingyuRewardChip", hrt, UiTheme.Hex(0x0B1A22, 0.96f), UiTheme.Gold, 2.2f);
-            var rcrt = UiKit.AnchorBottomLeft((RectTransform)rewChip.transform, 206f, 24f, 224f, 62f);
+            var rcrt = UiKit.AnchorBottomLeft((RectTransform)rewChip.transform, 210f, 24f, 240f, 66f);
             var rcIc = UiKit.CreateSpriteImage("Ic", rcrt, "images/ui/icon/currency_lingyu.png", preserveAspect: true);
-            UiKit.AnchorTopLeft((RectTransform)rcIc.transform, 18f, 9f, 44f, 44f);
-            var rcVal = UiKit.CreateText("Val", rcrt, $"×{reward}", 32, UiTheme.Hex(0xFFE898), TextAnchor.MiddleLeft, false, true);
-            UiKit.AnchorTopLeft((RectTransform)rcVal.transform, 72f, 6f, 136f, 50f);
+            UiKit.AnchorTopLeft((RectTransform)rcIc.transform, 18f, 9f, 48f, 48f);
+            var rcVal = UiKit.CreateText("Val", rcrt, $"×{reward}", 34, UiTheme.Hex(0xFFE898), TextAnchor.MiddleLeft, false, true);
+            UiKit.AnchorTopLeft((RectTransform)rcVal.transform, 76f, 6f, 146f, 54f);
 
             // 2. 中部三步极简引导图卡（无大段说明文，一眼 1 秒读完）
             var stepBoard = UiKit.CreateRoundedPanel("StepBoard", crt, UiTheme.Hex(0xF7F1E3), UiTheme.PanelBorderSoft, 22, 2.2f);
-            var sbrt = UiKit.AnchorTop((RectTransform)stepBoard.transform, 356f, 784f, 204f);
+            var sbrt = UiKit.AnchorTop((RectTransform)stepBoard.transform, 370f, 852f, 220f);
 
             var steps = new (string num, string title, string sub, bool done)[]
             {
@@ -1535,9 +1535,9 @@ namespace PetTower.UI
                 ("2", "点击游戏卡片", "灵宠消消塔", fromSidebar || claimed),
                 ("3", "返回立领", "每日刷新", claimed),
             };
-            const float tileW = 228f;
+            const float tileW = 248f;
             const float tileGap = 24f;
-            float startX = (784f - (3 * tileW + 2 * tileGap)) * 0.5f;
+            float startX = (852f - (3 * tileW + 2 * tileGap)) * 0.5f;
             for (int i = 0; i < steps.Length; i++)
             {
                 var st = steps[i];
@@ -1545,26 +1545,26 @@ namespace PetTower.UI
                 var tile = UiKit.CreateRoundedPanel($"Step_{i + 1}", sbrt,
                     st.done ? UiTheme.Hex(0xE6F4EC) : UiTheme.Hex(0xFFFDF7),
                     st.done ? UiTheme.Hex(0x48A886) : UiTheme.PanelBorderSoft, 18, 2.0f);
-                var trt = UiKit.AnchorTopLeft((RectTransform)tile.transform, tx, 20f, tileW, 164f);
+                var trt = UiKit.AnchorTopLeft((RectTransform)tile.transform, tx, 20f, tileW, 180f);
 
                 var numDot = UiKit.CreateImage("NumDot", trt, Color.white);
                 numDot.sprite = UiSprites.Circle(
                     st.done ? UiTheme.Hex(0x1E7D5A) : (i == 2 ? UiTheme.Hex(0xC28624) : UiTheme.Hex(0x1B4C58)),
                     UiTheme.ChampagneGold, 2.0f, 48);
-                var ndrt = UiKit.AnchorTop((RectTransform)numDot.transform, 14f, 44f, 44f);
-                var ndTxt = UiKit.CreateText("N", ndrt, st.done ? "✓" : st.num, 24, Color.white, TextAnchor.MiddleCenter, false, true);
+                var ndrt = UiKit.AnchorTop((RectTransform)numDot.transform, 14f, 48f, 48f);
+                var ndTxt = UiKit.CreateText("N", ndrt, st.done ? "✓" : st.num, 26, Color.white, TextAnchor.MiddleCenter, false, true);
                 UiKit.Stretch((RectTransform)ndTxt.transform);
 
-                var stTitle = UiKit.CreateText("T", trt, st.title, 25, UiTheme.TextMain, TextAnchor.MiddleCenter, false, true);
-                UiKit.AnchorTop((RectTransform)stTitle.transform, 68f, tileW - 16f, 36f);
+                var stTitle = UiKit.CreateText("T", trt, st.title, 28, UiTheme.TextMain, TextAnchor.MiddleCenter, false, true);
+                UiKit.AnchorTop((RectTransform)stTitle.transform, 72f, tileW - 14f, 40f);
 
-                var stSub = UiKit.CreateText("S", trt, st.sub, 22, st.done ? UiTheme.TextPositive : UiTheme.TextSub, TextAnchor.MiddleCenter, false, true);
-                UiKit.AnchorBottom((RectTransform)stSub.transform, 18f, tileW - 16f, 34f);
+                var stSub = UiKit.CreateText("S", trt, st.sub, 26, st.done ? UiTheme.TextPositive : UiTheme.TextSub, TextAnchor.MiddleCenter, false, true);
+                UiKit.AnchorBottom((RectTransform)stSub.transform, 18f, tileW - 14f, 38f);
 
                 if (i < 2)
                 {
-                    var arrow = UiKit.CreateText($"Arr_{i}", sbrt, "›", 34, UiTheme.Hex(0xB28B4E), TextAnchor.MiddleCenter, false, true);
-                    UiKit.AnchorTopLeft((RectTransform)arrow.transform, tx + tileW + 2f, 80f, tileGap - 4f, 42f);
+                    var arrow = UiKit.CreateText($"Arr_{i}", sbrt, "›", 36, UiTheme.Hex(0xB28B4E), TextAnchor.MiddleCenter, false, true);
+                    UiKit.AnchorTopLeft((RectTransform)arrow.transform, tx + tileW + 2f, 88f, tileGap - 4f, 44f);
                 }
             }
 
@@ -1611,7 +1611,7 @@ namespace PetTower.UI
 
         private static void BuildDesktopShortcut(RectTransform root, IAppRouter router, Action close, Action rebuild)
         {
-            var crt = CreateModalShell(root, "添加到桌面", 868f, 608f, close, plaqueTopOffset: -40f);
+            var crt = CreateModalShell(root, "添加到桌面", 936f, 660f, close, plaqueTopOffset: -40f);
             crt.gameObject.AddComponent<HostForegroundRefresher>().Bind(rebuild);
 
             var pd = PlayerData.Instance;
@@ -1623,43 +1623,43 @@ namespace PetTower.UI
             // 1. 顶部深青玉展台（图大于文：手机桌面精绘图标 + 首次添加灵玉奖励芯片 + 快捷亮点）
             var heroCard = UiKit.CreateRoundedPanel("DesktopHero", crt,
                 UiTheme.Hex(0x132832, 0.96f), UiTheme.ChampagneGold, 24, 2.6f);
-            var hrt = UiKit.AnchorTop((RectTransform)heroCard.transform, 126f, 784f, 228f);
+            var hrt = UiKit.AnchorTop((RectTransform)heroCard.transform, 126f, 852f, 244f);
             var hInner = UiKit.CreateRoundedPanel("InnerRim", hrt, Color.clear,
                 new Color(UiTheme.JadeAccent.r, UiTheme.JadeAccent.g, UiTheme.JadeAccent.b, 0.34f), 19, 1.4f);
             UiKit.Stretch((RectTransform)hInner.transform, 5, 5, 5, 5);
 
             var heroAura = UiKit.CreateImage("HeroAura", hrt, new Color(0.42f, 0.94f, 0.78f, 0.32f));
             heroAura.sprite = UiSprites.SoftRadialAura();
-            UiKit.AnchorTopLeft((RectTransform)heroAura.transform, 20f, 22f, 180f, 180f);
+            UiKit.AnchorTopLeft((RectTransform)heroAura.transform, 20f, 24f, 188f, 188f);
 
             var heroIcon = UiKit.CreateSpriteImage("HeroIcon", hrt, "images/ui/icon/home_desktop.png", preserveAspect: true);
-            UiKit.AnchorTopLeft((RectTransform)heroIcon.transform, 42f, 44f, 136f, 136f);
+            UiKit.AnchorTopLeft((RectTransform)heroIcon.transform, 42f, 46f, 144f, 144f);
 
             var tagPill = UiKit.CreatePill("DesktopStatusPill", hrt,
                 added ? UiTheme.Hex(0x165A42) : UiTheme.Hex(0x1E4652),
                 added ? UiTheme.Hex(0x7AE4BC) : UiTheme.ChampagneGold, 1.8f);
-            var tprt = UiKit.AnchorTopLeft((RectTransform)tagPill.transform, 206f, 24f, 214f, 38f);
-            var tpTxt = UiKit.CreateText("T", tprt, added ? "✓ 已固定桌面" : "首次添加有礼", 22,
+            var tprt = UiKit.AnchorTopLeft((RectTransform)tagPill.transform, 210f, 24f, 252f, 44f);
+            var tpTxt = UiKit.CreateText("T", tprt, added ? "✓ 已固定桌面" : "首次添加有礼", 26,
                 added ? UiTheme.Hex(0xE8FFF6) : UiTheme.Hex(0xFFE9AD), TextAnchor.MiddleCenter, false, true);
             UiKit.Stretch((RectTransform)tpTxt.transform, 8, 2, 8, 2);
 
-            var hTitle = UiKit.CreateText("HeroTitle", hrt, "灵宠消消塔 · 桌面直达", 30, UiTheme.Hex(0xFFFBF0), TextAnchor.MiddleLeft, false, true);
-            UiKit.AnchorTopLeft((RectTransform)hTitle.transform, 206f, 74f, 540f, 42f);
+            var hTitle = UiKit.CreateText("HeroTitle", hrt, "灵宠消消塔 · 桌面直达", 32, UiTheme.Hex(0xFFFBF0), TextAnchor.MiddleLeft, false, true);
+            UiKit.AnchorTopLeft((RectTransform)hTitle.transform, 210f, 80f, 590f, 44f);
 
             // 首次添加灵玉奖励图标芯片 + 桌面直达亮点
             var rewardChip = UiKit.CreatePill("DesktopRewardChip", hrt,
                 UiTheme.Hex(0x0D1E27, 0.94f), claimed ? UiTheme.Hex(0x6C8894, 0.65f) : UiTheme.ChampagneGold, 1.8f);
-            var rrt = UiKit.AnchorBottomLeft((RectTransform)rewardChip.transform, 206f, 26f, 236f, 56f);
+            var rrt = UiKit.AnchorBottomLeft((RectTransform)rewardChip.transform, 210f, 24f, 276f, 62f);
             var rIc = UiKit.CreateSpriteImage("LingyuIcon", rrt, "images/ui/icon/currency_lingyu.png", preserveAspect: true);
-            UiKit.AnchorTopLeft((RectTransform)rIc.transform, 14f, 10f, 36f, 36f);
+            UiKit.AnchorTopLeft((RectTransform)rIc.transform, 14f, 11f, 40f, 40f);
             var rTxt = UiKit.CreateText("LingyuAmt", rrt,
                 claimed ? "首次灵玉已领" : $"×{PlayerData.DesktopShortcutLingyuReward} 灵玉",
-                23, claimed ? UiTheme.Hex(0xA4BEC8) : UiTheme.Hex(0xFFE9AD), TextAnchor.MiddleLeft, false, true);
-            UiKit.AnchorTopLeft((RectTransform)rTxt.transform, 58f, 7f, 166f, 42f);
+                26, claimed ? UiTheme.Hex(0xA4BEC8) : UiTheme.Hex(0xFFE9AD), TextAnchor.MiddleLeft, false, true);
+            UiKit.AnchorTopLeft((RectTransform)rTxt.transform, 62f, 8f, 202f, 46f);
 
             var p2 = UiKit.CreatePill("Perk_Direct", hrt, UiTheme.Hex(0x0D1E27, 0.94f), UiTheme.Hex(0x69C8A8, 0.72f), 1.6f);
-            var p2rt = UiKit.AnchorBottomLeft((RectTransform)p2.transform, 456f, 26f, 236f, 56f);
-            var p2t = UiKit.CreateText("T", p2rt, "桌面一键秒进", 23, UiTheme.Hex(0xD8FFF0), TextAnchor.MiddleCenter, false, true);
+            var p2rt = UiKit.AnchorBottomLeft((RectTransform)p2.transform, 502f, 24f, 266f, 62f);
+            var p2t = UiKit.CreateText("T", p2rt, "桌面一键秒进", 26, UiTheme.Hex(0xD8FFF0), TextAnchor.MiddleCenter, false, true);
             UiKit.Stretch((RectTransform)p2t.transform, 8, 2, 8, 2);
 
             // 2. 简洁状态提示条
@@ -1668,9 +1668,9 @@ namespace PetTower.UI
                 : (available
                     ? "点击下方按钮，将图标固定到手机桌面"
                     : $"当前为预览环境，{host}客户端真机可一键添加");
-            var hintTxt = UiKit.CreateText("DesktopHint", crt, hintStr, 24,
+            var hintTxt = UiKit.CreateText("DesktopHint", crt, hintStr, 26,
                 added ? UiTheme.TextPositive : UiTheme.TextSub, TextAnchor.MiddleCenter, false, true);
-            UiKit.AnchorTop((RectTransform)hintTxt.transform, 380f, 760f, 44f);
+            UiKit.AnchorTop((RectTransform)hintTxt.transform, 396f, 840f, 48f);
 
             // 3. 底部主 CTA
             if (added && claimed)
@@ -1749,7 +1749,6 @@ namespace PetTower.UI
             int earnedCoins = 0;
             int totalExp = 0;
             int earnedExp = 0;
-            bool bossCleared = false;
             StageDef bossStage = null;
             StageDef nextTargetStage = null;
 
@@ -1771,7 +1770,6 @@ namespace PetTower.UI
                 if (st.IsBoss || i == totalStages - 1)
                 {
                     bossStage = st;
-                    if (stCleared) bossCleared = true;
                 }
 
                 int stLingyu = st.IsBoss
@@ -1800,8 +1798,8 @@ namespace PetTower.UI
             var crt = CreateModalShell(
                 root,
                 $"第{chapter}章 · 通关宝箱",
-                920f,
-                1210f,
+                968f,
+                1310f,
                 close,
                 bg: UiTheme.PanelBg,
                 border: UiTheme.ChampagneGold,
@@ -1819,24 +1817,24 @@ namespace PetTower.UI
                 allCleared ? UiTheme.JadeAccent : UiTheme.ChampagneGold,
                 24,
                 2.8f);
-            var brt = UiKit.AnchorTop((RectTransform)banner.transform, 114f, 848f, 198f);
+            var brt = UiKit.AnchorTop((RectTransform)banner.transform, 114f, 896f, 218f);
             UiKit.AddShadow(banner, new Color(0.03f, 0.08f, 0.11f, 0.36f), 0f, -5f);
 
             // 左侧鎏金宝箱光环 + 宝箱插画
             var chestHalo = UiKit.CreateImage("BannerChestHalo", brt,
                 allCleared ? new Color(0.32f, 0.88f, 0.70f, 0.45f) : new Color(0.96f, 0.80f, 0.42f, 0.56f));
             chestHalo.sprite = UiSprites.SoftGoldHalo();
-            UiKit.AnchorTopLeft((RectTransform)chestHalo.transform, 8f, 10f, 178f, 178f);
+            UiKit.AnchorTopLeft((RectTransform)chestHalo.transform, 8f, 16f, 186f, 186f);
 
             var chestIllu = UiKit.CreateSpriteImage("BannerChestArt", brt, "subpackages/pkg-scene/images/ui/icon/quest_chest.png", preserveAspect: true);
-            UiKit.AnchorTopLeft((RectTransform)chestIllu.transform, 24f, 26f, 144f, 144f);
+            UiKit.AnchorTopLeft((RectTransform)chestIllu.transform, 24f, 32f, 152f, 152f);
 
             // 右侧章名 + 状态印章 + 星级说明 + 进度条 + 8 关里程碑珠串
             string bannerTitle = !string.IsNullOrEmpty(chapterName) && chapterName.StartsWith("第", StringComparison.Ordinal)
                 ? chapterName
                 : $"第{chapter}章 · {chapterName}";
-            var chTitle = UiKit.CreateText("ChTitle", brt, bannerTitle, 32, UiTheme.PlaqueGoldText, TextAnchor.MiddleLeft, false, true);
-            UiKit.AnchorTopLeft((RectTransform)chTitle.transform, 190f, 18f, 420f, 40f);
+            var chTitle = UiKit.CreateText("ChTitle", brt, bannerTitle, 33, UiTheme.PlaqueGoldText, TextAnchor.MiddleLeft, false, true);
+            UiKit.AnchorTopLeft((RectTransform)chTitle.transform, 194f, 18f, 430f, 44f);
 
             var stPill = UiKit.CreatePill(
                 "StatusPill",
@@ -1846,22 +1844,22 @@ namespace PetTower.UI
                 canClaimPet ? UiTheme.Gold
                     : (fullyDone ? UiTheme.Hex(0x96F2D6) : UiTheme.ChampagneGold),
                 2.0f);
-            var sprt = UiKit.AnchorTopRight((RectTransform)stPill.transform, 22f, 18f, 206f, 40f);
+            var sprt = UiKit.AnchorTopRight((RectTransform)stPill.transform, 20f, 16f, 244f, 46f);
             var stTxt = UiKit.CreateText("ST", sprt,
                 canClaimPet ? "可领取首领" : (fullyDone ? "✓ 已全部获得" : $"通关 {cleared}/{totalStages} 关"),
-                21,
+                26,
                 canClaimPet || fullyDone ? UiTheme.Hex(0xFFFDF6) : UiTheme.PlaqueGoldText,
                 TextAnchor.MiddleCenter, false, true);
             UiKit.Stretch((RectTransform)stTxt.transform, 6, 0, 6, 0);
 
             var subLine = UiKit.CreateText("SubLine", brt,
-                $"通关本章关卡逐步解锁宝箱珍宝  ·  累计星级 {earnedStars}/{maxStars} ★",
-                21, UiTheme.Hex(0xC6DDD8), TextAnchor.MiddleLeft, false, true);
-            UiKit.AnchorTopLeft((RectTransform)subLine.transform, 190f, 64f, 636f, 30f);
+                $"通关关卡解锁珍宝 · 累计星级 {earnedStars}/{maxStars} ★",
+                26, UiTheme.Hex(0xC6DDD8), TextAnchor.MiddleLeft, false, true);
+            UiKit.AnchorTopLeft((RectTransform)subLine.transform, 194f, 68f, 682f, 36f);
 
-            const float progW = 630f;
+            const float progW = 674f;
             var track = UiKit.CreatePill("ChestProgTrack", brt, UiTheme.Hex(0x071318, 0.96f), UiTheme.Hex(0x3D6A68, 0.78f), 1.4f);
-            var trt = UiKit.AnchorTopLeft((RectTransform)track.transform, 190f, 102f, progW, 18f);
+            var trt = UiKit.AnchorTopLeft((RectTransform)track.transform, 194f, 112f, progW, 18f);
             if (ratio > 0.005f)
             {
                 float fw = Mathf.Max(18f, progW * ratio);
@@ -1876,11 +1874,11 @@ namespace PetTower.UI
             // 8 关里程碑进度珠串（一目了然看到哪一关已通关、哪一关是下一目标、第 8 关为首领大奖）
             if (totalStages > 0)
             {
-                const float trackStartX = 196f;
-                const float trackSpan = 616f;
+                const float trackStartX = 204f;
+                const float trackSpan = 648f;
                 float stepX = totalStages > 1 ? trackSpan / (totalStages - 1) : 0f;
                 var line = UiKit.CreateImage("BeadLine", brt, UiTheme.Hex(0x31545B, 0.85f));
-                UiKit.AnchorTopLeft((RectTransform)line.transform, trackStartX + 16f, 154f, trackSpan - 16f, 4f);
+                UiKit.AnchorTopLeft((RectTransform)line.transform, trackStartX + 16f, 170f, trackSpan - 16f, 4f);
 
                 for (int i = 0; i < totalStages; i++)
                 {
@@ -1888,9 +1886,9 @@ namespace PetTower.UI
                     bool stCleared = pd.StarsOf(st.Id) > 0;
                     bool isNext = nextTargetStage != null && nextTargetStage.Id == st.Id;
                     bool isBoss = st.IsBoss || i == totalStages - 1;
-                    float sz = isBoss ? 40f : 34f;
+                    float sz = isBoss ? 48f : 42f;
                     float bx = trackStartX + i * stepX - sz * 0.5f + 12f;
-                    float by = 156f - sz * 0.5f;
+                    float by = 172f - sz * 0.5f;
 
                     Color bFill = stCleared ? UiTheme.Hex(0x24856B)
                         : (isNext ? UiTheme.Hex(0xD8A23D)
@@ -1906,20 +1904,20 @@ namespace PetTower.UI
                     bead.sprite = UiSprites.Circle(bFill, bRim, isBoss || isNext ? 2.6f : 1.8f, 48);
                     var beadRt = UiKit.AnchorTopLeft((RectTransform)bead.transform, bx, by, sz, sz);
                     string bLbl = stCleared ? "✓" : (isBoss ? "首" : (i + 1).ToString());
-                    var bt = UiKit.CreateText("L", beadRt, bLbl, isBoss ? 19 : 18, bTxtCol, TextAnchor.MiddleCenter, false, true);
+                    var bt = UiKit.CreateText("L", beadRt, bLbl, 26, bTxtCol, TextAnchor.MiddleCenter, false, true);
                     UiKit.Stretch((RectTransform)bt.transform);
                 }
             }
 
             // ── 2. 宝箱镇箱大奖：本章首领灵宠（全身无裁切立绘 + 已获得印章 + 可选灵宠图鉴入口） ──
-            var grandHead = UiKit.CreateText("GrandHead", crt, "◆ 宝箱镇箱大奖 · 本章首领灵宠", 25, UiTheme.TextTitle, TextAnchor.MiddleLeft, false, true);
-            UiKit.AnchorTopLeft((RectTransform)grandHead.transform, 40f, 326f, 480f, 34f);
+            var grandHead = UiKit.CreateText("GrandHead", crt, "◆ 宝箱镇箱大奖 · 本章首领灵宠", 27, UiTheme.TextTitle, TextAnchor.MiddleLeft, false, true);
+            UiKit.AnchorTopLeft((RectTransform)grandHead.transform, 38f, 344f, 500f, 38f);
 
             string bossTargetNote = bossStage != null
                 ? $"通关第 {chapter}-{bossStage.Index} 关首领收服"
                 : $"通关第 {chapter} 章首领收服";
-            var grandNote = UiKit.CreateText("GrandNote", crt, bossTargetNote, 21, UiTheme.TextSub, TextAnchor.MiddleRight, false, true);
-            UiKit.AnchorTopRight((RectTransform)grandNote.transform, 40f, 328f, 340f, 30f);
+            var grandNote = UiKit.CreateText("GrandNote", crt, bossTargetNote, 26, UiTheme.TextSub, TextAnchor.MiddleRight, false, true);
+            UiKit.AnchorTopRight((RectTransform)grandNote.transform, 38f, 346f, 380f, 36f);
 
             if (pet != null)
             {
@@ -1931,15 +1929,15 @@ namespace PetTower.UI
                     petOwned ? UiTheme.Success : Color.Lerp(rarCol, UiTheme.ChampagneGold, 0.35f),
                     22,
                     3.0f);
-                var gcrt = UiKit.AnchorTop((RectTransform)grandCard.transform, 366f, 848f, 286f);
+                var gcrt = UiKit.AnchorTop((RectTransform)grandCard.transform, 388f, 896f, 320f);
                 UiKit.AddShadow(grandCard, new Color(0.10f, 0.08f, 0.04f, 0.16f), 0f, -4f);
 
-                // 左侧品质阶层宝石光韵展台（246×246，无圆框体积漫射光 + 接地影 + 无裁切全身立绘，与图鉴/十连统一视觉语言）
+                // 左侧品质阶层宝石光韵展台（272×272）
                 Color stageJewelBg = pet.Rarity >= 4 ? UiTheme.Hex(0x301706)
                     : (pet.Rarity == 3 ? UiTheme.Hex(0x230D3D)
                     : (pet.Rarity == 2 ? UiTheme.Hex(0x0B2145) : UiTheme.Hex(0x0D2C22)));
                 var stageBox = UiKit.CreateRoundedPanel("PetStageBox", gcrt, stageJewelBg, Color.Lerp(rarCol, UiTheme.ChampagneGold, 0.40f), 20, 2.5f);
-                var sbrt = UiKit.AnchorTopLeft((RectTransform)stageBox.transform, 20f, 20f, 246f, 246f);
+                var sbrt = UiKit.AnchorTopLeft((RectTransform)stageBox.transform, 20f, 24f, 272f, 272f);
 
                 var stageAura = UiKit.CreateImage("PetStageAura", sbrt, new Color(rarCol.r, rarCol.g, rarCol.b, 0.56f));
                 stageAura.sprite = UiSprites.SoftRadialAura();
@@ -1947,7 +1945,7 @@ namespace PetTower.UI
 
                 var stageShadow = UiKit.CreateImage("PetStageShadow", sbrt, new Color(0.03f, 0.02f, 0.05f, 0.52f));
                 stageShadow.sprite = UiSprites.GroundShadowOval();
-                UiKit.AnchorBottom((RectTransform)stageShadow.transform, 14f, 152f, 24f);
+                UiKit.AnchorBottom((RectTransform)stageShadow.transform, 14f, 160f, 26f);
 
                 var fullBody = UiKit.CreateSpriteImage(
                     "PetFullBody",
@@ -1956,18 +1954,18 @@ namespace PetTower.UI
                     preserveAspect: true);
                 UiKit.Stretch((RectTransform)fullBody.transform, 10, 12, 10, 10);
 
-                var rb = UiKit.CreateRarityBadge(sbrt, pet.Rarity, 52f);
+                var rb = UiKit.CreateRarityBadge(sbrt, pet.Rarity, 58f);
                 UiKit.AnchorTopLeft(rb, 8f, 8f, rb.sizeDelta.x, rb.sizeDelta.y);
 
                 var elOrb = UiKit.CreateSpriteImage("ElOrb", sbrt, AssetLoader.OrbImagePath(pet.Element), preserveAspect: true);
-                UiKit.AnchorTopRight((RectTransform)elOrb.transform, 10f, 10f, 42f, 42f);
+                UiKit.AnchorTopRight((RectTransform)elOrb.transform, 10f, 10f, 48f, 48f);
 
                 // 右侧灵宠信息 + 专属技能 + 已获得/未获得明确状态 + 可选图鉴查看按钮
                 var petNameTxt = UiKit.CreateText("PetName", gcrt, pet.Name, 36, UiTheme.TextMain, TextAnchor.MiddleLeft, false, true);
-                UiKit.AnchorTopLeft((RectTransform)petNameTxt.transform, 286f, 22f, 240f, 44f);
+                UiKit.AnchorTopLeft((RectTransform)petNameTxt.transform, 310f, 20f, 230f, 46f);
 
-                var roleBadge = UiKit.CreateRoleBadge(gcrt, pet.Role, height: 34f, fontSize: 19);
-                UiKit.AnchorTopLeft(roleBadge, 286f + Mathf.Min(210f, (pet.Name?.Length ?? 3) * 38f + 12f), 27f, roleBadge.sizeDelta.x, roleBadge.sizeDelta.y);
+                var roleBadge = UiKit.CreateRoleBadge(gcrt, pet.Role, height: 38f, fontSize: 26);
+                UiKit.AnchorTopLeft(roleBadge, 310f + Mathf.Min(196f, (pet.Name?.Length ?? 3) * 38f + 10f), 24f, roleBadge.sizeDelta.x, roleBadge.sizeDelta.y);
 
                 // 右上角高辨识度获得状态徽章
                 var petStatusPill = UiKit.CreatePill(
@@ -1978,10 +1976,10 @@ namespace PetTower.UI
                     canClaimPet ? UiTheme.Gold
                         : (petOwned ? UiTheme.Hex(0x8FEBC8) : UiTheme.Gold),
                     2.2f);
-                var psrt = UiKit.AnchorTopRight((RectTransform)petStatusPill.transform, 20f, 22f, 152f, 42f);
+                var psrt = UiKit.AnchorTopRight((RectTransform)petStatusPill.transform, 18f, 20f, 178f, 46f);
                 var psTxt = UiKit.CreateText("PST", psrt,
                     canClaimPet ? "待领取" : (petOwned ? "✓ 已获得" : "首领通关送"),
-                    21,
+                    26,
                     canClaimPet || petOwned ? UiTheme.Hex(0xFFFDF6) : UiTheme.Hex(0x7B4C08),
                     TextAnchor.MiddleCenter, false, true);
                 UiKit.Stretch((RectTransform)psTxt.transform, 6, 0, 6, 0);
@@ -1989,32 +1987,32 @@ namespace PetTower.UI
                 // 专属技能简介（来自真实 BalanceDatabase）
                 var skill = db.GetSkill(pet.SkillId);
                 string skillHead = skill != null ? $"专属绝技 · {skill.Name}" : $"属性 · {BalanceDatabase.ElementName(pet.Element)}系灵宠";
-                var skTitle = UiKit.CreateText("SkillHead", gcrt, skillHead, 24, UiTheme.TextTitle, TextAnchor.MiddleLeft, false, true);
-                UiKit.AnchorTopLeft((RectTransform)skTitle.transform, 286f, 78f, 540f, 32f);
+                var skTitle = UiKit.CreateText("SkillHead", gcrt, skillHead, 27, UiTheme.TextTitle, TextAnchor.MiddleLeft, false, true);
+                UiKit.AnchorTopLeft((RectTransform)skTitle.transform, 310f, 76f, 566f, 38f);
 
                 string skillDesc = skill != null && !string.IsNullOrEmpty(skill.Desc)
                     ? skill.Desc
                     : "随队出战可提供强力五行压制与羁绊加成。";
-                if (skillDesc.Length > 48) skillDesc = skillDesc.Substring(0, 47) + "…";
-                var skDesc = UiKit.CreateText("SkillDesc", gcrt, skillDesc, 21, UiTheme.TextSub, TextAnchor.UpperLeft, false, true);
-                UiKit.AnchorTopLeft((RectTransform)skDesc.transform, 286f, 114f, 540f, 60f);
+                if (skillDesc.Length > 38) skillDesc = skillDesc.Substring(0, 37) + "…";
+                var skDesc = UiKit.CreateText("SkillDesc", gcrt, skillDesc, 26, UiTheme.TextSub, TextAnchor.UpperLeft, false, true);
+                UiKit.AnchorTopLeft((RectTransform)skDesc.transform, 310f, 118f, 566f, 70f);
 
                 // 获取状态说明行
                 string obtainHint = canClaimPet
-                    ? "已全通本章，点击下方按钮立即收服本章首领！"
+                    ? "已全通本章，点下方按钮立即收服首领！"
                     : (petOwned
-                        ? (bossCleared ? "✓ 已收入图鉴，再次通关可得灵宠养成资源" : "✓ 图鉴已收录！通关本章首领可获养成资源")
-                        : $"击败第 {chapter}-{bossStage?.Index ?? totalStages} 关首领「{bossStage?.Name ?? "章节首领"}」直接收服");
-                var hintTxt = UiKit.CreateText("ObtainHint", gcrt, obtainHint, 21,
+                        ? "✓ 已收入图鉴，再通首领可获养成资源"
+                        : $"击败第 {chapter}-{bossStage?.Index ?? totalStages} 关首领直接收服");
+                var hintTxt = UiKit.CreateText("ObtainHint", gcrt, obtainHint, 26,
                     petOwned ? UiTheme.TextPositive : UiTheme.Hex(0x8D5A14), TextAnchor.MiddleLeft, false, true);
-                UiKit.AnchorTopLeft((RectTransform)hintTxt.transform, 286f, 172f, 540f, 32f);
+                UiKit.AnchorTopLeft((RectTransform)hintTxt.transform, 310f, 194f, 566f, 38f);
 
-                // 底部左侧属性胶囊 + 右侧「查看灵宠图鉴 ›」可选副按钮（高 58px 达标触控热区，绝不强跳）
+                // 底部左侧属性胶囊 + 右侧「查看灵宠图鉴 ›」可选副按钮（高 62px 达标触控热区，绝不强跳）
                 var elPill = UiKit.CreatePill("ElPill", gcrt, UiTheme.Hex(0xEFE8D6), UiTheme.PanelBorder, 1.6f);
-                var eprt = UiKit.AnchorBottomLeft((RectTransform)elPill.transform, 286f, 20f, 224f, 48f);
+                var eprt = UiKit.AnchorBottomLeft((RectTransform)elPill.transform, 310f, 20f, 266f, 52f);
                 var epTxt = UiKit.CreateText("ET", eprt,
                     $"{UiTheme.RarityCode(pet.Rarity)} · {BalanceDatabase.ElementName(pet.Element)}系灵宠",
-                    21, UiTheme.TextMain, TextAnchor.MiddleCenter, false, true);
+                    26, UiTheme.TextMain, TextAnchor.MiddleCenter, false, true);
                 UiKit.Stretch((RectTransform)epTxt.transform, 6, 0, 6, 0);
 
                 string capturedPetId = pet.Id;
@@ -2024,24 +2022,24 @@ namespace PetTower.UI
                     gcrt,
                     "查看灵宠图鉴 ›",
                     null,
-                    236f,
-                    58f,
+                    268f,
+                    62f,
                     "cream",
                     () =>
                     {
                         close();
                         router?.OpenPetDetail(capturedPetId, () => router.OpenHome(chapter), preview: previewOnly);
                     },
-                    fontSize: 22);
-                UiKit.AnchorBottomRight((RectTransform)detailBtn.transform, 20f, 15f, 236f, 58f);
+                    fontSize: 26);
+                UiKit.AnchorBottomRight((RectTransform)detailBtn.transform, 18f, 16f, 268f, 62f);
             }
 
             // ── 3. 宝箱内置资源清单（全章真实数值累计 + 逐项已获得/已领进度标识） ──
-            var resHead = UiKit.CreateText("ResHead", crt, "◆ 宝箱内置资源清单（全章累计可得）", 25, UiTheme.TextTitle, TextAnchor.MiddleLeft, false, true);
-            UiKit.AnchorTopLeft((RectTransform)resHead.transform, 40f, 672f, 520f, 34f);
+            var resHead = UiKit.CreateText("ResHead", crt, "◆ 宝箱内置资源清单（全章累计可得）", 27, UiTheme.TextTitle, TextAnchor.MiddleLeft, false, true);
+            UiKit.AnchorTopLeft((RectTransform)resHead.transform, 38f, 722f, 530f, 38f);
 
-            var resNote = UiKit.CreateText("ResNote", crt, "按各关三星通关累计统计", 20, UiTheme.TextSub, TextAnchor.MiddleRight, false, true);
-            UiKit.AnchorTopRight((RectTransform)resNote.transform, 40f, 674f, 300f, 30f);
+            var resNote = UiKit.CreateText("ResNote", crt, "按三星通关累计统计", 26, UiTheme.TextSub, TextAnchor.MiddleRight, false, true);
+            UiKit.AnchorTopRight((RectTransform)resNote.transform, 38f, 724f, 330f, 36f);
 
             var resourceTiles = new (string name, string icon, string amountStr, string statusStr, bool fullDone, bool partialDone)[]
             {
@@ -2071,10 +2069,10 @@ namespace PetTower.UI
                 ),
             };
 
-            const float tileW = 268f;
-            const float tileH = 266f;
-            const float tileGap = 22f;
-            float tileStartX = (920f - (3 * tileW + 2 * tileGap)) * 0.5f;
+            const float tileW = 282f;
+            const float tileH = 290f;
+            const float tileGap = 24f;
+            float tileStartX = (968f - (3 * tileW + 2 * tileGap)) * 0.5f;
 
             for (int i = 0; i < resourceTiles.Length; i++)
             {
@@ -2087,7 +2085,7 @@ namespace PetTower.UI
                     t.fullDone ? UiTheme.Hex(0x3CA684) : UiTheme.PanelBorder,
                     20,
                     2.6f);
-                var tileRt = UiKit.AnchorTopLeft((RectTransform)tile.transform, tx, 714f, tileW, tileH);
+                var tileRt = UiKit.AnchorTopLeft((RectTransform)tile.transform, tx, 768f, tileW, tileH);
                 UiKit.AddShadow(tile, new Color(0.10f, 0.08f, 0.04f, 0.14f), 0f, -4f);
 
                 // 顶部居中图标圆盘
@@ -2096,7 +2094,7 @@ namespace PetTower.UI
                     t.fullDone ? UiTheme.Hex(0xD4ECE0) : UiTheme.Hex(0xF3EAD6),
                     t.fullDone ? UiTheme.Hex(0x3CA684) : UiTheme.ChampagneGold,
                     2.4f, 108);
-                var mRt = UiKit.AnchorTop((RectTransform)medBg.transform, 18f, 98f, 98f);
+                var mRt = UiKit.AnchorTop((RectTransform)medBg.transform, 18f, 104f, 104f);
 
                 var ic = UiKit.CreateSpriteImage("Icon", mRt, t.icon, preserveAspect: true);
                 UiKit.Stretch((RectTransform)ic.transform, 14, 14, 14, 14);
@@ -2106,18 +2104,18 @@ namespace PetTower.UI
                 {
                     var checkDot = UiKit.CreateImage("DoneDot", tileRt, Color.white);
                     checkDot.sprite = UiSprites.Circle(UiTheme.Hex(0x1E7D5A), UiTheme.Hex(0x98F2D6), 2.2f, 44);
-                    var cdrt = UiKit.AnchorTopRight((RectTransform)checkDot.transform, 12f, 12f, 36f, 36f);
-                    var cdTxt = UiKit.CreateText("C", cdrt, "✓", 22, UiTheme.Hex(0xFFFDF6), TextAnchor.MiddleCenter, false, true);
+                    var cdrt = UiKit.AnchorTopRight((RectTransform)checkDot.transform, 12f, 12f, 40f, 40f);
+                    var cdTxt = UiKit.CreateText("C", cdrt, "✓", 26, UiTheme.Hex(0xFFFDF6), TextAnchor.MiddleCenter, false, true);
                     UiKit.Stretch((RectTransform)cdTxt.transform);
                 }
 
                 // 资源名称 + 醒目数值
-                var nm = UiKit.CreateText("Name", tileRt, t.name, 23, UiTheme.TextMain, TextAnchor.MiddleCenter, false, true);
-                UiKit.AnchorTop((RectTransform)nm.transform, 124f, tileW - 24f, 30f);
+                var nm = UiKit.CreateText("Name", tileRt, t.name, 26, UiTheme.TextMain, TextAnchor.MiddleCenter, false, true);
+                UiKit.AnchorTop((RectTransform)nm.transform, 130f, tileW - 20f, 36f);
 
-                var val = UiKit.CreateText("Val", tileRt, t.amountStr, 31,
+                var val = UiKit.CreateText("Val", tileRt, t.amountStr, 33,
                     t.fullDone ? UiTheme.TextPositive : UiTheme.Hex(0x9A6212), TextAnchor.MiddleCenter, false, true);
-                UiKit.AnchorTop((RectTransform)val.transform, 156f, tileW - 20f, 40f);
+                UiKit.AnchorTop((RectTransform)val.transform, 168f, tileW - 18f, 44f);
 
                 // 底部明确获取状态胶囊（✓ 已获得 / 已领 X/Y / 首通获得）
                 Color pillBg = t.fullDone ? UiTheme.Hex(0x1E7D5A)
@@ -2128,8 +2126,8 @@ namespace PetTower.UI
                     : (t.partialDone ? UiTheme.TextPositive : UiTheme.TextSub);
 
                 var sPill = UiKit.CreatePill("TileStatus", tileRt, pillBg, pillRim, 1.8f);
-                var sPrt = UiKit.AnchorBottom((RectTransform)sPill.transform, 16f, tileW - 44f, 40f);
-                var sTxt = UiKit.CreateText("T", sPrt, t.statusStr, 20, pillTxt, TextAnchor.MiddleCenter, false, true);
+                var sPrt = UiKit.AnchorBottom((RectTransform)sPill.transform, 16f, tileW - 24f, 46f);
+                var sTxt = UiKit.CreateText("T", sPrt, t.statusStr, 26, pillTxt, TextAnchor.MiddleCenter, false, true);
                 UiKit.Stretch((RectTransform)sTxt.transform, 6, 0, 6, 0);
             }
 
@@ -2142,10 +2140,10 @@ namespace PetTower.UI
                     : (nextTargetStage != null
                         ? $"下一目标：第 {chapter}-{nextTargetStage.Index} 关「{nextTargetStage.Name}」"
                         : "通关前置章节后解锁本章挑战"));
-            var footTxt = UiKit.CreateText("FootHint", crt, footHint, 22,
+            var footTxt = UiKit.CreateText("FootHint", crt, footHint, 26,
                 canClaimPet ? UiTheme.Hex(0x9A5608) : (allCleared ? UiTheme.TextPositive : UiTheme.TextSub),
                 TextAnchor.MiddleCenter, false, true);
-            UiKit.AnchorBottom((RectTransform)footTxt.transform, 144f, 840f, 34f);
+            UiKit.AnchorBottom((RectTransform)footTxt.transform, 146f, 896f, 40f);
 
             if (canClaimPet && pet != null)
             {

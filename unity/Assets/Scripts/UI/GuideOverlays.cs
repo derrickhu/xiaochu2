@@ -33,18 +33,18 @@ namespace PetTower.UI
             Transform parent,
             string text,
             float maxWidth = 640f,
-            float portraitSize = 128f,
-            int textSize = 30,
+            float portraitSize = 144f,
+            int textSize = 32,
             string footer = null)
         {
             const float padX = 28f;
-            const float padY = 22f;
-            const float gap = 20f;
+            const float padY = 24f;
+            const float gap = 22f;
 
             float textH = UiKit.EstimateWrappedTextHeight(text, textSize, maxWidth, 1.44f);
-            float footerH = string.IsNullOrEmpty(footer) ? 0f : 40f;
-            float totalTextH = 34f + 8f + textH + footerH;
-            float boxW = Mathf.Clamp(padX * 2f + portraitSize + gap + maxWidth, 560f, 960f);
+            float footerH = string.IsNullOrEmpty(footer) ? 0f : 44f;
+            float totalTextH = 38f + 10f + textH + footerH;
+            float boxW = Mathf.Clamp(padX * 2f + portraitSize + gap + maxWidth, 580f, 980f);
             float boxH = Mathf.Max(portraitSize + padY * 2f, totalTextH + padY * 2f);
 
             var plate = UiKit.CreateRoundedPanel("LingGuideBubble", parent, UiTheme.Hex(0xFFF6E2, 0.98f), UiTheme.Hex(0xE0B877), 34, 4.5f, raycast: false);
@@ -59,16 +59,16 @@ namespace PetTower.UI
             float textW = boxW - textX - padX;
             float topY = (boxH - totalTextH) * 0.5f;
 
-            var speaker = UiKit.CreateText("Speaker", rt, "小灵", 24, UiTheme.Hex(0xB8863A), TextAnchor.MiddleLeft, false, true);
-            UiKit.AnchorTopLeft((RectTransform)speaker.transform, textX, topY, textW, 34f);
+            var speaker = UiKit.CreateText("Speaker", rt, "小灵", 28, UiTheme.Hex(0xB8863A), TextAnchor.MiddleLeft, false, true);
+            UiKit.AnchorTopLeft((RectTransform)speaker.transform, textX, topY, textW, 38f);
 
             var body = UiKit.CreateText("Body", rt, text, textSize, UiTheme.Hex(0x5B4632), TextAnchor.UpperLeft, false, true);
-            UiKit.AnchorTopLeft((RectTransform)body.transform, textX, topY + 40f, textW, textH + 10f);
+            UiKit.AnchorTopLeft((RectTransform)body.transform, textX, topY + 46f, textW, textH + 10f);
 
             if (!string.IsNullOrEmpty(footer))
             {
-                var foot = UiKit.CreateText("Footer", rt, footer, 23, UiTheme.Hex(0xB8863A), TextAnchor.MiddleRight, false, true);
-                UiKit.AnchorBottomRight((RectTransform)foot.transform, padX, padY - 4f, textW, 34f);
+                var foot = UiKit.CreateText("Footer", rt, footer, 26, UiTheme.Hex(0xB8863A), TextAnchor.MiddleRight, false, true);
+                UiKit.AnchorBottomRight((RectTransform)foot.transform, padX, padY - 4f, textW, 38f);
             }
 
             return rt;
@@ -151,7 +151,7 @@ namespace PetTower.UI
                 ShowFeatureUnlockAt(parent, router, queue, idx + 1);
             };
 
-            var scrim = UiKit.CreateButton("Scrim", ort, "", new Color(0.05f, 0.04f, 0.03f, 0.56f), Color.white, 24, dismiss);
+            var scrim = UiKit.CreateButton("Scrim", ort, "", new Color(0.05f, 0.04f, 0.03f, 0.56f), Color.white, 26, dismiss);
             UiKit.Stretch((RectTransform)scrim.transform);
 
             // 动态定位底部真实 Tab 中心位置，自动适配动态解锁时的栏位数量
@@ -218,7 +218,7 @@ namespace PetTower.UI
         public static void ShowAutoFadeCoachBubble(RectTransform parent, string text, float bottomOffset = 220f, float durationSec = 4.2f)
         {
             if (parent == null || string.IsNullOrEmpty(text)) return;
-            var bubble = CreateLingGuideBubble(parent, text, maxWidth: 640f, portraitSize: 112f, textSize: 28);
+            var bubble = CreateLingGuideBubble(parent, text, maxWidth: 640f, portraitSize: 124f, textSize: 30);
             UiKit.AnchorBottom(bubble, bottomOffset, bubble.sizeDelta.x, bubble.sizeDelta.y);
             var cg = bubble.gameObject.AddComponent<CanvasGroup>();
             cg.blocksRaycasts = false;
@@ -276,10 +276,10 @@ namespace PetTower.UI
             UiKit.AddOutline(nm, UiTheme.TextMain, 3f);
             UiKit.AnchorCenter((RectTransform)nm.transform, 24f, -264f, 480f, 72f);
 
-            var roleBadge = UiKit.CreateRoleBadge(rt, pet.Role, height: 44f, fontSize: 24);
+            var roleBadge = UiKit.CreateRoleBadge(rt, pet.Role, height: 48f, fontSize: 26);
             UiKit.AnchorCenter(roleBadge, 0f, -334f, roleBadge.sizeDelta.x, roleBadge.sizeDelta.y);
 
-            var sub = UiKit.CreateText("Sub", rt, "已加入灵宠图鉴，可在编队中上阵并肩作战！", 28, UiTheme.Hex(0xFFEBC2), TextAnchor.MiddleCenter, false, true);
+            var sub = UiKit.CreateText("Sub", rt, "已加入灵宠图鉴，可在编队中上阵并肩作战！", 30, UiTheme.Hex(0xFFEBC2), TextAnchor.MiddleCenter, false, true);
             UiKit.AnchorCenter((RectTransform)sub.transform, 0f, -402f, 820f, 44f);
 
             // 粒子爆发
@@ -314,12 +314,12 @@ namespace PetTower.UI
             _welcomeRoot = UiKit.CreateRect("WelcomePhase", root);
             UiKit.Stretch(_welcomeRoot);
 
-            var scrim = UiKit.CreateButton("WelcomeHit", _welcomeRoot, "", new Color(0.05f, 0.04f, 0.03f, 0.44f), Color.white, 24, AdvanceToPoint);
+            var scrim = UiKit.CreateButton("WelcomeHit", _welcomeRoot, "", new Color(0.05f, 0.04f, 0.03f, 0.44f), Color.white, 26, AdvanceToPoint);
             UiKit.Stretch((RectTransform)scrim.transform);
 
             var card = GuideOverlays.CreateLingGuideBubble(
                 _welcomeRoot, GuideOverlays.HomeWelcomeTip,
-                maxWidth: 580f, portraitSize: 146f, textSize: 32, footer: "点击继续 ›");
+                maxWidth: 600f, portraitSize: 160f, textSize: 34, footer: "点击继续 ›");
             UiKit.AnchorCenter(card, 0f, 120f, card.sizeDelta.x, card.sizeDelta.y);
 
             // Phase 2: 非阻塞 1-1 光圈 + 箭头 + 气泡

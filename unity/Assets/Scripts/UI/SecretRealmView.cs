@@ -114,14 +114,14 @@ namespace PetTower.UI
                 new Color(UiTheme.ObsidianBg.r, UiTheme.ObsidianBg.g, UiTheme.ObsidianBg.b, 0.92f),
                 runsLeft > 0 ? UiTheme.ChampagneGold : UiTheme.Danger,
                 2.2f);
-            var rprt = UiKit.AnchorTopRight((RectTransform)runPill.transform, 24f, headerY - 24f, 184f, 48f);
-            var runTxt = UiKit.CreateText("RunTxt", rprt, $"剩余 {runsLeft}/{dailyCap}", 24,
+            var rprt = UiKit.AnchorTopRight((RectTransform)runPill.transform, 22f, headerY - 27f, 206f, 54f);
+            var runTxt = UiKit.CreateText("RunTxt", rprt, $"剩余 {runsLeft}/{dailyCap}", 26,
                 runsLeft > 0 ? UiTheme.PlaqueGoldText : UiTheme.Hex(0xFF9A8A), TextAnchor.MiddleCenter, false, true);
             UiKit.Stretch((RectTransform)runTxt.transform, 8, 2, 8, 2);
 
-            // 3. 5 颗等大（92px）五行秘境珠统一收纳于半透墨青浮空条（位于左上角青玉返回钮流苏下方 184px，零碰撞）
+            // 3. 5 颗等大（94px）五行秘境珠统一收纳于半透墨青浮空条（位于左上角青玉返回钮流苏下方 184px，零碰撞）
             float orbBarTop = topSafe + 184f;
-            const float orbBarH = 140f;
+            const float orbBarH = 152f;
             var orbBar = UiKit.CreateRoundedPanel(
                 "RealmOrbBar",
                 root,
@@ -129,18 +129,18 @@ namespace PetTower.UI
                 new Color(UiTheme.ChampagneGold.r, UiTheme.ChampagneGold.g, UiTheme.ChampagneGold.b, 0.78f),
                 24,
                 2.2f);
-            var obrt = UiKit.AnchorTop((RectTransform)orbBar.transform, orbBarTop, 1008f, orbBarH);
+            var obrt = UiKit.AnchorTop((RectTransform)orbBar.transform, orbBarTop, 1016f, orbBarH);
 
             for (int i = 0; i < sr.Realms.Count; i++)
             {
                 var r = sr.Realms[i];
                 bool sel = i == _selectedRealmIdx;
                 bool isOpen = SecretRealmService.IsOpenToday(r);
-                float cx = (i - 2) * 194f;
+                float cx = (i - 2) * 196f;
                 int capIdx = i;
 
                 var hit = UiKit.CreateImage($"RealmOrb_{r.Element}", obrt, new Color(0, 0, 0, 0), raycast: true);
-                var hrt = UiKit.AnchorCenter((RectTransform)hit.transform, cx, 0f, 176f, orbBarH);
+                var hrt = UiKit.AnchorCenter((RectTransform)hit.transform, cx, 0f, 180f, orbBarH);
                 var btn = hit.gameObject.AddComponent<Button>();
                 btn.targetGraphic = hit;
                 btn.transition = Selectable.Transition.None;
@@ -158,24 +158,24 @@ namespace PetTower.UI
                     Color ec = UiTheme.ElementColor(r.Element);
                     var glow = UiKit.CreateImage("Glow", hrt, Color.white);
                     glow.sprite = UiSprites.Circle(new Color(ec.r, ec.g, ec.b, 0.30f), UiTheme.ChampagneGold, 3.8f, 128);
-                    UiKit.AnchorCenter((RectTransform)glow.transform, 0f, 16f, 112f, 112f);
+                    UiKit.AnchorCenter((RectTransform)glow.transform, 0f, 16f, 120f, 120f);
                 }
 
                 var orb = UiKit.CreateSpriteImage("Orb", hrt, AssetLoader.RealmOrbPath(r.Element), preserveAspect: true);
                 orb.color = isOpen ? Color.white : new Color(0.65f, 0.68f, 0.70f, 0.68f);
-                UiKit.AnchorCenter((RectTransform)orb.transform, 0f, 10f, 88f, 88f);
+                UiKit.AnchorCenter((RectTransform)orb.transform, 0f, 14f, 94f, 94f);
 
                 if (isOpen && (openCount == 1 || sel))
                 {
-                    var tag = UiKit.CreateRoundedPanel("Today", hrt, UiTheme.Hex(0xC94C38), UiTheme.Hex(0xF8E2A6), 9, 1.6f);
-                    var trt = UiKit.AnchorTop((RectTransform)tag.transform, -22f, 62f, 26f);
-                    var tt = UiKit.CreateText("T", trt, "今日", 20, Color.white, TextAnchor.MiddleCenter, false, true);
+                    var tag = UiKit.CreateRoundedPanel("Today", hrt, UiTheme.Hex(0xC94C38), UiTheme.Hex(0xF8E2A6), 11, 1.6f);
+                    var trt = UiKit.AnchorTop((RectTransform)tag.transform, -20f, 78f, 34f);
+                    var tt = UiKit.CreateText("T", trt, "今日", 26, Color.white, TextAnchor.MiddleCenter, false, true);
                     UiKit.Stretch((RectTransform)tt.transform);
                 }
 
-                var lbl = UiKit.CreateText("L", hrt, BalanceDatabase.ElementName(r.Element), 24,
+                var lbl = UiKit.CreateText("L", hrt, BalanceDatabase.ElementName(r.Element), 28,
                     sel ? UiTheme.PlaqueGoldText : UiTheme.Hex(0xD8EAE6), TextAnchor.LowerCenter, useTitleFont: false, bold: true);
-                UiKit.AnchorBottom((RectTransform)lbl.transform, 8f, 110f, 32f);
+                UiKit.AnchorBottom((RectTransform)lbl.transform, 6f, 120f, 38f);
             }
 
             // 4. 自底向上锚定黄金拇指区三层指令舱：底栏 → 缎金 CTA → 3 档难度钮 → 统一单行「克制情报 | 挑战奖励」舱
@@ -187,9 +187,9 @@ namespace PetTower.UI
             float ctaBottom = ChromeWidgets.EffectiveBottomNavReserve + 16f;
             const float ctaH = 104f;
             float diffBottom = ctaBottom + ctaH + 14f;
-            const float diffH = 84f;
+            const float diffH = 86f;
             float deckBottom = diffBottom + diffH + 14f;
-            const float deckH = 114f;
+            const float deckH = 132f;
 
             // 4A. 统一单行墨玉鎏金指令舱（左：五行克制对策 | 右：挑战奖励双筹码）
             BuildBottomIntelDeck(root, realm, counterEl, resolvedTier, deckBottom, deckH);
@@ -302,12 +302,12 @@ namespace PetTower.UI
             UiKit.AddOutline(realmTitle, UiTheme.Hex(0x0B1E26, 0.96f), 3.0f);
             UiKit.AddShadow(realmTitle, new Color(elCol.r * 0.45f, elCol.g * 0.45f, elCol.b * 0.45f, 0.55f), 0f, -4f);
 
-            float diaOffset = Mathf.Max(136f, realm.Name.Length * 30f + 32f);
-            var diaL = UiKit.CreateText("RealmDiaL", root, "◆", 24, UiTheme.ChampagneGold, TextAnchor.MiddleCenter, useTitleFont: false, bold: true);
-            UiKit.AnchorTop((RectTransform)diaL.transform, stageTop + 20f, 40f, 40f, -diaOffset);
+            float diaOffset = Mathf.Max(140f, realm.Name.Length * 30f + 34f);
+            var diaL = UiKit.CreateText("RealmDiaL", root, "◆", 26, UiTheme.ChampagneGold, TextAnchor.MiddleCenter, useTitleFont: false, bold: true);
+            UiKit.AnchorTop((RectTransform)diaL.transform, stageTop + 18f, 44f, 44f, -diaOffset);
             UiKit.AddOutline(diaL, UiTheme.Hex(0x0B1E26, 0.94f), 2.0f);
-            var diaR = UiKit.CreateText("RealmDiaR", root, "◆", 24, UiTheme.ChampagneGold, TextAnchor.MiddleCenter, useTitleFont: false, bold: true);
-            UiKit.AnchorTop((RectTransform)diaR.transform, stageTop + 20f, 40f, 40f, diaOffset);
+            var diaR = UiKit.CreateText("RealmDiaR", root, "◆", 26, UiTheme.ChampagneGold, TextAnchor.MiddleCenter, useTitleFont: false, bold: true);
+            UiKit.AnchorTop((RectTransform)diaR.transform, stageTop + 18f, 44f, 44f, diaOffset);
             UiKit.AddOutline(diaR, UiTheme.Hex(0x0B1E26, 0.94f), 2.0f);
 
             // 居中巨幅五属性灵门 + 呼吸五行光晕
@@ -334,7 +334,7 @@ namespace PetTower.UI
 
         private static void BuildBottomIntelDeck(RectTransform root, RealmDef realm, string counterEl, RealmTierDef tier, float bottomY, float height)
         {
-            const float w = 1004f;
+            const float w = 1028f;
             var deck = UiKit.CreateRoundedPanel(
                 "IntelRewardDeck",
                 root,
@@ -347,31 +347,31 @@ namespace PetTower.UI
             // 中央金线分隔
             var div = UiKit.CreateImage("DeckDivider", drt, new Color(UiTheme.ChampagneGold.r, UiTheme.ChampagneGold.g, UiTheme.ChampagneGold.b, 0.42f));
             div.sprite = UiKit.WhiteSprite;
-            UiKit.AnchorTopLeft((RectTransform)div.transform, 488f, 18f, 2f, height - 36f);
+            UiKit.AnchorTopLeft((RectTransform)div.transform, 480f, 18f, 2f, height - 36f);
 
             // 左半：五行克制情报
             var bigOrb = UiKit.CreateSpriteImage("CounterOrb", drt, AssetLoader.RealmOrbPath(counterEl), preserveAspect: true);
-            var ort = UiKit.AnchorTopLeft((RectTransform)bigOrb.transform, 20f, (height - 72f) * 0.5f, 72f, 72f);
-            var kanji = UiKit.CreateText("K", ort, BalanceDatabase.ElementName(counterEl), 28, Color.white, TextAnchor.MiddleCenter, useTitleFont: false, bold: true);
+            var ort = UiKit.AnchorTopLeft((RectTransform)bigOrb.transform, 16f, (height - 80f) * 0.5f, 80f, 80f);
+            var kanji = UiKit.CreateText("K", ort, BalanceDatabase.ElementName(counterEl), 30, Color.white, TextAnchor.MiddleCenter, useTitleFont: false, bold: true);
             UiKit.Stretch((RectTransform)kanji.transform);
             UiKit.AddOutline(kanji, UiTheme.Hex(0x0B1E26, 0.95f), 2.0f);
 
             string mainTip = $"{BalanceDatabase.ElementName(counterEl)}属灵宠克制{BalanceDatabase.ElementName(realm.Element)}敌人";
-            var tipMain = UiKit.CreateText("TipMain", drt, mainTip, 22, UiTheme.PlaqueGoldText, TextAnchor.MiddleLeft, false, true);
-            UiKit.AnchorTopLeft((RectTransform)tipMain.transform, 106f, 22f, 368f, 34f);
+            var tipMain = UiKit.CreateText("TipMain", drt, mainTip, 26, UiTheme.PlaqueGoldText, TextAnchor.MiddleLeft, false, true);
+            UiKit.AnchorTopLeft((RectTransform)tipMain.transform, 106f, 22f, 366f, 40f);
 
             string subTip = tier.DynamicScale
-                ? $"克制伤害 ×1.75 · 难度第{tier.ScaleChapter}章"
-                : "克制伤害 ×1.75 · 推荐优先上阵";
-            var tipSub = UiKit.CreateText("TipSub", drt, subTip, 20, UiTheme.Hex(0x90EBD0), TextAnchor.MiddleLeft, false, false);
-            UiKit.AnchorTopLeft((RectTransform)tipSub.transform, 106f, 60f, 368f, 30f);
+                ? $"克制 ×1.75 · 第{tier.ScaleChapter}章难度"
+                : "克制 ×1.75 · 推荐优先上阵";
+            var tipSub = UiKit.CreateText("TipSub", drt, subTip, 26, UiTheme.Hex(0x90EBD0), TextAnchor.MiddleLeft, false, false);
+            UiKit.AnchorTopLeft((RectTransform)tipSub.transform, 106f, 68f, 366f, 38f);
 
             // 右半：挑战奖励双筹码
-            var rHdr = UiKit.CreateText("RewardHdr", drt, "◆ 挑战奖励", 20, UiTheme.PlaqueGoldText, TextAnchor.MiddleLeft, false, true);
-            UiKit.AnchorTopLeft((RectTransform)rHdr.transform, 512f, 12f, 180f, 28f);
+            var rHdr = UiKit.CreateText("RewardHdr", drt, "◆ 挑战奖励", 26, UiTheme.PlaqueGoldText, TextAnchor.MiddleLeft, false, true);
+            UiKit.AnchorTopLeft((RectTransform)rHdr.transform, 496f, 14f, 220f, 36f);
 
-            BuildRewardChip(drt, 512f, 48f, 226f, 50f, "images/ui/icon/currency_lingyu.png", $"灵玉 ×{tier.Lingyu}");
-            BuildRewardChip(drt, 754f, 48f, 228f, 50f, "images/ui/icon/currency_coin.png", $"灵宠币 ×{tier.Coins}");
+            BuildRewardChip(drt, 496f, 56f, 250f, 58f, "images/ui/icon/currency_lingyu.png", $"灵玉 ×{tier.Lingyu}");
+            BuildRewardChip(drt, 756f, 56f, 256f, 58f, "images/ui/icon/currency_coin.png", $"灵宠币 ×{tier.Coins}");
         }
 
         private static void BuildRewardChip(RectTransform parent, float x, float topY, float w, float h, string iconPath, string text)
@@ -380,10 +380,10 @@ namespace PetTower.UI
             var brt = UiKit.AnchorTopLeft((RectTransform)box.transform, x, topY, w, h);
 
             var ic = UiKit.CreateSpriteImage("Ic", brt, iconPath, preserveAspect: true);
-            UiKit.AnchorTopLeft((RectTransform)ic.transform, 10f, (h - 34f) * 0.5f, 34f, 34f);
+            UiKit.AnchorTopLeft((RectTransform)ic.transform, 8f, (h - 40f) * 0.5f, 40f, 40f);
 
-            var txt = UiKit.CreateText("Val", brt, text, 22, UiTheme.Hex(0xFFF9EA), TextAnchor.MiddleLeft, false, true);
-            UiKit.AnchorTopLeft((RectTransform)txt.transform, 52f, 4f, w - 60f, h - 8f);
+            var txt = UiKit.CreateText("Val", brt, text, 26, UiTheme.Hex(0xFFF9EA), TextAnchor.MiddleLeft, false, true);
+            UiKit.AnchorTopLeft((RectTransform)txt.transform, 54f, 4f, w - 60f, h - 8f);
         }
     }
 }
