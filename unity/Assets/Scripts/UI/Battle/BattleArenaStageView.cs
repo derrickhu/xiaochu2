@@ -133,6 +133,7 @@ namespace PetTower.UI.Battle
                 {
                     var ch = _groundRingsLayerRt.GetChild(i);
                     if (ch.name.StartsWith("FloorRing_", StringComparison.Ordinal)
+                        || ch.name.StartsWith("SkinAura_", StringComparison.Ordinal)
                         || ch.name.EndsWith("ZoneFill", StringComparison.Ordinal)
                         || ch.name.EndsWith("ZoneRim", StringComparison.Ordinal))
                     {
@@ -146,28 +147,8 @@ namespace PetTower.UI.Battle
 
             int n = team.Count;
 
-            // 1. 清晰阵营地面分区光域：左方青翠友军阵营区（x=45..265）vs 中央 220px 净空对决走廊 vs 右方赤金敌军阵营区（x=520..710）！
-            if (_groundRingsLayerRt != null)
-            {
-                var haloSp = UiSprites.SoftGoldHalo();
-                var ringSpZone = BattleMaterials.ThinRingSprite();
-                float zoneCy = _yMid + 24f;
-                float zoneH = Mathf.Max(140f, (_yNear - _yFar) * 1.18f);
-
-                var allyFill = UiKit.CreateImage("AllyZoneFill", _groundRingsLayerRt, new Color(0.28f, 0.88f, 0.72f, 0.17f));
-                allyFill.sprite = haloSp;
-                _L.SetCenter((RectTransform)allyFill.transform, 152f, zoneCy, 276f, zoneH);
-                var allyRim = UiKit.CreateImage("AllyZoneRim", _groundRingsLayerRt, new Color(0.45f, 0.96f, 0.80f, 0.28f));
-                allyRim.sprite = ringSpZone;
-                _L.SetCenter((RectTransform)allyRim.transform, 152f, zoneCy, 266f, zoneH * 0.94f);
-
-                var enemyFill = UiKit.CreateImage("EnemyZoneFill", _groundRingsLayerRt, new Color(0.94f, 0.34f, 0.26f, 0.19f));
-                enemyFill.sprite = haloSp;
-                _L.SetCenter((RectTransform)enemyFill.transform, 616f, zoneCy + 2f, 232f, zoneH * 0.90f);
-                var enemyRim = UiKit.CreateImage("EnemyZoneRim", _groundRingsLayerRt, new Color(1.00f, 0.48f, 0.34f, 0.32f));
-                enemyRim.sprite = ringSpZone;
-                _L.SetCenter((RectTransform)enemyRim.transform, 616f, zoneCy + 2f, 220f, zoneH * 0.84f);
-            }
+            // 不再绘制程序化巨型阵营圈（AllyZoneRim/EnemyZoneRim）或脚底硬线框圈：
+            // 依靠手绘仙侠庭院透视地砖 + 角色自然接地阴影（GroundShadowOval）+ 中央对决走廊自然区分敌我！
 
             // 精干协调体量（比 v4 微收 ~16%，彻底拉开左友军与右敌军 400px 对决走廊！）
             float stageH = Mathf.Max(260f, _zoneBottom750 - _zoneTop750);
@@ -240,7 +221,7 @@ namespace PetTower.UI.Battle
                 assignedH[petIdx] = heights5[sIdx];
             }
 
-            var ringSp = BattleMaterials.ThinRingSprite();
+            var skinHaloSp = UiSprites.SoftGoldHalo();
             var pd = PlayerData.Instance;
             for (int i = 0; i < n; i++)
             {
@@ -250,22 +231,17 @@ namespace PetTower.UI.Battle
                 string effSkinId = pd.EffectiveSkinOf(p.Def.Id);
                 var effSkin = !string.IsNullOrEmpty(effSkinId) ? BalanceDatabase.Instance.GetSkin(effSkinId) : null;
 
-                // 轻盈青玉五行站位光环（穿戴/试穿限定皮肤时升级为主题流光尊贵脚环！）
-                if (_groundRingsLayerRt != null && ringSp != null)
+                // 仅穿戴/试穿限定皮肤时在脚底叠加极柔和扁平流光晕（无任何生硬线框圆环），常规灵宠仅保留自然接地投影！
+                if (effSkin != null && _groundRingsLayerRt != null && skinHaloSp != null)
                 {
-                    Color elCol = BattleLayoutMetrics.FxElementColor(p.Def.Element);
-                    if (effSkin != null)
-                    {
-                        var sm = ShopLiveOpsService.ResolveSkinMeta(effSkin);
-                        elCol = sm.Theme == SkinThemeKind.Crimson ? UiTheme.Hex(0xFF7048)
-                            : (sm.Theme == SkinThemeKind.Moon ? UiTheme.Hex(0x88E2FF)
-                            : (sm.Theme == SkinThemeKind.Jade ? UiTheme.Hex(0x6EF2CC) : UiTheme.Hex(0xFFDC68)));
-                    }
-                    var rImg = UiKit.CreateImage($"FloorRing_{i}", _groundRingsLayerRt,
-                        new Color(elCol.r, elCol.g, elCol.b, effSkin != null ? 0.56f : 0.30f));
-                    rImg.sprite = ringSp;
-                    float ringScale = effSkin != null ? 1.14f : 1.0f;
-                    _L.SetCenter((RectTransform)rImg.transform, pos.x, pos.y, h750 * 0.72f * ringScale, h750 * 0.19f * ringScale);
+                    var sm = ShopLiveOpsService.ResolveSkinMeta(effSkin);
+                    Color auraCol = sm.Theme == SkinThemeKind.Crimson ? UiTheme.Hex(0xFF7048)
+                        : (sm.Theme == SkinThemeKind.Moon ? UiTheme.Hex(0x88E2FF)
+                        : (sm.Theme == SkinThemeKind.Jade ? UiTheme.Hex(0x6EF2CC) : UiTheme.Hex(0xFFDC68)));
+                    var auraImg = UiKit.CreateImage($"SkinAura_{i}", _groundRingsLayerRt,
+                        new Color(auraCol.r, auraCol.g, auraCol.b, 0.26f));
+                    auraImg.sprite = skinHaloSp;
+                    _L.SetCenter((RectTransform)auraImg.transform, pos.x, pos.y + 1f, h750 * 0.72f, h750 * 0.14f);
                 }
 
                 var rig = new PetRigView(_L, _host, phaseOffset: i * 1.18f);

@@ -193,8 +193,8 @@ namespace PetTower.UI.Battle
             _enemyContainerRt = UiKit.CreateRect("EnemyContainer", parent);
             _L.SetCenter(_enemyContainerRt, _L.EnemyCenterX, _L.EnemyCenterY, 10f, 10f);
 
-            var shadowImg = UiKit.CreateImage("EnemyShadow", _enemyContainerRt, new Color(0.04f, 0.10f, 0.08f, 0.42f));
-            shadowImg.sprite = UiSprites.SoftGoldHalo();
+            var shadowImg = UiKit.CreateImage("EnemyShadow", _enemyContainerRt, new Color(1f, 1f, 1f, 0.50f));
+            shadowImg.sprite = UiSprites.GroundShadowOval();
             _enemyShadowRt = (RectTransform)shadowImg.transform;
             UiKit.AnchorCenter(_enemyShadowRt, 0f, -_L.Px(88f), _L.Px(220f), _L.Px(34f));
 

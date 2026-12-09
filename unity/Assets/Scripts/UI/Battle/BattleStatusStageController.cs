@@ -318,14 +318,11 @@ namespace PetTower.UI.Battle
         {
             var whiteSp = BattleMaterials.WhiteSquareSprite();
 
-            // L0 脚底锚定青玉光池（程序化 SoftGoldHalo + ThinRing，纯水平铺地锚定结界根基）
-            _teamShieldGroundImg = UiKit.CreateImage("TeamShieldGroundSeal", _groundLayerRt, new Color(0.28f, 0.88f, 1f, 0.30f));
+            // L0 脚底锚定柔和青玉光池（纯 SoftGoldHalo 柔和光晕铺地，去除生硬 ThinRingSprite 线框椭圆）
+            _teamShieldGroundImg = UiKit.CreateImage("TeamShieldGroundSeal", _groundLayerRt, new Color(0.28f, 0.88f, 1f, 0.24f));
             _teamShieldGroundImg.sprite = UiSprites.SoftGoldHalo();
             if (BattleMaterials.Additive != null) _teamShieldGroundImg.material = BattleMaterials.Additive;
             _teamShieldGroundRt = (RectTransform)_teamShieldGroundImg.transform;
-            var rimChild = UiKit.CreateImage("GroundSealRim", _teamShieldGroundRt, new Color(0.56f, 0.96f, 1f, 0.46f));
-            rimChild.sprite = BattleMaterials.ThinRingSprite();
-            UiKit.Stretch((RectTransform)rimChild.transform, 4f, 2f, 4f, 2f);
             _teamShieldGroundRt.gameObject.SetActive(false);
 
             // L1 背后凹面内壳（SanctuaryMode=1，位于 5 宠之后建立轻盈纵深）
@@ -802,7 +799,7 @@ namespace PetTower.UI.Battle
         {
             if (_teamShieldGroundRt != null)
             {
-                _L.SetCenter(_teamShieldGroundRt, _teamGround750.x, _teamGround750.y, _sanctuaryRightWallX750 * 0.98f, 86f);
+                _L.SetCenter(_teamShieldGroundRt, _teamGround750.x, _teamGround750.y - 4f, _sanctuaryRightWallX750 * 0.94f, 54f);
             }
             if (_teamShieldBackRt != null)
             {

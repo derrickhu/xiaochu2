@@ -243,11 +243,11 @@ namespace PetTower.UI.Battle
             _canvasGroup.alpha = 1f;
             _canvasGroup.blocksRaycasts = false;
 
-            // Grounded contact shadow ellipse
-            _shadowImg = UiKit.CreateImage("Shadow", _containerRt, new Color(0.05f, 0.11f, 0.14f, 0.48f));
-            _shadowImg.sprite = UiSprites.SoftGoldHalo();
+            // Grounded contact shadow ellipse (studio-standard GroundShadowOval, zero wireframe ring)
+            _shadowImg = UiKit.CreateImage("Shadow", _containerRt, new Color(1f, 1f, 1f, 0.56f));
+            _shadowImg.sprite = UiSprites.GroundShadowOval();
             _shadowRt = (RectTransform)_shadowImg.transform;
-            UiKit.AnchorCenter(_shadowRt, 0f, 0f, _L.Px(_height750 * 0.72f), _L.Px(_height750 * 0.18f));
+            UiKit.AnchorCenter(_shadowRt, 0f, 0f, _L.Px(_height750 * 0.66f), _L.Px(_height750 * 0.145f));
 
             _rigRootRt = UiKit.CreateRect("RigRoot", _containerRt);
             UiKit.AnchorCenter(_rigRootRt, 0f, 0f, 10f, 10f);
@@ -451,7 +451,7 @@ namespace PetTower.UI.Battle
             _fallbackRt.sizeDelta = new Vector2(wPx, hPx);
             if (_shadowRt != null)
             {
-                _shadowRt.sizeDelta = new Vector2(Mathf.Clamp(wPx * 0.72f, _L.Px(88f), _L.Px(260f)), _L.Px(_height750 * 0.16f));
+                _shadowRt.sizeDelta = new Vector2(Mathf.Clamp(wPx * 0.68f, _L.Px(86f), _L.Px(236f)), _L.Px(_height750 * 0.145f));
             }
         }
 
@@ -471,7 +471,7 @@ namespace PetTower.UI.Battle
             }
             if (_shadowRt != null)
             {
-                _shadowRt.sizeDelta = new Vector2(_L.Px(_height750 * 0.72f), _L.Px(_height750 * 0.17f));
+                _shadowRt.sizeDelta = new Vector2(_L.Px(_height750 * 0.66f), _L.Px(_height750 * 0.145f));
             }
         }
 
