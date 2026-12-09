@@ -109,7 +109,8 @@ namespace PetTower.Core
                 : $"{baseClean}/{prefixClean}/{norm}";
             if (!string.IsNullOrEmpty(petArtRev)
                 && (norm.StartsWith("subpackages/pkg-enemy", StringComparison.Ordinal)
-                    || norm.StartsWith("subpackages/pkg-pet/", StringComparison.Ordinal)))
+                    || norm.StartsWith("subpackages/pkg-pet/", StringComparison.Ordinal)
+                    || norm.StartsWith("subpackages/pkg-anim/", StringComparison.Ordinal)))
             {
                 url += $"?v={petArtRev}";
             }

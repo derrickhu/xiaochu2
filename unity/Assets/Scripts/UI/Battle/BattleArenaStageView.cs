@@ -765,7 +765,7 @@ namespace PetTower.UI.Battle
                         fx,
                         onStrikeLaunch: strikeIdx =>
                         {
-                            if (strikeIdx > 0) rig.TriggerChargeHop();
+                            if (strikeIdx > 0) rig.TriggerMultiStrikeSnap(plan.PrimaryElement);
                         },
                         onStrikeLanded: step =>
                         {

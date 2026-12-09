@@ -348,11 +348,12 @@ async function main() {
     }
   }
 
-  // 同步全量零裁切灵宠全身立绘与头像（全渠道共享）
+  // 同步全量零裁切灵宠全身立绘、头像、重做怪物与 6 帧 AAA 战斗动作图集（全渠道共享）
   const petSubdirs = [
     'subpackages/pkg-enemy/images/enemy',
     'subpackages/pkg-enemy-cr/images/enemy',
     'subpackages/pkg-pet/images/pet',
+    'subpackages/pkg-anim/actors',
   ];
   const petFiles = [];
   for (const relDir of petSubdirs) {

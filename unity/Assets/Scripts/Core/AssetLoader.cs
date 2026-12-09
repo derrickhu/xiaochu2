@@ -38,6 +38,7 @@ namespace PetTower.Core
 
         private static readonly Dictionary<string, Sprite> SpriteCache = new Dictionary<string, Sprite>();
         private static readonly Dictionary<string, Sprite> SliceCache = new Dictionary<string, Sprite>();
+        private static readonly Dictionary<string, Sprite[]> AnimSheetSliceCache = new Dictionary<string, Sprite[]>(StringComparer.Ordinal);
         private static readonly Dictionary<string, Texture2D> DynamicTextures = new Dictionary<string, Texture2D>();
         private static readonly LinkedList<string> DynamicLru = new LinkedList<string>();
         private static readonly Dictionary<string, LinkedListNode<string>> DynamicLruNodes = new Dictionary<string, LinkedListNode<string>>();
@@ -74,8 +75,8 @@ namespace PetTower.Core
 
         private static string _cdnBaseUrl = "https://726f-rosa-env-d7grf78r5dbd37323-1414200063.tcb.qcloud.la";
         private static string _cdnPrefix = "petTower/assets_cdn";
-        // 全量修复灵宠立绘与头像零裁切零白边（v2.9.0）：稳定内容版本号，仅当图包美术更新时才递增，保证微信本地闪存跨代码版本 100% 命中
-        private const string PetArtCdnRev = "290";
+        // 全面重做 16 怪物 6 帧动作表 + 36 核心/UR/Boss 灵宠与皮肤 6 帧动作表（v2.26.0）：升级内容版本号立即穿透老端强缓存
+        private const string PetArtCdnRev = "300";
 
         public static Font WxFallbackFont => _wxFallbackFont;
 
@@ -156,7 +157,8 @@ namespace PetTower.Core
 
         private static bool IsCdnOnlyLogicalPath(string norm) =>
             norm.StartsWith("subpackages/pkg-enemy", StringComparison.Ordinal)
-            || norm.StartsWith("subpackages/pkg-pet/", StringComparison.Ordinal);
+            || norm.StartsWith("subpackages/pkg-pet/", StringComparison.Ordinal)
+            || norm.StartsWith("subpackages/pkg-anim/", StringComparison.Ordinal);
 
         public static Sprite LoadSpriteSync(string logicalPath, bool battleScoped = false)
         {
@@ -227,6 +229,43 @@ namespace PetTower.Core
             }
 #endif
             return null;
+        }
+
+        /// <summary>
+        /// 将 3×2 AAA 6 帧动作图集（Row 0 顶排: idle_0, idle_1, idle_2；Row 1 底排: windup, strike, hit）
+        /// 零内存拷贝切分为 6 张 Sprite（Unity 纹理 Y 向上，顶排位于 full.y + cellH，底排位于 full.y）。
+        /// </summary>
+        public static Sprite[] SliceAnimSheet6(Sprite sheetSp, string cacheKey = null)
+        {
+            if (sheetSp == null || sheetSp.texture == null) return null;
+            string key = !string.IsNullOrEmpty(cacheKey) ? cacheKey : sheetSp.texture.name;
+            if (!string.IsNullOrEmpty(key) && AnimSheetSliceCache.TryGetValue(key, out var cached)
+                && cached != null && cached.Length == ActorAnimSheetCatalog.FrameCount && cached[0] != null)
+            {
+                return cached;
+            }
+
+            Rect full = sheetSp.textureRect;
+            float cellW = Mathf.Floor(full.width / ActorAnimSheetCatalog.SheetCols);
+            float cellH = Mathf.Floor(full.height / ActorAnimSheetCatalog.SheetRows);
+            if (cellW < 8f || cellH < 8f) return null;
+
+            var frames = new Sprite[ActorAnimSheetCatalog.FrameCount];
+            for (int r = 0; r < ActorAnimSheetCatalog.SheetRows; r++)
+            {
+                // r=0 是图集顶排（Unity 纹理坐标 y 较高），r=1 是图集底排（y 较低）
+                float y = full.y + (ActorAnimSheetCatalog.SheetRows - 1 - r) * cellH;
+                for (int c = 0; c < ActorAnimSheetCatalog.SheetCols; c++)
+                {
+                    float x = full.x + c * cellW;
+                    var sub = new Rect(x, y, cellW, cellH);
+                    var sp = Sprite.Create(sheetSp.texture, sub, new Vector2(0.5f, 0.06f), sheetSp.pixelsPerUnit);
+                    sp.hideFlags = HideFlags.HideAndDontSave;
+                    frames[r * ActorAnimSheetCatalog.SheetCols + c] = sp;
+                }
+            }
+            if (!string.IsNullOrEmpty(key)) AnimSheetSliceCache[key] = frames;
+            return frames;
         }
 
         /// <summary>横向均分雪碧图切片（如 nodes_sheet 3 列、elite_nodes_sheet 4 列）。</summary>
@@ -610,6 +649,15 @@ namespace PetTower.Core
                 if (SpriteCache.TryGetValue(oldest, out var sp) && sp != null && DynamicTextures.ContainsKey(oldest))
                     UnityEngine.Object.Destroy(sp);
                 SpriteCache.Remove(oldest);
+                if (AnimSheetSliceCache.TryGetValue(oldest, out var slices))
+                {
+                    if (slices != null)
+                    {
+                        for (int k = 0; k < slices.Length; k++)
+                            if (slices[k] != null) UnityEngine.Object.Destroy(slices[k]);
+                    }
+                    AnimSheetSliceCache.Remove(oldest);
+                }
                 if (DynamicTextures.TryGetValue(oldest, out var tex))
                 {
                     if (tex != null) UnityEngine.Object.Destroy(tex);
@@ -869,14 +917,19 @@ namespace PetTower.Core
                 }
             }
 
-            // 3. 上阵 5 宠头像（用于进战斗后的底部战宠栏）
+            // 3. 上阵 5 宠头像与 6 帧战斗动作表（用于进战斗瞬间 0ms 播 AAA 帧动画！）
             if (team != null)
             {
                 for (int i = 0; i < team.Count; i++)
                 {
                     string pid = team[i];
                     if (string.IsNullOrEmpty(pid)) continue;
-                    AddUnique(PetAvatarPath(pid, pd.PetStar(pid), pd.EffectiveSkinOf(pid)));
+                    string skin = pd.EffectiveSkinOf(pid);
+                    AddUnique(PetAvatarPath(pid, pd.PetStar(pid), skin));
+                    if (ActorAnimSheetCatalog.TryResolvePetSheet(pid, skin, out var sheetMeta))
+                    {
+                        AddUnique(ActorAnimSheetCatalog.GetSheetLogicalPath(sheetMeta.Key));
+                    }
                 }
             }
 
@@ -889,7 +942,7 @@ namespace PetTower.Core
             PrewarmTeamAndPoolAssets(maxPoolCount: 12, upcomingStage: stage, priority: AssetLoadPriority.Normal);
         }
 
-        /// <summary>编队页停留期间静默预热即将进入的战场底图与各波敌人立绘（默认 Prewarm 低优，绝不抢占编队页首屏立绘）。</summary>
+        /// <summary>编队页停留期间静默预热即将进入的战场底图与各波敌人立绘及 6 帧动作表（默认 Prewarm 低优，绝不抢占编队页首屏立绘）。</summary>
         public static void PrewarmBattleStageAssets(StageDef stage, AssetLoadPriority priority = AssetLoadPriority.Prewarm)
         {
             if (stage == null) return;
@@ -905,6 +958,10 @@ namespace PetTower.Core
                     if (w?.Def != null)
                     {
                         list.Add(EnemyImagePath(w.Def.Id, w.Def.Image));
+                        if (ActorAnimSheetCatalog.TryResolveEnemySheet(w.Def.Id, w.Def.Image, out var enemySheet))
+                        {
+                            list.Add(ActorAnimSheetCatalog.GetSheetLogicalPath(enemySheet.Key));
+                        }
                     }
                 }
             }
@@ -946,6 +1003,15 @@ namespace PetTower.Core
                     UnityEngine.Object.Destroy(sp);
                 }
                 SpriteCache.Remove(key);
+                if (AnimSheetSliceCache.TryGetValue(key, out var slices))
+                {
+                    if (slices != null)
+                    {
+                        for (int k = 0; k < slices.Length; k++)
+                            if (slices[k] != null) UnityEngine.Object.Destroy(slices[k]);
+                    }
+                    AnimSheetSliceCache.Remove(key);
+                }
                 if (DynamicTextures.TryGetValue(key, out var tex))
                 {
                     if (tex != null) UnityEngine.Object.Destroy(tex);

@@ -225,9 +225,8 @@ namespace PetTower.UI.Battle
         public static bool TryGetEnemyRig(string enemyId, bool isBoss, out PetRigSpec spec)
         {
             spec = null;
+            // 严禁再把所有 isBoss 一刀切劫持为旧竹棒兽人 boss_main！所有 16 怪物与 Boss 灵宠均优先走独立 AAA 6 帧动作表。
             if (!string.IsNullOrEmpty(enemyId) && EntityToRigId.TryGetValue(enemyId, out var rigId) && Rigs.TryGetValue(rigId, out spec))
-                return true;
-            if (isBoss && Rigs.TryGetValue("boss_main", out spec))
                 return true;
             return false;
         }
