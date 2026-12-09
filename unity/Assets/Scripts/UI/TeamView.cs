@@ -763,27 +763,47 @@ namespace PetTower.UI
                 (0,    0f, 80f, 1.12f, true),
             };
 
-            // 队长头顶双行深墨青玉鎏金队长技浮泡
+            // 顶部双队长协同指令牌（1028×94：主队长[中路] × 副队长[右翼/助战] 流派规则与最高乘算倍率一目了然！）
             if (team.Count > 0)
             {
-                var leader = db.GetPet(team[0]);
-                if (leader?.LeaderSkill != null)
+                var mainDef = db.GetPet(team[0]);
+                var assist = pd.ActiveFriendAssist;
+                PetDef coDef = null;
+                bool coFromAssist = false;
+                if (assist != null && assist.IsValid(db))
                 {
-                    _defaultLeaderTitle = $"★ 队长技 · {leader.LeaderSkill.Name}";
-                    _defaultLeaderDesc = leader.LeaderSkill.Text ?? "";
-
-                    _leaderPlaqueBg = UiKit.CreateRoundedPanel("LeaderPlaque", _stageHost,
-                        new Color(UiTheme.ObsidianBg.r, UiTheme.ObsidianBg.g, UiTheme.ObsidianBg.b, 0.90f),
-                        UiTheme.ChampagneGold, 20, 2.2f);
-                    var lbrt = UiKit.AnchorTop((RectTransform)_leaderPlaqueBg.transform, 0f, 756f, 84f);
-
-                    _leaderPlaqueTitle = UiKit.CreateText("R1", lbrt, _defaultLeaderTitle, 30, UiTheme.PlaqueGoldText, TextAnchor.MiddleCenter, false, true);
-                    UiKit.AnchorTop((RectTransform)_leaderPlaqueTitle.transform, 6f, 716f, 36f);
-
-                    _leaderPlaqueDesc = UiKit.CreateText("R2", lbrt, _defaultLeaderDesc, 30, UiTheme.Hex(0x8AF0D2), TextAnchor.MiddleCenter, false, true);
-                    UiKit.AnchorBottom((RectTransform)_leaderPlaqueDesc.transform, 6f, 716f, 36f);
+                    coDef = db.GetPet(assist.PetId);
+                    coFromAssist = coDef != null;
                 }
+                else if (team.Count >= 2)
+                {
+                    coDef = db.GetPet(team[team.Count - 1]);
+                }
+
+                var mainProf = LeaderArchetypeEngine.ResolveProfile(mainDef);
+                var coProf = LeaderArchetypeEngine.ResolveProfile(coDef);
+                BuildDualLeaderPlaqueCopy(mainProf, coProf, coFromAssist, out _defaultLeaderTitle, out _defaultLeaderDesc);
+                bool has7x6 = (mainProf?.Enables7x6Board ?? false) || (coProf?.Enables7x6Board ?? false);
+
+                _leaderPlaqueBg = UiKit.CreateRoundedPanel("LeaderPlaque", _stageHost,
+                    new Color(UiTheme.ObsidianBg.r, UiTheme.ObsidianBg.g, UiTheme.ObsidianBg.b, 0.92f),
+                    has7x6 ? UiTheme.Hex(0x74E0FF) : UiTheme.ChampagneGold, 20, 2.4f);
+                var lbrt = UiKit.AnchorTop((RectTransform)_leaderPlaqueBg.transform, 0f, 1028f, 94f);
+
+                _leaderPlaqueTitle = UiKit.CreateText("R1", lbrt, _defaultLeaderTitle, 30, UiTheme.PlaqueGoldText, TextAnchor.MiddleCenter, false, true);
+                _leaderPlaqueTitle.horizontalOverflow = HorizontalWrapMode.Overflow;
+                UiKit.AnchorTop((RectTransform)_leaderPlaqueTitle.transform, 7f, 988f, 38f);
+                FitSingleLineWidth(_leaderPlaqueTitle, 988f);
+
+                _leaderPlaqueDesc = UiKit.CreateText("R2", lbrt, _defaultLeaderDesc, 30, UiTheme.Hex(0x8AF0D2), TextAnchor.MiddleCenter, false, true);
+                _leaderPlaqueDesc.horizontalOverflow = HorizontalWrapMode.Overflow;
+                UiKit.AnchorBottom((RectTransform)_leaderPlaqueDesc.transform, 7f, 988f, 38f);
+                FitSingleLineWidth(_leaderPlaqueDesc, 988f);
             }
+
+            int coLeaderSlotIdx = pd.ActiveFriendAssist == null && team.Count >= 2 ? team.Count - 1 : -1;
+            var mainCrownSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/badge_crown_main.png");
+            var coCrownSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/badge_crown_co.png");
 
             // 渲染五个台座与灵宠
             for (int k = 0; k < slotDefs.Length; k++)
@@ -870,10 +890,31 @@ namespace PetTower.UI
 
                     if (sd.isLeader)
                     {
-                        var crownPill = UiKit.CreatePill("LeaderRibbon", slot, UiTheme.Hex(0xC99638, 0.96f), UiTheme.Hex(0xFCE8AF), 2.0f);
-                        var rrt = UiKit.AnchorBottom((RectTransform)crownPill.transform, bodyY + bodySz + 4f, 138f, 40f);
-                        var rTxt = UiKit.CreateText("L", rrt, "★ 队长", 30, UiTheme.Hex(0x2E1804), TextAnchor.MiddleCenter, false, true);
-                        UiKit.Stretch((RectTransform)rTxt.transform, 6, 1, 6, 1);
+                        var crownPill = UiKit.CreatePill("LeaderRibbon", slot, UiTheme.Hex(0xC99638, 0.96f), UiTheme.Hex(0xFCE8AF), 2.2f);
+                        var rrt = UiKit.AnchorBottom((RectTransform)crownPill.transform, bodyY + bodySz + 4f, 160f, 40f);
+                        if (mainCrownSp != null)
+                        {
+                            var crIc = UiKit.CreateImage("CrownIc", rrt, Color.white);
+                            crIc.sprite = mainCrownSp;
+                            crIc.preserveAspect = true;
+                            UiKit.AnchorTopLeft((RectTransform)crIc.transform, 10f, 5f, 30f, 30f);
+                        }
+                        var rTxt = UiKit.CreateText("L", rrt, "主队长", 30, UiTheme.Hex(0x2E1804), TextAnchor.MiddleCenter, false, true);
+                        UiKit.Stretch((RectTransform)rTxt.transform, mainCrownSp != null ? 36f : 6f, 1, 8, 1);
+                    }
+                    else if (sd.teamIdx == coLeaderSlotIdx)
+                    {
+                        var coPill = UiKit.CreatePill("CoLeaderRibbon", slot, UiTheme.Hex(0x145E82, 0.96f), UiTheme.Hex(0x86E8FF), 2.2f);
+                        var rrt = UiKit.AnchorBottom((RectTransform)coPill.transform, bodyY + bodySz + 4f, 160f, 40f);
+                        if (coCrownSp != null)
+                        {
+                            var crIc = UiKit.CreateImage("CrownIc", rrt, Color.white);
+                            crIc.sprite = coCrownSp;
+                            crIc.preserveAspect = true;
+                            UiKit.AnchorTopLeft((RectTransform)crIc.transform, 10f, 5f, 30f, 30f);
+                        }
+                        var rTxt = UiKit.CreateText("L", rrt, "副队长", 30, UiTheme.Hex(0xEAFBFF), TextAnchor.MiddleCenter, false, true);
+                        UiKit.Stretch((RectTransform)rTxt.transform, coCrownSp != null ? 36f : 6f, 1, 8, 1);
                     }
                 }
                 else
@@ -1239,7 +1280,10 @@ namespace PetTower.UI
                     PlatformService.VibrateShort("light");
                 }
                 RefreshStageDropBadges(_dragPetId, _dragSelfStageIdx, _dragHoverSlot);
-                UpdateLeaderSkillLivePreview(_dragHoverSlot == 0 ? _dragPetId : null);
+                int coSlotPreview = PlayerData.Instance.ActiveFriendAssist == null && PlayerData.Instance.Team.Count >= 2
+                    ? PlayerData.Instance.Team.Count - 1 : -1;
+                bool previewLeader = _dragHoverSlot == 0 || (_dragHoverSlot >= 0 && _dragHoverSlot == coSlotPreview);
+                UpdateLeaderSkillLivePreview(previewLeader ? _dragPetId : null);
                 UpdateSummaryLivePreview();
             }
         }
@@ -1583,6 +1627,36 @@ namespace PetTower.UI
             }
         }
 
+        private static void BuildDualLeaderPlaqueCopy(
+            LeaderArchetypeProfile main,
+            LeaderArchetypeProfile co,
+            bool coFromAssist,
+            out string title,
+            out string desc)
+        {
+            double peak = LeaderArchetypeEngine.EstimateDualLeaderPeakMultiplier(main, co);
+            bool has7x6 = (main?.Enables7x6Board ?? false) || (co?.Enables7x6Board ?? false);
+            string mainName = main != null ? main.Title : "未设";
+            string coName = co != null ? co.Title : "未设";
+            string suffix = has7x6 ? $" · 最高×{peak:0.#} · 7×6大盘" : $" · 最高×{peak:0.#}";
+            title = co != null
+                ? $"双队长：主【{mainName}】× 副【{coName}】{suffix}"
+                : $"主队长：【{mainName}】{suffix}";
+
+            string mRule = main != null ? $"主(中路)：{main.ShortBadge} ×{main.TriggerMult:0.#}/×{main.PeakMult:0.#}" : "";
+            string cPos = coFromAssist ? "副(助战)" : "副(右翼)";
+            string cRule = co != null ? $"{cPos}：{co.ShortBadge} ×{co.TriggerMult:0.#}/×{co.PeakMult:0.#}" : "拖宠至最右台座开启副队长乘算";
+            desc = string.IsNullOrEmpty(mRule) ? cRule : $"{mRule}   |   {cRule}";
+        }
+
+        private static void FitSingleLineWidth(Text t, float maxW)
+        {
+            if (t == null) return;
+            float pw = t.preferredWidth;
+            float sc = pw > maxW && pw > 1f ? Mathf.Clamp(maxW / pw, 0.78f, 1f) : 1f;
+            t.rectTransform.localScale = Vector3.one * sc;
+        }
+
         private void UpdateLeaderSkillLivePreview(string candidatePetId)
         {
             if (_leaderPlaqueTitle == null || _leaderPlaqueDesc == null || _leaderPlaqueBg == null) return;
@@ -1592,23 +1666,29 @@ namespace PetTower.UI
             if (string.IsNullOrEmpty(candidatePetId))
             {
                 _leaderPlaqueBg.sprite = UiSprites.RoundedPanel(
-                    new Color(UiTheme.ObsidianBg.r, UiTheme.ObsidianBg.g, UiTheme.ObsidianBg.b, 0.90f),
-                    UiTheme.ChampagneGold, 20, 2.2f);
+                    new Color(UiTheme.ObsidianBg.r, UiTheme.ObsidianBg.g, UiTheme.ObsidianBg.b, 0.92f),
+                    UiTheme.ChampagneGold, 20, 2.4f);
                 _leaderPlaqueTitle.text = _defaultLeaderTitle;
                 _leaderPlaqueTitle.color = UiTheme.PlaqueGoldText;
                 _leaderPlaqueDesc.text = _defaultLeaderDesc;
+                FitSingleLineWidth(_leaderPlaqueTitle, 988f);
+                FitSingleLineWidth(_leaderPlaqueDesc, 988f);
                 return;
             }
 
             var pet = BalanceDatabase.Instance.GetPet(candidatePetId);
-            if (pet?.LeaderSkill == null) return;
+            if (pet == null) return;
+            var candProf = LeaderArchetypeEngine.ResolveProfile(pet);
 
             _leaderPlaqueBg.sprite = UiSprites.RoundedPanel(
                 UiTheme.Hex(0x123834, 0.95f),
                 UiTheme.Hex(0x74F2C6), 20, 2.8f);
-            _leaderPlaqueTitle.text = $"★ 预览队长技 · {pet.LeaderSkill.Name}";
+            string slotLabel = _dragHoverSlot == 0 ? "主队长" : "副队长";
+            _leaderPlaqueTitle.text = $"★ 预览{slotLabel} · 【{candProf.Title}】({pet.Name})";
             _leaderPlaqueTitle.color = UiTheme.Hex(0xFFE996);
-            _leaderPlaqueDesc.text = pet.LeaderSkill.Text ?? "";
+            _leaderPlaqueDesc.text = candProf.RuleSummary;
+            FitSingleLineWidth(_leaderPlaqueTitle, 988f);
+            FitSingleLineWidth(_leaderPlaqueDesc, 988f);
         }
 
         /// <summary>两级磁吸命中判定：先精确命中台座框，再在舞台带内吸附至最近台座，彻底告别差几像素拖不中的挫败感。</summary>
@@ -1752,8 +1832,20 @@ namespace PetTower.UI
                         AudioManager.PlayTeamEquip();
                         PlatformService.VibrateShort("light");
                         var p = db.GetPet(pid);
-                        if (p != null) UiKit.ShowToast($"更换队长 · {p.Name}");
+                        if (p != null) UiKit.ShowToast($"已设为主队长 · {p.Name}");
                         RefreshAfterTeamMutation(0);
+                    },
+                    OnSetCoLeader = pid =>
+                    {
+                        ClosePetDecisionSheet();
+                        if (pd.SetCoLeader(pid))
+                        {
+                            AudioManager.PlayTeamEquip();
+                            PlatformService.VibrateShort("light");
+                            var p = db.GetPet(pid);
+                            if (p != null) UiKit.ShowToast($"已设为副队长 · {p.Name}");
+                            RefreshAfterTeamMutation(pd.Team.Count - 1);
+                        }
                     },
                     OnRemove = pid =>
                     {
@@ -2033,7 +2125,7 @@ namespace PetTower.UI
                 var aBar = UiKit.CreateRoundedPanel("AssistActiveBar", _poolHost,
                     UiTheme.Hex(0x10303A, 0.95f), UiTheme.Hex(0x7CE6D0), 18, 2.2f);
                 var abRt = UiKit.AnchorTop((RectTransform)aBar.transform, 0f, 1020f, 60f);
-                string aLabel = $"助战：{assist.OwnerName}·{assistDef.Name} Lv.{assist.Level}★{assist.Star}（替第5位）";
+                string aLabel = $"副队长(助战)：{assist.OwnerName}·{assistDef.Name} Lv.{assist.Level}★{assist.Star}";
                 var aTxt = UiKit.CreateText("ATxt", abRt, aLabel, 30, UiTheme.Hex(0xDDFBF4), TextAnchor.MiddleLeft, false, true);
                 UiKit.AnchorTopLeft((RectTransform)aTxt.transform, 18f, 8f, 868f, 44f);
 
@@ -2043,6 +2135,7 @@ namespace PetTower.UI
                         AudioManager.PlaySfx("ui_click", 0.72f);
                         pd.ClearFriendAssist();
                         UiKit.ShowToast("已卸下仙友助战灵宠（不消耗今日助战次数）");
+                        RebuildStage();
                         RebuildSummary();
                         RebuildCandidatePool();
                     }, cornerRadius: 16, addLabelOutline: false);
@@ -2053,9 +2146,9 @@ namespace PetTower.UI
             }
             else
             {
-                // 分区标题：一眼点明「轻点看详情 · 按住拖拽直换」，零认知门槛
-                var sec = UiKit.CreateText("Sec", _poolHost, "◆  轻点看详情 · 按住拖拽直换  ◆", 30, UiTheme.PlaqueGoldText, TextAnchor.MiddleCenter, false, true);
-                UiKit.AnchorTop((RectTransform)sec.transform, 2f, 820f, 38f);
+                // 分区标题：一眼点明「中路为主队长 · 右翼/助战为副队长 · 双倍率乘算」，零认知门槛！
+                var sec = UiKit.CreateText("Sec", _poolHost, "◆  中路为主队长 · 右翼/助战为副队长 · 倍率乘算  ◆", 30, UiTheme.PlaqueGoldText, TextAnchor.MiddleCenter, false, true);
+                UiKit.AnchorTop((RectTransform)sec.transform, 2f, 960f, 38f);
                 UiKit.AddOutline(sec, UiTheme.Hex(0x0A1B23, 0.92f), 1.8f);
             }
 

@@ -42,6 +42,18 @@ namespace PetTower.Gameplay
         public bool Enables7x6Board;
     }
 
+    public readonly struct MultiplierChip
+    {
+        public readonly string Kind;  // "combo" | "main" | "co" | "shape" | "star" | "fua" | "gate"
+        public readonly string Label;
+
+        public MultiplierChip(string kind, string label)
+        {
+            Kind = kind;
+            Label = label;
+        }
+    }
+
     public sealed class DualLeaderTurnVerdict
     {
         public double MainLeaderMult = 1.0;
@@ -127,7 +139,7 @@ namespace PetTower.Gameplay
                     p.TriggerMult = Formulas.Round3(1.0 + 1.25 * rScale); // UR: 2.25x (5+珠大消)
                     p.PeakMult = Formulas.Round3(1.0 + 2.15 * rScale);    // UR: 3.15x (横排/九宫)
                     p.EnhancedOrbDropBonus = 0.14;
-                    p.RuleSummary = $"5连/横排 ×{p.TriggerMult:0.0}/×{p.PeakMult:0.0} · +珠率升";
+                    p.RuleSummary = $"5连/横排 ×{p.TriggerMult:0.0}/×{p.PeakMult:0.0} · 灵耀珠率升";
                     break;
 
                 case LeaderArchetypeKind.ShapeMaster:
@@ -266,8 +278,8 @@ namespace PetTower.Gameplay
             }
             if (totalEnhancedOrbs > 0 && parts.Count < 4)
             {
-                double enhMult = 1.0 + totalEnhancedOrbs * EnhancedOrbBonusPerOrb;
-                parts.Add($"+珠×{enhMult:0.##}");
+                int bonusPct = totalEnhancedOrbs * (int)Math.Round(EnhancedOrbBonusPerOrb * 100.0);
+                parts.Add($"灵耀+{bonusPct}%");
             }
             if (leaderVerdict != null && leaderVerdict.AutoFollowUpTrueDamage > 0 && parts.Count < 4)
             {
@@ -279,6 +291,77 @@ namespace PetTower.Gameplay
                 parts.Add($"五行{state}");
             }
             return parts.Count > 0 ? string.Join(" · ", parts) : "基础消除";
+        }
+
+        /// <summary>生成最多 4 枚彩色分项胶囊数据（用于 AAA 翼冠总倍率计下方的分色直读胶囊，替代单调文本行）。</summary>
+        public static List<MultiplierChip> BuildMultiplierChips(
+            double comboTotalMult,
+            DualLeaderTurnVerdict leaderVerdict,
+            LeaderArchetypeProfile mainProfile,
+            LeaderArchetypeProfile coProfile,
+            MatchShapeKind bestShape,
+            double bestShapeMult,
+            int totalEnhancedOrbs,
+            int rowCount,
+            int gateElementNeed = 0,
+            int gateElementHave = 0)
+        {
+            var chips = new List<MultiplierChip>(4);
+            if (leaderVerdict != null && leaderVerdict.MainLeaderMult > 1.01)
+            {
+                string badge = mainProfile != null ? mainProfile.ShortBadge : "主";
+                chips.Add(new MultiplierChip("main", $"主·{badge}×{leaderVerdict.MainLeaderMult:0.#}"));
+            }
+            if (leaderVerdict != null && leaderVerdict.CoLeaderMult > 1.01)
+            {
+                string badge = coProfile != null ? coProfile.ShortBadge : "副";
+                chips.Add(new MultiplierChip("co", $"副·{badge}×{leaderVerdict.CoLeaderMult:0.#}"));
+            }
+            if (bestShape != MatchShapeKind.Normal && bestShapeMult > 1.01 && chips.Count < 4)
+            {
+                string sName = bestShape switch
+                {
+                    MatchShapeKind.VdpBox3x3 => "九宫",
+                    MatchShapeKind.Cross5 => "十字",
+                    MatchShapeKind.LShape => "L字",
+                    MatchShapeKind.Tpa4 => "4连",
+                    MatchShapeKind.RowFull => "横排",
+                    _ => "阵形",
+                };
+                chips.Add(new MultiplierChip("shape", $"{sName}×{bestShapeMult:0.##}"));
+            }
+            else if (rowCount > 0 && chips.Count < 4)
+            {
+                chips.Add(new MultiplierChip("shape", $"横排×{1.0 + rowCount * Formulas.RowFullElementBonusPerRow:0.##}"));
+            }
+            if (totalEnhancedOrbs > 0 && chips.Count < 4)
+            {
+                int bonusPct = totalEnhancedOrbs * (int)Math.Round(EnhancedOrbBonusPerOrb * 100.0);
+                chips.Add(new MultiplierChip("star", $"灵耀+{bonusPct}%"));
+            }
+            if (comboTotalMult > 1.01 && chips.Count < 4)
+            {
+                chips.Add(new MultiplierChip("combo", $"连击×{comboTotalMult:0.#}"));
+            }
+            if (leaderVerdict != null && leaderVerdict.AutoFollowUpTrueDamage > 0 && chips.Count < 4)
+            {
+                chips.Add(new MultiplierChip("fua", $"追打+{leaderVerdict.AutoFollowUpTrueDamage}"));
+            }
+            if (gateElementNeed > 0 && chips.Count < 4)
+            {
+                string state = gateElementHave >= gateElementNeed ? "破盾" : $"{gateElementHave}/{gateElementNeed}";
+                chips.Add(new MultiplierChip("gate", $"五行{state}"));
+            }
+            return chips;
+        }
+
+        /// <summary>估算当前主队长 × 副队长的理论最高协同倍率（用于编队页双队长协同总览）。</summary>
+        public static double EstimateDualLeaderPeakMultiplier(LeaderArchetypeProfile main, LeaderArchetypeProfile co)
+        {
+            double m = main != null ? main.PeakMult : 1.0;
+            double cRaw = co != null ? co.PeakMult : 1.0;
+            double cEff = co != null ? Formulas.Round3(1.0 + (cRaw - 1.0) * 0.85) : 1.0;
+            return Formulas.Round3(m * cEff);
         }
 
         /// <summary>PAD 风格大数字紧凑格式化（千位逗号，十万以上自动转「万」确保永不溢框）。</summary>

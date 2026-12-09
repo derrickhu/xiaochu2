@@ -462,6 +462,24 @@ namespace PetTower.UI.Battle
                 _feverGlowImg.color = c;
             }
 
+            // 灵耀珠（✦ 强化珠）星芒活态微闪：让玩家一眼直觉感知「这颗珠子自带金星增伤充能」
+            if (_enhancedRts != null)
+            {
+                int rows = _board.Rows;
+                int cols = _board.Cols;
+                for (int r = 0; r < rows; r++)
+                {
+                    for (int c = 0; c < cols; c++)
+                    {
+                        if (_enhancedImgs[r, c] != null && _enhancedImgs[r, c].gameObject.activeSelf)
+                        {
+                            float tw = 0.88f + 0.16f * (0.5f + 0.5f * Mathf.Sin(_feverPulseT * 4.4f + r * 1.1f + c * 0.7f));
+                            _enhancedRts[r, c].localScale = Vector3.one * tw;
+                        }
+                    }
+                }
+            }
+
             // 轮盘旋转环平滑自转 & 玩家可操作期间每 1.2s 自动切色（零 GC）
             if (_board.HasRoulette())
             {

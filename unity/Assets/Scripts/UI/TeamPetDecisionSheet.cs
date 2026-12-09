@@ -71,6 +71,7 @@ namespace PetTower.UI
             public Action<string> OnDeploy;
             public Action<string> OnBeginReplace;
             public Action<string> OnSetLeader;
+            public Action<string> OnSetCoLeader;
             public Action<string> OnRemove;
             public Action<string> OnOpenDetail;
         }
@@ -107,8 +108,11 @@ namespace PetTower.UI
             }
             bool inTeam = teamIdx >= 0;
             bool isLeader = teamIdx == 0;
+            bool isCoLeader = inTeam && pd.Team.Count >= 2 && teamIdx == pd.Team.Count - 1 && pd.ActiveFriendAssist == null;
             bool teamFull = pd.Team.Count >= db.Root.Defaults.TeamSize;
             bool canRemove = inTeam && pd.Team.Count > 1;
+            var archProfile = LeaderArchetypeEngine.ResolveProfile(pet);
+            string subEl = LeaderArchetypeEngine.SubElementOf(pet);
 
             // 1) 全屏透明模态点击收起底板（上方敌情与 5 台座完全透亮不压暗，方便边看阵容边做决策）
             var dismissBackdrop = UiKit.CreateImage("DecisionModalBackdrop", layer, new Color(0, 0, 0, 0), raycast: true);
@@ -218,11 +222,17 @@ namespace PetTower.UI
             UiKit.Stretch((RectTransform)vTxt.transform, 10, 2, 10, 2);
 
             string statusStr = isLeader
-                ? "已出战 · 队长位"
-                : (inTeam ? $"已出战 · {teamIdx + 1}号位" : "未上阵");
-            Color stFill = inTeam ? UiTheme.Hex(0x184E44, 0.95f) : UiTheme.Hex(0x1B2B34, 0.92f);
-            Color stRim = inTeam ? UiTheme.Hex(0x70ECC4) : new Color(0.68f, 0.76f, 0.80f, 0.55f);
-            Color stTxtCol = inTeam ? UiTheme.Hex(0xDCFFF2) : UiTheme.Hex(0xCEDCE0);
+                ? "出战 · 主队长"
+                : (isCoLeader ? "出战 · 副队长" : (inTeam ? $"出战 · {teamIdx + 1}号位" : "未上阵"));
+            Color stFill = isLeader ? UiTheme.Hex(0x4E3208, 0.96f)
+                : (isCoLeader ? UiTheme.Hex(0x0E3A54, 0.96f)
+                : (inTeam ? UiTheme.Hex(0x184E44, 0.95f) : UiTheme.Hex(0x1B2B34, 0.92f)));
+            Color stRim = isLeader ? UiTheme.Hex(0xFFD966)
+                : (isCoLeader ? UiTheme.Hex(0x74DCFF)
+                : (inTeam ? UiTheme.Hex(0x70ECC4) : new Color(0.68f, 0.76f, 0.80f, 0.55f)));
+            Color stTxtCol = isLeader ? UiTheme.Hex(0xFFF3B8)
+                : (isCoLeader ? UiTheme.Hex(0xDCF6FF)
+                : (inTeam ? UiTheme.Hex(0xDCFFF2) : UiTheme.Hex(0xCEDCE0)));
             var stPill = UiKit.CreatePill("DeployStatus", crt, stFill, stRim, 1.8f);
             var stRt = UiKit.AnchorTopLeft((RectTransform)stPill.transform, 686f, 70f, 240f, 44f);
             var stTxt = UiKit.CreateText("STxt", stRt, statusStr, 30, stTxtCol, TextAnchor.MiddleCenter, false, true);
@@ -279,32 +289,39 @@ namespace PetTower.UI
             skBody.lineSpacing = 1.18f;
             UiKit.AnchorTopLeft((RectTransform)skBody.transform, 20f, 58f, cardW - 92f, 92f);
 
-            // ── 队长技 + 时装祝福/快捷手势区（y = 358 .. 514，高度 156px） ──
+            // ── 双队长流派技 + UR副属性/时装祝福区（y = 358 .. 514，高度 156px） ──
             var ldBox = UiKit.CreateRoundedPanel(
                 "LeaderSkillBox",
                 crt,
                 UiTheme.Hex(0x0F222C, 0.95f),
-                new Color(0.45f, 0.85f, 0.72f, 0.48f),
+                archProfile != null && archProfile.Enables7x6Board ? UiTheme.Hex(0x74DCFF, 0.85f) : new Color(0.45f, 0.85f, 0.72f, 0.48f),
                 18,
-                1.6f);
+                1.8f);
             var ldRt = UiKit.AnchorTopLeft((RectTransform)ldBox.transform, 26f, 358f, cardW - 52f, 156f);
 
-            string ldName = pet.LeaderSkill?.Name ?? "无队长技";
-            string ldDesc = pet.LeaderSkill?.Text ?? "无额外队长加成";
+            string ldTitleStr = archProfile != null
+                ? $"队长流派 · 【{archProfile.Title}】"
+                : $"队长技 · {pet.LeaderSkill?.Name ?? "无队长技"}";
+            string ldDesc = archProfile != null
+                ? archProfile.RuleSummary
+                : (pet.LeaderSkill?.Text ?? "无额外队长加成");
+            string posHintStr = isLeader ? "主队长生效中" : (isCoLeader ? "副队长协同中" : "站中路(主)/右翼(副)生效");
+            Color posHintCol = isLeader ? UiTheme.PlaqueGoldText : (isCoLeader ? UiTheme.Hex(0x7CE4FF) : UiTheme.Hex(0xA6C4CA));
 
-            var ldTitle = UiKit.CreateText("LdTitle", ldRt, $"队长技 · {ldName}", 32, UiTheme.Hex(0x88F2D0), TextAnchor.MiddleLeft, false, true);
-            UiKit.AnchorTopLeft((RectTransform)ldTitle.transform, 20f, 10f, 540f, 38f);
+            var ldTitle = UiKit.CreateText("LdTitle", ldRt, ldTitleStr, 31, UiTheme.Hex(0x88F2D0), TextAnchor.MiddleLeft, false, true);
+            UiKit.AnchorTopLeft((RectTransform)ldTitle.transform, 20f, 10f, 520f, 38f);
 
-            var ldHint = UiKit.CreateText("LdPosHint", ldRt, isLeader ? "当前生效中" : "站中路队长位生效", 30,
-                isLeader ? UiTheme.PlaqueGoldText : UiTheme.Hex(0xA6C4CA), TextAnchor.MiddleRight, false, true);
-            UiKit.AnchorTopRight((RectTransform)ldHint.transform, 20f, 10f, 340f, 38f);
+            var ldHint = UiKit.CreateText("LdPosHint", ldRt, posHintStr, 30, posHintCol, TextAnchor.MiddleRight, false, true);
+            UiKit.AnchorTopRight((RectTransform)ldHint.transform, 20f, 10f, 380f, 38f);
 
             var ldBody = UiKit.CreateText("LdDesc", ldRt, ldDesc, 30, UiTheme.Hex(0xF3EDE2), TextAnchor.MiddleLeft, false, true);
             UiKit.AnchorTopLeft((RectTransform)ldBody.transform, 20f, 54f, cardW - 92f, 40f);
 
-            // 第三行：优先展示已穿时装祝福，否则给出极简操作提示（零策划黑话）
-            string footerText = "提示：长按卡片 0.15 秒也可直接拖上台座替换";
-            Color footerCol = UiTheme.Hex(0x9CBAC2);
+            // 第三行：优先展示 UR 副属性双打点或时装祝福，否则给出直观双队长规则提示
+            string footerText = !string.IsNullOrEmpty(subEl)
+                ? $"UR 副属性【{BalanceDatabase.ElementName(subEl)}】· 消{BalanceDatabase.ElementName(subEl)}珠追加 35% 双打点"
+                : "主队长(中路) × 副队长(右翼/助战) 倍率乘算叠加";
+            Color footerCol = !string.IsNullOrEmpty(subEl) ? UiTheme.Hex(0xFFE08C) : UiTheme.Hex(0x9CBAC2);
             if (!string.IsNullOrEmpty(skinId))
             {
                 var skDef = db.GetSkin(skinId);
@@ -374,45 +391,78 @@ namespace PetTower.UI
             }
             else if (!isLeader)
             {
-                float w1 = 334f;
-                float w2 = 304f;
-                float w3 = rowW - w1 - w2 - btnGap * 2f;
+                bool showCoBtn = !isCoLeader && pd.Team.Count >= 2 && pd.ActiveFriendAssist == null && cb.OnSetCoLeader != null;
+                if (showCoBtn)
+                {
+                    float g = 14f;
+                    float w1 = 236f;
+                    float w2 = 236f;
+                    float w3 = 228f;
+                    float w4 = rowW - w1 - w2 - w3 - g * 3f;
 
-                var leaderBtn = UiKit.CreateButton(
-                    "DecisionLeaderBtn",
-                    crt,
-                    "设为队长",
-                    UiTheme.Hex(0xA47426, 0.98f),
-                    UiTheme.Hex(0xFFFDF6),
-                    32,
-                    () => cb.OnSetLeader?.Invoke(petId),
-                    cornerRadius: 24,
-                    addLabelOutline: false);
-                UiKit.AnchorTopLeft((RectTransform)leaderBtn.transform, 26f, btnY, w1, btnH);
+                    var leaderBtn = UiKit.CreateButton("DecisionLeaderBtn", crt, "设为主队长",
+                        UiTheme.Hex(0xA47426, 0.98f), UiTheme.Hex(0xFFFDF6), 30,
+                        () => cb.OnSetLeader?.Invoke(petId), cornerRadius: 24, addLabelOutline: false);
+                    UiKit.AnchorTopLeft((RectTransform)leaderBtn.transform, 26f, btnY, w1, btnH);
 
-                var detailBtn = UiKit.CreateButton(
-                    "DecisionDetailBtn",
-                    crt,
-                    "养成详情",
-                    UiTheme.Hex(0x1B6472, 0.98f),
-                    UiTheme.Hex(0xFFFDF6),
-                    32,
-                    () => cb.OnOpenDetail?.Invoke(petId),
-                    cornerRadius: 24,
-                    addLabelOutline: false);
-                UiKit.AnchorTopLeft((RectTransform)detailBtn.transform, 26f + w1 + btnGap, btnY, w2, btnH);
+                    var coBtn = UiKit.CreateButton("DecisionCoLeaderBtn", crt, "设为副队长",
+                        UiTheme.Hex(0x165E7E, 0.98f), UiTheme.Hex(0xE8FAFF), 30,
+                        () => cb.OnSetCoLeader?.Invoke(petId), cornerRadius: 24, addLabelOutline: false);
+                    UiKit.AnchorTopLeft((RectTransform)coBtn.transform, 26f + w1 + g, btnY, w2, btnH);
 
-                var removeBtn = UiKit.CreateButton(
-                    "DecisionRemoveBtn",
-                    crt,
-                    "卸下灵宠",
-                    canRemove ? UiTheme.Hex(0x9A352E, 0.98f) : UiTheme.Hex(0x3B4950, 0.95f),
-                    canRemove ? UiTheme.Hex(0xFFF6F2) : UiTheme.Hex(0xD0DCE0),
-                    32,
-                    () => cb.OnRemove?.Invoke(petId),
-                    cornerRadius: 24,
-                    addLabelOutline: false);
-                UiKit.AnchorTopLeft((RectTransform)removeBtn.transform, 26f + w1 + w2 + btnGap * 2f, btnY, w3, btnH);
+                    var detailBtn = UiKit.CreateButton("DecisionDetailBtn", crt, "养成详情",
+                        UiTheme.Hex(0x1F5448, 0.98f), UiTheme.Hex(0xFFFDF6), 30,
+                        () => cb.OnOpenDetail?.Invoke(petId), cornerRadius: 24, addLabelOutline: false);
+                    UiKit.AnchorTopLeft((RectTransform)detailBtn.transform, 26f + w1 + w2 + g * 2f, btnY, w3, btnH);
+
+                    var removeBtn = UiKit.CreateButton("DecisionRemoveBtn", crt, "卸下",
+                        canRemove ? UiTheme.Hex(0x9A352E, 0.98f) : UiTheme.Hex(0x3B4950, 0.95f),
+                        canRemove ? UiTheme.Hex(0xFFF6F2) : UiTheme.Hex(0xD0DCE0), 30,
+                        () => cb.OnRemove?.Invoke(petId), cornerRadius: 24, addLabelOutline: false);
+                    UiKit.AnchorTopLeft((RectTransform)removeBtn.transform, 26f + w1 + w2 + w3 + g * 3f, btnY, w4, btnH);
+                }
+                else
+                {
+                    float w1 = 334f;
+                    float w2 = 304f;
+                    float w3 = rowW - w1 - w2 - btnGap * 2f;
+
+                    var leaderBtn = UiKit.CreateButton(
+                        "DecisionLeaderBtn",
+                        crt,
+                        "设为主队长",
+                        UiTheme.Hex(0xA47426, 0.98f),
+                        UiTheme.Hex(0xFFFDF6),
+                        32,
+                        () => cb.OnSetLeader?.Invoke(petId),
+                        cornerRadius: 24,
+                        addLabelOutline: false);
+                    UiKit.AnchorTopLeft((RectTransform)leaderBtn.transform, 26f, btnY, w1, btnH);
+
+                    var detailBtn = UiKit.CreateButton(
+                        "DecisionDetailBtn",
+                        crt,
+                        "养成详情",
+                        UiTheme.Hex(0x1B6472, 0.98f),
+                        UiTheme.Hex(0xFFFDF6),
+                        32,
+                        () => cb.OnOpenDetail?.Invoke(petId),
+                        cornerRadius: 24,
+                        addLabelOutline: false);
+                    UiKit.AnchorTopLeft((RectTransform)detailBtn.transform, 26f + w1 + btnGap, btnY, w2, btnH);
+
+                    var removeBtn = UiKit.CreateButton(
+                        "DecisionRemoveBtn",
+                        crt,
+                        "卸下灵宠",
+                        canRemove ? UiTheme.Hex(0x9A352E, 0.98f) : UiTheme.Hex(0x3B4950, 0.95f),
+                        canRemove ? UiTheme.Hex(0xFFF6F2) : UiTheme.Hex(0xD0DCE0),
+                        32,
+                        () => cb.OnRemove?.Invoke(petId),
+                        cornerRadius: 24,
+                        addLabelOutline: false);
+                    UiKit.AnchorTopLeft((RectTransform)removeBtn.transform, 26f + w1 + w2 + btnGap * 2f, btnY, w3, btnH);
+                }
             }
             else
             {

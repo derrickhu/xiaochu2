@@ -471,6 +471,7 @@ namespace PetTower.UI
             var groupsSoFar = new List<MatchGroup>();
             int runningCombo = 0;
             int waveIdx = 0;
+            bool showedStarOrbFloatThisTurn = false;
 
             while (true)
             {
@@ -590,9 +591,31 @@ namespace PetTower.UI
                         }
                     }
 
-                    // ── 巨型中央总倍率核爆计 + Combo Fever 棋盘流金光晕 + PAD 宠栏实伤跳数实时滚涨 ──
+                    // ── 灵耀珠（✦ 强化珠）即时星尘爆闪 + 「灵耀增伤 +XX%!」反馈 + 首次小灵轻引导 ──
+                    if (group.EnhancedCount > 0 && group.Orb != "poison")
+                    {
+                        _fx.Burst(avgCenter.x, avgCenter.y, UiTheme.Hex(0xFFEE7A), 12, 280f, 14f, 0.38f, gravity: 40f, additive: true);
+                        if (!showedStarOrbFloatThisTurn)
+                        {
+                            showedStarOrbFloatThisTurn = true;
+                            int pct = group.EnhancedCount * 20;
+                            _fx.SpawnFloat($"灵耀增伤 +{pct}%!", BattleLayoutMetrics.LogicW * 0.5f, _L.EnemyCenterY - 58f, UiTheme.Hex(0xFFEE7A), 1.18f);
+                        }
+                        if (!PlayerData.Instance.IsTutorialDone("starOrbHint") && _guideLayer != null)
+                        {
+                            PlayerData.Instance.MarkTutorialDone("starOrbHint");
+                            GuideOverlays.ShowAutoFadeCoachBubble(_guideLayer, "闪耀金星的【灵耀珠】消除后每颗额外 +20% 伤害！");
+                        }
+                    }
+
+                    // ── 巨型中央总倍率核爆计（翼冠 + 分色皇冠/星耀筹码）+ 队长皇冠跳动 + Combo Fever 光晕 + PAD 宠栏实伤跳数 ──
                     var stepPreview = _ctrl.EstimateLiveMultiplierPreview(groupsSoFar);
-                    _hud.ShowMasterMultiplier(runningCombo, stepPreview.TotalMultiplier, stepPreview.Breakdown, isLiveDrag: false, punch: true);
+                    _hud.ShowMasterMultiplier(runningCombo, stepPreview.TotalMultiplier, stepPreview.Breakdown,
+                        isLiveDrag: false, punch: true, chips: stepPreview.Chips);
+                    if (stepPreview.LeaderVerdict != null && (stepPreview.LeaderVerdict.MainTriggered || stepPreview.LeaderVerdict.CoTriggered))
+                    {
+                        _petBar.PulseLeaderCrowns(stepPreview.LeaderVerdict.MainTriggered, stepPreview.LeaderVerdict.CoTriggered);
+                    }
                     int feverLv = stepPreview.TotalMultiplier >= 8.0 || runningCombo >= 7 ? 2
                         : (stepPreview.TotalMultiplier >= 3.0 || runningCombo >= 4 ? 1 : 0);
                     _boardView.SetFeverLevel(feverLv);
@@ -656,7 +679,12 @@ namespace PetTower.UI
             var res = _ctrl.ResolveTurn(allGroups);
             _petBar.RefreshSkills();
             _hud.SetGateShortfall(res.GateUnmet);
-            _hud.ShowMasterMultiplier(res.Combo, res.DisplayTotalMultiplier, res.DisplayMultiplierBreakdown, isLiveDrag: false, punch: false);
+            _hud.ShowMasterMultiplier(res.Combo, res.DisplayTotalMultiplier, res.DisplayMultiplierBreakdown,
+                isLiveDrag: false, punch: false, chips: res.DisplayChips);
+            if (res.LeaderVerdict != null && (res.LeaderVerdict.MainTriggered || res.LeaderVerdict.CoTriggered))
+            {
+                _petBar.PulseLeaderCrowns(res.LeaderVerdict.MainTriggered, res.LeaderVerdict.CoTriggered);
+            }
             _comboDisplay.Hide(false);
 
             // 1-1~1-3 连击/克制即时小灵教学（1:1 battleCoach.ts）
@@ -1300,10 +1328,18 @@ namespace PetTower.UI
             _hud.RefreshStatusIcons();
 
             AudioManager.PlaySkill();
-            if (pet.Star >= 3 || castSkinDef != null) AudioManager.PlayPetSkill();
+            if (pet.Star >= 3 || castSkinDef != null || pet.Def.Rarity >= 4) AudioManager.PlayPetSkill();
             if (PlatformService.IsRecorderSupported()) PlatformService.RecordVideoHighlightClip();
             _fx.Flash(elColor, 0.25f, 0.38f);
-            yield return _fx.ShowSkillBannerRoutine(bannerTitle, elColor);
+            if (pet.Def.Rarity >= 4)
+            {
+                string portraitPath = AssetLoader.PetShowcasePath(pet.Def.Id, pet.Star, castSkinId);
+                yield return _fx.PlayUrSkillCutinRoutine(pet.Def.Name, bannerTitle, portraitPath, elColor, AnimSpeed);
+            }
+            else
+            {
+                yield return _fx.ShowSkillBannerRoutine(bannerTitle, elColor);
+            }
 
             // 1. 直伤 / 全队齐射 / 精确 N 段连击 / 双段重力+元素爆发 / 纯重力（由 SkillVfxChoreography 统一编排保证 1:1 对齐）
             if (res.TotalDamage > 0)
@@ -3043,12 +3079,21 @@ namespace PetTower.UI
             _boardView.SetFeverLevel(2);
 
             _hud.SetDragBar(true, 0.72f);
+            var masteryChips = new List<MultiplierChip>
+            {
+                new MultiplierChip("main", "主·极连×2.2"),
+                new MultiplierChip("co", "副·心盾×1.8"),
+                new MultiplierChip("shape", "十字×1.65"),
+                new MultiplierChip("star", "灵耀+40%"),
+            };
             _hud.ShowMasterMultiplier(
                 combo: 6,
                 totalMult: 16.8,
-                breakdown: "连击×2.5 · 双队长×3.8 · 十字×1.65 · +珠×1.4",
+                breakdown: "主·极连×2.2 · 副·心盾×1.8 · 十字×1.65 · 灵耀+40%",
                 isLiveDrag: false,
-                punch: false);
+                punch: false,
+                chips: masteryChips);
+            _petBar.PulseLeaderCrowns(true, true);
 
             int[] sampleAtks = { 14820, 28600, 42900, 68400, 118500 };
             double[] sampleMults = { 4.2, 6.8, 9.6, 16.8, 22.4 };
@@ -3057,7 +3102,7 @@ namespace PetTower.UI
                 int idx = Mathf.Min(i, sampleAtks.Length - 1);
                 _petBar.SetPetRollingAttack(i, sampleAtks[idx], sampleMults[idx]);
             }
-            _fx?.SpawnFloat("十字爆发 ×1.65!", BattleLayoutMetrics.LogicW * 0.5f, _L.EnemyCenterY - 12f, UiTheme.Hex(0xFFE566), 1.28f);
+            _fx?.SpawnFloat("灵耀增伤 +40%!", BattleLayoutMetrics.LogicW * 0.5f, _L.EnemyCenterY - 12f, UiTheme.Hex(0xFFEE7A), 1.24f);
         }
 
         /// <summary>Milestone 2A 乾坤大盘 7×6=42格实机巡检态：验证 7×6 网格居中严丝合缝 + 6大机制特殊珠 + 紫金总倍率核爆计。</summary>
@@ -3104,12 +3149,21 @@ namespace PetTower.UI
             _boardView.SetFeverLevel(2);
 
             _hud.SetDragBar(true, 0.84f);
+            var bigBoardChips = new List<MultiplierChip>
+            {
+                new MultiplierChip("main", "主·天元×1.9"),
+                new MultiplierChip("co", "副·五色×2.4"),
+                new MultiplierChip("shape", "十字×1.65"),
+                new MultiplierChip("star", "灵耀+60%"),
+            };
             _hud.ShowMasterMultiplier(
                 combo: 8,
                 totalMult: 28.4,
-                breakdown: "连击×4.1 · 双队长×4.2 · 十字×1.65",
+                breakdown: "主·天元×1.9 · 副·五色×2.4 · 十字×1.65 · 灵耀+60%",
                 isLiveDrag: false,
-                punch: false);
+                punch: false,
+                chips: bigBoardChips);
+            _petBar.PulseLeaderCrowns(true, true);
 
             int[] sampleAtks = { 24600, 48200, 76800, 128000, 196000 };
             double[] sampleMults = { 8.4, 12.6, 16.4, 24.8, 28.4 };
@@ -3120,9 +3174,36 @@ namespace PetTower.UI
             }
         }
 
+        /// <summary>Milestone 2B 顶级 0.75s UR 动漫奥义 Cut-in 定格帧实机巡检态。</summary>
+        public void PrepareAuditUrCutinShowcase()
+        {
+            if (_ctrl == null || _fx == null) return;
+            ClearAuditPadShowcase();
+            var db = BalanceDatabase.Instance;
+            PetDef urPet = null;
+            int star = 5;
+            for (int i = 0; i < _ctrl.Team.Count; i++)
+            {
+                if (_ctrl.Team[i].Def != null && _ctrl.Team[i].Def.Rarity >= 4)
+                {
+                    urPet = _ctrl.Team[i].Def;
+                    star = _ctrl.Team[i].Star;
+                    break;
+                }
+            }
+            if (urPet == null) urPet = db.GetPet("pet_002") ?? db.Root.Pets[0];
+            var skill = db.GetSkill(urPet.SkillId);
+            string skillName = skill != null ? skill.Name : "绝世剑鸣";
+            string skinId = PlayerData.Instance.EffectiveSkinOf(urPet.Id);
+            string portrait = AssetLoader.PetShowcasePath(urPet.Id, star, skinId);
+            Color elCol = BattleLayoutMetrics.FxElementColor(urPet.Element);
+            _fx.ShowAuditUrCutinPreview(urPet.Name, skillName, portrait, elCol);
+        }
+
         public void ClearAuditPadShowcase()
         {
             _fx?.ClearAllFloats();
+            _fx?.ClearAuditUrCutin();
             _hud?.SetDragBar(false, 1f);
             _hud?.HideMasterMultiplier();
             _petBar?.ClearAllRollingMultipliers();

@@ -220,5 +220,82 @@ namespace PetTower.Tests
             Assert.AreEqual("12.4万", LeaderArchetypeEngine.FormatPadAttackPower(124000));
             Assert.AreEqual("68,400", LeaderArchetypeEngine.FormatPadAttackPower(68400));
         }
+
+        [Test]
+        public void MultiplierChips_DualLeaderPeak_SetCoLeader_AndThreeStarSweep_AllDeterministic()
+        {
+            // 1. 翼冠倍率微胶囊结构校验：主/副队长双筹码 + 形状筹码 + 「灵耀+40%」（绝不出现旧「+珠」迷惑文案）
+            var mainProfile = LeaderArchetypeEngine.ResolveProfile(_db.GetPet("pet_002")); // 极连流
+            var coProfile = LeaderArchetypeEngine.ResolveProfile(_db.GetPet("pet_004"));   // 心盾流
+            var verdict = new DualLeaderTurnVerdict
+            {
+                MainTriggered = true,
+                CoTriggered = true,
+                MainLeaderMult = 2.2,
+                CoLeaderMult = 1.8,
+                CombinedLeaderMult = 3.96,
+            };
+            var chips = LeaderArchetypeEngine.BuildMultiplierChips(
+                comboTotalMult: 2.5,
+                leaderVerdict: verdict,
+                mainProfile: mainProfile,
+                coProfile: coProfile,
+                bestShape: MatchShapeKind.Cross5,
+                bestShapeMult: 1.65,
+                totalEnhancedOrbs: 2,
+                rowCount: 0);
+
+            Assert.AreEqual(4, chips.Count, "最多展示 4 枚精简分色筹码");
+            Assert.AreEqual("main", chips[0].Kind);
+            Assert.IsTrue(chips[0].Label.StartsWith("主·"), "主队长筹码应明确标注主前缀");
+            Assert.AreEqual("co", chips[1].Kind);
+            Assert.IsTrue(chips[1].Label.StartsWith("副·"), "副队长筹码应明确标注副前缀");
+            Assert.AreEqual("shape", chips[2].Kind);
+            Assert.AreEqual("star", chips[3].Kind);
+            Assert.AreEqual("灵耀+40%", chips[3].Label, "灵耀珠筹码必须使用「灵耀+XX%」清晰表达");
+            for (int i = 0; i < chips.Count; i++)
+            {
+                Assert.IsFalse(chips[i].Label.Contains("+珠"), "严禁保留令玩家费解的旧「+珠」字样");
+            }
+
+            double peak = LeaderArchetypeEngine.EstimateDualLeaderPeakMultiplier(mainProfile, coProfile);
+            Assert.Greater(peak, 3.0, "主副双队长流派乘算峰值倍率应大于 3.0x");
+
+            // 2. PlayerData.SetCoLeader：将任意已拥有灵宠设为末槽副队长且不改动 0 号主队长
+            var pd = PlayerData.Instance;
+            pd.ResetForTest();
+            pd.Load();
+            string mainBefore = pd.Team[0];
+            string midPet = pd.Team[2];
+            Assert.IsTrue(pd.SetCoLeader(midPet));
+            Assert.AreEqual(mainBefore, pd.Team[0], "设为副队长不得改动主队长槽位");
+            Assert.AreEqual(midPet, pd.Team[pd.Team.Count - 1], "目标灵宠应进入末槽（副队长位）");
+
+            // 3. PlayerData.SweepStage：未三星拦截、体力不足拦截、三星满体精确发奖并扣体力
+            var stage = _db.GetStage("stage_1_1");
+            Assert.IsNotNull(stage);
+            var blockedStar = pd.SweepStage(stage);
+            Assert.IsFalse(blockedStar.Success);
+            Assert.AreEqual("not_3_star", blockedStar.FailReason, "未达 3 星严禁扫荡");
+
+            pd.Raw.Stars[stage.Id] = 3;
+            pd.Raw.Stamina.Value = 0;
+            var blockedStam = pd.SweepStage(stage);
+            Assert.IsFalse(blockedStam.Success);
+            Assert.AreEqual("no_stamina", blockedStam.FailReason, "体力不足严禁扫荡");
+
+            pd.Raw.Stamina.Value = 80;
+            int coinsBefore = pd.Coins;
+            int expBefore = pd.Exp;
+            int stamBefore = pd.Stamina;
+            var okSweep = pd.SweepStage(stage);
+            Assert.IsTrue(okSweep.Success, "3 星且体力充足应成功一键扫荡");
+            Assert.Greater(okSweep.StaminaCost, 0);
+            Assert.AreEqual(stamBefore - okSweep.StaminaCost, pd.Stamina, "扫荡应精确扣除对应关卡体力");
+            Assert.Greater(okSweep.Coins, 0);
+            Assert.Greater(okSweep.Exp, 0);
+            Assert.AreEqual(coinsBefore + okSweep.Coins, pd.Coins);
+            Assert.AreEqual(expBefore + okSweep.Exp, pd.Exp);
+        }
     }
 }

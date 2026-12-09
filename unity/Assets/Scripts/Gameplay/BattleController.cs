@@ -75,6 +75,7 @@ namespace PetTower.Gameplay
         public int Combo;
         public double TotalMultiplier = 1.0;
         public string Breakdown = "";
+        public List<MultiplierChip> Chips = new List<MultiplierChip>();
         public DualLeaderTurnVerdict LeaderVerdict;
         public MatchShapeKind BestShape = MatchShapeKind.Normal;
     }
@@ -94,6 +95,7 @@ namespace PetTower.Gameplay
         public DualLeaderTurnVerdict LeaderVerdict;
         public double DisplayTotalMultiplier = 1.0;
         public string DisplayMultiplierBreakdown = "";
+        public List<MultiplierChip> DisplayChips = new List<MultiplierChip>();
         public int PoisonSelfDamage;
         public bool CrossUnshroudTriggered;
         public int AutoFollowUpTrueDamage;
@@ -211,6 +213,7 @@ namespace PetTower.Gameplay
         public double TeamHealBonus { get; }
         public LeaderArchetypeProfile MainLeaderArchetype { get; }
         public LeaderArchetypeProfile CoLeaderArchetype { get; }
+        public int CoLeaderSlotIndex { get; } = -1;
         public bool Use7x6Board => (MainLeaderArchetype?.Enables7x6Board ?? false) || (CoLeaderArchetype?.Enables7x6Board ?? false);
         public int BoardCols => Use7x6Board ? 7 : _db.Root.Combat.BoardCols;
         public int BoardRows => Use7x6Board ? 6 : _db.Root.Combat.BoardRows;
@@ -314,13 +317,14 @@ namespace PetTower.Gameplay
 
             // 双队长协同解析：槽位 0 为主队长；助战宠（或队尾压阵宠）为副队长
             MainLeaderArchetype = Team.Count > 0 ? LeaderArchetypeEngine.ResolveProfile(Team[0].Def) : null;
-            TeamPetUnit coUnit = null;
+            int coIdx = -1;
             for (int i = 1; i < Team.Count; i++)
             {
-                if (Team[i].IsAssist) { coUnit = Team[i]; break; }
+                if (Team[i].IsAssist) { coIdx = i; break; }
             }
-            if (coUnit == null && Team.Count >= 2) coUnit = Team[Team.Count - 1];
-            CoLeaderArchetype = coUnit != null ? LeaderArchetypeEngine.ResolveProfile(coUnit.Def) : null;
+            if (coIdx < 0 && Team.Count >= 2) coIdx = Team.Count - 1;
+            CoLeaderSlotIndex = coIdx;
+            CoLeaderArchetype = coIdx >= 0 ? LeaderArchetypeEngine.ResolveProfile(Team[coIdx].Def) : null;
 
             HeroMaxHp = (int)Math.Floor(Formulas.TeamMaxHp(_memberSpecs, _db) * RunMods.HpMult * SkinMods.CollectionHpMult);
             HeroHp = HeroMaxHp;
@@ -543,6 +547,10 @@ namespace PetTower.Gameplay
             res.DisplayMultiplierBreakdown = LeaderArchetypeEngine.FormatPlainBreakdown(
                 comboTotal, leaderVerdict, bestShape, bestShapeMult, totalEnhancedOrbs, totalFullRows,
                 gates.ElementNeed, firstElements.Count);
+            res.DisplayChips = LeaderArchetypeEngine.BuildMultiplierChips(
+                comboTotal, leaderVerdict, MainLeaderArchetype, CoLeaderArchetype,
+                bestShape, bestShapeMult, totalEnhancedOrbs, totalFullRows,
+                gates.ElementNeed, firstElements.Count);
 
             int healOrbs = 0;
             int effDef = EnemyDefEffective();
@@ -763,6 +771,10 @@ namespace PetTower.Gameplay
             prev.TotalMultiplier = Formulas.Round3(comboTotal * lv.CombinedLeaderMult * bestShapeMult * rowDisplay * enhDisplay);
             prev.Breakdown = LeaderArchetypeEngine.FormatPlainBreakdown(
                 comboTotal, lv, bestShape, bestShapeMult, totalEnhanced, totalFullRows,
+                gates.ElementNeed, firstElements.Count);
+            prev.Chips = LeaderArchetypeEngine.BuildMultiplierChips(
+                comboTotal, lv, MainLeaderArchetype, CoLeaderArchetype,
+                bestShape, bestShapeMult, totalEnhanced, totalFullRows,
                 gates.ElementNeed, firstElements.Count);
             return prev;
         }

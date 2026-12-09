@@ -706,27 +706,94 @@ namespace PetTower.UI
             var rT2 = UiKit.CreateText("RT2", rGroup, _dialogEliteMode ? "通用碎片" : "灵宠币", 31, UiTheme.TextMain, TextAnchor.MiddleLeft, false, true);
             UiKit.AnchorTopLeft((RectTransform)rT2.transform, 546f, 7f, 240f, 48f);
 
-            // 单一底部绿色主 CTA：「出战编队」→ 始终进入编队页（对齐 StageEntryDialog.ts）
-            var cta = UiKit.CreateActionButton(
-                "TeamCta",
-                crt,
-                "出战编队",
-                $"体力 {stamCost} · 当前 {pd.Stamina}/{pd.StaminaCap}",
-                820f,
-                148f,
-                "success",
-                () =>
-                {
-                    CloseDialog();
-                    _router.OpenTeam(activeStage.Id, new BattleLaunchContext
+            // 底部 CTA 区：已三星通关开放「一键扫荡 + 出战编队」双键并排；未满三星保持单一绿色「出战编队」大键
+            if (curStars >= 3)
+            {
+                int sweepStamCost = Math.Max(stamCost, Math.Max(1, db.GetStageType(activeStage.Type).StaminaCost));
+                var sweepBtn = UiKit.CreateActionButton(
+                    "SweepCta",
+                    crt,
+                    "一键扫荡",
+                    $"体力 {sweepStamCost} · 秒领三星",
+                    404f,
+                    148f,
+                    "gold",
+                    () =>
                     {
-                        Mode = _dialogEliteMode && eliteUnlocked ? "elite" : "mainline",
-                        StageId = activeStage.Id,
-                    });
-                },
-                enabled: true,
-                fontSize: 44);
-            UiKit.AnchorBottom((RectTransform)cta.transform, 38f, 820f, 148f);
+                        if (!pd.HasStamina(sweepStamCost))
+                        {
+                            _router.OpenOverlay(OverlayKind.Stamina, sweepStamCost.ToString());
+                            return;
+                        }
+                        var sw = pd.SweepStage(activeStage);
+                        if (!sw.Success)
+                        {
+                            if (sw.FailReason == "no_stamina")
+                                _router.OpenOverlay(OverlayKind.Stamina, sweepStamCost.ToString());
+                            else
+                                UiKit.ShowToast("需 3 星通关本关后开启扫荡");
+                            return;
+                        }
+                        AudioManager.PlaySfx("reward_get", 0.90f);
+                        PlatformService.VibrateShort("medium");
+                        string bonusTag = sw.FirstWinApplied ? " · 首胜×1.5" : "";
+                        string univPart = sw.UniversalShards > 0 ? $" · 通用碎片 +{sw.UniversalShards}" : "";
+                        UiKit.ShowToast($"扫荡完成！灵宠币 +{sw.Coins} · 经验 +{sw.Exp}{univPart}{bonusTag}");
+                        _ = CloudSyncManager.Instance.FlushNowAsync("stage-sweep");
+                        bool prevSup = SuppressAutoLiveOffers;
+                        SuppressAutoLiveOffers = true;
+                        BuildScene();
+                        SuppressAutoLiveOffers = prevSup;
+                        OpenStageDialog(baseStage);
+                    },
+                    enabled: true,
+                    fontSize: 40);
+                UiKit.AnchorBottom((RectTransform)sweepBtn.transform, 38f, 404f, 148f, -212f);
+
+                var teamBtn = UiKit.CreateActionButton(
+                    "TeamCta",
+                    crt,
+                    "出战编队",
+                    $"当前体力 {pd.Stamina}/{pd.StaminaCap}",
+                    404f,
+                    148f,
+                    "success",
+                    () =>
+                    {
+                        CloseDialog();
+                        _router.OpenTeam(activeStage.Id, new BattleLaunchContext
+                        {
+                            Mode = _dialogEliteMode && eliteUnlocked ? "elite" : "mainline",
+                            StageId = activeStage.Id,
+                        });
+                    },
+                    enabled: true,
+                    fontSize: 40);
+                UiKit.AnchorBottom((RectTransform)teamBtn.transform, 38f, 404f, 148f, 212f);
+            }
+            else
+            {
+                var cta = UiKit.CreateActionButton(
+                    "TeamCta",
+                    crt,
+                    "出战编队",
+                    $"体力 {stamCost} · 当前 {pd.Stamina}/{pd.StaminaCap}",
+                    820f,
+                    148f,
+                    "success",
+                    () =>
+                    {
+                        CloseDialog();
+                        _router.OpenTeam(activeStage.Id, new BattleLaunchContext
+                        {
+                            Mode = _dialogEliteMode && eliteUnlocked ? "elite" : "mainline",
+                            StageId = activeStage.Id,
+                        });
+                    },
+                    enabled: true,
+                    fontSize: 44);
+                UiKit.AnchorBottom((RectTransform)cta.transform, 38f, 820f, 148f);
+            }
         }
 
         private static void BuildDifficultyPill(

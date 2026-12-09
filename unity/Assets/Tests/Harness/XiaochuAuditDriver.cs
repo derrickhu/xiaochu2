@@ -365,6 +365,16 @@ namespace PetTower.TestHarness
                     Label = "战斗实战态（乾坤大盘 7×6=42格 + 六大特殊灵珠生态）",
                     IsGameplayStage = true,
                     EnterRoutine = PrepareBattle7x6EcologyRoutine,
+                    SettleFrames = 4,
+                    ExtraWaitSec = 0.12f,
+                },
+                // 5f6. L3 交互态：Milestone 2B 0.75s UR 灵宠动漫奥义 Cut-in 定格帧实拍
+                new AuditScenario
+                {
+                    Id = "battle_ur_cutin",
+                    Label = "战斗实战态（UR 灵宠动漫奥义 Cut-in 定格）",
+                    IsGameplayStage = true,
+                    EnterRoutine = PrepareBattleUrCutinRoutine,
                     ExitRoutine = ClearBattlePadShowcaseRoutine,
                     SettleFrames = 4,
                     ExtraWaitSec = 0.12f,
@@ -974,6 +984,14 @@ namespace PetTower.TestHarness
             yield return null;
         }
 
+        private IEnumerator PrepareBattleUrCutinRoutine()
+        {
+            var bv = UnityEngine.Object.FindObjectOfType<BattleView>();
+            if (bv == null) yield break;
+            bv.PrepareAuditUrCutinShowcase();
+            yield return null;
+        }
+
         private IEnumerator ClearBattlePadShowcaseRoutine()
         {
             var bv = UnityEngine.Object.FindObjectOfType<BattleView>();
@@ -1085,7 +1103,7 @@ namespace PetTower.TestHarness
             string[] tuts =
             {
                 "homeStart", "dragHint", "teamIntro", "teamOrb", "teamOrbCoach", "counterCoach",
-                "comboHint", "counterHint", "skillIntro", "featureNoticeSeed"
+                "comboHint", "counterHint", "skillIntro", "starOrbHint", "featureNoticeSeed"
             };
             foreach (var t in tuts) raw.Tutorial[t] = true;
             if (db.Root.Defaults?.FeatureGates != null)

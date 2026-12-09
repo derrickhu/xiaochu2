@@ -184,39 +184,198 @@ def build_poison_orb() -> None:
 
 
 def build_enhanced_badge() -> None:
-    """256x256 sculpted golden starburst '+' badge for Enhanced (+20%) orbs."""
+    """256x256 sculpted 4-point radiant star-spark prism (✦ 灵耀珠) replacing confusing medical '+' cross!"""
     n = 512
     y, x = np.mgrid[0:n, 0:n].astype(np.float32)
     cx = cy = (n - 1) * 0.5
     nx = (x - cx) / (n * 0.45)
     ny = (y - cy) / (n * 0.45)
     r = np.hypot(nx, ny)
+    ax = np.abs(nx)
+    ay = np.abs(ny)
 
     buf = np.zeros((n, n, 4), dtype=np.float32)
 
-    # Warm golden starburst halo behind '+'
-    star = np.exp(-r * 2.4) * 0.72
-    ray_h = np.exp(-np.abs(ny) * 11.0 - np.abs(nx) * 1.4) * 0.85
-    ray_v = np.exp(-np.abs(nx) * 11.0 - np.abs(ny) * 1.4) * 0.85
-    blend(buf, (255, 214, 74), np.clip(star + (ray_h + ray_v) * 0.65, 0.0, 1.0))
+    # 1. Warm celestial starlight halo behind the 4-point star
+    halo = np.exp(-(r * r) * 3.6) * 0.68
+    blend(buf, (255, 206, 68), halo)
 
-    # Thick dark-gold drop contour for razor legibility on bright/dark orbs alike
-    arm_len = 0.58
-    arm_w = 0.165
-    d_h = np.maximum(np.abs(nx) - arm_len, np.abs(ny) - arm_w)
-    d_v = np.maximum(np.abs(nx) - arm_w, np.abs(ny) - arm_len)
-    d_plus = np.minimum(d_h, d_v)
+    # 2. Concave 4-point diamond star SDF: |x|^0.58 + |y|^0.58 <= R^0.58 (authentic anime sparkle crystal!)
+    star_metric = np.power(ax + 1e-5, 0.58) + np.power(ay + 1e-5, 0.58)
+    # Dark bronze-amber outer rim contour so star gleams cleanly on bright yellow/heart orbs alike
+    outer_star = 1.0 - smoothstep(0.92, 0.99, star_metric)
+    blend(buf, (82, 36, 4), outer_star * 0.94)
 
-    outline = 1.0 - smoothstep(0.055, 0.095, d_plus)
-    blend(buf, (66, 30, 4), outline * 0.96)
+    gold_star = 1.0 - smoothstep(0.80, 0.87, star_metric)
+    blend(buf, (255, 198, 46), gold_star)
 
-    gold_rim = 1.0 - smoothstep(0.012, 0.045, d_plus)
-    blend(buf, (255, 194, 48), gold_rim)
+    # Diagonal secondary mini-facets (45 deg) for jeweler's brilliance
+    dx = np.abs(nx + ny) * 0.7071
+    dy = np.abs(nx - ny) * 0.7071
+    diag_star = 1.0 - smoothstep(0.56, 0.64, np.power(dx + 1e-5, 0.62) + np.power(dy + 1e-5, 0.62))
+    blend(buf, (255, 224, 108), diag_star * 0.85)
 
-    ivory_core = 1.0 - smoothstep(-0.045, -0.010, d_plus)
-    blend(buf, (255, 252, 224), ivory_core)
+    # Pure luminous ivory-white crystal star core
+    ivory_star = 1.0 - smoothstep(0.58, 0.65, star_metric)
+    blend(buf, (255, 254, 232), ivory_star)
+
+    # 3. Two tiny companion stardust glints (upper-left & lower-right) signaling "supercharged sparkle!"
+    for sx, sy, sr in [(-0.56, -0.52, 0.16), (0.58, -0.44, 0.12)]:
+        sm = np.power(np.abs(nx - sx) / sr + 1e-5, 0.60) + np.power(np.abs(ny - sy) / sr + 1e-5, 0.60)
+        m_out = 1.0 - smoothstep(0.95, 1.10, sm)
+        m_in = 1.0 - smoothstep(0.60, 0.78, sm)
+        blend(buf, (255, 212, 84), m_out * 0.90)
+        blend(buf, (255, 255, 240), m_in)
 
     save_rgba(buf, BATTLE_DST / "orb_enhanced_badge.png", (256, 256))
+
+
+def build_mult_crest() -> None:
+    """1280x216 (5.93:1 原生宽比零拉伸) AAA translucent obsidian-jade winged sovereign crest for Giant Multiplier HUD."""
+    w, h = 1280, 216
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32)
+    nx = (x - (w - 1) * 0.5) / (w * 0.5)  # -1 .. +1
+    ny = (y - (h - 1) * 0.5) / (h * 0.5)  # -1 .. +1
+    ax = np.abs(nx)
+    ay = np.abs(ny)
+
+    buf = np.zeros((h, w, 4), dtype=np.float32)
+
+    # Tapered diamond-winged crest silhouette (full height in center, graceful sweeping wings tapering to sharp golden tips!)
+    wing_half_h = 0.80 * np.power(np.clip(1.0 - np.power(ax / 0.97, 1.65), 0.0, 1.0), 0.72)
+    # Subtle lotus crown arch at center top & bottom
+    crown_bump = 0.14 * np.exp(-((ax / 0.16) ** 2))
+    eff_h = np.minimum(0.92, wing_half_h + crown_bump)
+    dist_edge = ay - eff_h
+    body_mask = (1.0 - smoothstep(-0.04, 0.02, dist_edge)) * (1.0 - smoothstep(0.955, 0.992, ax))
+
+    # 1. Soft outer golden divine aura
+    aura_mask = np.exp(-np.maximum(0.0, dist_edge) * 7.5) * np.exp(-((ax / 0.92) ** 4)) * 0.52
+    blend(buf, (255, 206, 84), aura_mask)
+
+    # 2. Translucent deep obsidian-emerald core (center rich & dark for high-WCAG gold numerals, wings taper smoothly!)
+    center_alpha = 0.90 - 0.34 * np.power(ax, 1.6)
+    core_r = 14.0 + 18.0 * (1.0 - ax)
+    core_g = 24.0 + 20.0 * (1.0 - ax) * (1.0 - ay * 0.5)
+    core_b = 34.0 + 22.0 * (1.0 - ax)
+    buf_body = np.zeros_like(buf)
+    buf_body[..., 0] = core_r
+    buf_body[..., 1] = core_g
+    buf_body[..., 2] = core_b
+    buf_body[..., 3] = body_mask * center_alpha
+    # Composite body over aura
+    a = buf_body[..., 3:4]
+    dst_a = buf[..., 3:4]
+    out_a = a + dst_a * (1.0 - a)
+    safe_a = np.maximum(out_a, 1e-6)
+    buf[..., :3] = (buf_body[..., :3] * a + buf[..., :3] * dst_a * (1.0 - a)) / safe_a
+    buf[..., 3:4] = out_a
+
+    # 3. Subtle inner radial champagne sheen behind the giant multiplier number
+    inner_sheen = np.exp(-((nx / 0.38) ** 2 + (ny / 0.55) ** 2)) * body_mask * 0.24
+    blend(buf, (255, 224, 128), inner_sheen)
+
+    # 4. Razor-crisp carved double-gold wing rim + center diamond finial
+    outer_rim = np.exp(-((dist_edge + 0.015) / 0.032) ** 2) * (1.0 - smoothstep(0.93, 0.99, ax))
+    blend(buf, (255, 214, 102), outer_rim * 0.96)
+    inner_rim = np.exp(-((dist_edge + 0.085) / 0.018) ** 2) * (1.0 - smoothstep(0.84, 0.92, ax))
+    blend(buf, (255, 244, 196), inner_rim * 0.65)
+
+    # Center horizontal hairline divider gleaming softly on left & right wings
+    wing_line = np.exp(-((ny / 0.025) ** 2)) * smoothstep(0.42, 0.60, ax) * (1.0 - smoothstep(0.84, 0.95, ax)) * body_mask
+    blend(buf, (255, 228, 140), wing_line * 0.72)
+
+    # Top & bottom sculpted diamond gem accents at x=0
+    for gy in (-0.84, 0.84):
+        d_gem = np.abs(nx) * 4.2 + np.abs(ny - gy) * 1.4
+        g_rim = 1.0 - smoothstep(0.11, 0.145, d_gem)
+        g_core = 1.0 - smoothstep(0.055, 0.09, d_gem)
+        blend(buf, (255, 212, 92), g_rim)
+        blend(buf, (255, 252, 224), g_core)
+
+    save_rgba(buf, BATTLE_DST / "battle_mult_crest.png", (1280, 216))
+
+
+def build_ur_cutin_slash() -> None:
+    """1024x256 dramatic anime diagonal speed-line Cut-in backdrop for UR Ultimate Skills."""
+    w, h = 1024, 256
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32)
+    nx = (x - (w - 1) * 0.5) / (w * 0.5)
+    ny = (y - (h - 1) * 0.5) / (h * 0.5)
+
+    buf = np.zeros((h, w, 4), dtype=np.float32)
+    # Dynamic slanted ribbon mask (high energy anime speed band)
+    band_y = ny + nx * 0.055
+    mask = 1.0 - smoothstep(0.76, 0.84, np.abs(band_y))
+
+    # Rich dark obsidian-indigo base with glowing luminous core
+    base_a = mask * (0.94 - 0.12 * np.abs(nx))
+    blend(buf, (12, 18, 30), base_a)
+
+    # High-speed horizontal anime motion streaks (multi-frequency, razor sharp)
+    streak1 = np.power(0.5 + 0.5 * np.sin(band_y * 46.0 + nx * 3.0), 6.0)
+    streak2 = np.power(0.5 + 0.5 * np.sin(band_y * 92.0 - nx * 5.0 + 1.2), 8.0)
+    streak3 = np.exp(-((band_y + 0.18) / 0.06) ** 2) * 0.55 + np.exp(-((band_y - 0.24) / 0.045) ** 2) * 0.45
+    blend(buf, (255, 226, 132), (streak1 * 0.28 + streak2 * 0.22 + streak3 * 0.35) * mask)
+
+    # Luminous top & bottom blade edge borders
+    top_edge = np.exp(-((band_y + 0.78) / 0.045) ** 2)
+    bot_edge = np.exp(-((band_y - 0.78) / 0.045) ** 2)
+    blend(buf, (255, 214, 88), np.clip(top_edge + bot_edge, 0.0, 1.0) * 0.98)
+    edge_core = np.exp(-((band_y + 0.78) / 0.016) ** 2) + np.exp(-((band_y - 0.78) / 0.016) ** 2)
+    blend(buf, (255, 254, 232), np.clip(edge_core, 0.0, 1.0))
+
+    save_rgba(buf, BATTLE_DST / "ur_cutin_slash_bg.png", (1024, 256))
+
+
+def build_leader_crowns() -> None:
+    """128x128 sculpted Royal Gold Main-Leader crown & Celestial Azure Co-Leader crest."""
+    n = 256
+    y, x = np.mgrid[0:n, 0:n].astype(np.float32)
+    cx = cy = (n - 1) * 0.5
+    nx = (x - cx) / (n * 0.44)
+    ny = (y - cy) / (n * 0.44)
+
+    for fname, base_rgb, hi_rgb, rim_rgb in [
+        ("badge_crown_main.png", (242, 184, 46), (255, 246, 182), (76, 36, 4)),
+        ("badge_crown_co.png", (76, 196, 242), (222, 250, 255), (10, 42, 68)),
+    ]:
+        buf = np.zeros((n, n, 4), dtype=np.float32)
+        # Crown silhouette (Y points downward: smaller ny = higher peak! Union of 3 peaks = minimum top boundary!)
+        peak_h = np.minimum(
+            -0.66 + 1.25 * np.abs(nx),
+            np.minimum(-0.44 + 1.25 * np.abs(nx + 0.58), -0.44 + 1.25 * np.abs(nx - 0.58))
+        )
+        peak_h = np.minimum(peak_h, 0.12)  # solid lower crown band
+        top_cut = smoothstep(peak_h - 0.03, peak_h + 0.03, ny)
+        bot_cut = 1.0 - smoothstep(0.48, 0.54, ny)
+        side_cut = 1.0 - smoothstep(0.76 - 0.10 * ny, 0.82 - 0.10 * ny, np.abs(nx))
+        crown = top_cut * bot_cut * side_cut
+
+        # Dark outline contour
+        top_o = smoothstep(peak_h - 0.10, peak_h - 0.03, ny)
+        bot_o = 1.0 - smoothstep(0.55, 0.62, ny)
+        side_o = 1.0 - smoothstep(0.83 - 0.10 * ny, 0.90 - 0.10 * ny, np.abs(nx))
+        outline = top_o * bot_o * side_o
+        blend(buf, rim_rgb, outline * 0.96)
+        blend(buf, base_rgb, crown)
+
+        # Specular highlight & velvet base band & center jewel
+        sheen = (1.0 - smoothstep(0.0, 0.50, np.abs(nx + 0.14))) * smoothstep(-0.55, 0.15, ny) * (1.0 - smoothstep(0.15, 0.45, ny)) * crown
+        blend(buf, hi_rgb, sheen * 0.65)
+        band_rim = smoothstep(0.24, 0.28, ny) * (1.0 - smoothstep(0.32, 0.36, ny)) * crown
+        blend(buf, rim_rgb, band_rim * 0.45)
+        gem_d = np.abs(nx) * 1.45 + np.abs(ny - 0.18) * 1.35
+        blend(buf, rim_rgb, (1.0 - smoothstep(0.20, 0.25, gem_d)) * crown * 0.85)
+        blend(buf, hi_rgb, (1.0 - smoothstep(0.14, 0.19, gem_d)) * crown)
+
+        # 3 tip pearls
+        for px, py in [(0.0, -0.66), (-0.58, -0.44), (0.58, -0.44)]:
+            pd = np.hypot(nx - px, ny - py)
+            blend(buf, rim_rgb, (1.0 - smoothstep(0.11, 0.15, pd)) * 0.95)
+            blend(buf, hi_rgb, 1.0 - smoothstep(0.06, 0.10, pd))
+
+        save_rgba(buf, BATTLE_DST / fname, (128, 128))
 
 
 def build_blind_shroud() -> None:
@@ -315,4 +474,7 @@ if __name__ == "__main__":
     build_blind_shroud()
     build_roulette_ring()
     build_board_fever_glow()
-    print("[ART] Milestone 2A 4x supersampled orb & fever art kit complete!")
+    build_mult_crest()
+    build_ur_cutin_slash()
+    build_leader_crowns()
+    print("[ART] Milestone 2B 4x supersampled AAA orb, crest, cut-in & crown kit complete!")

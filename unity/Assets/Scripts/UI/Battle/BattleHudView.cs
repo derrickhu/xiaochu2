@@ -100,7 +100,18 @@ namespace PetTower.UI.Battle
         private readonly Dictionary<string, RectTransform> _statusIconMap = new Dictionary<string, RectTransform>();
         private List<GateUnmet> _shortfall = new List<GateUnmet>();
 
-        // Drag timer bar & PAD-grade Giant Master Multiplier Banner
+        private sealed class MultChipView
+        {
+            public GameObject Go;
+            public RectTransform Rt;
+            public Image Bg;
+            public Image Icon;
+            public RectTransform IconRt;
+            public Text Label;
+            public RectTransform LabelRt;
+        }
+
+        // Drag timer bar & AAA Winged Sovereign Multiplier Crest + Color-Coded Chip Ribbon
         private RectTransform _dragBarRootRt;
         private Image _dragTrackImg;
         private RectTransform _dragFillRt;
@@ -112,9 +123,16 @@ namespace PetTower.UI.Battle
         private float _dragBarInnerW;
         private RectTransform _livePreviewRt;
         private Image _livePreviewBg;
+        private RectTransform _liveCrestRt;
         private Image _livePreviewGlowImg;
         private Text _livePreviewText;
         private Text _livePreviewSubText;
+        private RectTransform _liveComboTagRt;
+        private RectTransform _liveHeroMultRt;
+        private readonly MultChipView[] _multChips = new MultChipView[4];
+        private Sprite _crownMainSp;
+        private Sprite _crownCoSp;
+        private Sprite _starSparkSp;
         private float _masterMultPunchT;
 
         // HP animation state (shown fast, white delayed)
@@ -396,44 +414,70 @@ namespace PetTower.UI.Battle
 
             _dragBarRootRt.gameObject.SetActive(false);
 
-            // PAD 级双行巨型总倍率核爆计（上行大号雕金总倍率「6连击 · 总倍率 ×16.8」，下行通俗中文拆解「连击×2.5 · 双队长×3.9 · 十字×1.65」；
-            // 悬于战区中轴净空走廊、队伍状态条正上方，完全非阻塞，杜绝遮挡血条/状态栏/灵宠/怪物）
-            _livePreviewBg = UiKit.CreateRoundedPanel("MasterMultBanner", parent,
-                UiTheme.Hex(0x0D1B24, 0.94f), UiTheme.Hex(0xFFD55A, 0.96f), 18, 2.6f, raycast: false, doubleBorder: true);
-            _livePreviewRt = (RectTransform)_livePreviewBg.transform;
-            _L.SetCenter(_livePreviewRt, BattleLayoutMetrics.LogicW * 0.5f, _L.HeroBarY - 82f, 480f, 82f);
+            // 顶级 AAA 翼冠雕金总倍率计（告别平庸矩形框！翼冠纹章 + 49px 雕刻大倍率 + 下挂 4 枚分色皇冠/星耀胶囊）
+            _crownMainSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/badge_crown_main.png");
+            _crownCoSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/badge_crown_co.png");
+            _starSparkSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/orb_enhanced_badge.png");
+            var crestSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/battle_mult_crest.png");
 
-            // 顶部极细高光鎏金饰线（提升视觉尊贵质感）
-            _livePreviewGlowImg = UiKit.CreateImage("TopAccent", _livePreviewRt, UiTheme.Hex(0xFFE99A, 0.42f));
-            var accentRt = (RectTransform)_livePreviewGlowImg.transform;
-            accentRt.anchorMin = new Vector2(0.08f, 1f);
-            accentRt.anchorMax = new Vector2(0.92f, 1f);
-            accentRt.pivot = new Vector2(0.5f, 1f);
-            accentRt.anchoredPosition = new Vector2(0f, -_L.Px(3f));
-            accentRt.sizeDelta = new Vector2(0f, _L.Px(2.5f));
+            _livePreviewRt = UiKit.CreateRect("MasterMultGroup", parent);
+            _L.SetCenter(_livePreviewRt, BattleLayoutMetrics.LogicW * 0.5f, _L.HeroBarY - 86f, 720f, 108f);
 
-            // 上行：玩家一秒看清的核心总倍率大字（FontPx(26.5f) = 38px @ 1080p）
-            _livePreviewText = UiKit.CreateText("MainMult", _livePreviewRt, "", _L.FontPx(26.5f),
-                UiTheme.Hex(0xFFE878), TextAnchor.MiddleCenter, bold: true);
-            _livePreviewText.horizontalOverflow = HorizontalWrapMode.Overflow;
-            var mainMultRt = (RectTransform)_livePreviewText.transform;
-            mainMultRt.anchorMin = mainMultRt.anchorMax = new Vector2(0.5f, 0.5f);
-            mainMultRt.pivot = new Vector2(0.5f, 0.5f);
-            mainMultRt.anchoredPosition = new Vector2(0f, _L.Px(17f));
-            mainMultRt.sizeDelta = new Vector2(_L.Px(640f), _L.Px(40f));
-            UiKit.AddOutline(_livePreviewText, UiTheme.Hex(0x160A02), 2.2f);
-            UiKit.AddShadow(_livePreviewText, new Color(0f, 0f, 0f, 0.65f), 0f, -2f);
+            // 1. 翼冠中心柔和光晕（Additive，高倍时随色阶炽亮）
+            _livePreviewGlowImg = UiKit.CreateImage("CrestAura", _livePreviewRt, UiTheme.Hex(0xFFD65E, 0.35f));
+            _livePreviewGlowImg.sprite = UiSprites.SoftGoldHalo();
+            if (BattleMaterials.Additive != null) _livePreviewGlowImg.material = BattleMaterials.Additive;
+            UiKit.AnchorCenter((RectTransform)_livePreviewGlowImg.transform, 0f, _L.Px(18f), _L.Px(460f), _L.Px(96f));
 
-            // 下行：通俗中文乘区拆解（FontPx(21f) = 30.2px @ 1080p，零术语、单行高对比直读）
-            _livePreviewSubText = UiKit.CreateText("SubBreakdown", _livePreviewRt, "", _L.FontPx(21f),
-                UiTheme.Hex(0xF6ECCE), TextAnchor.MiddleCenter, bold: true);
+            // 2. 4× 超采样雕金翼冠纹章底图（非矩形！左右金翼收尖）
+            _livePreviewBg = UiKit.CreateImage("CrestBg", _livePreviewRt, Color.white);
+            _livePreviewBg.sprite = crestSp != null
+                ? crestSp
+                : UiSprites.Pill(UiTheme.Hex(0x101E28, 0.94f), UiTheme.Hex(0xFFD55A, 0.96f), 2.4f);
+            _livePreviewBg.preserveAspect = false;
+            _liveCrestRt = UiKit.AnchorCenter((RectTransform)_livePreviewBg.transform, 0f, _L.Px(18f), _L.Px(540f), _L.Px(68f));
+
+            // 3. 翼冠内：左连击标（FontPx 22）+ 右巨型雕金总倍率（FontPx 34 = 49px @ 1080p），成对动态居中零碰撞！
+            _livePreviewSubText = UiKit.CreateText("ComboTag", _liveCrestRt, "", _L.FontPx(22f),
+                UiTheme.Hex(0xFFF3D4), TextAnchor.MiddleRight, bold: true);
             _livePreviewSubText.horizontalOverflow = HorizontalWrapMode.Overflow;
-            var subMultRt = (RectTransform)_livePreviewSubText.transform;
-            subMultRt.anchorMin = subMultRt.anchorMax = new Vector2(0.5f, 0.5f);
-            subMultRt.pivot = new Vector2(0.5f, 0.5f);
-            subMultRt.anchoredPosition = new Vector2(0f, -_L.Px(20f));
-            subMultRt.sizeDelta = new Vector2(_L.Px(640f), _L.Px(30f));
-            UiKit.AddOutline(_livePreviewSubText, UiTheme.Hex(0x0A1218), 1.6f);
+            _liveComboTagRt = UiKit.AnchorCenter((RectTransform)_livePreviewSubText.transform, -_L.Px(74f), 0f, _L.Px(180f), _L.Px(38f));
+            UiKit.AddOutline(_livePreviewSubText, UiTheme.Hex(0x0E0A04), 1.8f);
+
+            _livePreviewText = UiKit.CreateText("HeroMult", _liveCrestRt, "", _L.FontPx(34f),
+                UiTheme.Hex(0xFFE866), TextAnchor.MiddleLeft, useTitleFont: true, bold: true);
+            _livePreviewText.horizontalOverflow = HorizontalWrapMode.Overflow;
+            _liveHeroMultRt = UiKit.AnchorCenter((RectTransform)_livePreviewText.transform, _L.Px(62f), _L.Px(1f), _L.Px(220f), _L.Px(52f));
+            UiKit.AddOutline(_livePreviewText, UiTheme.Hex(0x1D0A02), 2.8f);
+            UiKit.AddShadow(_livePreviewText, new Color(0f, 0f, 0f, 0.72f), 0f, -2.5f);
+
+            // 4. 下挂 4 枚预分配分色微胶囊（主队长金冠 / 副队长青冠 / 阵形烈焰 / 灵耀金星 / 连击翡翠，零 GC！）
+            for (int i = 0; i < _multChips.Length; i++)
+            {
+                var bg = UiKit.CreatePill($"MultChip_{i}", _livePreviewRt, UiTheme.Hex(0x122630, 0.95f), UiTheme.Hex(0xFFE07A), 2.0f);
+                var crt = UiKit.AnchorCenter((RectTransform)bg.transform, 0f, -_L.Px(32f), _L.Px(148f), _L.Px(34f));
+                var ic = UiKit.CreateImage("Ic", crt, Color.white);
+                ic.preserveAspect = true;
+                var icRt = UiKit.AnchorCenter((RectTransform)ic.transform, 0f, 0f, _L.Px(22f), _L.Px(22f));
+                ic.gameObject.SetActive(false);
+
+                var lbl = UiKit.CreateText("Lbl", crt, "", _L.FontPx(21f), UiTheme.Hex(0xFFF8E6), TextAnchor.MiddleCenter, bold: true);
+                lbl.horizontalOverflow = HorizontalWrapMode.Overflow;
+                var lrt = UiKit.AnchorCenter((RectTransform)lbl.transform, 0f, 0f, _L.Px(136f), _L.Px(30f));
+                UiKit.AddOutline(lbl, UiTheme.Hex(0x091016), 1.5f);
+
+                bg.gameObject.SetActive(false);
+                _multChips[i] = new MultChipView
+                {
+                    Go = bg.gameObject,
+                    Rt = crt,
+                    Bg = bg,
+                    Icon = ic,
+                    IconRt = icRt,
+                    Label = lbl,
+                    LabelRt = lrt,
+                };
+            }
 
             _livePreviewRt.gameObject.SetActive(false);
         }
@@ -790,13 +834,19 @@ namespace PetTower.UI.Battle
                 return;
             }
             var prev = _ctrl.EstimateLiveMultiplierPreview(groups);
-            ShowMasterMultiplier(prev.Combo, prev.TotalMultiplier, prev.Breakdown, isLiveDrag: true, punch: false);
+            ShowMasterMultiplier(prev.Combo, prev.TotalMultiplier, prev.Breakdown, isLiveDrag: true, punch: false, chips: prev.Chips);
         }
 
         /// <summary>
-        /// 展示/实时滚涨中央巨型总倍率核爆计（4 档视觉阶梯：苍翠 &lt;3× → 鎏金 3..8× → 烈焰 8..18× → 紫金神威 18×+）。
+        /// 顶级 AAA 翼冠雕金总倍率计 + 4 枚分色皇冠/星耀微胶囊（四档视觉跃迁：苍翠 &lt;3× → 鎏金 3..8× → 烈焰 8..18× → 紫金神威 18×+）。
         /// </summary>
-        public void ShowMasterMultiplier(int combo, double totalMult, string breakdown, bool isLiveDrag, bool punch = true)
+        public void ShowMasterMultiplier(
+            int combo,
+            double totalMult,
+            string breakdown,
+            bool isLiveDrag,
+            bool punch = true,
+            IReadOnlyList<MultiplierChip> chips = null)
         {
             if (_livePreviewRt == null || _livePreviewText == null) return;
             if (combo <= 0 || totalMult <= 0.01)
@@ -806,73 +856,176 @@ namespace PetTower.UI.Battle
             }
 
             string multFmt = totalMult >= 100.0 ? $"×{totalMult:0}" : (totalMult >= 10.0 ? $"×{totalMult:0.#}" : $"×{totalMult:0.##}");
-            string prefix = isLiveDrag ? $"当前 {combo}连" : $"{combo}连击";
-            _livePreviewText.text = $"{prefix} · 总倍率 {multFmt}";
-            if (_livePreviewSubText != null)
-            {
-                _livePreviewSubText.text = string.IsNullOrEmpty(breakdown) ? "基础消除" : breakdown;
-            }
+            string comboStr = isLiveDrag ? $"当前 {combo}连" : $"{combo}连击";
+            _livePreviewSubText.text = comboStr;
+            _livePreviewText.text = multFmt;
 
-            // 四档顶级视觉阶梯色（清晰区分普通连消 vs 中高连爆发 vs 核爆神威！）
-            Color fillCol, rimCol, mainTxtCol, accentCol;
+            // 四档顶级视觉阶梯色（翼冠染韵 + 中心 Additive 圣光 + 雕金大字阶跃）
+            Color crestTint, auraCol, mainTxtCol, comboTxtCol;
             if (totalMult >= 18.0)
             {
-                fillCol = UiTheme.Hex(0x2A0F3B, 0.96f);
-                rimCol = UiTheme.Hex(0xF0A6FF, 0.98f);
-                mainTxtCol = UiTheme.Hex(0xFFF0A6);
-                accentCol = UiTheme.Hex(0xF6B8FF, 0.65f);
+                crestTint = UiTheme.Hex(0xF5D2FF);
+                auraCol = UiTheme.Hex(0xE88AFF, 0.54f);
+                mainTxtCol = UiTheme.Hex(0xFFF098);
+                comboTxtCol = UiTheme.Hex(0xF6D2FF);
             }
             else if (totalMult >= 8.0)
             {
-                fillCol = UiTheme.Hex(0x46150E, 0.96f);
-                rimCol = UiTheme.Hex(0xFFB44C, 0.98f);
-                mainTxtCol = UiTheme.Hex(0xFFE878);
-                accentCol = UiTheme.Hex(0xFFC86A, 0.60f);
+                crestTint = UiTheme.Hex(0xFFE0BA);
+                auraCol = UiTheme.Hex(0xFF9638, 0.48f);
+                mainTxtCol = UiTheme.Hex(0xFFE664);
+                comboTxtCol = UiTheme.Hex(0xFFF0CA);
             }
             else if (totalMult >= 3.0)
             {
-                fillCol = UiTheme.Hex(0x2F210A, 0.95f);
-                rimCol = UiTheme.Hex(0xFFD85E, 0.96f);
-                mainTxtCol = UiTheme.Hex(0xFFF29C);
-                accentCol = UiTheme.Hex(0xFFE88A, 0.48f);
+                crestTint = UiTheme.Hex(0xFFF6D6);
+                auraCol = UiTheme.Hex(0xFFD65E, 0.36f);
+                mainTxtCol = UiTheme.Hex(0xFFF08A);
+                comboTxtCol = UiTheme.Hex(0xFFF5D8);
             }
             else
             {
-                fillCol = UiTheme.Hex(0x0E222A, 0.94f);
-                rimCol = UiTheme.Hex(0x7EE8C8, 0.94f);
-                mainTxtCol = UiTheme.Hex(0xE8FFF4);
-                accentCol = UiTheme.Hex(0x98F2DC, 0.40f);
+                crestTint = UiTheme.Hex(0xDDFBF2);
+                auraCol = UiTheme.Hex(0x6AF0C8, 0.28f);
+                mainTxtCol = UiTheme.Hex(0xE6FFF4);
+                comboTxtCol = UiTheme.Hex(0xCCF5E6);
             }
 
-            _livePreviewBg.sprite = UiSprites.RoundedPanel(fillCol, rimCol, 18, 2.6f, accentCol, 1.5f);
+            _livePreviewBg.color = crestTint;
             _livePreviewText.color = mainTxtCol;
-            if (_livePreviewGlowImg != null) _livePreviewGlowImg.color = accentCol;
+            _livePreviewSubText.color = comboTxtCol;
+            if (_livePreviewGlowImg != null) _livePreviewGlowImg.color = auraCol;
 
-            float topW = _livePreviewText.preferredWidth;
-            float subW = _livePreviewSubText != null ? _livePreviewSubText.preferredWidth : 0f;
-            float maxPanelW = _L.Px(684f);
-            float maxInnerW = maxPanelW - _L.Px(44f);
-            float panelW = Mathf.Clamp(Mathf.Max(topW, subW) + _L.Px(48f), _L.Px(360f), maxPanelW);
-            _livePreviewRt.sizeDelta = new Vector2(panelW, _L.Px(82f));
-
-            // 极端长拆解文案防溢保底缩放（仅当超宽时平滑收敛，常规 1.0x 原字号）
-            float topScale = topW > maxInnerW && topW > 1f ? Mathf.Clamp(maxInnerW / topW, 0.80f, 1f) : 1f;
-            _livePreviewText.rectTransform.localScale = Vector3.one * topScale;
-            if (_livePreviewSubText != null)
+            // 成对动态测量并居中（ComboTag + 12px 间距 + 巨型 HeroMult）
+            float cw = _livePreviewSubText.preferredWidth;
+            float mw = _livePreviewText.preferredWidth;
+            float gapPx = _L.Px(12f);
+            float pairW = cw + gapPx + mw;
+            float startX = -pairW * 0.5f;
+            if (_liveComboTagRt != null)
             {
-                float subScale = subW > maxInnerW && subW > 1f ? Mathf.Clamp(maxInnerW / subW, 0.78f, 1f) : 1f;
-                _livePreviewSubText.rectTransform.localScale = Vector3.one * subScale;
+                _liveComboTagRt.sizeDelta = new Vector2(cw + _L.Px(6f), _L.Px(38f));
+                _liveComboTagRt.anchoredPosition = new Vector2(startX + cw * 0.5f, -_L.Px(1f));
+            }
+            if (_liveHeroMultRt != null)
+            {
+                _liveHeroMultRt.sizeDelta = new Vector2(mw + _L.Px(8f), _L.Px(52f));
+                _liveHeroMultRt.anchoredPosition = new Vector2(startX + cw + gapPx + mw * 0.5f, _L.Px(2f));
+            }
+            if (_liveCrestRt != null)
+            {
+                // 锁定与 1280×216 (5.93:1) 原图严格一致的宽比，零拉伸变形且翼尖挺拔锐利
+                float crestW = Mathf.Clamp(pairW + _L.Px(190f), _L.Px(432f), _L.Px(516f));
+                _liveCrestRt.sizeDelta = new Vector2(crestW, _L.Px(80f));
+            }
+
+            // 下挂分色微胶囊自动横排居中（零重排 GC、自带主/副队长皇冠与灵耀星芒图标！）
+            int chipCount = chips != null ? Mathf.Min(chips.Count, _multChips.Length) : 0;
+            if (chipCount == 0 && !string.IsNullOrEmpty(breakdown))
+            {
+                // 兼容仅传字符串拆解的回退路径：按「 · 」拆分渲染为精致胶囊
+                string[] parts = breakdown.Split(new[] { " · " }, StringSplitOptions.RemoveEmptyEntries);
+                var fallback = new List<MultiplierChip>(Mathf.Min(parts.Length, 4));
+                for (int i = 0; i < parts.Length && i < 4; i++)
+                {
+                    string pt = parts[i];
+                    string kind = pt.Contains("主") ? "main"
+                        : (pt.Contains("副") ? "co"
+                        : (pt.Contains("灵耀") || pt.Contains("+珠") ? "star"
+                        : (pt.Contains("连击") ? "combo" : "shape")));
+                    fallback.Add(new MultiplierChip(kind, pt));
+                }
+                chips = fallback;
+                chipCount = fallback.Count;
+            }
+
+            float chipGap = _L.Px(8f);
+            float chipH = _L.Px(34f);
+            float totalRowW = 0f;
+            float[] widths = new float[chipCount];
+
+            for (int i = 0; i < _multChips.Length; i++)
+            {
+                var cv = _multChips[i];
+                if (cv == null || cv.Go == null) continue;
+                if (i >= chipCount)
+                {
+                    cv.Go.SetActive(false);
+                    continue;
+                }
+
+                var chip = chips[i];
+                ResolveChipVisual(chip.Kind, out Color bgCol, out Color rimCol, out Color txtCol, out Sprite iconSp);
+                cv.Bg.sprite = UiSprites.Pill(bgCol, rimCol, 1.8f);
+                cv.Label.color = txtCol;
+                cv.Label.text = chip.Label;
+
+                bool hasIcon = iconSp != null;
+                cv.Icon.gameObject.SetActive(hasIcon);
+                if (hasIcon) cv.Icon.sprite = iconSp;
+
+                float txtW = cv.Label.preferredWidth;
+                float iconSlot = hasIcon ? _L.Px(26f) : 0f;
+                float padX = _L.Px(12f);
+                float w = padX * 2f + iconSlot + txtW;
+                widths[i] = w;
+                totalRowW += w + (i > 0 ? chipGap : 0f);
+
+                cv.Rt.sizeDelta = new Vector2(w, chipH);
+                if (hasIcon)
+                {
+                    cv.IconRt.anchoredPosition = new Vector2(-w * 0.5f + padX + _L.Px(10f), 0f);
+                    cv.LabelRt.sizeDelta = new Vector2(txtW + _L.Px(4f), _L.Px(30f));
+                    cv.LabelRt.anchoredPosition = new Vector2(-w * 0.5f + padX + iconSlot + txtW * 0.5f, 0f);
+                }
+                else
+                {
+                    cv.LabelRt.sizeDelta = new Vector2(txtW + _L.Px(4f), _L.Px(30f));
+                    cv.LabelRt.anchoredPosition = Vector2.zero;
+                }
+                cv.Go.SetActive(true);
+            }
+
+            float maxRowW = _L.Px(710f);
+            float rowScale = totalRowW > maxRowW && totalRowW > 1f ? Mathf.Clamp(maxRowW / totalRowW, 0.80f, 1f) : 1f;
+            float cursorX = -totalRowW * 0.5f * rowScale;
+            for (int i = 0; i < chipCount; i++)
+            {
+                var cv = _multChips[i];
+                float sw = widths[i] * rowScale;
+                cv.Rt.localScale = Vector3.one * rowScale;
+                cv.Rt.anchoredPosition = new Vector2(cursorX + sw * 0.5f, -_L.Px(32f));
+                cursorX += sw + chipGap * rowScale;
             }
 
             _livePreviewRt.gameObject.SetActive(true);
             if (punch)
             {
                 _masterMultPunchT = 0.22f;
-                _livePreviewRt.localScale = Vector3.one * (totalMult >= 8.0 ? 1.22f : 1.14f);
+                _livePreviewRt.localScale = Vector3.one * (totalMult >= 8.0 ? 1.18f : 1.12f);
             }
             else if (_masterMultPunchT <= 0f)
             {
                 _livePreviewRt.localScale = Vector3.one;
+            }
+        }
+
+        private void ResolveChipVisual(string kind, out Color bg, out Color rim, out Color txt, out Sprite icon)
+        {
+            switch (kind)
+            {
+                case "main":
+                    bg = UiTheme.Hex(0x3B2508, 0.96f); rim = UiTheme.Hex(0xFFD966, 0.98f); txt = UiTheme.Hex(0xFFF3B8); icon = _crownMainSp; return;
+                case "co":
+                    bg = UiTheme.Hex(0x0D2C42, 0.96f); rim = UiTheme.Hex(0x74DCFF, 0.98f); txt = UiTheme.Hex(0xDCF6FF); icon = _crownCoSp; return;
+                case "shape":
+                    bg = UiTheme.Hex(0x4A1812, 0.96f); rim = UiTheme.Hex(0xFFA252, 0.98f); txt = UiTheme.Hex(0xFFE8C4); icon = null; return;
+                case "star":
+                    bg = UiTheme.Hex(0x38280A, 0.96f); rim = UiTheme.Hex(0xFFEE82, 0.98f); txt = UiTheme.Hex(0xFFF8CA); icon = _starSparkSp; return;
+                case "fua":
+                    bg = UiTheme.Hex(0x36204E, 0.96f); rim = UiTheme.Hex(0xE89EFF, 0.98f); txt = UiTheme.Hex(0xFCE8FF); icon = null; return;
+                default:
+                    bg = UiTheme.Hex(0x0F322A, 0.96f); rim = UiTheme.Hex(0x6AF0C6, 0.96f); txt = UiTheme.Hex(0xDCFFF2); icon = null; return;
             }
         }
 

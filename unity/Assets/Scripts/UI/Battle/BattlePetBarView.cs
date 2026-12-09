@@ -108,6 +108,8 @@ namespace PetTower.UI.Battle
             public Text RollingMultTxt;
             public float RollingPunchT;
             public RectTransform SubElementGemRt;
+            public RectTransform LeaderCrownRt;
+            public float LeaderCrownPunchT;
         }
 
         private readonly BattleController _ctrl;
@@ -282,6 +284,21 @@ namespace PetTower.UI.Battle
                 var cornerOrb = UiKit.CreateSpriteImage("CornerOrb", slotRoot, AssetLoader.OrbImagePath(pet.Def.Element), preserveAspect: true);
                 UiKit.AnchorCenter((RectTransform)cornerOrb.transform, orbX, orbY, orbDiamPx, orbDiamPx);
 
+                // 主队长(0号位金冠) / 副队长(尾位/助战青冠) 精致皇冠徽标（嵌于左上角珠右侧上沿，零碰撞 ReadyArrow/SkinTag/HeroBar！）
+                RectTransform leaderCrownRt = null;
+                bool isMainLeaderSlot = i == 0;
+                bool isCoLeaderSlot = i == _ctrl.CoLeaderSlotIndex && i > 0;
+                if (isMainLeaderSlot || isCoLeaderSlot)
+                {
+                    string crownPath = isMainLeaderSlot
+                        ? "subpackages/pkg-battle/images/ui/battle/badge_crown_main.png"
+                        : "subpackages/pkg-battle/images/ui/battle/badge_crown_co.png";
+                    var crownImg = UiKit.CreateSpriteImage(isMainLeaderSlot ? "MainLeaderCrown" : "CoLeaderCrown",
+                        slotRoot, crownPath, preserveAspect: true);
+                    leaderCrownRt = UiKit.AnchorCenter((RectTransform)crownImg.transform,
+                        orbX + orbDiamPx * 0.86f, orbY + _L.Px(3f), _L.Px(24f), _L.Px(24f));
+                }
+
                 // UR 灵宠副属性双打点晶珠徽记（嵌于左下角充能条上方、与右下 LvPill 水平对称，一眼看清 UR 双属性出击！）
                 RectTransform subGemRt = null;
                 if (!string.IsNullOrEmpty(pet.SubElement))
@@ -435,6 +452,7 @@ namespace PetTower.UI.Battle
                     RollingMultBg = rollBg,
                     RollingMultTxt = rollTxt,
                     SubElementGemRt = subGemRt,
+                    LeaderCrownRt = leaderCrownRt,
                 });
             }
         }
@@ -508,6 +526,22 @@ namespace PetTower.UI.Battle
             SetPetRollingAttack(petIndex, Mathf.Max(1, Mathf.RoundToInt((float)(petAtk * mult))), mult);
         }
 
+        /// <summary>双队长规则触发时，让主队长金冠 / 副队长青冠同步弹跳闪耀，直连顶部翼冠总倍率计！</summary>
+        public void PulseLeaderCrowns(bool mainTriggered, bool coTriggered)
+        {
+            if (mainTriggered && _slots.Count > 0 && _slots[0].LeaderCrownRt != null)
+            {
+                _slots[0].LeaderCrownPunchT = 0.28f;
+                _slots[0].LeaderCrownRt.localScale = Vector3.one * 1.42f;
+            }
+            int coIdx = _ctrl.CoLeaderSlotIndex;
+            if (coTriggered && coIdx > 0 && coIdx < _slots.Count && _slots[coIdx].LeaderCrownRt != null)
+            {
+                _slots[coIdx].LeaderCrownPunchT = 0.28f;
+                _slots[coIdx].LeaderCrownRt.localScale = Vector3.one * 1.42f;
+            }
+        }
+
         public void ClearAllRollingMultipliers()
         {
             for (int i = 0; i < _slots.Count; i++)
@@ -565,6 +599,12 @@ namespace PetTower.UI.Battle
                     float u = 1f - sv.RollingPunchT / 0.22f;
                     float sc = Mathf.LerpUnclamped(1.28f, 1f, BattleEasings.OutBack(u));
                     sv.RollingMultRt.localScale = Vector3.one * sc;
+                }
+                if (sv.LeaderCrownPunchT > 0f && sv.LeaderCrownRt != null)
+                {
+                    sv.LeaderCrownPunchT = Mathf.Max(0f, sv.LeaderCrownPunchT - dt);
+                    float u = 1f - sv.LeaderCrownPunchT / 0.28f;
+                    sv.LeaderCrownRt.localScale = Vector3.one * Mathf.LerpUnclamped(1.42f, 1f, BattleEasings.OutBack(u));
                 }
 
                 sv.ReadyFxGo.SetActive(showReady);
@@ -752,11 +792,20 @@ namespace PetTower.UI.Battle
             bool ready = !_isBusy() && _ctrl.CanCastSkill(petIndex);
 
             bool hasDmgFactors = TryInspectDirectDamageSkill(skill, out string dmgEl, out bool dmgCountered);
+            string leaderLine = null;
+            if (petIndex == 0 && _ctrl.MainLeaderArchetype != null)
+                leaderLine = $"主队长【{_ctrl.MainLeaderArchetype.Title}】：{_ctrl.MainLeaderArchetype.RuleSummary}";
+            else if (petIndex == _ctrl.CoLeaderSlotIndex && _ctrl.CoLeaderArchetype != null)
+                leaderLine = $"副队长【{_ctrl.CoLeaderArchetype.Title}】：{_ctrl.CoLeaderArchetype.RuleSummary}";
+            else if (!string.IsNullOrEmpty(pet.SubElement))
+                leaderLine = $"UR 副属性【{BalanceDatabase.ElementName(pet.SubElement)}】：消副属性珠追加 35% 双打点";
+
             float panelW750 = 408f;
             int descLen = (skill.Desc ?? "").Length;
             int descLines = Mathf.Clamp(Mathf.CeilToInt(descLen / 15f), 2, 5);
             float contentTopBase = hasDmgFactors ? 168f : 128f;
-            float panelH750 = contentTopBase + 18f + descLines * 30f + 24f;
+            float extraLeaderH = !string.IsNullOrEmpty(leaderLine) ? 44f : 0f;
+            float panelH750 = contentTopBase + 18f + descLines * 30f + extraLeaderH + 24f;
             float anchorX750 = Mathf.Clamp(sv.BaseX750, 20f + panelW750 * 0.5f, BattleLayoutMetrics.LogicW - 20f - panelW750 * 0.5f);
             float baseTop750 = Mathf.Min(sv.BaseY750 - _L.PetSize * 0.5f, _L.HeroBarY);
             float anchorY750 = baseTop750 - 10f - panelH750 * 0.5f;
@@ -860,7 +909,23 @@ namespace PetTower.UI.Battle
             // 技能描述
             var descTxt = UiKit.CreateText("Desc", _activeBubbleRt, skill.Desc, _L.FontPx(22.8f),
                 UiTheme.Hex(0x3E260B), TextAnchor.UpperLeft, bold: true);
-            UiKit.Stretch((RectTransform)descTxt.transform, _L.Px(22f), _L.Px(18f), _L.Px(22f), _L.Px(contentTop750 + 10f));
+            UiKit.Stretch((RectTransform)descTxt.transform, _L.Px(22f), _L.Px(18f + extraLeaderH), _L.Px(22f), _L.Px(contentTop750 + 10f));
+
+            // 局内双队长/UR副属性说明条（点宠即懂主/副队长流派条件！）
+            if (!string.IsNullOrEmpty(leaderLine))
+            {
+                bool isCo = petIndex == _ctrl.CoLeaderSlotIndex && petIndex > 0;
+                var lPill = UiKit.CreatePill("LeaderRuleStrip", _activeBubbleRt,
+                    isCo ? UiTheme.Hex(0x164E6B, 0.94f) : UiTheme.Hex(0x6E4510, 0.94f),
+                    isCo ? UiTheme.Hex(0x7EE6FF) : UiTheme.Hex(0xFFE07A), 1.6f);
+                var lrt = UiKit.AnchorBottom((RectTransform)lPill.transform, _L.Px(14f), _L.Px(panelW750 - 38f), _L.Px(34f));
+                var lTxt = UiKit.CreateText("T", lrt, leaderLine, _L.FontPx(21f), UiTheme.Hex(0xFFF9E6), TextAnchor.MiddleCenter, bold: true);
+                lTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
+                UiKit.Stretch((RectTransform)lTxt.transform, _L.Px(8f), 0f, _L.Px(8f), 0f);
+                float maxIn = _L.Px(panelW750 - 56f);
+                if (lTxt.preferredWidth > maxIn && lTxt.preferredWidth > 1f)
+                    lTxt.rectTransform.localScale = Vector3.one * Mathf.Clamp(maxIn / lTxt.preferredWidth, 0.72f, 1f);
+            }
 
             _bubbleAutoDismiss = _host.StartCoroutine(AutoDismissBubbleRoutine(4.0f));
         }

@@ -581,6 +581,19 @@ namespace PetTower.Data
             return true;
         }
 
+        /// <summary>一键指定副队长（移至队尾压阵位，与 0 号位主队长乘算触发双队长流派协同）。</summary>
+        public bool SetCoLeader(string petId)
+        {
+            int idx = _data.Team.IndexOf(petId);
+            int coSlot = _data.Team.Count - 1;
+            if (idx < 0 || coSlot <= 0 || idx == coSlot) return false;
+            string prev = _data.Team[coSlot];
+            _data.Team[coSlot] = petId;
+            _data.Team[idx] = prev;
+            SaveDeferred(0.35f);
+            return true;
+        }
+
         public enum TeamPlaceKind
         {
             None,
@@ -845,6 +858,89 @@ namespace PetTower.Data
             CatchupLiveOpsService.CheckAndMarkGraduation(_data);
             Save();
             return lingyu;
+        }
+
+        public sealed class StageSweepResult
+        {
+            public bool Success;
+            public string FailReason;
+            public int StaminaCost;
+            public int Coins;
+            public int Exp;
+            public int UniversalShards;
+            public bool FirstWinApplied;
+            public bool CatchupApplied;
+        }
+
+        /// <summary>
+        /// 三星已通关关卡一键扫荡（与实战三星重复通关 100% 同源公式：首胜倍率 + 新秀追赶 + 重复折算 + 通用碎片 + 日常任务推进）。
+        /// </summary>
+        public StageSweepResult SweepStage(StageDef stage)
+        {
+            EnsureLoaded();
+            if (stage == null)
+            {
+                return new StageSweepResult { Success = false, FailReason = "invalid_stage" };
+            }
+            if (StarsOf(stage.Id) < 3)
+            {
+                return new StageSweepResult { Success = false, FailReason = "not_3_star" };
+            }
+
+            var db = BalanceDatabase.Instance;
+            // 扫荡永远按关卡类型标准体力扣费（避免第 1 章新手免体被一键扫荡无限白嫖）
+            int stamCost = Math.Max(
+                StaminaService.StageStaminaCost(stage, false, false, db),
+                Math.Max(1, db.GetStageType(stage.Type).StaminaCost));
+            if (!HasStamina(stamCost))
+            {
+                return new StageSweepResult { Success = false, FailReason = "no_stamina", StaminaCost = stamCost };
+            }
+            if (!SpendStamina(stamCost))
+            {
+                return new StageSweepResult { Success = false, FailReason = "no_stamina", StaminaCost = stamCost };
+            }
+
+            int rawCoins = Formulas.StageCoinReward(stage.EffectiveChapter, 3, stage.Type, db);
+            var drops = Formulas.StageDrops(stage.DropTableId, stage.EffectiveChapter, 3, stage.Type, db);
+
+            bool firstWin = ConsumeFirstWin();
+            double fwMult = db.Root.DailyQuests?.FirstWinMult ?? 1.5;
+            int baseCoins = firstWin ? (int)Math.Floor(rawCoins * fwMult) : rawCoins;
+            int baseExp = firstWin ? (int)Math.Floor(drops.Exp * fwMult) : drops.Exp;
+
+            bool catchupApplied = false;
+            double catchupMult = CatchupRewardMultiplier;
+            if (catchupMult > 1.001)
+            {
+                baseCoins = (int)Math.Floor(baseCoins * catchupMult);
+                baseExp = (int)Math.Floor(baseExp * catchupMult);
+                catchupApplied = true;
+            }
+
+            double repPct = db.Root.Economy.Coin.RepeatClearPct;
+            int grantedCoins = (int)Math.Floor(baseCoins * repPct);
+            int grantedExp = (int)Math.Floor(baseExp * repPct);
+            int grantedUniv = drops.Universal;
+
+            if (grantedCoins > 0) _data.Coins += grantedCoins;
+            if (grantedExp > 0) _data.Exp += grantedExp;
+            if (grantedUniv > 0) _data.UniversalShards += grantedUniv;
+
+            AddQuestProgressInternal("stageClear", 1, 0);
+            CatchupLiveOpsService.CheckAndMarkGraduation(_data);
+            Save();
+
+            return new StageSweepResult
+            {
+                Success = true,
+                StaminaCost = stamCost,
+                Coins = grantedCoins,
+                Exp = grantedExp,
+                UniversalShards = grantedUniv,
+                FirstWinApplied = firstWin,
+                CatchupApplied = catchupApplied,
+            };
         }
 
         public bool IsTutorialDone(string flag) =>
