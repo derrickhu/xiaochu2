@@ -1115,6 +1115,10 @@ namespace PetTower.Gameplay
             bool isBossWave = WaveIndex == TotalWaves - 1
                 && (Stage.IsBoss || string.Equals(Enemy.Def.DisplayTier, "boss", StringComparison.OrdinalIgnoreCase));
             if (!isBossWave) return null;
+
+            var descentPre = DemonDescentService.ResolveDescentBossPreemptive(Stage.Id);
+            if (descentPre != null) return descentPre;
+
             if (!IsTowerSeason && Stage.EffectiveChapter < 3) return null;
 
             switch (Enemy.Def.Element)

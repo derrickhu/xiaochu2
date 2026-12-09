@@ -434,6 +434,17 @@ namespace PetTower.TestHarness
                     SettleFrames = 4,
                     ExtraWaitSec = 0.12f,
                 },
+                // 5f6a. L3 交互态：Milestone 5 10连+「天元破界」全屏特写终结技定格帧实拍
+                new AuditScenario
+                {
+                    Id = "battle_zenith_finisher",
+                    Label = "战斗实战态（10连+ 天元破界全屏特写终结技）",
+                    IsGameplayStage = true,
+                    EnterRoutine = PrepareBattleZenithFinisherRoutine,
+                    ExitRoutine = ClearBattlePadShowcaseRoutine,
+                    SettleFrames = 4,
+                    ExtraWaitSec = 0.12f,
+                },
                 // 5f6b. L3 交互态：5 宠头像区伤害汇总 + 回合总伤害压测（专检头像区飘字零堆叠、清晰可读）
                 new AuditScenario
                 {
@@ -817,6 +828,7 @@ namespace PetTower.TestHarness
                 MakeOverlayScenario("modal_offer_stuck", "触发式活动（五行破局锦囊·月华银霜）", OverlayKind.LiveOffer, "stuck"),
                 MakeOverlayScenario("modal_offer_vault", "触发式活动（破境典藏礼·玄墨鎏金）", OverlayKind.LiveOffer, "vault"),
                 MakeOverlayScenario("modal_catchup_hub", "新秀追赶加速与7步养成目标弹窗", OverlayKind.CatchupHub),
+                MakeOverlayScenario("modal_demon_descent", "限时魔神降临高难首领弹窗", OverlayKind.DemonDescent, "descent_demon"),
                 MakeOverlayScenario("modal_settings", "系统设置弹窗", OverlayKind.Settings),
                 // 抖音渠道专项视觉验收（验证右翼侧边栏+桌面、零游戏圈、侧边栏福利弹窗、添加桌面弹窗）
                 new AuditScenario
@@ -1186,6 +1198,14 @@ namespace PetTower.TestHarness
             var bv = UnityEngine.Object.FindObjectOfType<BattleView>();
             if (bv == null) yield break;
             bv.PrepareAuditUrCutinShowcase();
+            yield return null;
+        }
+
+        private IEnumerator PrepareBattleZenithFinisherRoutine()
+        {
+            var bv = UnityEngine.Object.FindObjectOfType<BattleView>();
+            if (bv == null) yield break;
+            bv.PrepareAuditZenithFinisherShowcase();
             yield return null;
         }
 

@@ -558,6 +558,10 @@ namespace PetTower.UI
                 var season = SeasonService.GetCurrentSeason();
                 subStage = $"通天塔第{_ctx.TowerFloor}层 · {season.Name}({season.BoostedElementName}+15% · 共鸣Lv.{season.ResonanceMinLevel}★{season.ResonanceMinStar})";
             }
+            else if (_ctx.Mode == "descent")
+            {
+                subStage = $"{stage.Name} · 魔神降临（零体力挑战）";
+            }
             else
             {
                 subStage = _ctx.Mode == "realm" ? $"{stage.Name} · 秘境试炼" : (stage.DisplayLabel ?? stage.Name);
@@ -2473,8 +2477,9 @@ namespace PetTower.UI
             var pd = PlayerData.Instance;
             bool isTower = _ctx.Mode == "tower";
             bool isRealm = _ctx.Mode == "realm";
-            int stamCost = StaminaService.StageStaminaCost(stage, isTower, isRealm, db);
-            string subLine = stamCost > 0 ? $"体力 {stamCost}" : null;
+            bool isDescent = _ctx.Mode == "descent";
+            int stamCost = isDescent ? 0 : StaminaService.StageStaminaCost(stage, isTower, isRealm, db);
+            string subLine = stamCost > 0 ? $"体力 {stamCost}" : (isDescent ? "魔神降临 · 零体力" : null);
 
             var startBtn = UiKit.CreateActionButton(
                 "StartBattleBtn",
@@ -2525,6 +2530,11 @@ namespace PetTower.UI
             ClosePetDecisionSheet();
             if (_ctx.Mode == "tower") _router.OpenTower();
             else if (_ctx.Mode == "realm") _router.OpenSecretRealm();
+            else if (_ctx.Mode == "descent")
+            {
+                _router.OpenHome();
+                _router.OpenOverlay(OverlayKind.DemonDescent, _ctx.DescentBossId);
+            }
             else _router.OpenHome();
         }
     }

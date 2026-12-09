@@ -92,6 +92,7 @@ namespace PetTower.UI
             var db = BalanceDatabase.Instance;
             bool isTower = _ctx.Mode == "tower";
             bool isRealm = _ctx.Mode == "realm";
+            bool isDescent = _ctx.Mode == "descent";
 
             var assistSpec = pd.ConsumeActiveAssistForBattle();
             _ctrl = new BattleController(
@@ -107,12 +108,12 @@ namespace PetTower.UI
 
             // 1:1 对齐 BattleScene.ts onEnter：将开战扣体力/记关/引导标/秘境次数合并为单次防抖延迟落盘，
             // 彻底消除点击「开始战斗」当帧 2~4 次同步 JSON 序列化 + 微信同步磁盘双槽 I/O 冻结！
-            int stamCost = StaminaService.StageStaminaCost(_ctrl.Stage, isTower, isRealm, db);
+            int stamCost = isDescent ? 0 : StaminaService.StageStaminaCost(_ctrl.Stage, isTower, isRealm, db);
             pd.RunWithDeferredSave(() =>
             {
                 if (stamCost > 0) pd.SpendStamina(stamCost);
 
-                if (!isTower && !isRealm)
+                if (!isTower && !isRealm && !isDescent)
                 {
                     pd.SetHomeStage(_ctrl.Stage.Id);
                     if (db.Root.Stages.Count > 0 && _ctrl.Stage.Id == db.Root.Stages[0].Id)
@@ -165,7 +166,7 @@ namespace PetTower.UI
             }
 
             // 1-1 首战视觉拖珠手势示范（1:1 BattleDragHint.ts）
-            if (!isTower && !isRealm && db.Root.Stages.Count > 0 && _ctrl.Stage.Id == db.Root.Stages[0].Id
+            if (!isTower && !isRealm && !isDescent && db.Root.Stages.Count > 0 && _ctrl.Stage.Id == db.Root.Stages[0].Id
                 && !pd.IsTutorialDone("dragHint") && _guideLayer != null && _boardView?.BoardAreaRt != null)
             {
                 var go = new GameObject("BattleDragHint", typeof(RectTransform));
@@ -217,9 +218,10 @@ namespace PetTower.UI
             if (spec.PoisonCount > 0) _board.SpawnPoison(spec.PoisonCount);
             _ctrl.ApplyBossPreemptiveStatus(spec);
             _boardView.RefreshOrbStates();
+            _boardView.PulseHazardCells(spec.ShroudCount > 0, spec.SealCount > 0, spec.RouletteCount > 0);
             _hud?.RefreshStatusIcons();
 
-            AudioManager.PlaySfx("boss", 0.68f);
+            AudioManager.PlayBossPreemptiveHorn();
             _fx.Flash(UiTheme.Hex(0xFF6644), 0.22f, 0.28f);
             _fx.ShakeLight();
             _fx.SpawnStatusAnnounceFloat($"首领先制 · {spec.Title}", _L.StatusAnnounceX, _L.StatusAnnounceY, UiTheme.Hex(0xFF9872));
@@ -227,6 +229,37 @@ namespace PetTower.UI
             if (_ctrl != null && !_resultOpen && !string.IsNullOrEmpty(spec.CounterTip))
             {
                 _fx.SpawnStatusAnnounceFloat(spec.CounterTip, _L.StatusAnnounceX, _L.StatusAnnounceY, UiTheme.Hex(0x88F8D4));
+            }
+
+            // 首次遭遇暗黑遮蔽 / 封印锁链先制机关时，展示一次性非阻塞破局教学气泡（绝不阻断操作）
+            if (_ctrl != null && !_resultOpen && _guideLayer != null)
+            {
+                var pd = PlayerData.Instance;
+                string coachFlag = null;
+                string coachMsg = null;
+                if (spec.ShroudCount > 0 && !pd.IsTutorialDone("preemptive_shroud"))
+                {
+                    coachFlag = "preemptive_shroud";
+                    coachMsg = "首领释放【幽暗结界】！任意同色凑出 5 珠十字消即可一键驱散全盘暗黑，手指触碰盖布也能先看色！";
+                }
+                else if (spec.SealCount > 0 && !pd.IsTutorialDone("preemptive_seal"))
+                {
+                    coachFlag = "preemptive_seal";
+                    coachMsg = "首领释放【炎锁封阵】！任意同色凑出 5 珠 L 字消即可额外击碎 2 颗封印锁链！";
+                }
+                if (!string.IsNullOrEmpty(coachFlag))
+                {
+                    pd.MarkTutorialDone(coachFlag);
+                    try
+                    {
+                        float coachBottom = Mathf.Max(220f, (_L.LogicH - _L.HeroBarY + 26f) * _L.Scale);
+                        GuideOverlays.ShowAutoFadeCoachBubble(_guideLayer, coachMsg, bottomOffset: coachBottom, durationSec: 4.0f);
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.LogWarning($"[BattleView] preemptive coach skipped: {ex.Message}");
+                    }
+                }
             }
         }
 
@@ -912,16 +945,36 @@ namespace PetTower.UI
             int predictedHp = 0;
             for (int e = 0; e < _ctrl.Enemies.Count; e++) predictedHp += Math.Max(0, _ctrl.Enemies[e].Hp);
 
-            // 高连神威终结连携（7+连 / 10+连：金色震屏脉冲 + 疾速连射节奏加速，爽感直追终局高光！）
+            // 高连神威 / 10连+「天元破界」全屏特写终结技演出（10+连 或 7+连首领斩杀触发专属天元斜斩！）
             if (res.Combo >= 7 && res.Attacks.Count > 0)
             {
-                bool zenith = res.Combo >= 10;
-                _fx.SpawnFloat(zenith ? "十连破天！" : "七连神威！",
-                    BattleLayoutMetrics.LogicW * 0.5f, _L.EnemyCenterY - 96f,
-                    zenith ? UiTheme.Hex(0xF6B4FF) : UiTheme.Hex(0xFFE870), zenith ? 1.42f : 1.28f);
-                _fx.Flash(zenith ? UiTheme.Hex(0xE88AFF) : UiTheme.Hex(0xFFD452), 0.18f, zenith ? 0.30f : 0.22f);
-                _fx.ShakeMedium();
-                PlatformService.VibrateShort("medium");
+                int totalTurnEst = res.AutoFollowUpTrueDamage;
+                for (int a = 0; a < res.Attacks.Count; a++) totalTurnEst += res.Attacks[a].Damage;
+                bool isBossKillBlow = _ctrl.Stage.IsBoss && !_ctrl.IsMultiEnemyWave
+                    && _ctrl.WaveIndex == _ctrl.TotalWaves - 1
+                    && predictedHp > 0 && totalTurnEst >= predictedHp
+                    && _ctrl.Statuses.Get("enemy", "undying") == null;
+                bool triggerZenithCutin = res.Combo >= 10 || isBossKillBlow;
+                if (triggerZenithCutin)
+                {
+                    var leadPet = _ctrl.Team.Count > 0 ? _ctrl.Team[0] : null;
+                    string leadName = leadPet?.Def?.Name ?? "队长灵宠";
+                    string leadEl = leadPet?.Def?.Element ?? "metal";
+                    string leadSkin = leadPet?.Def != null ? PlayerData.Instance.EffectiveSkinOf(leadPet.Def.Id) : null;
+                    string leadPortrait = leadPet?.Def != null
+                        ? AssetLoader.PetShowcasePath(leadPet.Def.Id, leadPet.Star, leadSkin)
+                        : null;
+                    yield return _fx.PlayZenithFinisherRoutine(res.Combo, leadName, leadEl, leadPortrait, isBossKillBlow, AnimSpeed);
+                }
+                else
+                {
+                    _fx.SpawnFloat("七连神威！",
+                        BattleLayoutMetrics.LogicW * 0.5f, _L.EnemyCenterY - 96f,
+                        UiTheme.Hex(0xFFE870), 1.28f);
+                    _fx.Flash(UiTheme.Hex(0xFFD452), 0.18f, 0.22f);
+                    _fx.ShakeMedium();
+                    PlatformService.VibrateShort("medium");
+                }
             }
             float comboCadenceScale = res.Combo >= 10 ? 0.65f : (res.Combo >= 7 ? 0.78f : 1.0f);
 
@@ -2137,6 +2190,8 @@ namespace PetTower.UI
             int realmTierLingyu = 0;
             int realmTierCoins = 0;
             int towerMilestoneLingyu = 0;
+            int descentFirstClearShards = 0;
+            string descentShardPetId = null;
             bool isMainlineFirstClear = false;
             var extraLines = new List<string>();
             var newPets = new List<string>();
@@ -2187,6 +2242,32 @@ namespace PetTower.UI
                 pd.ReportQuest("realmClear", 1);
                 AnalyticsService.Instance.TrackSecretRealmClear(_ctx.RealmId ?? _ctrl.Stage.Id, _ctrl.Stage.Element, tier.Tier, realmTierLingyu, realmTierCoins);
                 extraLines.Add($"秘境档位奖励：灵玉 +{realmTierLingyu} · 灵宠币 +{realmTierCoins}");
+            }
+            else if (_ctx.Mode == "descent")
+            {
+                string bossId = _ctx.DescentBossId;
+                int tierNum = _ctx.DescentTier > 0 ? _ctx.DescentTier : 1;
+                if (string.IsNullOrEmpty(bossId) && DemonDescentService.TryParseStageId(_ctrl.Stage.Id, out string parsedBoss, out int parsedTier))
+                {
+                    bossId = parsedBoss;
+                    tierNum = parsedTier;
+                }
+                var dOut = pd.RecordDescentClear(bossId, tierNum, raw.TurnsUsed);
+                grantedCoins = dOut.GrantedCoins;
+                grantedExp = dOut.GrantedExp;
+                grantedLingyu = dOut.GrantedLingyu;
+                grantedUniv = dOut.GrantedUniversal;
+                descentFirstClearShards = dOut.GrantedShards;
+                descentShardPetId = dOut.RewardPetId;
+                isMainlineFirstClear = dOut.FirstClear;
+                string petName = db.GetPet(dOut.RewardPetId)?.Name ?? "限定灵宠";
+                if (dOut.FirstClear && dOut.GrantedShards > 0)
+                    extraLines.Add($"★ 魔神首通：{petName}碎片 ×{dOut.GrantedShards} · 灵玉 +{dOut.GrantedLingyu}");
+                if (dOut.NewSpeedMedal)
+                    extraLines.Add($"★ 达成极速认证（{raw.TurnsUsed} 回合破关）！");
+                else if (dOut.NewBestTurns)
+                    extraLines.Add($"◆ 刷新魔神降临最佳纪录：{dOut.BestTurns} 回合");
+                pd.ReportQuest("stageClear", 1);
             }
             else
             {
@@ -2240,7 +2321,8 @@ namespace PetTower.UI
                 if (this == null || !gameObject.activeInHierarchy) return;
                 RenderVictoryCard(raw, grantedCoins, grantedExp, grantedLingyu, grantedUniv,
                     grantedTowerMarks, realmTierLingyu, realmTierCoins, towerMilestoneLingyu,
-                    isMainlineFirstClear, extraLines, newPets);
+                    isMainlineFirstClear, extraLines, newPets,
+                    descentShardPetId, descentFirstClearShards);
             }
 
             if (newPets.Count > 0 && _guideLayer != null)
@@ -2371,7 +2453,8 @@ namespace PetTower.UI
             BattleResultData raw,
             int grantedCoins, int grantedExp, int grantedLingyu, int grantedUniv,
             int grantedTowerMarks, int realmTierLingyu, int realmTierCoins, int towerMilestoneLingyu,
-            bool isMainlineFirstClear, List<string> extraLines, List<string> newPets)
+            bool isMainlineFirstClear, List<string> extraLines, List<string> newPets,
+            string descentShardPetId = null, int descentFirstClearShards = 0)
         {
             var pd = PlayerData.Instance;
             var db = BalanceDatabase.Instance;
@@ -2483,6 +2566,8 @@ namespace PetTower.UI
             curY += 46f;
 
             var rewardItems = new List<(string icon, string label, int amount, bool doublable, string tag, bool rare)>();
+            if (descentFirstClearShards > 0 && !string.IsNullOrEmpty(descentShardPetId))
+                rewardItems.Add((AssetLoader.PetAvatarPath(descentShardPetId), "限定碎片", descentFirstClearShards, false, "首通", true));
             if (grantedTowerMarks > 0) rewardItems.Add(("subpackages/pkg-scene/images/ui/tower/tower_currency_seal.png", "登塔印记", grantedTowerMarks, true, "", true));
             if (grantedCoins > 0) rewardItems.Add(("images/ui/icon/currency_coin.png", "灵宠币", grantedCoins, true, "", false));
             if (grantedExp > 0) rewardItems.Add(("images/ui/icon/currency_exp.png", "历练经验", grantedExp, true, "", false));
@@ -2655,6 +2740,19 @@ namespace PetTower.UI
                 var homeBtn = CreateSettlementSecondaryButton("HomeBtn", crt, "返回主页", GoHomeWithOptionalInterstitial, width: 720f, height: 86f);
                 UiKit.AnchorBottom((RectTransform)homeBtn.transform, 40f, 720f, 86f);
             }
+            else if (_ctx.Mode == "descent")
+            {
+                var backBtn = UiKit.CreateActionButton("DescentBack", crt, "返回魔神降临", null, 720f, 98f, "gold", () =>
+                {
+                    AudioManager.StopSettlementSting();
+                    _router.OpenHome();
+                    _router.OpenOverlay(OverlayKind.DemonDescent, _ctx.DescentBossId);
+                }, fontSize: 38);
+                UiKit.AnchorBottom((RectTransform)backBtn.transform, 152f, 720f, 98f);
+
+                var homeBtn = CreateSettlementSecondaryButton("HomeBtn", crt, "返回主页", GoHomeWithOptionalInterstitial, width: 720f, height: 86f);
+                UiKit.AnchorBottom((RectTransform)homeBtn.transform, 40f, 720f, 86f);
+            }
             else
             {
                 StageDef nextStage = pd.IsEliteStageId(_ctrl.Stage.Id)
@@ -2797,7 +2895,7 @@ namespace PetTower.UI
             topAura.sprite = UiSprites.SoftRadialAura();
             UiKit.AnchorCenter((RectTransform)topAura.transform, 0f, 380f, 640f, 640f);
 
-            bool isMainlineMode = _ctx.Mode != "tower" && _ctx.Mode != "realm";
+            bool isMainlineMode = _ctx.Mode != "tower" && _ctx.Mode != "realm" && _ctx.Mode != "descent";
             int reviveLimit = Math.Max(1, pd.BattleReviveDailyLimit);
             int revivesLeft = auditReviveRemaining.HasValue
                 ? Mathf.Clamp(auditReviveRemaining.Value, 0, reviveLimit)
@@ -2856,9 +2954,11 @@ namespace PetTower.UI
                 ? $"本轮已中断，回塔消耗 1 次重置从第 {TowerService.CheckpointFloorOf(pd.Raw.Tower.RunFloor)} 层重来"
                 : (_ctx.Mode == "realm"
                     ? "秘境敌方属性集中，消除克制灵珠伤害大幅提升"
-                    : (offerTeam
-                        ? $"本关【{stageEl}】属性，上阵【{counterEl}】系灵宠可触发 ×{ctrMul:0.##} 克制"
-                        : $"优先消除克制【{stageEl}】系的【{counterEl}】灵珠，伤害大幅提升"));
+                    : (_ctx.Mode == "descent"
+                        ? "魔神先制可用十字破暗 / L字破封 / 五行追打破解，去编队一键配队再战！"
+                        : (offerTeam
+                            ? $"本关【{stageEl}】属性，上阵【{counterEl}】系灵宠可触发 ×{ctrMul:0.##} 克制"
+                            : $"优先消除克制【{stageEl}】系的【{counterEl}】灵珠，伤害大幅提升")));
             string guideHead = offerTeam ? $"换上 {counterEl} 系灵宠再试一次" : "提升战力 · 轻松过关";
 
             var tipBox = UiKit.CreateFlagshipPanel("TipBox", crt, "porcelain");
@@ -3086,7 +3186,7 @@ namespace PetTower.UI
             }
 
             // 5. 底部对称操作按钮组（严格紧贴复活区，零松散留白）
-            string leftLabel = _ctx.Mode == "tower" ? "返回通天塔" : (_ctx.Mode == "realm" ? "返回秘境" : "重新挑战");
+            string leftLabel = _ctx.Mode == "tower" ? "返回通天塔" : (_ctx.Mode == "realm" ? "返回秘境" : (_ctx.Mode == "descent" ? "返回降临" : "重新挑战"));
             Action onLeftTap = () =>
             {
                 if (isMainlineMode)
@@ -3098,6 +3198,11 @@ namespace PetTower.UI
                 {
                     if (_ctx.Mode == "tower") _router.OpenTower();
                     else if (_ctx.Mode == "realm") _router.OpenSecretRealm();
+                    else if (_ctx.Mode == "descent")
+                    {
+                        _router.OpenHome();
+                        _router.OpenOverlay(OverlayKind.DemonDescent, _ctx.DescentBossId);
+                    }
                     else _router.OpenBattle(new BattleLaunchContext { Mode = _ctx.Mode, StageId = _ctrl.Stage.Id });
                 });
             };
@@ -3214,6 +3319,11 @@ namespace PetTower.UI
             AudioManager.StopSettlementSting();
             if (_ctx.Mode == "tower") _router.OpenTower();
             else if (_ctx.Mode == "realm") _router.OpenSecretRealm();
+            else if (_ctx.Mode == "descent")
+            {
+                _router.OpenHome();
+                _router.OpenOverlay(OverlayKind.DemonDescent, _ctx.DescentBossId);
+            }
             else _router.OpenHome();
         }
 
@@ -3428,6 +3538,20 @@ namespace PetTower.UI
             _hud.PulseStarSurgeImpact();
         }
 
+        /// <summary>Milestone 5 10连+「天元破界」全屏特写终结技实机巡检态。</summary>
+        public void PrepareAuditZenithFinisherShowcase()
+        {
+            if (_ctrl == null || _fx == null) return;
+            ClearAuditPadShowcase();
+            var db = BalanceDatabase.Instance;
+            var leadPet = _ctrl.Team.Count > 0 ? _ctrl.Team[0] : null;
+            PetDef def = leadPet?.Def ?? db.GetPet("pet_002") ?? db.Root.Pets[0];
+            int star = leadPet != null ? leadPet.Star : 5;
+            string skinId = PlayerData.Instance.EffectiveSkinOf(def.Id);
+            string portrait = AssetLoader.PetShowcasePath(def.Id, star, skinId);
+            _fx.ShowAuditZenithFinisherPreview(11, def.Name, def.Element, portrait, isBossKill: false);
+        }
+
         public void ClearAuditPadShowcase()
         {
             _auditDragBarRatio = null;
@@ -3435,6 +3559,7 @@ namespace PetTower.UI
             _fx?.ClearAllFloats();
             _fx?.ClearAuditUrCutin();
             _fx?.ClearAuditStarSurge();
+            _fx?.ClearAuditZenithFinisher();
             _hud?.SetDragBar(false, 1f);
             _hud?.HideMasterMultiplier();
             _petBar?.ClearAllRollingMultipliers();

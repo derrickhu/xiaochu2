@@ -150,6 +150,13 @@ namespace PetTower.UI
                             rebuild();
                         });
                         break;
+                    case OverlayKind.DemonDescent:
+                        DemonDescentModal.Build(holder, router, arg, close, () =>
+                        {
+                            router?.RefreshActiveScene();
+                            rebuild();
+                        });
+                        break;
                 }
             };
 

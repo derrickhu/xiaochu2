@@ -600,16 +600,23 @@ namespace PetTower.Core
 
         public static void PlayComboSfx(int combo) => PlayComboHit(combo);
 
+        public static float ComputeComboPitch(int comboNum)
+        {
+            if (comboNum <= 12) return 1.0f;
+            return Mathf.Min(1.30f, 1.0f + (comboNum - 12) * 0.045f);
+        }
+
         public static void PlayComboHit(int comboNum)
         {
             if (!SfxEnabled || _adMuted) return;
             int idx = Mathf.Clamp(comboNum, 1, 12);
             float vol = Mathf.Min(1.0f, 0.88f + comboNum * 0.015f);
-            PlaySfxEx($"combo_c{idx}", vol, 1.0f);
+            float pitch = ComputeComboPitch(comboNum);
+            PlaySfxEx($"combo_c{idx}", vol, pitch);
 
             if (comboNum >= 9)
             {
-                PlaySfxEx("attack_crit", 0.42f, 1.0f);
+                PlaySfxEx("attack_crit", 0.42f, Mathf.Min(1.18f, pitch));
                 PlaySfxEx("levelup", 0.36f, 1.32f);
             }
             else if (comboNum >= 6)
@@ -619,6 +626,29 @@ namespace PetTower.Core
             else if (comboNum >= 3)
             {
                 PlaySfxEx("eliminate", 0.26f, 1.2f);
+            }
+        }
+
+        /// <summary>首领开场先制低频号角（降调重低音 + 相位切入 + 短暂 BGM 闪避，营造顶级 Boss 压迫感）。</summary>
+        public static void PlayBossPreemptiveHorn()
+        {
+            if (!SfxEnabled || _adMuted) return;
+            DuckBgm(0.18f, 0.78f);
+            PlaySfxEx("boss", 0.86f, 0.86f);
+            PlayDelayedSfx("phase_shift", 0.08f, 0.68f, 0.94f);
+        }
+
+        /// <summary>10 连+ 天元破界 / 首领终结绝杀多轨母带音效（破界爆裂 + 高阶连击升调 + 暴击重锤）。</summary>
+        public static void PlayZenithFinisherSfx(int combo, bool isBossKill)
+        {
+            if (!SfxEnabled || _adMuted) return;
+            DuckBgm(0.12f, 1.05f);
+            PlaySfxEx("gacha_fakeout_break", 0.88f, isBossKill ? 0.96f : 1.04f);
+            PlayDelayedSfx("combo_c12", 0.05f, 0.72f, ComputeComboPitch(Math.Max(12, combo)));
+            PlayDelayedSfx("attack_crit", 0.11f, 0.84f, 0.94f);
+            if (isBossKill)
+            {
+                PlayDelayedSfx("boss", 0.16f, 0.62f, 0.88f);
             }
         }
 

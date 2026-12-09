@@ -162,6 +162,7 @@ namespace PetTower.UI.Battle
         private readonly List<DmgFloatItem> _floats = new List<DmgFloatItem>();
         private GameObject _auditCutinGo;
         private GameObject _auditSurgeGo;
+        private GameObject _auditZenithGo;
 
         public BattleFxController(BattleLayoutMetrics layout, MonoBehaviour host)
         {
@@ -219,6 +220,7 @@ namespace PetTower.UI.Battle
             if (_flashOverlayImg != null) _flashOverlayImg.gameObject.SetActive(false);
             ClearAuditUrCutin();
             ClearAuditStarSurge();
+            ClearAuditZenithFinisher();
             ResetShake();
         }
 
@@ -237,6 +239,15 @@ namespace PetTower.UI.Battle
             {
                 UnityEngine.Object.Destroy(_auditSurgeGo);
                 _auditSurgeGo = null;
+            }
+        }
+
+        public void ClearAuditZenithFinisher()
+        {
+            if (_auditZenithGo != null)
+            {
+                UnityEngine.Object.Destroy(_auditZenithGo);
+                _auditZenithGo = null;
             }
         }
 
@@ -1322,6 +1333,215 @@ namespace PetTower.UI.Battle
                 subCol, TextAnchor.MiddleLeft, bold: true);
             UiKit.AnchorBottomLeft((RectTransform)subTxt.transform, _L.Px(6f), _L.Px(10f), _L.Px(420f), _L.Px(36f));
             UiKit.AddOutline(subTxt, UiTheme.Hex(0x120A1A), 1.8f);
+        }
+
+        // ════════════ 10连+ 天元破界 / 首领终结绝杀全屏特写演出 ════════════
+
+        public IEnumerator PlayZenithFinisherRoutine(
+            int combo,
+            string leadPetName,
+            string leadElement,
+            string portraitPath,
+            bool isBossKill,
+            float animSpeed = 1f)
+        {
+            if (_floatLayerRt == null) yield break;
+            float speed = Mathf.Max(0.5f, animSpeed);
+            Color accent = isBossKill ? UiTheme.Hex(0xFF8C42) : UiTheme.Hex(0xF0A6FF);
+            BuildZenithFinisherNode(combo, leadPetName, leadElement, portraitPath, isBossKill, accent,
+                out var rootRt, out var cg, out var bandRt, out var portraitRt, out var textGroupRt,
+                out Vector2 portraitTarget, out Vector2 textTarget);
+            if (rootRt == null) yield break;
+
+            AudioManager.PlayZenithFinisherSfx(combo, isBossKill);
+            Flash(isBossKill ? UiTheme.Hex(0xFFE07A) : UiTheme.Hex(0xF4B8FF), 0.24f, 0.34f);
+            ShakeHeavy();
+            PlatformService.VibrateShort("heavy");
+
+            float cutinY = ComputeUrCutinY750();
+            Burst(BattleLayoutMetrics.LogicW * 0.24f, cutinY, UiTheme.Hex(0xFFE878), 16, 420f, 16f, 0.42f, gravity: 20f, additive: true);
+            Burst(BattleLayoutMetrics.LogicW * 0.76f, cutinY, accent, 16, 420f, 16f, 0.42f, gravity: 20f, additive: true);
+
+            // 1. 0.13s 天元斜斩砸入
+            float inDur = 0.13f / speed;
+            float t = 0f;
+            Vector2 pFrom = portraitTarget + new Vector2(-_L.Px(170f), 0f);
+            Vector2 tFrom = textTarget + new Vector2(_L.Px(170f), 0f);
+            while (t < inDur && rootRt != null)
+            {
+                t += Time.deltaTime;
+                float u = Mathf.Clamp01(t / inDur);
+                float ease = BattleEasings.OutCubic(u);
+                cg.alpha = Mathf.Clamp01(u * 1.5f);
+                bandRt.localScale = new Vector3(1f, Mathf.Lerp(0.14f, 1.04f, ease), 1f);
+                portraitRt.anchoredPosition = Vector2.Lerp(pFrom, portraitTarget, ease);
+                textGroupRt.anchoredPosition = Vector2.Lerp(tFrom, textTarget, ease);
+                yield return null;
+            }
+            if (bandRt != null) bandRt.localScale = Vector3.one;
+
+            // 2. 0.40s 微定格慢推（蓄满压迫感，绝不拖沓）
+            float holdDur = 0.40f / speed;
+            t = 0f;
+            while (t < holdDur && rootRt != null)
+            {
+                t += Time.deltaTime;
+                float u = Mathf.Clamp01(t / holdDur);
+                portraitRt.anchoredPosition = portraitTarget + new Vector2(_L.Px(12f * u), 0f);
+                textGroupRt.anchoredPosition = textTarget + new Vector2(-_L.Px(10f * u), 0f);
+                yield return null;
+            }
+
+            // 3. 0.15s 利落斩断收尾
+            float outDur = 0.15f / speed;
+            t = 0f;
+            Vector2 pExit = portraitRt != null ? portraitRt.anchoredPosition : portraitTarget;
+            Vector2 tExit = textGroupRt != null ? textGroupRt.anchoredPosition : textTarget;
+            while (t < outDur && rootRt != null)
+            {
+                t += Time.deltaTime;
+                float u = BattleEasings.InQuad(Mathf.Clamp01(t / outDur));
+                cg.alpha = 1f - u;
+                bandRt.localScale = new Vector3(1f, Mathf.Lerp(1f, 0.12f, u), 1f);
+                portraitRt.anchoredPosition = pExit + new Vector2(_L.Px(76f * u), 0f);
+                textGroupRt.anchoredPosition = tExit + new Vector2(-_L.Px(64f * u), 0f);
+                yield return null;
+            }
+
+            if (rootRt != null) UnityEngine.Object.Destroy(rootRt.gameObject);
+        }
+
+        /// <summary>供自动化双分辨率 GPU 巡检抓取 10连+「天元破界」全屏特写定格帧。</summary>
+        public GameObject ShowAuditZenithFinisherPreview(int combo, string leadPetName, string leadElement, string portraitPath, bool isBossKill = false)
+        {
+            ClearAuditZenithFinisher();
+            if (_floatLayerRt == null) return null;
+            Color accent = isBossKill ? UiTheme.Hex(0xFF8C42) : UiTheme.Hex(0xF0A6FF);
+            BuildZenithFinisherNode(combo, leadPetName, leadElement, portraitPath, isBossKill, accent,
+                out var rootRt, out var cg, out var bandRt, out var portraitRt, out var textGroupRt,
+                out Vector2 portraitTarget, out Vector2 textTarget);
+            if (rootRt == null) return null;
+            cg.alpha = 1f;
+            bandRt.localScale = Vector3.one;
+            portraitRt.anchoredPosition = portraitTarget;
+            textGroupRt.anchoredPosition = textTarget;
+            _auditZenithGo = rootRt.gameObject;
+            return _auditZenithGo;
+        }
+
+        private void BuildZenithFinisherNode(
+            int combo,
+            string leadPetName,
+            string leadElement,
+            string portraitPath,
+            bool isBossKill,
+            Color accent,
+            out RectTransform rootRt,
+            out CanvasGroup cg,
+            out RectTransform bandRt,
+            out RectTransform portraitRt,
+            out RectTransform textGroupRt,
+            out Vector2 portraitTarget,
+            out Vector2 textTarget)
+        {
+            rootRt = null;
+            cg = null;
+            bandRt = null;
+            portraitRt = null;
+            textGroupRt = null;
+            portraitTarget = Vector2.zero;
+            textTarget = Vector2.zero;
+            if (_floatLayerRt == null) return;
+
+            float cutinY = ComputeUrCutinY750();
+            rootRt = UiKit.CreateRect("ZenithFinisherRoot", _floatLayerRt);
+            _L.SetCenter(rootRt, BattleLayoutMetrics.LogicW * 0.5f, cutinY, BattleLayoutMetrics.LogicW, 224f);
+            cg = rootRt.gameObject.AddComponent<CanvasGroup>();
+            cg.blocksRaycasts = false;
+            cg.interactable = false;
+
+            var dim = UiKit.CreateImage("ZenithDim", rootRt, new Color(0.03f, 0.01f, 0.08f, 0.68f));
+            UiKit.AnchorCenter((RectTransform)dim.transform, 0f, 0f, _L.Px(BattleLayoutMetrics.LogicW), _L.Px(228f));
+
+            bandRt = UiKit.CreateRect("ZenithSlashBand", rootRt);
+            UiKit.AnchorCenter(bandRt, 0f, 0f, _L.Px(BattleLayoutMetrics.LogicW), _L.Px(206f));
+            bandRt.gameObject.AddComponent<RectMask2D>();
+
+            var slashSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/ur_cutin_slash_bg.png");
+            var slashImg = UiKit.CreateImage("ZenithBg", bandRt, Color.Lerp(UiTheme.Hex(0x2B1038), accent, 0.28f));
+            if (slashSp != null)
+            {
+                slashImg.sprite = slashSp;
+                slashImg.preserveAspect = false;
+            }
+            UiKit.Stretch((RectTransform)slashImg.transform);
+
+            var raysSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/combo/combo_rays.png");
+            if (raysSp != null)
+            {
+                var rays = UiKit.CreateImage("ZenithRays", bandRt, new Color(1f, 0.88f, 0.50f, 0.42f));
+                rays.sprite = raysSp;
+                rays.preserveAspect = true;
+                if (BattleMaterials.Additive != null) rays.material = BattleMaterials.Additive;
+                UiKit.AnchorCenter((RectTransform)rays.transform, -_L.Px(160f), 0f, _L.Px(440f), _L.Px(440f));
+            }
+
+            // 上下鎏金极光裁边线
+            var topBar = UiKit.CreateImage("TopRim", bandRt, UiTheme.Hex(0xFFE684, 0.96f));
+            UiKit.AnchorTop((RectTransform)topBar.transform, 0f, _L.Px(BattleLayoutMetrics.LogicW), _L.Px(4f));
+            var botBar = UiKit.CreateImage("BotRim", bandRt, UiTheme.Hex(0xFFE684, 0.96f));
+            UiKit.AnchorBottom((RectTransform)botBar.transform, 0f, _L.Px(BattleLayoutMetrics.LogicW), _L.Px(4f));
+
+            var aura = UiKit.CreateImage("ZenithAura", bandRt, new Color(accent.r, accent.g, accent.b, 0.62f));
+            aura.sprite = UiSprites.SoftRadialAura();
+            if (BattleMaterials.Additive != null) aura.material = BattleMaterials.Additive;
+            UiKit.AnchorCenter((RectTransform)aura.transform, -_L.Px(200f), 0f, _L.Px(330f), _L.Px(216f));
+
+            portraitRt = UiKit.CreateRect("ZenithPortraitFrame", bandRt);
+            portraitTarget = new Vector2(-_L.Px(214f), 0f);
+            UiKit.AnchorCenter(portraitRt, portraitTarget.x, portraitTarget.y, _L.Px(248f), _L.Px(166f));
+            portraitRt.gameObject.AddComponent<RectMask2D>();
+
+            var petSp = !string.IsNullOrEmpty(portraitPath) ? AssetLoader.LoadSpriteSync(portraitPath) : null;
+            if (petSp != null)
+            {
+                var pImg = UiKit.CreateImage("ZenithPortraitSprite", portraitRt, Color.white);
+                pImg.sprite = petSp;
+                pImg.preserveAspect = true;
+                UiKit.AnchorCenter((RectTransform)pImg.transform, 0f, -_L.Px(16f), _L.Px(252f), _L.Px(252f));
+            }
+
+            var blade = UiKit.CreateImage("ZenithBlade", bandRt, UiTheme.Hex(0xFFF09E, 0.98f));
+            var bRt = UiKit.AnchorCenter((RectTransform)blade.transform, -_L.Px(82f), 0f, _L.Px(6f), _L.Px(174f));
+            bRt.localEulerAngles = new Vector3(0f, 0f, -12f);
+
+            textGroupRt = UiKit.CreateRect("ZenithTextGroup", bandRt);
+            textTarget = new Vector2(_L.Px(134f), 0f);
+            UiKit.AnchorCenter(textGroupRt, textTarget.x, textTarget.y, _L.Px(436f), _L.Px(162f));
+
+            string badgeStr = isBossKill ? "终结绝杀 · 首领破灭" : $"天元破界 · {Math.Max(10, combo)} 连神威";
+            var badgePill = UiKit.CreatePill("ZenithBadge", textGroupRt, UiTheme.Hex(0x4A1120, 0.96f), UiTheme.Hex(0xFFE07A, 0.98f), 2.2f);
+            var bprt = UiKit.AnchorTopLeft((RectTransform)badgePill.transform, _L.Px(6f), _L.Px(10f), _L.Px(292f), _L.Px(40f));
+            var badgeTxt = UiKit.CreateText("BadgeTxt", bprt, badgeStr, _L.FontPx(21f), UiTheme.Hex(0xFFF4B8), TextAnchor.MiddleCenter, bold: true);
+            UiKit.Stretch((RectTransform)badgeTxt.transform, _L.Px(10f), 1f, _L.Px(10f), 1f);
+            UiKit.AddOutline(badgeTxt, UiTheme.Hex(0x1C0808), 1.6f);
+
+            string mainHeadline = isBossKill ? "天元斩灭！" : "十连破天！";
+            var mainTxt = UiKit.CreateText("ZenithTitle", textGroupRt, mainHeadline, _L.FontPx(38f),
+                UiTheme.Hex(0xFFFDE6), TextAnchor.MiddleLeft, useTitleFont: true, bold: false);
+            mainTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
+            UiKit.AnchorTopLeft((RectTransform)mainTxt.transform, _L.Px(6f), _L.Px(54f), _L.Px(422f), _L.Px(60f));
+            UiKit.AddOutline(mainTxt, UiTheme.Hex(0x280B34), 3.2f);
+            UiKit.AddShadow(mainTxt, new Color(0f, 0f, 0f, 0.78f), 0f, -3.5f);
+
+            string safePet = string.IsNullOrEmpty(leadPetName) ? "队长灵宠" : leadPetName;
+            string subStr = isBossKill
+                ? $"{safePet}领衔 · {Math.Max(1, combo)}连绝杀收官"
+                : $"{safePet}领衔 · 全军疾速连射爆发";
+            var subLine = UiKit.CreateText("ZenithSub", textGroupRt, subStr, _L.FontPx(21f),
+                UiTheme.Hex(0xFFE8B4), TextAnchor.MiddleLeft, bold: true);
+            UiKit.AnchorBottomLeft((RectTransform)subLine.transform, _L.Px(6f), _L.Px(8f), _L.Px(422f), _L.Px(36f));
+            UiKit.AddOutline(subLine, UiTheme.Hex(0x120A1A), 1.8f);
         }
 
         // ════════════ AAA 灵耀增伤珠「从棋盘一路升空灌注」双通光学特效 ════════════

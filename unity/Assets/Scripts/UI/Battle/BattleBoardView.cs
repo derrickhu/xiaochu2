@@ -91,12 +91,29 @@ namespace PetTower.UI.Battle
             public float BaseSzPx;
             public bool Active;
         }
-        private const int TrailPoolSize = 16;
+        private const int TrailPoolSize = 24;
         private readonly TrailBead[] _trailPool = new TrailBead[TrailPoolSize];
         private int _trailCursor;
         private Vector2 _lastTrailLocal750;
         private float _previewPulseT;
 
+        private sealed class SwapRipple
+        {
+            public Image Img;
+            public RectTransform Rt;
+            public float Age;
+            public float Life;
+            public Color BaseCol;
+            public float BaseSzPx;
+            public float EndScale;
+            public bool Active;
+        }
+        private const int SwapRipplePoolSize = 10;
+        private readonly SwapRipple[] _swapRipplePool = new SwapRipple[SwapRipplePoolSize];
+        private int _swapRippleCursor;
+
+        private Image _dragFloatHaloImg;
+        private RectTransform _dragFloatHaloRt;
         private Image _dragFloatImg;
         private RectTransform _dragFloatRt;
 
@@ -311,11 +328,11 @@ namespace PetTower.UI.Battle
                 }
             }
 
-            // 3b. 零 GC 灵力拖尾光带池（16 槽，位于浮珠之下、棋盘之上）
+            // 3b. 零 GC 灵力拖尾光带池（24 槽）+ 换珠/机关脉冲涟漪池（10 槽），位于浮珠之下、棋盘之上
             var trailLayer = UiKit.CreateRect("DragTrailLayer", _boardRootRt);
             UiKit.Stretch(trailLayer);
             var haloSp = UiSprites.SoftGoldHalo();
-            float beadSzPx = _L.Px(cell * 0.72f);
+            float beadSzPx = _L.Px(cell * 0.78f);
             for (int i = 0; i < TrailPoolSize; i++)
             {
                 var bImg = UiKit.CreateImage($"Trail_{i}", trailLayer, Color.white);
@@ -335,7 +352,37 @@ namespace PetTower.UI.Battle
                 };
             }
 
-            // 4. 拎起跟手浮珠（1.15x 放大，始终在最顶）
+            float rippleSzPx = _L.Px(cell * 0.96f);
+            for (int i = 0; i < SwapRipplePoolSize; i++)
+            {
+                var rImg = UiKit.CreateImage($"SwapRipple_{i}", trailLayer, Color.white);
+                rImg.sprite = ringSp;
+                if (addMat != null) rImg.material = addMat;
+                var rrt = (RectTransform)rImg.transform;
+                rrt.anchorMin = rrt.anchorMax = new Vector2(0f, 1f);
+                rrt.pivot = new Vector2(0.5f, 0.5f);
+                rrt.sizeDelta = new Vector2(rippleSzPx, rippleSzPx);
+                rImg.gameObject.SetActive(false);
+                _swapRipplePool[i] = new SwapRipple
+                {
+                    Img = rImg,
+                    Rt = rrt,
+                    BaseSzPx = rippleSzPx,
+                    Active = false,
+                };
+            }
+
+            // 4. 拎起跟手浮珠光晕 + 浮珠本体（1.15x 放大，始终在最顶）
+            _dragFloatHaloImg = UiKit.CreateImage("DragFloatHalo", _boardRootRt, Color.white);
+            _dragFloatHaloImg.sprite = haloSp;
+            if (addMat != null) _dragFloatHaloImg.material = addMat;
+            _dragFloatHaloRt = (RectTransform)_dragFloatHaloImg.transform;
+            _dragFloatHaloRt.anchorMin = _dragFloatHaloRt.anchorMax = new Vector2(0f, 1f);
+            _dragFloatHaloRt.pivot = new Vector2(0.5f, 0.5f);
+            float haloSzPx = _L.Px(cell * 1.44f);
+            _dragFloatHaloRt.sizeDelta = new Vector2(haloSzPx, haloSzPx);
+            _dragFloatHaloImg.gameObject.SetActive(false);
+
             _dragFloatImg = UiKit.CreateImage("DragFloatOrb", _boardRootRt, Color.white);
             _dragFloatImg.preserveAspect = true;
             _dragFloatRt = (RectTransform)_dragFloatImg.transform;
@@ -470,6 +517,7 @@ namespace PetTower.UI.Battle
         public void Update(float dt)
         {
             UpdateTrailPool(dt);
+            UpdateSwapRipplePool(dt);
             _feverPulseT += dt;
 
             if (_feverLevel > 0 && _feverGlowImg != null && _feverGlowImg.gameObject.activeSelf)
@@ -564,6 +612,7 @@ namespace PetTower.UI.Battle
             _dragging = false;
             _hasSwapped = false;
             _dragFloatImg.gameObject.SetActive(false);
+            if (_dragFloatHaloImg != null) _dragFloatHaloImg.gameObject.SetActive(false);
             ClearLiveMatchPreview();
             RefreshOrbStates();
         }
@@ -618,6 +667,12 @@ namespace PetTower.UI.Battle
 
             _dragFloatImg.sprite = AssetLoader.LoadSpriteSync(AssetLoader.OrbImagePath(orb));
             _dragFloatImg.color = Color.white;
+            if (_dragFloatHaloImg != null)
+            {
+                Color hc = BattleLayoutMetrics.FxElementColor(orb);
+                _dragFloatHaloImg.color = new Color(hc.r, hc.g, hc.b, 0.62f);
+                _dragFloatHaloImg.gameObject.SetActive(true);
+            }
             _lastTrailLocal750 = new Vector2(x750, y750);
             _previewPulseT = 0f;
             UpdateFloatOrbPos(x750, y750);
@@ -631,13 +686,13 @@ namespace PetTower.UI.Battle
             ScreenToBoardLocal750(screenPos, out float x750, out float y750);
             UpdateFloatOrbPos(x750, y750);
 
-            // 灵力拖尾（每划过 ≥20 逻辑像素落一颗零 GC 渐隐光珠）
+            // 丝滑灵力残影尾迹（每划过 ≥14 逻辑像素落一颗零 GC 渐隐光珠，连成流光丝带）
             float dxTrail = x750 - _lastTrailLocal750.x;
             float dyTrail = y750 - _lastTrailLocal750.y;
-            if (dxTrail * dxTrail + dyTrail * dyTrail >= 400f)
+            if (dxTrail * dxTrail + dyTrail * dyTrail >= 196f)
             {
                 _lastTrailLocal750 = new Vector2(x750, y750);
-                SpawnTrailBead(x750, y750, _board.Get(_dragR, _dragC), 0.72f);
+                SpawnTrailBead(x750, y750, _board.Get(_dragR, _dragC), 0.78f);
             }
 
             if (Time.unscaledTime < _swapLockUntil) return;
@@ -659,6 +714,7 @@ namespace PetTower.UI.Battle
             _swapLockUntil = Time.unscaledTime + BattleLayoutMetrics.AnimOrbSwapLogicLock;
 
             AudioManager.PlaySwap();
+            SpawnSwapRipple(oldR, oldC, BattleLayoutMetrics.FxElementColor(_board.Get(tr, tc)), life: 0.22f, endScale: 1.28f);
             if (swap.IsDiagonal)
             {
                 PlatformService.VibrateShort("light");
@@ -691,10 +747,78 @@ namespace PetTower.UI.Battle
             _dragging = false;
             _hasSwapped = false;
             _dragFloatImg.gameObject.SetActive(false);
+            if (_dragFloatHaloImg != null) _dragFloatHaloImg.gameObject.SetActive(false);
             ClearLiveMatchPreview();
             AudioManager.PlayDragEnd();
             ApplyCellVisual(_dragR, _dragC);
             _onDragEnd?.Invoke(didMove);
+        }
+
+        /// <summary>首领释放先制机关时，在被影响棋格绽放醒目战术光环，瞬间引导玩家视线定位破局目标。</summary>
+        public void PulseHazardCells(bool highlightShroud, bool highlightSeal, bool highlightRoulette)
+        {
+            if (_board == null) return;
+            int rows = _board.Rows;
+            int cols = _board.Cols;
+            int emitted = 0;
+            for (int r = 0; r < rows && emitted < SwapRipplePoolSize; r++)
+            {
+                for (int c = 0; c < cols && emitted < SwapRipplePoolSize; c++)
+                {
+                    if (highlightShroud && _board.IsShrouded(r, c))
+                    {
+                        SpawnSwapRipple(r, c, UiTheme.Hex(0xE084FF), life: 0.56f, endScale: 1.52f);
+                        emitted++;
+                    }
+                    else if (highlightSeal && _board.IsLocked(r, c))
+                    {
+                        SpawnSwapRipple(r, c, UiTheme.Hex(0x7CE8FF), life: 0.56f, endScale: 1.52f);
+                        emitted++;
+                    }
+                    else if (highlightRoulette && _board.IsRoulette(r, c))
+                    {
+                        SpawnSwapRipple(r, c, UiTheme.Hex(0xFFE066), life: 0.56f, endScale: 1.52f);
+                        emitted++;
+                    }
+                }
+            }
+        }
+
+        private void SpawnSwapRipple(int r, int c, Color col, float life, float endScale)
+        {
+            var rip = _swapRipplePool[_swapRippleCursor];
+            _swapRippleCursor = (_swapRippleCursor + 1) % SwapRipplePoolSize;
+            if (rip == null || rip.Img == null) return;
+            rip.BaseCol = new Color(col.r, col.g, col.b, 0.88f);
+            rip.Age = 0f;
+            rip.Life = life;
+            rip.EndScale = endScale;
+            rip.Active = true;
+            rip.Rt.anchoredPosition = CellLocalPos(r, c);
+            rip.Rt.sizeDelta = new Vector2(rip.BaseSzPx, rip.BaseSzPx);
+            rip.Rt.localScale = Vector3.one * 0.72f;
+            rip.Img.color = rip.BaseCol;
+            rip.Img.gameObject.SetActive(true);
+        }
+
+        private void UpdateSwapRipplePool(float dt)
+        {
+            for (int i = 0; i < SwapRipplePoolSize; i++)
+            {
+                var rip = _swapRipplePool[i];
+                if (rip == null || !rip.Active) continue;
+                rip.Age += dt;
+                if (rip.Age >= rip.Life)
+                {
+                    rip.Active = false;
+                    if (rip.Img != null) rip.Img.gameObject.SetActive(false);
+                    continue;
+                }
+                float u = rip.Age / rip.Life;
+                float a = (1f - u) * rip.BaseCol.a;
+                rip.Img.color = new Color(rip.BaseCol.r, rip.BaseCol.g, rip.BaseCol.b, a);
+                rip.Rt.localScale = Vector3.one * Mathf.Lerp(0.72f, rip.EndScale, BattleEasings.OutQuad(u));
+            }
         }
 
         private void SpawnTrailBead(float localX750, float localY750, string orb, float scaleMult)
@@ -703,9 +827,9 @@ namespace PetTower.UI.Battle
             _trailCursor = (_trailCursor + 1) % TrailPoolSize;
             if (bead == null || bead.Img == null) return;
             Color c = BattleLayoutMetrics.FxElementColor(orb);
-            bead.BaseCol = new Color(c.r, c.g, c.b, 0.72f);
+            bead.BaseCol = new Color(c.r, c.g, c.b, 0.78f);
             bead.Age = 0f;
-            bead.Life = 0.24f;
+            bead.Life = 0.30f;
             bead.Active = true;
             float clampedX = Mathf.Clamp(localX750, 12f, _L.BoardW - 12f);
             float clampedY = Mathf.Clamp(localY750, 12f, _L.BoardH - 12f);
@@ -847,7 +971,9 @@ namespace PetTower.UI.Battle
             float half = _cellSize750 * 0.5f;
             float cx = Mathf.Clamp(x750, _gridOffsetX750 + half, _gridOffsetX750 + _gridW750 - half);
             float cy = Mathf.Clamp(y750, _gridOffsetY750 + half, _gridOffsetY750 + _gridH750 - half);
-            _dragFloatRt.anchoredPosition = new Vector2(_L.Px(cx), -_L.Px(cy));
+            var pos = new Vector2(_L.Px(cx), -_L.Px(cy));
+            _dragFloatRt.anchoredPosition = pos;
+            if (_dragFloatHaloRt != null) _dragFloatHaloRt.anchoredPosition = pos;
         }
 
         private void StartNeighborSlide(int r, int c, Vector2 fromPos, Vector2 toPos)

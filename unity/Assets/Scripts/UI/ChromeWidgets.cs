@@ -34,16 +34,19 @@ namespace PetTower.UI
         ChapterReward,
         LiveOffer,
         CatchupHub,
+        DemonDescent,
     }
 
     public sealed class BattleLaunchContext
     {
-        public string Mode = "mainline"; // mainline | elite | realm | tower
+        public string Mode = "mainline"; // mainline | elite | realm | tower | descent
         public string StageId;
         public string RealmId;
         public int RealmTier = 1;
         public int TowerFloor;
         public string TowerPathKind = "battle";
+        public string DescentBossId;
+        public int DescentTier = 1;
         public Action<bool, double> OnCustomFinish;
     }
 
@@ -556,10 +559,11 @@ namespace PetTower.UI
                     () => router?.OpenOverlay(OverlayKind.CatchupHub)));
             }
 
-            // 右翼（商业焦点、限时活动与渠道原生生态 · 3~4 枚，安全避让胶囊且左右双翼对称平衡）
+            // 右翼（商业焦点、魔神降临、限时活动与渠道原生生态 · 3~5 枚，安全避让胶囊且左右双翼对称平衡）
             var right = new List<(string key, string label, string icon, bool badge, Action onTap)>
             {
                 ("shop", "商店", "images/ui/icon/nav_shop.png", shopBadge, () => router?.OpenShop("deals")),
+                ("descent", "降临", "images/ui/icon/icon_home_battle.png", pd.HasAnyDescentBadge, () => router?.OpenOverlay(OverlayKind.DemonDescent)),
             };
             var activeOffer = Gameplay.ShopLiveOpsService.ResolveHomeActiveOffer(pd, Gameplay.ShopLiveOpsService.NowMs());
             if (activeOffer.kind != Gameplay.LiveOfferKind.None)
@@ -679,6 +683,8 @@ namespace PetTower.UI
             {
                 var it = items[i];
                 bool isLiveOffer = it.key == "live_offer";
+                bool isDescent = it.key == "descent";
+                bool isHeroicAccent = isLiveOffer || (isDescent && it.badge);
                 float slotTop = padV + i * step;
 
                 if (i > 0)
@@ -702,17 +708,19 @@ namespace PetTower.UI
                     it.onTap();
                 });
 
-                // 限时活动叠加暖金呼吸光晕
-                if (isLiveOffer)
+                // 限时活动 / 魔神降临首通未领叠加暖金呼吸光晕
+                if (isHeroicAccent)
                 {
-                    var aura = UiKit.CreateImage("OfferAura", srt, new Color(1.00f, 0.76f, 0.28f, 0.48f));
+                    var aura = UiKit.CreateImage("OfferAura", srt, new Color(1.00f, 0.76f, 0.28f, isLiveOffer ? 0.48f : 0.34f));
                     aura.sprite = UiSprites.SoftRadialAura();
                     UiKit.AnchorTop((RectTransform)aura.transform, -6f, medallionSz + 26f, medallionSz + 26f);
                 }
 
                 // 独立深墨青鎏金圆章托底（图标与底座强反差，零融入背景！）
-                Color discFill = isLiveOffer ? UiTheme.Hex(0x5E1422, 0.98f) : UiTheme.Hex(0x102E3A, 0.96f);
-                Color discRim = isLiveOffer ? UiTheme.Hex(0xFFE282) : UiTheme.Hex(0xE6C678, 0.88f);
+                Color discFill = isLiveOffer
+                    ? UiTheme.Hex(0x5E1422, 0.98f)
+                    : (isDescent ? UiTheme.Hex(0x2E1520, 0.96f) : UiTheme.Hex(0x102E3A, 0.96f));
+                Color discRim = isHeroicAccent ? UiTheme.Hex(0xFFE282) : UiTheme.Hex(0xE6C678, 0.88f);
                 var disc = UiKit.CreateImage("IconMedallion", srt, Color.white);
                 disc.sprite = UiSprites.Circle(discFill, discRim, isLiveOffer ? 2.8f : 2.2f, 96);
                 var drt = UiKit.AnchorTop((RectTransform)disc.transform, 2f, medallionSz, medallionSz);
