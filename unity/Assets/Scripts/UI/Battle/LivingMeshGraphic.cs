@@ -8,9 +8,9 @@ namespace PetTower.UI.Battle
     /// <summary>
     /// 业界顶级 60fps Live2D 级 20×20 解剖学多骨骼蒙皮网格渲染器（1 DrawCall · 零 GC · 零切缝 · 零抽帧卡顿）：
     /// - 严格贴合角色真实非透明像素包围盒 (UMin..UMax, VMin..VMax) 生成 441 顶点 / 800 三角形高密网格；
-    /// - 8 大原生 60fps 解剖学动态原型（翼展双谐波扇翅+羽尖滞后弯曲 / 人形落地呼气+披风旗帜行波+兵器微摆 / 四足柔尾摆动 /
-    ///   蛟龙游弋S形行波 / 重装胸廓起伏 / 软泥体积守恒弹性果冻 / 毒蟾鸣囊呼吸鼓胀 / 毒蝎毒尾威胁摇摆）；
-    /// - 内置「面部刚体保护罩」，翅膀 ±28° 剧烈扇动、披风烈风翻涌时五官与头颅 0% 畸变，同时叠加 4 拍丝滑攻击形变与动态速度拖尾！
+    /// - 委托纯数学像素等比刚体求解器 LivingRigMath 驱动 8 大解剖学动态原型；
+    /// - 逐角色平顶高原刚体头颅罩 (FlatTopHeadShield) + 等比刚体旋转 (RotateAroundIso)，
+    ///   扇翅、摆尾、披风与受击蓄力时五官/双角/双耳严格 0% 畸变且全身零折面！
     /// </summary>
     public sealed class LivingMeshGraphic : MaskableGraphic
     {
@@ -108,6 +108,8 @@ namespace PetTower.UI.Battle
             // Tight pixel span inside RectTransform so the visible character matches exact height & foot anchor!
             float visW = Mathf.Max(1f, r.width * (uMax - uMin));
             float visH = Mathf.Max(1f, r.height * (vMax - vMin));
+            // Exact pixel-per-unit aspect ratio of bx [-1..+1] (half-width visW*0.5) vs by [0..1] (height visH)
+            float pixelAspect = Mathf.Clamp((visW * 0.5f) / visH, 0.15f, 3.0f);
             float cx = r.xMin + r.width * 0.5f;
             float footY = r.yMin + r.height * vMin;
             float facingSign = _wantFacingRight ? 1f : -1f;
@@ -192,10 +194,10 @@ namespace PetTower.UI.Battle
                     float bx = screenXNorm * facingSign;
                     float by = fy;
 
-                    // Deform (bx, by) cleanly in anatomical space!
-                    EvaluateAnatomicalVertex(
-                        _profile.Archetype,
-                        _profile.Floating,
+                    // Deform (bx, by) cleanly in pixel-isotropic anatomical space with flat-top rigid head protection!
+                    LivingRigMath.EvaluateAnatomicalVertex(
+                        in _profile,
+                        pixelAspect,
                         t, ph, wt, breath2, breathLag, wingLift,
                         actWindup, actStrike, actSmear, hitK, _hitIntensity, hitShiver,
                         stunSway, burnJitter, ragePulse,
@@ -245,10 +247,7 @@ namespace PetTower.UI.Battle
             }
         }
 
-        /// <summary>
-        /// 纯数学 60fps Live2D 解剖学多骨骼蒙皮求解器（供运行时与 Headless 单元测试/离线动态验收共享）：
-        /// 输入归一化解剖坐标 bx∈[-1,+1] (+1朝向敌人, -1朝向身后), by∈[0,1] (0脚底, 1头顶)。
-        /// </summary>
+        /// <summary>向后兼容静态入口，统一委托给像素等比无畸变求解器 LivingRigMath。</summary>
         public static void EvaluateAnatomicalVertex(
             LivingMotionArchetype arch,
             bool floating,
@@ -270,308 +269,15 @@ namespace PetTower.UI.Battle
             ref float bx,
             ref float by)
         {
-            // Grounded feet stay 100% locked onto courtyard floor (by < 0.08 -> weight 0)
-            float groundLock = floating ? 1f : SmoothStep(0.05f, 0.22f, by);
-
-            // Rigid head protection mask so wings/capes/tails NEVER distort the character's eyes or face!
-            float headShield = 1f - EllipticalBell(bx, by, 0.04f, 0.72f, 0.42f, 0.28f);
-
-            switch (arch)
-            {
-                case LivingMotionArchetype.WingedHover:
-                {
-                    // ── 1. 业界顶级双谐波拟真扇翅（近翼 + 远翼相位差 + 羽尖空气动力学弯曲滞后 + 面部刚体零畸变 + 脚底稳固不垂地！）──
-                    float wLeft = SmoothStep(-0.20f, -0.44f, bx) * SmoothStep(0.18f, 0.34f, by) * SmoothStep(0.99f, 0.88f, by) * headShield;
-                    float wRight = SmoothStep(0.20f, 0.44f, bx) * SmoothStep(0.18f, 0.34f, by) * SmoothStep(0.99f, 0.88f, by) * headShield;
-
-                    if (wLeft > 0.001f)
-                    {
-                        float distL = Mathf.Clamp01((-bx - 0.20f) / 0.80f);
-                        float strokeL = DoubleHarmonicFlap(wt - distL * 0.56f);
-                        float degL = (strokeL * 22f - 4f) - actWindup * 24f + actStrike * 28f - hitK * 22f;
-                        RotateAround(ref bx, ref by, -0.22f, 0.56f, degL * wLeft);
-                        by += Mathf.Sin(wt - distL * 0.75f) * 0.024f * distL * wLeft;
-                        bx += (1f - Mathf.Cos(degL * Mathf.Deg2Rad * 0.55f)) * 0.11f * distL * wLeft;
-                    }
-                    if (wRight > 0.001f)
-                    {
-                        float distR = Mathf.Clamp01((bx - 0.20f) / 0.80f);
-                        float strokeR = DoubleHarmonicFlap(wt - 0.24f - distR * 0.56f);
-                        float degR = -(strokeR * 20f - 4f) + actWindup * 22f - actStrike * 26f + hitK * 20f;
-                        RotateAround(ref bx, ref by, 0.22f, 0.56f, degR * wRight);
-                        by += Mathf.Sin(wt - 0.24f - distR * 0.75f) * 0.022f * distR * wRight;
-                        bx -= (1f - Mathf.Cos(degR * Mathf.Deg2Rad * 0.55f)) * 0.11f * distR * wRight;
-                    }
-
-                    // 2. Tail plume drag wave (grounded legs stay locked)
-                    float wTail = SmoothStep(-0.22f, -0.62f, bx) * Bell(by, 0.14f, 0.42f);
-                    if (wTail > 0.001f)
-                    {
-                        float tailAng = Mathf.Sin(wt * 0.72f - 0.90f) * 12f;
-                        RotateAround(ref bx, ref by, -0.22f, 0.28f, tailAng * wTail);
-                    }
-
-                    // 3. Chest breath + aerodynamic lift (airborne flyers hover freely; perched dragons/cranes keep feet planted!)
-                    float chest = Bell(by, 0.24f, 0.64f) * (1f - wLeft) * (1f - wRight);
-                    bx *= 1f + breath2 * 0.020f * chest;
-                    float hoverLift = floating ? (0.042f + wingLift * 0.038f) : (breath2 * 0.022f * groundLock);
-                    float bodyPitch = wingLift * (floating ? 3.2f : 2.2f) * (floating ? 1f : groundLock);
-                    RotateAround(ref bx, ref by, 0f, floating ? 0.46f : 0.14f, bodyPitch);
-                    by += hoverLift;
-
-                    // Head counter-rotates against body hover so eyes stay locked onto opponent!
-                    float wHead = EllipticalBell(bx, by, 0.04f, 0.72f, 0.36f, 0.26f);
-                    if (wHead > 0.001f)
-                    {
-                        RotateAround(ref bx, ref by, 0.02f, 0.58f, -bodyPitch * 0.68f * wHead);
-                    }
-                    break;
-                }
-
-                case LivingMotionArchetype.SerpentDragon:
-                {
-                    // Celestial floating hover + continuous S-curve traveling wave along serpentine body & whiskers!
-                    float wave = Mathf.Sin(wt - by * 4.2f - bx * 1.4f);
-                    float waveY = Mathf.Cos(wt - bx * 3.2f);
-                    float bodyMask = floating ? 1f : groundLock;
-                    float tailBoost = 1f + SmoothStep(-0.10f, -0.75f, bx) * 0.65f;
-                    bx += wave * 0.044f * bodyMask * tailBoost * (0.45f + 0.55f * headShield);
-                    by += (floating ? 0.040f : 0f) + waveY * 0.034f * bodyMask;
-
-                    // Head graceful nod
-                    float wHead = EllipticalBell(bx, by, 0.14f, 0.72f, 0.38f, 0.28f);
-                    if (wHead > 0.001f)
-                    {
-                        RotateAround(ref bx, ref by, 0.10f, 0.58f, breathLag * 4.2f * wHead);
-                    }
-                    break;
-                }
-
-                case LivingMotionArchetype.SlimeJiggle:
-                {
-                    // Volume-preserving 60fps elastic jelly bounce + independent top foliage/mushroom wobble!
-                    float jiggle = Mathf.Sin(wt) + 0.22f * Mathf.Sin(2f * wt - 0.5f);
-                    float sy = 1f + jiggle * 0.068f;
-                    float sx = 1f / Mathf.Sqrt(Mathf.Max(0.7f, sy));
-                    bx *= Mathf.Lerp(1f, sx, SmoothStep(0.02f, 0.35f, by));
-                    by *= sy;
-
-                    // Top leaves / mushrooms secondary follow-through wave (lagged -0.95 rad!)
-                    float wTop = SmoothStep(0.62f, 0.86f, by);
-                    if (wTop > 0.001f)
-                    {
-                        float sway = Mathf.Sin(wt - 0.95f) * 0.055f;
-                        bx += sway * wTop * (by - 0.58f) * 2.2f;
-                    }
-                    break;
-                }
-
-                case LivingMotionArchetype.ToadThroat:
-                {
-                    // Grounded bullfrog haunches + organic breathing venom/vocal throat sac radial pulse!
-                    float throatW = EllipticalBell(bx, by, 0.34f, 0.46f, 0.38f, 0.26f);
-                    float sacPulse = 0.5f + 0.5f * Mathf.Sin(wt);
-                    float sacPow = sacPulse * sacPulse; // realistic sharp inflate, relaxed exhale
-                    if (throatW > 0.001f)
-                    {
-                        float dxT = bx - 0.20f;
-                        float dyT = by - 0.48f;
-                        bx += dxT * 0.16f * sacPow * throatW;
-                        by += dyT * 0.14f * sacPow * throatW;
-                    }
-                    // Back mist / dorsal glands subtle rise & heavy breathing heave
-                    float wMist = SmoothStep(-0.08f, -0.55f, bx) * SmoothStep(0.54f, 0.86f, by);
-                    if (wMist > 0.001f)
-                    {
-                        bx += Mathf.Sin(wt * 1.4f - by * 4f) * 0.032f * wMist;
-                        by += Mathf.Cos(wt * 1.4f - bx * 3f) * 0.024f * wMist;
-                    }
-                    by += breath2 * 0.022f * groundLock;
-                    bx *= 1f - breath2 * 0.015f * groundLock;
-                    break;
-                }
-
-                case LivingMotionArchetype.ScorpionTail:
-                {
-                    // Grounded carapace + menacing arching stinger-tail threat sway + front pincer pulse
-                    float wTail = SmoothStep(-0.05f, -0.42f, bx) * SmoothStep(0.38f, 0.70f, by) * headShield;
-                    if (wTail > 0.001f)
-                    {
-                        float tailAng = Mathf.Sin(wt) * 13f + actWindup * 20f - actStrike * 26f;
-                        RotateAround(ref bx, ref by, -0.20f, 0.42f, tailAng * wTail);
-                    }
-                    float wPincer = SmoothStep(0.24f, 0.62f, bx) * Bell(by, 0.14f, 0.68f);
-                    if (wPincer > 0.001f)
-                    {
-                        float pinAng = Mathf.Sin(wt * 1.35f - 0.5f) * 7.5f;
-                        RotateAround(ref bx, ref by, 0.22f, 0.36f, pinAng * wPincer);
-                    }
-                    by += breath2 * 0.016f * groundLock;
-                    break;
-                }
-
-                case LivingMotionArchetype.QuadrupedFoxDeer:
-                {
-                    // Grounded paws + lithe torso breath + continuous playful tail traveling wave + alert head nod
-                    float wTail = SmoothStep(-0.20f, -0.54f, bx) * SmoothStep(0.14f, 0.44f, by) * headShield;
-                    if (wTail > 0.001f)
-                    {
-                        float distT = Mathf.Clamp01((-bx - 0.20f) / 0.80f);
-                        float tailAng = Mathf.Sin(wt * 1.45f - distT * 0.85f) * 16f;
-                        RotateAround(ref bx, ref by, -0.26f, 0.34f, tailAng * wTail);
-                    }
-                    float chest = Bell(by, 0.20f, 0.62f);
-                    bx *= 1f + breath2 * 0.020f * chest;
-                    by += breath2 * 0.024f * groundLock;
-                    float wHead = EllipticalBell(bx, by, 0.14f, 0.72f, 0.40f, 0.28f);
-                    if (wHead > 0.001f)
-                    {
-                        RotateAround(ref bx, ref by, 0.08f, 0.58f, -breathLag * 4.2f * wHead);
-                    }
-                    break;
-                }
-
-                case LivingMotionArchetype.HeavyTitan:
-                {
-                    // Powerhouse slow deep breathing + broad chest expansion + heavy armored gauntlets sway
-                    float chest = Bell(by, 0.24f, 0.72f);
-                    bx *= 1f + breath2 * 0.032f * chest;
-                    by += breath2 * 0.026f * groundLock;
-
-                    float wFrontArm = SmoothStep(0.28f, 0.64f, bx) * Bell(by, 0.18f, 0.72f) * headShield;
-                    float wBackArm = SmoothStep(-0.28f, -0.64f, bx) * Bell(by, 0.18f, 0.72f) * headShield;
-                    if (wFrontArm > 0.001f) RotateAround(ref bx, ref by, 0.26f, 0.56f, breathLag * 6.0f * wFrontArm);
-                    if (wBackArm > 0.001f) RotateAround(ref bx, ref by, -0.26f, 0.56f, -breathLag * 5.5f * wBackArm);
-
-                    float wHead = EllipticalBell(bx, by, 0.02f, 0.76f, 0.34f, 0.24f);
-                    if (wHead > 0.001f) RotateAround(ref bx, ref by, 0f, 0.66f, -breathLag * 3.0f * wHead);
-                    break;
-                }
-
-                default: // HumanoidWarrior
-                {
-                    // Grounded boots + biological torso breath + flowing cape/flag/hair wind wave + front weapon ready sway + head nod!
-                    float chest = Bell(by, 0.20f, 0.62f);
-                    bx *= 1f + breath2 * 0.022f * chest;
-                    by += (floating ? (0.042f + Mathf.Sin(wt * 0.9f) * 0.036f) : 0f) + breath2 * 0.024f * groundLock;
-
-                    // Cape / crimson battle flag / twin hair / silk ribbons traveling wind wave behind back
-                    float wCloth = SmoothStep(-0.18f, -0.54f, bx) * SmoothStep(0.14f, 0.42f, by) * headShield;
-                    if (wCloth > 0.001f)
-                    {
-                        float distC = Mathf.Clamp01((-bx - 0.18f) / 0.82f);
-                        float windWave = Mathf.Sin(t * 4.8f + phase - distC * 3.8f - (1f - by) * 1.6f);
-                        bx += windWave * 0.042f * distC * wCloth;
-                        by += Mathf.Cos(t * 4.8f + phase - distC * 3.2f) * 0.026f * distC * wCloth;
-                    }
-
-                    // Front weapon / bow / staff / sword poised breathing sway
-                    float wWeapon = SmoothStep(0.24f, 0.60f, bx) * Bell(by, 0.16f, 0.84f) * headShield;
-                    if (wWeapon > 0.001f)
-                    {
-                        float weapAng = breathLag * 5.2f - actWindup * 18f + actStrike * 26f;
-                        RotateAround(ref bx, ref by, 0.20f, 0.46f, weapAng * wWeapon);
-                    }
-
-                    // Confident secondary head counter-nod around neck pivot
-                    float wHead = EllipticalBell(bx, by, 0.04f, 0.72f, 0.38f, 0.26f);
-                    if (wHead > 0.001f)
-                    {
-                        RotateAround(ref bx, ref by, 0.02f, 0.58f, -breathLag * 3.8f * wHead);
-                    }
-                    break;
-                }
-            }
-
-            // ── Universal Status Physical Feedback (Stun daze sway, Burn heat shiver, Rage swell) ──
-            if (Mathf.Abs(stunSway) > 0.001f && actWindup <= 0.01f && actStrike <= 0.01f)
-            {
-                RotateAround(ref bx, ref by, 0f, 0.10f, stunSway * 8.5f * groundLock);
-                by -= 0.022f * Mathf.Abs(stunSway) * groundLock;
-            }
-            if (Mathf.Abs(burnJitter) > 0.0001f)
-            {
-                bx += burnJitter * groundLock;
-            }
-            if (ragePulse > 0.0001f)
-            {
-                bx *= 1f + ragePulse * groundLock;
-                by *= 1f + ragePulse * 0.8f;
-            }
-
-            // ── Universal 60fps 4-Beat Skeletal Attack Deformation (Windup Coil -> Explosive Forward Whip + Velocity Smear!) ──
-            if (actWindup > 0.001f)
-            {
-                // Coil back & squash slightly with feet braced
-                float k = actWindup;
-                RotateAround(ref bx, ref by, 0f, 0.08f, 11f * k * groundLock);
-                bx -= 0.08f * k * groundLock;
-                bx *= 1f + 0.055f * k * groundLock;
-                by *= 1f - 0.055f * k;
-            }
-            if (actStrike > 0.001f)
-            {
-                // Explosive forward lean, whip stretch, and forward-tip motion smear!
-                float k = actStrike;
-                RotateAround(ref bx, ref by, 0f, 0.08f, -13f * k * groundLock);
-                bx += 0.12f * k * groundLock;
-                // Dynamic directional smear on upper/front strike leading edge
-                float smearLead = SmoothStep(-0.10f, 0.85f, bx) * SmoothStep(0.18f, 0.78f, by);
-                bx += actSmear * 0.16f * smearLead;
-                bx *= 1f + 0.06f * k * groundLock;
-                by *= 1f - 0.035f * k;
-            }
-
-            // ── Universal 60fps Hit Recoil (Sharp knockback whip + vertical stretch + micro-shiver) ──
-            if (hitK > 0.001f)
-            {
-                float hk = hitK * Mathf.Clamp(hitIntensity, 0.5f, 1.45f);
-                RotateAround(ref bx, ref by, 0f, 0.06f, 16f * hk * groundLock);
-                bx += (-0.16f * hk + hitShiver) * groundLock;
-                bx *= 1f - 0.11f * Mathf.Min(1f, hk) * groundLock;
-                by *= 1f + 0.11f * Mathf.Min(1f, hk);
-            }
-        }
-
-        private static float DoubleHarmonicFlap(float rad)
-            => Mathf.Sin(rad) + 0.18f * Mathf.Sin(2f * rad - 0.55f);
-
-        private static void RotateAround(ref float x, ref float y, float px, float py, float deg)
-        {
-            if (Mathf.Abs(deg) < 0.001f) return;
-            float r = deg * Mathf.Deg2Rad;
-            float c = Mathf.Cos(r);
-            float s = Mathf.Sin(r);
-            float dx = x - px;
-            float dy = y - py;
-            x = px + dx * c - dy * s;
-            y = py + dx * s + dy * c;
-        }
-
-        private static float SmoothStep(float e0, float e1, float x)
-        {
-            float d = e1 - e0;
-            if (Mathf.Abs(d) < 1e-5f) return x >= e1 ? 1f : 0f;
-            float t = Mathf.Clamp01((x - e0) / d);
-            return t * t * (3f - 2f * t);
-        }
-
-        private static float Bell(float v, float lo, float hi)
-        {
-            float mid = (lo + hi) * 0.5f;
-            float half = Mathf.Max(0.05f, (hi - lo) * 0.5f);
-            float d = Mathf.Clamp01(Mathf.Abs(v - mid) / half);
-            float inv = 1f - d;
-            return inv * inv * (3f - 2f * inv);
-        }
-
-        private static float EllipticalBell(float x, float y, float cx, float cy, float rx, float ry)
-        {
-            float nx = (x - cx) / Mathf.Max(0.05f, rx);
-            float ny = (y - cy) / Mathf.Max(0.05f, ry);
-            float d = Mathf.Clamp01(Mathf.Sqrt(nx * nx + ny * ny));
-            float inv = 1f - d;
-            return inv * inv * (3f - 2f * inv);
+            var fallback = new LivingRigProfile(
+                "compat", arch, true, floating, ActorAttackMotionStyle.RangedSurge, 3.0f,
+                0.05f, 0.95f, 0.04f, 0.96f);
+            LivingRigMath.EvaluateAnatomicalVertex(
+                in fallback, 0.45f,
+                t, phase, wt, breath2, breathLag, wingLift,
+                actWindup, actStrike, actSmear, hitK, hitIntensity, hitShiver,
+                stunSway, burnJitter, ragePulse,
+                ref bx, ref by);
         }
 
         private static float EaseOutQuint(float t)

@@ -28,6 +28,15 @@ namespace PetTower.Core
         public readonly float UMax;
         public readonly float VMin;
         public readonly float VMax;
+        /// <summary>解剖空间严格刚体头部保护盒（bx∈[-1,+1] +1朝向敌人, by∈[0,1] 0脚底1头顶）：盒内五官/双角/双耳 0% 畸变。</summary>
+        public readonly float HeadMinX;
+        public readonly float HeadMaxX;
+        public readonly float HeadMinY;
+        public readonly float HeadMaxY;
+        /// <summary>翼展扇翅起算肩距、扇翅上限高度与翼展模式（0=双侧对称翼, 1=仅背侧单翼如狮鹫/木蜂/玉蝉）。</summary>
+        public readonly float WingStartX;
+        public readonly float WingMaxY;
+        public readonly byte WingMode;
 
         public LivingRigProfile(
             string key,
@@ -37,6 +46,21 @@ namespace PetTower.Core
             ActorAttackMotionStyle motionStyle,
             float cycleFreq,
             float uMin, float uMax, float vMin, float vMax)
+            : this(key, archetype, nativeFacingRight, floating, motionStyle, cycleFreq,
+                uMin, uMax, vMin, vMax, -0.68f, 0.68f, 0.48f, 1.08f, 0.42f, 0.56f, 0)
+        {
+        }
+
+        public LivingRigProfile(
+            string key,
+            LivingMotionArchetype archetype,
+            bool nativeFacingRight,
+            bool floating,
+            ActorAttackMotionStyle motionStyle,
+            float cycleFreq,
+            float uMin, float uMax, float vMin, float vMax,
+            float headMinX, float headMaxX, float headMinY, float headMaxY,
+            float wingStartX, float wingMaxY, byte wingMode)
         {
             Key = key;
             Archetype = archetype;
@@ -48,14 +72,21 @@ namespace PetTower.Core
             UMax = uMax;
             VMin = vMin;
             VMax = vMax;
+            HeadMinX = headMinX;
+            HeadMaxX = headMaxX;
+            HeadMinY = headMinY;
+            HeadMaxY = headMaxY;
+            WingStartX = wingStartX;
+            WingMaxY = wingMaxY;
+            WingMode = wingMode;
         }
     }
 
     /// <summary>
     /// 全 121 角色（100 灵宠 + 5 皮肤 + 16 AAA 怪物）60fps Live2D 级骨骼蒙皮网格参数目录：
-    /// - 精确离线测量非透明像素包围盒 (UMin..UMax, VMin..VMax)，使 20×20 蒙皮网格紧贴角色轮廓零浪费；
-    /// - 8 大解剖学动态原型（翼展扇翅 / 人形披风兵器 / 四足摆尾 / 蛟龙游弋 / 重装呼气 / 软泥果冻 / 毒蟾鸣囊 / 毒蝎摇尾）；
-    /// - 100% 统一我方朝右迎敌、敌方朝左迎战，彻底消除 3 帧幻灯片卡顿与背对怪物问题。
+    /// - 精确离线测量非透明像素包围盒 (UMin..UMax, VMin..VMax) 与逐角色解剖刚体头颅盒 (HeadMinX..HeadMaxY)；
+    /// - 逐角色核验 8 大解剖学动态原型（翼展扇翅 / 人形披风兵器 / 四足摆尾 / 蛟龙游弋 / 重装呼气 / 软泥果冻 / 毒蟾鸣囊 / 毒蝎摇尾）；
+    /// - 100% 统一我方朝右迎敌、敌方朝左迎战，头颅/五官/双角/双耳 0% 畸变且全身零折面。
     /// </summary>
     public static class LivingRigCatalog
     {
@@ -64,127 +95,127 @@ namespace PetTower.Core
         private static Dictionary<string, LivingRigProfile> BuildProfiles()
         {
             var d = new Dictionary<string, LivingRigProfile>(140, StringComparer.OrdinalIgnoreCase);
-            d["pet_001"] = new LivingRigProfile("pet_001", LivingMotionArchetype.HeavyTitan, false, false, ActorAttackMotionStyle.MeleeDash, 2.20f, 0.0059f, 0.9941f, 0.0469f, 0.9531f);
-            d["pet_002"] = new LivingRigProfile("pet_002", LivingMotionArchetype.HumanoidWarrior, false, false, ActorAttackMotionStyle.MeleeDash, 2.90f, 0.0469f, 0.9531f, 0.0984f, 0.8734f);
-            d["pet_003"] = new LivingRigProfile("pet_003", LivingMotionArchetype.HumanoidWarrior, false, false, ActorAttackMotionStyle.RangedSurge, 2.90f, 0.0332f, 0.9648f, 0.0469f, 0.9531f);
-            d["pet_004"] = new LivingRigProfile("pet_004", LivingMotionArchetype.HumanoidWarrior, false, false, ActorAttackMotionStyle.RangedSurge, 2.90f, 0.0273f, 0.9727f, 0.0469f, 0.9531f);
-            d["pet_005"] = new LivingRigProfile("pet_005", LivingMotionArchetype.WingedHover, false, false, ActorAttackMotionStyle.RangedSurge, 5.80f, 0.0469f, 0.9531f, 0.1109f, 0.8547f);
-            d["pet_006"] = new LivingRigProfile("pet_006", LivingMotionArchetype.WingedHover, false, false, ActorAttackMotionStyle.RangedSurge, 5.80f, 0.0469f, 0.9531f, 0.1266f, 0.8328f);
-            d["pet_007"] = new LivingRigProfile("pet_007", LivingMotionArchetype.QuadrupedFoxDeer, false, false, ActorAttackMotionStyle.MeleeDash, 3.30f, 0.0586f, 0.9395f, 0.0469f, 0.9531f);
-            d["pet_008"] = new LivingRigProfile("pet_008", LivingMotionArchetype.HumanoidWarrior, false, false, ActorAttackMotionStyle.MeleeDash, 2.90f, 0.0547f, 0.9434f, 0.0469f, 0.9531f);
-            d["pet_009"] = new LivingRigProfile("pet_009", LivingMotionArchetype.HeavyTitan, true, false, ActorAttackMotionStyle.MeleeDash, 2.20f, 0.0469f, 0.9531f, 0.0969f, 0.8734f);
-            d["pet_010"] = new LivingRigProfile("pet_010", LivingMotionArchetype.HumanoidWarrior, true, true, ActorAttackMotionStyle.RangedSurge, 2.90f, 0.0469f, 0.9531f, 0.0922f, 0.8812f);
-            d["pet_011"] = new LivingRigProfile("pet_011", LivingMotionArchetype.WingedHover, false, true, ActorAttackMotionStyle.RangedSurge, 5.80f, 0.0137f, 0.9863f, 0.0469f, 0.9531f);
-            d["pet_012"] = new LivingRigProfile("pet_012", LivingMotionArchetype.WingedHover, false, true, ActorAttackMotionStyle.RangedSurge, 6.40f, 0.0469f, 0.9531f, 0.2094f, 0.7172f);
-            d["pet_013"] = new LivingRigProfile("pet_013", LivingMotionArchetype.WingedHover, false, true, ActorAttackMotionStyle.MeleeDash, 7.60f, 0.0469f, 0.9531f, 0.1953f, 0.7391f);
-            d["pet_014"] = new LivingRigProfile("pet_014", LivingMotionArchetype.WingedHover, false, true, ActorAttackMotionStyle.RangedSurge, 6.40f, 0.0352f, 0.9629f, 0.0469f, 0.9531f);
-            d["pet_015"] = new LivingRigProfile("pet_015", LivingMotionArchetype.QuadrupedFoxDeer, false, false, ActorAttackMotionStyle.RangedSurge, 3.30f, 0.0020f, 0.9961f, 0.0469f, 0.9531f);
-            d["pet_016"] = new LivingRigProfile("pet_016", LivingMotionArchetype.SerpentDragon, false, true, ActorAttackMotionStyle.RangedSurge, 3.80f, 0.0234f, 0.9766f, 0.0469f, 0.9531f);
-            d["pet_017"] = new LivingRigProfile("pet_017", LivingMotionArchetype.QuadrupedFoxDeer, false, false, ActorAttackMotionStyle.RangedSurge, 3.30f, 0.0332f, 0.9648f, 0.0469f, 0.9531f);
-            d["pet_018"] = new LivingRigProfile("pet_018", LivingMotionArchetype.QuadrupedFoxDeer, false, false, ActorAttackMotionStyle.MeleeDash, 3.30f, 0.0488f, 0.9531f, 0.1000f, 0.8703f);
-            d["pet_019"] = new LivingRigProfile("pet_019", LivingMotionArchetype.QuadrupedFoxDeer, false, false, ActorAttackMotionStyle.RangedSurge, 3.30f, 0.0469f, 0.9531f, 0.1703f, 0.7719f);
-            d["pet_020"] = new LivingRigProfile("pet_020", LivingMotionArchetype.SerpentDragon, true, true, ActorAttackMotionStyle.RangedSurge, 3.80f, 0.0977f, 0.9004f, 0.0469f, 0.9531f);
-            d["pet_021"] = new LivingRigProfile("pet_021", LivingMotionArchetype.SerpentDragon, false, false, ActorAttackMotionStyle.RangedSurge, 3.80f, 0.0469f, 0.9531f, 0.1484f, 0.8031f);
-            d["pet_022"] = new LivingRigProfile("pet_022", LivingMotionArchetype.SerpentDragon, false, true, ActorAttackMotionStyle.RangedSurge, 3.80f, 0.0469f, 0.9531f, 0.1672f, 0.7766f);
-            d["pet_023"] = new LivingRigProfile("pet_023", LivingMotionArchetype.SerpentDragon, true, true, ActorAttackMotionStyle.RangedSurge, 3.80f, 0.0488f, 0.9531f, 0.1562f, 0.7937f);
-            d["pet_024"] = new LivingRigProfile("pet_024", LivingMotionArchetype.WingedHover, false, true, ActorAttackMotionStyle.RangedSurge, 6.40f, 0.1191f, 0.8789f, 0.0469f, 0.9531f);
-            d["pet_025"] = new LivingRigProfile("pet_025", LivingMotionArchetype.SerpentDragon, false, true, ActorAttackMotionStyle.RangedSurge, 3.80f, 0.0117f, 0.9863f, 0.0469f, 0.9531f);
-            d["pet_026"] = new LivingRigProfile("pet_026", LivingMotionArchetype.HumanoidWarrior, false, false, ActorAttackMotionStyle.RangedSurge, 2.90f, 0.0391f, 0.9590f, 0.0469f, 0.9531f);
-            d["pet_027"] = new LivingRigProfile("pet_027", LivingMotionArchetype.HeavyTitan, false, false, ActorAttackMotionStyle.MeleeDash, 2.20f, 0.0859f, 0.9121f, 0.0469f, 0.9531f);
-            d["pet_028"] = new LivingRigProfile("pet_028", LivingMotionArchetype.HeavyTitan, false, false, ActorAttackMotionStyle.MeleeDash, 2.20f, 0.0469f, 0.9531f, 0.0859f, 0.8875f);
-            d["pet_029"] = new LivingRigProfile("pet_029", LivingMotionArchetype.HeavyTitan, true, false, ActorAttackMotionStyle.MeleeDash, 2.20f, 0.0039f, 0.9961f, 0.0469f, 0.9531f);
-            d["pet_030"] = new LivingRigProfile("pet_030", LivingMotionArchetype.ScorpionTail, false, false, ActorAttackMotionStyle.MeleeDash, 3.40f, 0.0176f, 0.9824f, 0.0469f, 0.9531f);
-            d["pet_031"] = new LivingRigProfile("pet_031", LivingMotionArchetype.QuadrupedFoxDeer, false, false, ActorAttackMotionStyle.MeleeDash, 3.30f, 0.0469f, 0.9531f, 0.1156f, 0.8500f);
-            d["pet_032"] = new LivingRigProfile("pet_032", LivingMotionArchetype.HumanoidWarrior, true, false, ActorAttackMotionStyle.RangedSurge, 2.90f, 0.1328f, 0.8652f, 0.0469f, 0.9531f);
-            d["pet_033"] = new LivingRigProfile("pet_033", LivingMotionArchetype.HeavyTitan, true, false, ActorAttackMotionStyle.RangedSurge, 2.20f, 0.0469f, 0.9531f, 0.1125f, 0.8516f);
-            d["pet_034"] = new LivingRigProfile("pet_034", LivingMotionArchetype.QuadrupedFoxDeer, false, false, ActorAttackMotionStyle.RangedSurge, 3.30f, 0.1035f, 0.8945f, 0.0469f, 0.9531f);
-            d["pet_035"] = new LivingRigProfile("pet_035", LivingMotionArchetype.WingedHover, false, true, ActorAttackMotionStyle.RangedSurge, 6.40f, 0.0605f, 0.9395f, 0.0469f, 0.9531f);
-            d["pet_036"] = new LivingRigProfile("pet_036", LivingMotionArchetype.WingedHover, true, false, ActorAttackMotionStyle.RangedSurge, 6.40f, 0.0957f, 0.9023f, 0.0469f, 0.9531f);
-            d["pet_037"] = new LivingRigProfile("pet_037", LivingMotionArchetype.ScorpionTail, false, false, ActorAttackMotionStyle.RangedSurge, 3.40f, 0.0469f, 0.9512f, 0.0781f, 0.8984f);
-            d["pet_038"] = new LivingRigProfile("pet_038", LivingMotionArchetype.HumanoidWarrior, true, false, ActorAttackMotionStyle.MeleeDash, 2.90f, 0.1504f, 0.8477f, 0.0469f, 0.9531f);
-            d["pet_039"] = new LivingRigProfile("pet_039", LivingMotionArchetype.HeavyTitan, true, false, ActorAttackMotionStyle.MeleeDash, 2.20f, 0.1035f, 0.8945f, 0.0469f, 0.9531f);
-            d["pet_040"] = new LivingRigProfile("pet_040", LivingMotionArchetype.QuadrupedFoxDeer, false, false, ActorAttackMotionStyle.RangedSurge, 3.30f, 0.0840f, 0.9141f, 0.0469f, 0.9531f);
-            d["pet_041"] = new LivingRigProfile("pet_041", LivingMotionArchetype.WingedHover, false, false, ActorAttackMotionStyle.RangedSurge, 6.40f, 0.2324f, 0.7656f, 0.0469f, 0.9531f);
-            d["pet_042"] = new LivingRigProfile("pet_042", LivingMotionArchetype.SerpentDragon, false, false, ActorAttackMotionStyle.RangedSurge, 3.80f, 0.0625f, 0.9375f, 0.0469f, 0.9531f);
-            d["pet_043"] = new LivingRigProfile("pet_043", LivingMotionArchetype.QuadrupedFoxDeer, false, false, ActorAttackMotionStyle.MeleeDash, 3.30f, 0.0469f, 0.9512f, 0.0469f, 0.9531f);
-            d["pet_044"] = new LivingRigProfile("pet_044", LivingMotionArchetype.HeavyTitan, true, false, ActorAttackMotionStyle.MeleeDash, 2.20f, 0.1738f, 0.8262f, 0.0547f, 0.9453f);
-            d["pet_045"] = new LivingRigProfile("pet_045", LivingMotionArchetype.HumanoidWarrior, false, false, ActorAttackMotionStyle.RangedSurge, 2.90f, 0.0254f, 0.9746f, 0.0469f, 0.9531f);
-            d["pet_046"] = new LivingRigProfile("pet_046", LivingMotionArchetype.WingedHover, true, true, ActorAttackMotionStyle.RangedSurge, 7.60f, 0.0469f, 0.9512f, 0.0875f, 0.8875f);
-            d["pet_047"] = new LivingRigProfile("pet_047", LivingMotionArchetype.HeavyTitan, false, false, ActorAttackMotionStyle.RangedSurge, 2.20f, 0.0469f, 0.9531f, 0.0906f, 0.8812f);
-            d["pet_048"] = new LivingRigProfile("pet_048", LivingMotionArchetype.WingedHover, false, true, ActorAttackMotionStyle.RangedSurge, 6.40f, 0.0547f, 0.9434f, 0.0469f, 0.9531f);
-            d["pet_049"] = new LivingRigProfile("pet_049", LivingMotionArchetype.HeavyTitan, true, false, ActorAttackMotionStyle.MeleeDash, 2.20f, 0.0488f, 0.9531f, 0.0813f, 0.8953f);
-            d["pet_050"] = new LivingRigProfile("pet_050", LivingMotionArchetype.HeavyTitan, false, false, ActorAttackMotionStyle.RangedSurge, 2.20f, 0.0469f, 0.9531f, 0.0813f, 0.8953f);
-            d["pet_051"] = new LivingRigProfile("pet_051", LivingMotionArchetype.ToadThroat, false, false, ActorAttackMotionStyle.RangedSurge, 2.90f, 0.0566f, 0.9434f, 0.0469f, 0.9531f);
-            d["pet_052"] = new LivingRigProfile("pet_052", LivingMotionArchetype.HeavyTitan, true, false, ActorAttackMotionStyle.RangedSurge, 2.20f, 0.0469f, 0.9531f, 0.0984f, 0.8703f);
-            d["pet_053"] = new LivingRigProfile("pet_053", LivingMotionArchetype.HumanoidWarrior, false, false, ActorAttackMotionStyle.RangedSurge, 2.90f, 0.1562f, 0.8418f, 0.0469f, 0.9531f);
-            d["pet_054"] = new LivingRigProfile("pet_054", LivingMotionArchetype.WingedHover, false, true, ActorAttackMotionStyle.RangedSurge, 7.60f, 0.0117f, 0.9883f, 0.0469f, 0.9531f);
-            d["pet_055"] = new LivingRigProfile("pet_055", LivingMotionArchetype.HumanoidWarrior, true, false, ActorAttackMotionStyle.MeleeDash, 2.90f, 0.1465f, 0.8535f, 0.0547f, 0.9453f);
-            d["pet_056"] = new LivingRigProfile("pet_056", LivingMotionArchetype.HumanoidWarrior, true, false, ActorAttackMotionStyle.RangedSurge, 2.90f, 0.1582f, 0.8418f, 0.0547f, 0.9434f);
-            d["pet_057"] = new LivingRigProfile("pet_057", LivingMotionArchetype.HeavyTitan, true, false, ActorAttackMotionStyle.RangedSurge, 2.20f, 0.0566f, 0.9414f, 0.0469f, 0.9531f);
-            d["pet_058"] = new LivingRigProfile("pet_058", LivingMotionArchetype.WingedHover, true, true, ActorAttackMotionStyle.RangedSurge, 5.80f, 0.1699f, 0.8281f, 0.0547f, 0.9434f);
-            d["pet_059"] = new LivingRigProfile("pet_059", LivingMotionArchetype.SerpentDragon, false, false, ActorAttackMotionStyle.RangedSurge, 3.80f, 0.0254f, 0.9746f, 0.0469f, 0.9531f);
-            d["pet_060"] = new LivingRigProfile("pet_060", LivingMotionArchetype.SerpentDragon, false, false, ActorAttackMotionStyle.RangedSurge, 3.80f, 0.0469f, 0.9531f, 0.1172f, 0.8453f);
-            d["pet_061"] = new LivingRigProfile("pet_061", LivingMotionArchetype.QuadrupedFoxDeer, false, false, ActorAttackMotionStyle.RangedSurge, 3.30f, 0.0059f, 0.9922f, 0.0469f, 0.9531f);
-            d["pet_062"] = new LivingRigProfile("pet_062", LivingMotionArchetype.SlimeJiggle, true, false, ActorAttackMotionStyle.RangedSurge, 3.60f, 0.0625f, 0.9375f, 0.0469f, 0.9531f);
-            d["pet_063"] = new LivingRigProfile("pet_063", LivingMotionArchetype.SerpentDragon, true, false, ActorAttackMotionStyle.RangedSurge, 3.80f, 0.0469f, 0.9531f, 0.1187f, 0.8453f);
-            d["pet_064"] = new LivingRigProfile("pet_064", LivingMotionArchetype.SerpentDragon, true, false, ActorAttackMotionStyle.RangedSurge, 3.80f, 0.0469f, 0.9531f, 0.0813f, 0.8969f);
-            d["pet_065"] = new LivingRigProfile("pet_065", LivingMotionArchetype.ScorpionTail, true, false, ActorAttackMotionStyle.RangedSurge, 3.40f, 0.0469f, 0.9512f, 0.2094f, 0.7188f);
-            d["pet_066"] = new LivingRigProfile("pet_066", LivingMotionArchetype.SerpentDragon, true, false, ActorAttackMotionStyle.RangedSurge, 3.80f, 0.1250f, 0.8730f, 0.0469f, 0.9531f);
-            d["pet_067"] = new LivingRigProfile("pet_067", LivingMotionArchetype.HeavyTitan, true, false, ActorAttackMotionStyle.RangedSurge, 2.20f, 0.0000f, 1.0000f, 0.0469f, 0.9531f);
-            d["pet_068"] = new LivingRigProfile("pet_068", LivingMotionArchetype.HumanoidWarrior, true, true, ActorAttackMotionStyle.RangedSurge, 2.90f, 0.1895f, 0.8086f, 0.0469f, 0.9531f);
-            d["pet_069"] = new LivingRigProfile("pet_069", LivingMotionArchetype.SerpentDragon, true, false, ActorAttackMotionStyle.RangedSurge, 3.80f, 0.0801f, 0.9180f, 0.0469f, 0.9531f);
-            d["pet_070"] = new LivingRigProfile("pet_070", LivingMotionArchetype.HumanoidWarrior, true, false, ActorAttackMotionStyle.MeleeDash, 2.90f, 0.1680f, 0.8320f, 0.0547f, 0.9453f);
-            d["pet_071"] = new LivingRigProfile("pet_071", LivingMotionArchetype.HeavyTitan, true, false, ActorAttackMotionStyle.MeleeDash, 2.20f, 0.0547f, 0.9453f, 0.0547f, 0.9219f);
-            d["pet_072"] = new LivingRigProfile("pet_072", LivingMotionArchetype.HumanoidWarrior, false, false, ActorAttackMotionStyle.RangedSurge, 2.90f, 0.0449f, 0.9531f, 0.0469f, 0.9531f);
-            d["pet_073"] = new LivingRigProfile("pet_073", LivingMotionArchetype.QuadrupedFoxDeer, true, false, ActorAttackMotionStyle.RangedSurge, 3.30f, 0.2012f, 0.7988f, 0.0469f, 0.9531f);
-            d["pet_074"] = new LivingRigProfile("pet_074", LivingMotionArchetype.HeavyTitan, false, false, ActorAttackMotionStyle.RangedSurge, 2.20f, 0.0977f, 0.9004f, 0.0469f, 0.9531f);
-            d["pet_075"] = new LivingRigProfile("pet_075", LivingMotionArchetype.QuadrupedFoxDeer, true, false, ActorAttackMotionStyle.RangedSurge, 3.30f, 0.0664f, 0.9336f, 0.0469f, 0.9531f);
-            d["pet_076"] = new LivingRigProfile("pet_076", LivingMotionArchetype.WingedHover, false, true, ActorAttackMotionStyle.MeleeDash, 6.40f, 0.0469f, 0.9512f, 0.0813f, 0.8969f);
-            d["pet_077"] = new LivingRigProfile("pet_077", LivingMotionArchetype.QuadrupedFoxDeer, false, false, ActorAttackMotionStyle.RangedSurge, 3.30f, 0.0527f, 0.9453f, 0.0469f, 0.9531f);
-            d["pet_078"] = new LivingRigProfile("pet_078", LivingMotionArchetype.ScorpionTail, false, false, ActorAttackMotionStyle.RangedSurge, 3.40f, 0.0000f, 1.0000f, 0.0469f, 0.9531f);
-            d["pet_079"] = new LivingRigProfile("pet_079", LivingMotionArchetype.HeavyTitan, false, false, ActorAttackMotionStyle.MeleeDash, 2.20f, 0.0586f, 0.9414f, 0.0469f, 0.9531f);
-            d["pet_080"] = new LivingRigProfile("pet_080", LivingMotionArchetype.QuadrupedFoxDeer, true, false, ActorAttackMotionStyle.RangedSurge, 3.30f, 0.0625f, 0.9355f, 0.0469f, 0.9531f);
-            d["pet_081"] = new LivingRigProfile("pet_081", LivingMotionArchetype.WingedHover, false, true, ActorAttackMotionStyle.RangedSurge, 6.40f, 0.0645f, 0.9336f, 0.0469f, 0.9531f);
-            d["pet_082"] = new LivingRigProfile("pet_082", LivingMotionArchetype.WingedHover, false, true, ActorAttackMotionStyle.RangedSurge, 7.60f, 0.0430f, 0.9551f, 0.0469f, 0.9531f);
-            d["pet_083"] = new LivingRigProfile("pet_083", LivingMotionArchetype.HumanoidWarrior, true, false, ActorAttackMotionStyle.RangedSurge, 2.90f, 0.0566f, 0.9414f, 0.0469f, 0.9531f);
-            d["pet_084"] = new LivingRigProfile("pet_084", LivingMotionArchetype.WingedHover, true, false, ActorAttackMotionStyle.MeleeDash, 5.80f, 0.2148f, 0.7812f, 0.0547f, 0.9453f);
-            d["pet_085"] = new LivingRigProfile("pet_085", LivingMotionArchetype.QuadrupedFoxDeer, false, false, ActorAttackMotionStyle.RangedSurge, 3.30f, 0.0469f, 0.9531f, 0.0844f, 0.8922f);
-            d["pet_086"] = new LivingRigProfile("pet_086", LivingMotionArchetype.HeavyTitan, true, false, ActorAttackMotionStyle.MeleeDash, 2.20f, 0.1191f, 0.8789f, 0.0547f, 0.9453f);
-            d["pet_087"] = new LivingRigProfile("pet_087", LivingMotionArchetype.HeavyTitan, true, false, ActorAttackMotionStyle.RangedSurge, 2.20f, 0.0801f, 0.9180f, 0.0469f, 0.9531f);
-            d["pet_088"] = new LivingRigProfile("pet_088", LivingMotionArchetype.QuadrupedFoxDeer, true, false, ActorAttackMotionStyle.RangedSurge, 3.30f, 0.0273f, 0.9727f, 0.0469f, 0.9531f);
-            d["pet_089"] = new LivingRigProfile("pet_089", LivingMotionArchetype.QuadrupedFoxDeer, false, false, ActorAttackMotionStyle.RangedSurge, 3.30f, 0.0586f, 0.9414f, 0.0469f, 0.9531f);
-            d["pet_090"] = new LivingRigProfile("pet_090", LivingMotionArchetype.ScorpionTail, false, false, ActorAttackMotionStyle.RangedSurge, 3.40f, 0.1445f, 0.8535f, 0.0469f, 0.9531f);
-            d["pet_091"] = new LivingRigProfile("pet_091", LivingMotionArchetype.HeavyTitan, false, false, ActorAttackMotionStyle.MeleeDash, 2.20f, 0.0469f, 0.9531f, 0.1469f, 0.8063f);
-            d["pet_092"] = new LivingRigProfile("pet_092", LivingMotionArchetype.ScorpionTail, true, false, ActorAttackMotionStyle.RangedSurge, 3.40f, 0.0371f, 0.9609f, 0.0469f, 0.9531f);
-            d["pet_093"] = new LivingRigProfile("pet_093", LivingMotionArchetype.SerpentDragon, false, false, ActorAttackMotionStyle.RangedSurge, 3.80f, 0.0801f, 0.9590f, 0.0469f, 0.8000f);
-            d["pet_094"] = new LivingRigProfile("pet_094", LivingMotionArchetype.QuadrupedFoxDeer, false, false, ActorAttackMotionStyle.MeleeDash, 3.30f, 0.0293f, 0.9688f, 0.0469f, 0.9531f);
-            d["pet_095"] = new LivingRigProfile("pet_095", LivingMotionArchetype.HeavyTitan, true, false, ActorAttackMotionStyle.RangedSurge, 2.20f, 0.0488f, 0.9531f, 0.1141f, 0.8500f);
-            d["pet_096"] = new LivingRigProfile("pet_096", LivingMotionArchetype.HeavyTitan, true, false, ActorAttackMotionStyle.RangedSurge, 2.20f, 0.1582f, 0.8418f, 0.0469f, 0.9531f);
-            d["pet_097"] = new LivingRigProfile("pet_097", LivingMotionArchetype.ToadThroat, false, false, ActorAttackMotionStyle.RangedSurge, 2.90f, 0.1016f, 0.8965f, 0.0469f, 0.9531f);
-            d["pet_098"] = new LivingRigProfile("pet_098", LivingMotionArchetype.QuadrupedFoxDeer, true, false, ActorAttackMotionStyle.RangedSurge, 3.30f, 0.0469f, 0.9531f, 0.0938f, 0.8781f);
-            d["pet_099"] = new LivingRigProfile("pet_099", LivingMotionArchetype.HeavyTitan, true, false, ActorAttackMotionStyle.MeleeDash, 2.20f, 0.1094f, 0.8906f, 0.0547f, 0.9453f);
-            d["pet_100"] = new LivingRigProfile("pet_100", LivingMotionArchetype.QuadrupedFoxDeer, true, false, ActorAttackMotionStyle.MeleeDash, 3.30f, 0.0547f, 0.9453f, 0.0547f, 0.9199f);
-            d["skin_pet_001_charge"] = new LivingRigProfile("skin_pet_001_charge", LivingMotionArchetype.HumanoidWarrior, false, false, ActorAttackMotionStyle.MeleeDash, 2.90f, 0.0018f, 1.0000f, 0.0030f, 0.9970f);
-            d["skin_pet_003_moonvine"] = new LivingRigProfile("skin_pet_003_moonvine", LivingMotionArchetype.HumanoidWarrior, false, false, ActorAttackMotionStyle.RangedSurge, 2.90f, 0.0036f, 1.0000f, 0.0029f, 0.9971f);
-            d["skin_pet_005_dawn"] = new LivingRigProfile("skin_pet_005_dawn", LivingMotionArchetype.WingedHover, false, false, ActorAttackMotionStyle.RangedSurge, 5.80f, 0.0036f, 0.9964f, 0.0029f, 0.9971f);
-            d["skin_pet_007_opera"] = new LivingRigProfile("skin_pet_007_opera", LivingMotionArchetype.QuadrupedFoxDeer, false, false, ActorAttackMotionStyle.MeleeDash, 3.30f, 0.0000f, 0.9964f, 0.0030f, 0.9970f);
-            d["skin_pet_009_temple"] = new LivingRigProfile("skin_pet_009_temple", LivingMotionArchetype.HeavyTitan, true, false, ActorAttackMotionStyle.MeleeDash, 2.20f, 0.0037f, 1.0000f, 0.0029f, 0.9971f);
-            d["enemy_slime_wood"] = new LivingRigProfile("enemy_slime_wood", LivingMotionArchetype.SlimeJiggle, false, false, ActorAttackMotionStyle.RangedSurge, 3.60f, 0.0703f, 0.9297f, 0.0547f, 0.9453f);
-            d["enemy_moss_sprite_wood"] = new LivingRigProfile("enemy_moss_sprite_wood", LivingMotionArchetype.SlimeJiggle, false, true, ActorAttackMotionStyle.RangedSurge, 3.60f, 0.1680f, 0.8320f, 0.0547f, 0.9453f);
-            d["enemy_toad_water"] = new LivingRigProfile("enemy_toad_water", LivingMotionArchetype.ToadThroat, false, false, ActorAttackMotionStyle.BossSlam, 2.90f, 0.0547f, 0.9453f, 0.0547f, 0.9141f);
-            d["enemy_sealward_toad_water"] = new LivingRigProfile("enemy_sealward_toad_water", LivingMotionArchetype.ToadThroat, false, false, ActorAttackMotionStyle.BossSlam, 2.90f, 0.0957f, 0.9043f, 0.0508f, 0.9492f);
-            d["enemy_bat_fire"] = new LivingRigProfile("enemy_bat_fire", LivingMotionArchetype.WingedHover, false, true, ActorAttackMotionStyle.BossSlam, 6.40f, 0.0547f, 0.9434f, 0.0547f, 0.9453f);
-            d["enemy_bat_king_fire"] = new LivingRigProfile("enemy_bat_king_fire", LivingMotionArchetype.WingedHover, false, true, ActorAttackMotionStyle.BossSlam, 6.40f, 0.0508f, 0.9492f, 0.2480f, 0.7539f);
-            d["enemy_golem_earth"] = new LivingRigProfile("enemy_golem_earth", LivingMotionArchetype.HeavyTitan, false, false, ActorAttackMotionStyle.BossSlam, 2.20f, 0.0684f, 0.9297f, 0.0547f, 0.9453f);
-            d["enemy_golem_bulwark_earth"] = new LivingRigProfile("enemy_golem_bulwark_earth", LivingMotionArchetype.HeavyTitan, false, false, ActorAttackMotionStyle.BossSlam, 2.20f, 0.0859f, 0.9141f, 0.0547f, 0.9453f);
-            d["enemy_scorpion_metal"] = new LivingRigProfile("enemy_scorpion_metal", LivingMotionArchetype.ScorpionTail, false, false, ActorAttackMotionStyle.BossSlam, 3.40f, 0.0547f, 0.9434f, 0.0547f, 0.8574f);
-            d["enemy_scorpion_king_metal"] = new LivingRigProfile("enemy_scorpion_king_metal", LivingMotionArchetype.ScorpionTail, false, false, ActorAttackMotionStyle.BossSlam, 3.40f, 0.0625f, 0.9355f, 0.1289f, 0.9453f);
-            d["enemy_serpent_water"] = new LivingRigProfile("enemy_serpent_water", LivingMotionArchetype.SerpentDragon, false, false, ActorAttackMotionStyle.RangedSurge, 3.80f, 0.0605f, 0.9375f, 0.0547f, 0.9453f);
-            d["enemy_serpent_king_water"] = new LivingRigProfile("enemy_serpent_king_water", LivingMotionArchetype.SerpentDragon, false, false, ActorAttackMotionStyle.RangedSurge, 3.80f, 0.1367f, 0.8613f, 0.0547f, 0.9453f);
-            d["enemy_bamboo_tyrant_wood"] = new LivingRigProfile("enemy_bamboo_tyrant_wood", LivingMotionArchetype.HumanoidWarrior, false, false, ActorAttackMotionStyle.BossSlam, 2.90f, 0.0938f, 0.9062f, 0.0547f, 0.9453f);
-            d["enemy_wuxing_tyrant_wood"] = new LivingRigProfile("enemy_wuxing_tyrant_wood", LivingMotionArchetype.HumanoidWarrior, false, false, ActorAttackMotionStyle.BossSlam, 2.90f, 0.0547f, 0.9453f, 0.0547f, 0.9355f);
-            d["enemy_crystal_boss_earth"] = new LivingRigProfile("enemy_crystal_boss_earth", LivingMotionArchetype.HeavyTitan, false, false, ActorAttackMotionStyle.BossSlam, 2.20f, 0.1328f, 0.8652f, 0.0547f, 0.9453f);
-            d["enemy_thunderlord_boss_wood"] = new LivingRigProfile("enemy_thunderlord_boss_wood", LivingMotionArchetype.HumanoidWarrior, false, true, ActorAttackMotionStyle.BossSlam, 2.90f, 0.0547f, 0.9453f, 0.1758f, 0.8242f);
+            d["pet_001"] = new LivingRigProfile("pet_001", LivingMotionArchetype.HeavyTitan, false, false, ActorAttackMotionStyle.MeleeDash, 2.20f, 0.0059f, 0.9941f, 0.0469f, 0.9531f, -0.664f, 1.100f, 0.500f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_002"] = new LivingRigProfile("pet_002", LivingMotionArchetype.HumanoidWarrior, false, false, ActorAttackMotionStyle.MeleeDash, 2.80f, 0.0469f, 0.9531f, 0.0984f, 0.8734f, -1.100f, 0.583f, 0.480f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_003"] = new LivingRigProfile("pet_003", LivingMotionArchetype.HumanoidWarrior, false, false, ActorAttackMotionStyle.RangedSurge, 2.80f, 0.0332f, 0.9648f, 0.0469f, 0.9531f, -1.100f, 1.100f, 0.480f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_004"] = new LivingRigProfile("pet_004", LivingMotionArchetype.HumanoidWarrior, false, false, ActorAttackMotionStyle.RangedSurge, 2.80f, 0.0273f, 0.9727f, 0.0469f, 0.9531f, -1.100f, 1.100f, 0.480f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_005"] = new LivingRigProfile("pet_005", LivingMotionArchetype.WingedHover, false, false, ActorAttackMotionStyle.RangedSurge, 5.40f, 0.0469f, 0.9531f, 0.1109f, 0.8547f, -0.520f, 0.520f, 0.500f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_006"] = new LivingRigProfile("pet_006", LivingMotionArchetype.WingedHover, false, false, ActorAttackMotionStyle.RangedSurge, 5.40f, 0.0469f, 0.9531f, 0.1266f, 0.8328f, -0.500f, 0.720f, 0.520f, 1.080f, 0.40f, 0.56f, 0);
+            d["pet_007"] = new LivingRigProfile("pet_007", LivingMotionArchetype.QuadrupedFoxDeer, false, false, ActorAttackMotionStyle.MeleeDash, 3.10f, 0.0586f, 0.9395f, 0.0469f, 0.9531f, -0.440f, 0.780f, 0.480f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_008"] = new LivingRigProfile("pet_008", LivingMotionArchetype.HumanoidWarrior, false, false, ActorAttackMotionStyle.MeleeDash, 2.80f, 0.0547f, 0.9434f, 0.0469f, 0.9531f, -1.100f, 1.100f, 0.480f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_009"] = new LivingRigProfile("pet_009", LivingMotionArchetype.HeavyTitan, true, false, ActorAttackMotionStyle.MeleeDash, 2.20f, 0.0469f, 0.9531f, 0.0969f, 0.8734f, -1.100f, 1.100f, 0.500f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_010"] = new LivingRigProfile("pet_010", LivingMotionArchetype.HumanoidWarrior, true, true, ActorAttackMotionStyle.RangedSurge, 2.80f, 0.0469f, 0.9531f, 0.0922f, 0.8812f, -1.100f, 1.100f, 0.480f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_011"] = new LivingRigProfile("pet_011", LivingMotionArchetype.WingedHover, false, true, ActorAttackMotionStyle.RangedSurge, 5.40f, 0.0137f, 0.9863f, 0.0469f, 0.9531f, -0.480f, 0.500f, 0.560f, 1.080f, 0.42f, 0.66f, 0);
+            d["pet_012"] = new LivingRigProfile("pet_012", LivingMotionArchetype.WingedHover, false, true, ActorAttackMotionStyle.RangedSurge, 6.00f, 0.0469f, 0.9531f, 0.2094f, 0.7172f, -0.400f, 0.420f, 0.340f, 0.920f, 0.44f, 0.78f, 0);
+            d["pet_013"] = new LivingRigProfile("pet_013", LivingMotionArchetype.WingedHover, false, true, ActorAttackMotionStyle.MeleeDash, 7.00f, 0.0469f, 0.9531f, 0.1953f, 0.7391f, -0.060f, 1.100f, 0.160f, 0.960f, 0.24f, 0.84f, 1);
+            d["pet_014"] = new LivingRigProfile("pet_014", LivingMotionArchetype.WingedHover, false, true, ActorAttackMotionStyle.RangedSurge, 6.00f, 0.0352f, 0.9629f, 0.0469f, 0.9531f, -0.820f, 0.820f, 0.480f, 1.080f, 0.50f, 0.52f, 0);
+            d["pet_015"] = new LivingRigProfile("pet_015", LivingMotionArchetype.QuadrupedFoxDeer, false, false, ActorAttackMotionStyle.RangedSurge, 3.10f, 0.0020f, 0.9961f, 0.0469f, 0.9531f, -1.100f, 1.100f, 0.480f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_016"] = new LivingRigProfile("pet_016", LivingMotionArchetype.SerpentDragon, false, true, ActorAttackMotionStyle.RangedSurge, 3.40f, 0.0234f, 0.9766f, 0.0469f, 0.9531f, -0.700f, 0.700f, 0.500f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_017"] = new LivingRigProfile("pet_017", LivingMotionArchetype.QuadrupedFoxDeer, false, false, ActorAttackMotionStyle.RangedSurge, 3.10f, 0.0332f, 0.9648f, 0.0469f, 0.9531f, -0.677f, 1.100f, 0.480f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_018"] = new LivingRigProfile("pet_018", LivingMotionArchetype.QuadrupedFoxDeer, false, false, ActorAttackMotionStyle.MeleeDash, 3.10f, 0.0488f, 0.9531f, 0.1000f, 0.8703f, -0.420f, 0.920f, 0.480f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_019"] = new LivingRigProfile("pet_019", LivingMotionArchetype.QuadrupedFoxDeer, false, false, ActorAttackMotionStyle.RangedSurge, 3.10f, 0.0469f, 0.9531f, 0.1703f, 0.7719f, -0.440f, 0.740f, 0.480f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_020"] = new LivingRigProfile("pet_020", LivingMotionArchetype.SerpentDragon, true, true, ActorAttackMotionStyle.RangedSurge, 3.40f, 0.0977f, 0.9004f, 0.0469f, 0.9531f, -1.100f, 1.100f, 0.400f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_021"] = new LivingRigProfile("pet_021", LivingMotionArchetype.QuadrupedFoxDeer, false, false, ActorAttackMotionStyle.RangedSurge, 3.10f, 0.0469f, 0.9531f, 0.1484f, 0.8031f, -0.340f, 1.100f, 0.420f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_022"] = new LivingRigProfile("pet_022", LivingMotionArchetype.SerpentDragon, false, true, ActorAttackMotionStyle.RangedSurge, 3.40f, 0.0469f, 0.9531f, 0.1672f, 0.7766f, -0.240f, 1.100f, 0.220f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_023"] = new LivingRigProfile("pet_023", LivingMotionArchetype.HumanoidWarrior, true, true, ActorAttackMotionStyle.RangedSurge, 2.80f, 0.0488f, 0.9531f, 0.1562f, 0.7937f, -1.100f, 1.100f, 0.240f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_024"] = new LivingRigProfile("pet_024", LivingMotionArchetype.WingedHover, false, true, ActorAttackMotionStyle.RangedSurge, 6.00f, 0.1191f, 0.8789f, 0.0469f, 0.9531f, -0.820f, 0.820f, 0.480f, 1.080f, 0.50f, 0.52f, 0);
+            d["pet_025"] = new LivingRigProfile("pet_025", LivingMotionArchetype.SerpentDragon, false, true, ActorAttackMotionStyle.RangedSurge, 3.40f, 0.0117f, 0.9863f, 0.0469f, 0.9531f, -0.740f, 0.740f, 0.500f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_026"] = new LivingRigProfile("pet_026", LivingMotionArchetype.HumanoidWarrior, false, false, ActorAttackMotionStyle.RangedSurge, 2.80f, 0.0391f, 0.9590f, 0.0469f, 0.9531f, -1.100f, 1.100f, 0.480f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_027"] = new LivingRigProfile("pet_027", LivingMotionArchetype.HeavyTitan, false, false, ActorAttackMotionStyle.MeleeDash, 2.20f, 0.0859f, 0.9121f, 0.0469f, 0.9531f, -1.100f, 1.100f, 0.500f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_028"] = new LivingRigProfile("pet_028", LivingMotionArchetype.HeavyTitan, false, false, ActorAttackMotionStyle.MeleeDash, 2.20f, 0.0469f, 0.9531f, 0.0859f, 0.8875f, -1.100f, 1.100f, 0.500f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_029"] = new LivingRigProfile("pet_029", LivingMotionArchetype.HeavyTitan, true, false, ActorAttackMotionStyle.MeleeDash, 2.20f, 0.0039f, 0.9961f, 0.0469f, 0.9531f, -1.100f, 1.100f, 0.500f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_030"] = new LivingRigProfile("pet_030", LivingMotionArchetype.HeavyTitan, false, false, ActorAttackMotionStyle.MeleeDash, 2.20f, 0.0176f, 0.9824f, 0.0469f, 0.9531f, -1.100f, 1.100f, 0.500f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_031"] = new LivingRigProfile("pet_031", LivingMotionArchetype.QuadrupedFoxDeer, false, false, ActorAttackMotionStyle.MeleeDash, 3.10f, 0.0469f, 0.9531f, 0.1156f, 0.8500f, -1.100f, 1.100f, 0.480f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_032"] = new LivingRigProfile("pet_032", LivingMotionArchetype.HumanoidWarrior, true, false, ActorAttackMotionStyle.RangedSurge, 2.80f, 0.1328f, 0.8652f, 0.0469f, 0.9531f, -1.100f, 0.716f, 0.480f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_033"] = new LivingRigProfile("pet_033", LivingMotionArchetype.HeavyTitan, true, false, ActorAttackMotionStyle.RangedSurge, 2.20f, 0.0469f, 0.9531f, 0.1125f, 0.8516f, -0.717f, 1.100f, 0.500f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_034"] = new LivingRigProfile("pet_034", LivingMotionArchetype.QuadrupedFoxDeer, false, false, ActorAttackMotionStyle.RangedSurge, 3.10f, 0.1035f, 0.8945f, 0.0469f, 0.9531f, -1.100f, 1.100f, 0.480f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_035"] = new LivingRigProfile("pet_035", LivingMotionArchetype.WingedHover, false, true, ActorAttackMotionStyle.RangedSurge, 6.00f, 0.0605f, 0.9395f, 0.0469f, 0.9531f, -0.820f, 0.820f, 0.480f, 1.080f, 0.52f, 0.52f, 0);
+            d["pet_036"] = new LivingRigProfile("pet_036", LivingMotionArchetype.HumanoidWarrior, true, false, ActorAttackMotionStyle.RangedSurge, 2.80f, 0.0957f, 0.9023f, 0.0469f, 0.9531f, -1.100f, 1.100f, 0.480f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_037"] = new LivingRigProfile("pet_037", LivingMotionArchetype.HeavyTitan, false, false, ActorAttackMotionStyle.RangedSurge, 2.20f, 0.0469f, 0.9512f, 0.0781f, 0.8984f, -0.712f, 0.682f, 0.500f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_038"] = new LivingRigProfile("pet_038", LivingMotionArchetype.HumanoidWarrior, true, false, ActorAttackMotionStyle.MeleeDash, 2.80f, 0.1504f, 0.8477f, 0.0469f, 0.9531f, -0.743f, 0.715f, 0.480f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_039"] = new LivingRigProfile("pet_039", LivingMotionArchetype.HeavyTitan, true, false, ActorAttackMotionStyle.MeleeDash, 2.20f, 0.1035f, 0.8945f, 0.0469f, 0.9531f, -1.100f, 1.100f, 0.500f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_040"] = new LivingRigProfile("pet_040", LivingMotionArchetype.QuadrupedFoxDeer, false, false, ActorAttackMotionStyle.RangedSurge, 3.10f, 0.0840f, 0.9141f, 0.0469f, 0.9531f, -0.547f, 1.100f, 0.480f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_041"] = new LivingRigProfile("pet_041", LivingMotionArchetype.HumanoidWarrior, false, false, ActorAttackMotionStyle.RangedSurge, 2.80f, 0.2324f, 0.7656f, 0.0469f, 0.9531f, -1.100f, 0.771f, 0.480f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_042"] = new LivingRigProfile("pet_042", LivingMotionArchetype.SerpentDragon, false, false, ActorAttackMotionStyle.RangedSurge, 3.40f, 0.0625f, 0.9375f, 0.0469f, 0.9531f, -0.680f, 0.740f, 0.500f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_043"] = new LivingRigProfile("pet_043", LivingMotionArchetype.QuadrupedFoxDeer, false, false, ActorAttackMotionStyle.MeleeDash, 3.10f, 0.0469f, 0.9512f, 0.0469f, 0.9531f, -1.100f, 1.100f, 0.480f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_044"] = new LivingRigProfile("pet_044", LivingMotionArchetype.HeavyTitan, true, false, ActorAttackMotionStyle.MeleeDash, 2.20f, 0.1738f, 0.8262f, 0.0547f, 0.9453f, -1.100f, 0.726f, 0.500f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_045"] = new LivingRigProfile("pet_045", LivingMotionArchetype.HumanoidWarrior, false, false, ActorAttackMotionStyle.RangedSurge, 2.80f, 0.0254f, 0.9746f, 0.0469f, 0.9531f, -1.100f, 0.754f, 0.480f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_046"] = new LivingRigProfile("pet_046", LivingMotionArchetype.WingedHover, true, true, ActorAttackMotionStyle.RangedSurge, 7.00f, 0.0469f, 0.9512f, 0.0875f, 0.8875f, -0.340f, 0.880f, 0.440f, 1.080f, 0.38f, 0.78f, 1);
+            d["pet_047"] = new LivingRigProfile("pet_047", LivingMotionArchetype.HeavyTitan, false, false, ActorAttackMotionStyle.RangedSurge, 2.20f, 0.0469f, 0.9531f, 0.0906f, 0.8812f, -1.100f, 1.100f, 0.500f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_048"] = new LivingRigProfile("pet_048", LivingMotionArchetype.HumanoidWarrior, false, true, ActorAttackMotionStyle.RangedSurge, 2.80f, 0.0547f, 0.9434f, 0.0469f, 0.9531f, -0.551f, 1.100f, 0.480f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_049"] = new LivingRigProfile("pet_049", LivingMotionArchetype.HeavyTitan, true, false, ActorAttackMotionStyle.MeleeDash, 2.20f, 0.0488f, 0.9531f, 0.0813f, 0.8953f, -1.100f, 1.100f, 0.500f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_050"] = new LivingRigProfile("pet_050", LivingMotionArchetype.HeavyTitan, false, false, ActorAttackMotionStyle.RangedSurge, 2.20f, 0.0469f, 0.9531f, 0.0813f, 0.8953f, -1.100f, 1.100f, 0.500f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_051"] = new LivingRigProfile("pet_051", LivingMotionArchetype.HeavyTitan, false, false, ActorAttackMotionStyle.RangedSurge, 2.20f, 0.0566f, 0.9434f, 0.0469f, 0.9531f, -1.100f, 1.100f, 0.500f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_052"] = new LivingRigProfile("pet_052", LivingMotionArchetype.HeavyTitan, true, false, ActorAttackMotionStyle.RangedSurge, 2.20f, 0.0469f, 0.9531f, 0.0984f, 0.8703f, -1.100f, 1.100f, 0.500f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_053"] = new LivingRigProfile("pet_053", LivingMotionArchetype.HumanoidWarrior, false, false, ActorAttackMotionStyle.RangedSurge, 2.80f, 0.1562f, 0.8418f, 0.0469f, 0.9531f, -1.100f, 1.100f, 0.480f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_054"] = new LivingRigProfile("pet_054", LivingMotionArchetype.WingedHover, false, true, ActorAttackMotionStyle.RangedSurge, 7.00f, 0.0117f, 0.9883f, 0.0469f, 0.9531f, -0.420f, 0.460f, 0.480f, 1.080f, 0.44f, 0.76f, 0);
+            d["pet_055"] = new LivingRigProfile("pet_055", LivingMotionArchetype.HumanoidWarrior, true, false, ActorAttackMotionStyle.MeleeDash, 2.80f, 0.1465f, 0.8535f, 0.0547f, 0.9453f, -1.100f, 0.748f, 0.480f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_056"] = new LivingRigProfile("pet_056", LivingMotionArchetype.HumanoidWarrior, true, false, ActorAttackMotionStyle.RangedSurge, 2.80f, 0.1582f, 0.8418f, 0.0547f, 0.9434f, -1.100f, 1.100f, 0.480f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_057"] = new LivingRigProfile("pet_057", LivingMotionArchetype.HeavyTitan, true, false, ActorAttackMotionStyle.RangedSurge, 2.20f, 0.0566f, 0.9414f, 0.0469f, 0.9531f, -1.100f, 1.100f, 0.500f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_058"] = new LivingRigProfile("pet_058", LivingMotionArchetype.HumanoidWarrior, true, true, ActorAttackMotionStyle.RangedSurge, 2.80f, 0.1699f, 0.8281f, 0.0547f, 0.9434f, -0.175f, 1.100f, 0.480f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_059"] = new LivingRigProfile("pet_059", LivingMotionArchetype.HumanoidWarrior, false, false, ActorAttackMotionStyle.RangedSurge, 2.80f, 0.0254f, 0.9746f, 0.0469f, 0.9531f, -0.688f, 1.100f, 0.480f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_060"] = new LivingRigProfile("pet_060", LivingMotionArchetype.HumanoidWarrior, false, false, ActorAttackMotionStyle.RangedSurge, 2.80f, 0.0469f, 0.9531f, 0.1172f, 0.8453f, -0.709f, 0.372f, 0.480f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_061"] = new LivingRigProfile("pet_061", LivingMotionArchetype.QuadrupedFoxDeer, false, false, ActorAttackMotionStyle.RangedSurge, 3.10f, 0.0059f, 0.9922f, 0.0469f, 0.9531f, -0.465f, 1.100f, 0.480f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_062"] = new LivingRigProfile("pet_062", LivingMotionArchetype.SlimeJiggle, true, false, ActorAttackMotionStyle.RangedSurge, 3.40f, 0.0625f, 0.9375f, 0.0469f, 0.9531f, -0.200f, 1.100f, 0.160f, 0.760f, 0.42f, 0.56f, 0);
+            d["pet_063"] = new LivingRigProfile("pet_063", LivingMotionArchetype.HumanoidWarrior, true, false, ActorAttackMotionStyle.RangedSurge, 2.80f, 0.0469f, 0.9531f, 0.1187f, 0.8453f, -0.592f, 0.709f, 0.480f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_064"] = new LivingRigProfile("pet_064", LivingMotionArchetype.HumanoidWarrior, true, false, ActorAttackMotionStyle.RangedSurge, 2.80f, 0.0469f, 0.9531f, 0.0813f, 0.8969f, -0.674f, 0.700f, 0.480f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_065"] = new LivingRigProfile("pet_065", LivingMotionArchetype.HeavyTitan, true, false, ActorAttackMotionStyle.RangedSurge, 2.20f, 0.0469f, 0.9512f, 0.2094f, 0.7188f, -1.100f, 1.100f, 0.500f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_066"] = new LivingRigProfile("pet_066", LivingMotionArchetype.HumanoidWarrior, true, false, ActorAttackMotionStyle.RangedSurge, 2.80f, 0.1250f, 0.8730f, 0.0469f, 0.9531f, -0.719f, 1.100f, 0.480f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_067"] = new LivingRigProfile("pet_067", LivingMotionArchetype.HeavyTitan, true, false, ActorAttackMotionStyle.RangedSurge, 2.20f, 0.0000f, 1.0000f, 0.0469f, 0.9531f, -1.100f, 1.100f, 0.500f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_068"] = new LivingRigProfile("pet_068", LivingMotionArchetype.HumanoidWarrior, true, true, ActorAttackMotionStyle.RangedSurge, 2.80f, 0.1895f, 0.8086f, 0.0469f, 0.9531f, -1.100f, 1.100f, 0.480f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_069"] = new LivingRigProfile("pet_069", LivingMotionArchetype.HumanoidWarrior, true, false, ActorAttackMotionStyle.RangedSurge, 2.80f, 0.0801f, 0.9180f, 0.0469f, 0.9531f, -1.100f, 1.100f, 0.480f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_070"] = new LivingRigProfile("pet_070", LivingMotionArchetype.HumanoidWarrior, true, false, ActorAttackMotionStyle.MeleeDash, 2.80f, 0.1680f, 0.8320f, 0.0547f, 0.9453f, -1.100f, 1.100f, 0.480f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_071"] = new LivingRigProfile("pet_071", LivingMotionArchetype.HeavyTitan, true, false, ActorAttackMotionStyle.MeleeDash, 2.20f, 0.0547f, 0.9453f, 0.0547f, 0.9219f, -1.100f, 1.100f, 0.500f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_072"] = new LivingRigProfile("pet_072", LivingMotionArchetype.HumanoidWarrior, false, false, ActorAttackMotionStyle.RangedSurge, 2.80f, 0.0449f, 0.9531f, 0.0469f, 0.9531f, -0.683f, 1.100f, 0.480f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_073"] = new LivingRigProfile("pet_073", LivingMotionArchetype.HumanoidWarrior, true, false, ActorAttackMotionStyle.RangedSurge, 2.80f, 0.2012f, 0.7988f, 0.0469f, 0.9531f, -1.100f, 1.100f, 0.480f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_074"] = new LivingRigProfile("pet_074", LivingMotionArchetype.HeavyTitan, false, false, ActorAttackMotionStyle.RangedSurge, 2.20f, 0.0977f, 0.9004f, 0.0469f, 0.9531f, -0.778f, 0.714f, 0.500f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_075"] = new LivingRigProfile("pet_075", LivingMotionArchetype.QuadrupedFoxDeer, true, false, ActorAttackMotionStyle.RangedSurge, 3.10f, 0.0664f, 0.9336f, 0.0469f, 0.9531f, -1.100f, 1.100f, 0.480f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_076"] = new LivingRigProfile("pet_076", LivingMotionArchetype.WingedHover, false, true, ActorAttackMotionStyle.MeleeDash, 6.00f, 0.0469f, 0.9512f, 0.0813f, 0.8969f, -0.220f, 1.100f, 0.420f, 1.080f, 0.34f, 0.82f, 1);
+            d["pet_077"] = new LivingRigProfile("pet_077", LivingMotionArchetype.QuadrupedFoxDeer, false, false, ActorAttackMotionStyle.RangedSurge, 3.10f, 0.0527f, 0.9453f, 0.0469f, 0.9531f, -0.558f, 1.100f, 0.480f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_078"] = new LivingRigProfile("pet_078", LivingMotionArchetype.ScorpionTail, false, false, ActorAttackMotionStyle.RangedSurge, 3.20f, 0.0000f, 1.0000f, 0.0469f, 0.9531f, -0.260f, 0.560f, 0.380f, 0.840f, 0.42f, 0.56f, 0);
+            d["pet_079"] = new LivingRigProfile("pet_079", LivingMotionArchetype.HeavyTitan, false, false, ActorAttackMotionStyle.MeleeDash, 2.20f, 0.0586f, 0.9414f, 0.0469f, 0.9531f, -1.100f, 1.100f, 0.500f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_080"] = new LivingRigProfile("pet_080", LivingMotionArchetype.HumanoidWarrior, true, false, ActorAttackMotionStyle.RangedSurge, 2.80f, 0.0625f, 0.9355f, 0.0469f, 0.9531f, -1.100f, 0.757f, 0.480f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_081"] = new LivingRigProfile("pet_081", LivingMotionArchetype.HumanoidWarrior, false, true, ActorAttackMotionStyle.RangedSurge, 2.80f, 0.0645f, 0.9336f, 0.0469f, 0.9531f, -0.652f, 0.621f, 0.480f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_082"] = new LivingRigProfile("pet_082", LivingMotionArchetype.WingedHover, false, true, ActorAttackMotionStyle.RangedSurge, 7.00f, 0.0430f, 0.9551f, 0.0469f, 0.9531f, -0.460f, 0.460f, 0.500f, 1.080f, 0.44f, 0.74f, 0);
+            d["pet_083"] = new LivingRigProfile("pet_083", LivingMotionArchetype.HumanoidWarrior, true, false, ActorAttackMotionStyle.RangedSurge, 2.80f, 0.0566f, 0.9414f, 0.0469f, 0.9531f, -1.100f, 1.100f, 0.480f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_084"] = new LivingRigProfile("pet_084", LivingMotionArchetype.HumanoidWarrior, true, false, ActorAttackMotionStyle.MeleeDash, 2.80f, 0.2148f, 0.7812f, 0.0547f, 0.9453f, -0.658f, 1.100f, 0.480f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_085"] = new LivingRigProfile("pet_085", LivingMotionArchetype.QuadrupedFoxDeer, false, false, ActorAttackMotionStyle.RangedSurge, 3.10f, 0.0469f, 0.9531f, 0.0844f, 0.8922f, -0.440f, 0.740f, 0.480f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_086"] = new LivingRigProfile("pet_086", LivingMotionArchetype.HeavyTitan, true, false, ActorAttackMotionStyle.MeleeDash, 2.20f, 0.1191f, 0.8789f, 0.0547f, 0.9453f, -1.100f, 1.100f, 0.500f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_087"] = new LivingRigProfile("pet_087", LivingMotionArchetype.HeavyTitan, true, false, ActorAttackMotionStyle.RangedSurge, 2.20f, 0.0801f, 0.9180f, 0.0469f, 0.9531f, -1.100f, 1.100f, 0.500f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_088"] = new LivingRigProfile("pet_088", LivingMotionArchetype.QuadrupedFoxDeer, true, false, ActorAttackMotionStyle.RangedSurge, 3.10f, 0.0273f, 0.9727f, 0.0469f, 0.9531f, -1.100f, 1.100f, 0.440f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_089"] = new LivingRigProfile("pet_089", LivingMotionArchetype.HumanoidWarrior, false, false, ActorAttackMotionStyle.RangedSurge, 2.80f, 0.0586f, 0.9414f, 0.0469f, 0.9531f, -0.752f, 0.623f, 0.480f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_090"] = new LivingRigProfile("pet_090", LivingMotionArchetype.HumanoidWarrior, false, false, ActorAttackMotionStyle.RangedSurge, 2.80f, 0.1445f, 0.8535f, 0.0469f, 0.9531f, -1.100f, 1.100f, 0.480f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_091"] = new LivingRigProfile("pet_091", LivingMotionArchetype.HeavyTitan, false, false, ActorAttackMotionStyle.MeleeDash, 2.20f, 0.0469f, 0.9531f, 0.1469f, 0.8063f, -1.100f, 0.337f, 0.500f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_092"] = new LivingRigProfile("pet_092", LivingMotionArchetype.HumanoidWarrior, true, false, ActorAttackMotionStyle.RangedSurge, 2.80f, 0.0371f, 0.9609f, 0.0469f, 0.9531f, -0.627f, 0.707f, 0.480f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_093"] = new LivingRigProfile("pet_093", LivingMotionArchetype.SerpentDragon, false, false, ActorAttackMotionStyle.RangedSurge, 3.40f, 0.0801f, 0.9590f, 0.0469f, 0.8000f, -0.620f, 0.740f, 0.500f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_094"] = new LivingRigProfile("pet_094", LivingMotionArchetype.HumanoidWarrior, false, false, ActorAttackMotionStyle.MeleeDash, 2.80f, 0.0293f, 0.9688f, 0.0469f, 0.9531f, -0.730f, 1.100f, 0.480f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_095"] = new LivingRigProfile("pet_095", LivingMotionArchetype.HeavyTitan, true, false, ActorAttackMotionStyle.RangedSurge, 2.20f, 0.0488f, 0.9531f, 0.1141f, 0.8500f, -1.100f, 1.100f, 0.500f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_096"] = new LivingRigProfile("pet_096", LivingMotionArchetype.HeavyTitan, true, false, ActorAttackMotionStyle.RangedSurge, 2.20f, 0.1582f, 0.8418f, 0.0469f, 0.9531f, -1.100f, 1.100f, 0.500f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_097"] = new LivingRigProfile("pet_097", LivingMotionArchetype.HumanoidWarrior, false, false, ActorAttackMotionStyle.RangedSurge, 2.80f, 0.1016f, 0.8965f, 0.0469f, 0.9531f, -1.100f, 1.100f, 0.480f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_098"] = new LivingRigProfile("pet_098", LivingMotionArchetype.QuadrupedFoxDeer, true, false, ActorAttackMotionStyle.RangedSurge, 3.10f, 0.0469f, 0.9531f, 0.0938f, 0.8781f, -0.420f, 0.660f, 0.480f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_099"] = new LivingRigProfile("pet_099", LivingMotionArchetype.HeavyTitan, true, false, ActorAttackMotionStyle.MeleeDash, 2.20f, 0.1094f, 0.8906f, 0.0547f, 0.9453f, -1.100f, 1.100f, 0.500f, 1.080f, 0.42f, 0.56f, 0);
+            d["pet_100"] = new LivingRigProfile("pet_100", LivingMotionArchetype.HumanoidWarrior, true, false, ActorAttackMotionStyle.MeleeDash, 2.80f, 0.0547f, 0.9453f, 0.0547f, 0.9199f, -1.100f, 1.100f, 0.480f, 1.080f, 0.42f, 0.56f, 0);
+            d["skin_pet_001_charge"] = new LivingRigProfile("skin_pet_001_charge", LivingMotionArchetype.HumanoidWarrior, false, false, ActorAttackMotionStyle.MeleeDash, 2.80f, 0.0018f, 1.0000f, 0.0030f, 0.9970f, -1.100f, 1.100f, 0.480f, 1.080f, 0.42f, 0.56f, 0);
+            d["skin_pet_003_moonvine"] = new LivingRigProfile("skin_pet_003_moonvine", LivingMotionArchetype.HumanoidWarrior, false, false, ActorAttackMotionStyle.RangedSurge, 2.80f, 0.0036f, 1.0000f, 0.0029f, 0.9971f, -1.100f, 1.100f, 0.480f, 1.080f, 0.42f, 0.56f, 0);
+            d["skin_pet_005_dawn"] = new LivingRigProfile("skin_pet_005_dawn", LivingMotionArchetype.WingedHover, false, false, ActorAttackMotionStyle.RangedSurge, 5.40f, 0.0036f, 0.9964f, 0.0029f, 0.9971f, -0.440f, 0.440f, 0.540f, 1.080f, 0.40f, 0.76f, 0);
+            d["skin_pet_007_opera"] = new LivingRigProfile("skin_pet_007_opera", LivingMotionArchetype.QuadrupedFoxDeer, false, false, ActorAttackMotionStyle.MeleeDash, 3.10f, 0.0000f, 0.9964f, 0.0030f, 0.9970f, -0.420f, 0.780f, 0.480f, 1.080f, 0.42f, 0.56f, 0);
+            d["skin_pet_009_temple"] = new LivingRigProfile("skin_pet_009_temple", LivingMotionArchetype.HeavyTitan, true, false, ActorAttackMotionStyle.MeleeDash, 2.20f, 0.0037f, 1.0000f, 0.0029f, 0.9971f, -0.753f, 1.100f, 0.500f, 1.080f, 0.42f, 0.56f, 0);
+            d["enemy_slime_wood"] = new LivingRigProfile("enemy_slime_wood", LivingMotionArchetype.SlimeJiggle, false, false, ActorAttackMotionStyle.RangedSurge, 3.40f, 0.0703f, 0.9297f, 0.0547f, 0.9453f, -1.100f, 1.100f, 0.580f, 1.080f, 0.42f, 0.56f, 0);
+            d["enemy_moss_sprite_wood"] = new LivingRigProfile("enemy_moss_sprite_wood", LivingMotionArchetype.HumanoidWarrior, false, true, ActorAttackMotionStyle.BossSlam, 2.80f, 0.1680f, 0.8320f, 0.0547f, 0.9453f, -1.100f, 1.100f, 0.580f, 1.080f, 0.42f, 0.56f, 0);
+            d["enemy_toad_water"] = new LivingRigProfile("enemy_toad_water", LivingMotionArchetype.ToadThroat, false, false, ActorAttackMotionStyle.BossSlam, 2.80f, 0.0547f, 0.9453f, 0.0547f, 0.9141f, -0.180f, 0.680f, 0.520f, 0.960f, 0.42f, 0.56f, 0);
+            d["enemy_sealward_toad_water"] = new LivingRigProfile("enemy_sealward_toad_water", LivingMotionArchetype.ToadThroat, false, false, ActorAttackMotionStyle.BossSlam, 2.80f, 0.0957f, 0.9043f, 0.0508f, 0.9492f, -0.220f, 0.700f, 0.540f, 0.980f, 0.42f, 0.56f, 0);
+            d["enemy_bat_fire"] = new LivingRigProfile("enemy_bat_fire", LivingMotionArchetype.WingedHover, false, true, ActorAttackMotionStyle.BossSlam, 6.00f, 0.0547f, 0.9434f, 0.0547f, 0.9453f, -0.240f, 0.260f, 0.460f, 0.900f, 0.30f, 1.00f, 0);
+            d["enemy_bat_king_fire"] = new LivingRigProfile("enemy_bat_king_fire", LivingMotionArchetype.WingedHover, false, true, ActorAttackMotionStyle.BossSlam, 6.00f, 0.0508f, 0.9492f, 0.2480f, 0.7539f, -0.200f, 0.220f, 0.500f, 0.920f, 0.26f, 1.00f, 0);
+            d["enemy_golem_earth"] = new LivingRigProfile("enemy_golem_earth", LivingMotionArchetype.HeavyTitan, false, false, ActorAttackMotionStyle.BossSlam, 2.20f, 0.0684f, 0.9297f, 0.0547f, 0.9453f, -1.100f, 0.766f, 0.580f, 1.080f, 0.42f, 0.56f, 0);
+            d["enemy_golem_bulwark_earth"] = new LivingRigProfile("enemy_golem_bulwark_earth", LivingMotionArchetype.HeavyTitan, false, false, ActorAttackMotionStyle.BossSlam, 2.20f, 0.0859f, 0.9141f, 0.0547f, 0.9453f, -1.100f, 1.100f, 0.580f, 1.080f, 0.42f, 0.56f, 0);
+            d["enemy_scorpion_metal"] = new LivingRigProfile("enemy_scorpion_metal", LivingMotionArchetype.ScorpionTail, false, false, ActorAttackMotionStyle.BossSlam, 3.20f, 0.0547f, 0.9434f, 0.0547f, 0.8574f, -0.240f, 0.420f, 0.220f, 0.640f, 0.42f, 0.56f, 0);
+            d["enemy_scorpion_king_metal"] = new LivingRigProfile("enemy_scorpion_king_metal", LivingMotionArchetype.ScorpionTail, false, false, ActorAttackMotionStyle.BossSlam, 3.20f, 0.0625f, 0.9355f, 0.1289f, 0.9453f, -0.280f, 0.360f, 0.540f, 0.960f, 0.42f, 0.56f, 0);
+            d["enemy_serpent_water"] = new LivingRigProfile("enemy_serpent_water", LivingMotionArchetype.SerpentDragon, false, false, ActorAttackMotionStyle.RangedSurge, 3.40f, 0.0605f, 0.9375f, 0.0547f, 0.9453f, -0.180f, 1.100f, 0.480f, 1.080f, 0.42f, 0.56f, 0);
+            d["enemy_serpent_king_water"] = new LivingRigProfile("enemy_serpent_king_water", LivingMotionArchetype.HumanoidWarrior, false, false, ActorAttackMotionStyle.BossSlam, 2.80f, 0.1367f, 0.8613f, 0.0547f, 0.9453f, -1.100f, 1.100f, 0.580f, 1.080f, 0.42f, 0.56f, 0);
+            d["enemy_bamboo_tyrant_wood"] = new LivingRigProfile("enemy_bamboo_tyrant_wood", LivingMotionArchetype.HumanoidWarrior, false, false, ActorAttackMotionStyle.BossSlam, 2.80f, 0.0938f, 0.9062f, 0.0547f, 0.9453f, -1.100f, 1.100f, 0.580f, 1.080f, 0.42f, 0.56f, 0);
+            d["enemy_wuxing_tyrant_wood"] = new LivingRigProfile("enemy_wuxing_tyrant_wood", LivingMotionArchetype.HumanoidWarrior, false, false, ActorAttackMotionStyle.BossSlam, 2.80f, 0.0547f, 0.9453f, 0.0547f, 0.9355f, -1.100f, 0.399f, 0.580f, 1.080f, 0.42f, 0.56f, 0);
+            d["enemy_crystal_boss_earth"] = new LivingRigProfile("enemy_crystal_boss_earth", LivingMotionArchetype.HeavyTitan, false, false, ActorAttackMotionStyle.BossSlam, 2.20f, 0.1328f, 0.8652f, 0.0547f, 0.9453f, -1.100f, 0.770f, 0.580f, 1.080f, 0.42f, 0.56f, 0);
+            d["enemy_thunderlord_boss_wood"] = new LivingRigProfile("enemy_thunderlord_boss_wood", LivingMotionArchetype.HumanoidWarrior, false, true, ActorAttackMotionStyle.BossSlam, 2.80f, 0.0547f, 0.9453f, 0.1758f, 0.8242f, -0.300f, 0.420f, 0.560f, 1.080f, 0.42f, 0.56f, 0);
             return d;
         }
 
@@ -196,7 +227,7 @@ namespace PetTower.Core
             if (!string.IsNullOrEmpty(clean) && Profiles.TryGetValue(clean, out var p))
                 return p;
             bool nr = ActorAnimSheetCatalog.IsSingleSpriteNativeFacingRight(petId);
-            return new LivingRigProfile(clean ?? "pet", LivingMotionArchetype.HumanoidWarrior, nr, false, ActorAttackMotionStyle.RangedSurge, 2.9f, 0.05f, 0.95f, 0.04f, 0.96f);
+            return new LivingRigProfile(clean ?? "pet", LivingMotionArchetype.HumanoidWarrior, nr, false, ActorAttackMotionStyle.RangedSurge, 2.8f, 0.05f, 0.95f, 0.04f, 0.96f);
         }
 
         public static LivingRigProfile ResolveEnemy(string enemyId, string explicitImage)

@@ -469,6 +469,7 @@ const headlessRuntimeCs = [
   path.join(root, 'unity/Assets/Scripts/Core/AssetLoadScheduler.cs'),
   path.join(root, 'unity/Assets/Scripts/Core/ActorAnimSheetCatalog.cs'),
   path.join(root, 'unity/Assets/Scripts/Core/LivingRigCatalog.cs'),
+  path.join(root, 'unity/Assets/Scripts/Core/LivingRigMath.cs'),
   path.join(root, 'unity/Assets/Scripts/Core/PlatformService.cs'),
   path.join(root, 'unity/Assets/Scripts/Core/GameCoroutineRunner.cs'),
   path.join(root, 'unity/Assets/Scripts/Core/AudioManager.cs'),
