@@ -63,6 +63,8 @@ namespace PetTower.UI.Battle
 
         private Image[,] _orbImgs;
         private RectTransform[,] _orbRts;
+        private Image[,] _enhancedAuraImgs;
+        private RectTransform[,] _enhancedAuraRts;
         private Image[,] _enhancedImgs;
         private RectTransform[,] _enhancedRts;
         private Image[,] _shroudImgs;
@@ -215,6 +217,8 @@ namespace PetTower.UI.Battle
 
             _orbImgs = new Image[rows, cols];
             _orbRts = new RectTransform[rows, cols];
+            _enhancedAuraImgs = new Image[rows, cols];
+            _enhancedAuraRts = new RectTransform[rows, cols];
             _enhancedImgs = new Image[rows, cols];
             _enhancedRts = new RectTransform[rows, cols];
             _shroudImgs = new Image[rows, cols];
@@ -228,6 +232,7 @@ namespace PetTower.UI.Battle
             _slideTweens = new Coroutine[rows, cols];
 
             var sealSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/battle_orb_seal.png");
+            var enhancedAuraSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/orb_enhanced_aura.png");
             var enhancedSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/orb_enhanced_badge.png");
             var shroudSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/orb_blind_shroud.png");
             var rouletteSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/orb_roulette_ring.png");
@@ -236,8 +241,9 @@ namespace PetTower.UI.Battle
             float orbSzPx = _L.Px(cell * 0.92f);
             float sealSzPx = _L.Px(cell * 0.96f);
             float ringSzPx = _L.Px(cell * 1.04f);
-            float enhSzPx = _L.Px(cell * 0.42f);
-            float enhOffPx = _L.Px(cell * 0.26f);
+            float enhAuraSzPx = _L.Px(cell * 1.08f);
+            float enhSzPx = _L.Px(cell * 0.46f);
+            float enhOffPx = _L.Px(cell * 0.25f);
             float shroudSzPx = _L.Px(cell * 0.98f);
             float rouletteSzPx = _L.Px(cell * 1.05f);
 
@@ -262,6 +268,14 @@ namespace PetTower.UI.Battle
                     pRing.gameObject.SetActive(false);
                     _previewRingImgs[r, c] = pRing;
                     _previewRingRts[r, c] = prt;
+
+                    var enhAura = UiKit.CreateImage($"EnhancedAura_{r}_{c}", ort, new Color(1f, 0.95f, 0.80f, 0.72f));
+                    enhAura.sprite = enhancedAuraSp;
+                    enhAura.preserveAspect = true;
+                    var eart = UiKit.AnchorCenter((RectTransform)enhAura.transform, 0f, 0f, enhAuraSzPx, enhAuraSzPx);
+                    enhAura.gameObject.SetActive(false);
+                    _enhancedAuraImgs[r, c] = enhAura;
+                    _enhancedAuraRts[r, c] = eart;
 
                     var enh = UiKit.CreateImage($"Enhanced_{r}_{c}", ort, Color.white);
                     enh.sprite = enhancedSp;
@@ -402,6 +416,7 @@ namespace PetTower.UI.Battle
             string orb = _board.Get(r, c);
             var img = _orbImgs[r, c];
             var seal = _sealImgs[r, c];
+            var enhAura = _enhancedAuraImgs != null ? _enhancedAuraImgs[r, c] : null;
             var enh = _enhancedImgs != null ? _enhancedImgs[r, c] : null;
             var shroud = _shroudImgs != null ? _shroudImgs[r, c] : null;
             var roul = _rouletteImgs != null ? _rouletteImgs[r, c] : null;
@@ -409,6 +424,7 @@ namespace PetTower.UI.Battle
             {
                 img.enabled = false;
                 seal.gameObject.SetActive(false);
+                if (enhAura != null) enhAura.gameObject.SetActive(false);
                 if (enh != null) enh.gameObject.SetActive(false);
                 if (shroud != null) shroud.gameObject.SetActive(false);
                 if (roul != null) roul.gameObject.SetActive(false);
@@ -442,7 +458,9 @@ namespace PetTower.UI.Battle
                 img.color = sp != null ? Color.white : UiTheme.ElementColor(orb);
             }
             seal.gameObject.SetActive(locked);
-            if (enh != null) enh.gameObject.SetActive(enhanced && !shrouded && !isDraggedCell);
+            bool showEnhanced = enhanced && !shrouded && !isDraggedCell;
+            if (enhAura != null) enhAura.gameObject.SetActive(showEnhanced && !roulette);
+            if (enh != null) enh.gameObject.SetActive(showEnhanced);
             if (shroud != null) shroud.gameObject.SetActive(shrouded && !isDraggedCell);
             if (roul != null) roul.gameObject.SetActive(roulette);
         }
@@ -462,7 +480,7 @@ namespace PetTower.UI.Battle
                 _feverGlowImg.color = c;
             }
 
-            // 灵耀珠（✦ 强化珠）星芒活态微闪：让玩家一眼直觉感知「这颗珠子自带金星增伤充能」
+            // 灵耀增伤珠：鎏金双翼晶钻徽记呼吸微闪 + 环绕流金火环缓慢旋动（拖拽连成消除时爆燃提亮，手指下瞬间感知增伤蓄能！）
             if (_enhancedRts != null)
             {
                 int rows = _board.Rows;
@@ -471,10 +489,21 @@ namespace PetTower.UI.Battle
                 {
                     for (int c = 0; c < cols; c++)
                     {
+                        bool matchedLive = _previewMatched != null && _previewMatched[r, c];
                         if (_enhancedImgs[r, c] != null && _enhancedImgs[r, c].gameObject.activeSelf)
                         {
-                            float tw = 0.88f + 0.16f * (0.5f + 0.5f * Mathf.Sin(_feverPulseT * 4.4f + r * 1.1f + c * 0.7f));
+                            float wave = 0.5f + 0.5f * Mathf.Sin(_feverPulseT * (matchedLive ? 8.5f : 3.8f) + r * 1.1f + c * 0.7f);
+                            float tw = matchedLive ? (1.02f + 0.16f * wave) : (0.94f + 0.12f * wave);
                             _enhancedRts[r, c].localScale = Vector3.one * tw;
+                        }
+                        if (_enhancedAuraImgs != null && _enhancedAuraImgs[r, c] != null && _enhancedAuraImgs[r, c].gameObject.activeSelf)
+                        {
+                            float wave = 0.5f + 0.5f * Mathf.Sin(_feverPulseT * 4.2f + r * 0.9f + c * 1.3f);
+                            float rotDeg = -(_feverPulseT * (matchedLive ? 110f : 38f) + (r * 7 + c) * 23f) % 360f;
+                            _enhancedAuraRts[r, c].localEulerAngles = new Vector3(0f, 0f, rotDeg);
+                            _enhancedAuraRts[r, c].localScale = Vector3.one * (matchedLive ? (1.06f + 0.08f * wave) : (0.97f + 0.06f * wave));
+                            _enhancedAuraImgs[r, c].color = new Color(1f, matchedLive ? 0.98f : 0.94f, matchedLive ? 0.86f : 0.78f,
+                                matchedLive ? 0.98f : (0.62f + 0.18f * wave));
                         }
                     }
                 }

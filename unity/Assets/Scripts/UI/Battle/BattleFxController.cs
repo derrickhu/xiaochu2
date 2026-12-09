@@ -148,6 +148,7 @@ namespace PetTower.UI.Battle
         private readonly List<ParticleItem> _particles = new List<ParticleItem>();
         private readonly List<DmgFloatItem> _floats = new List<DmgFloatItem>();
         private GameObject _auditCutinGo;
+        private GameObject _auditSurgeGo;
 
         public BattleFxController(BattleLayoutMetrics layout, MonoBehaviour host)
         {
@@ -195,6 +196,7 @@ namespace PetTower.UI.Battle
             _flashTimeLeft = 0f;
             if (_flashOverlayImg != null) _flashOverlayImg.gameObject.SetActive(false);
             ClearAuditUrCutin();
+            ClearAuditStarSurge();
             ResetShake();
         }
 
@@ -204,6 +206,15 @@ namespace PetTower.UI.Battle
             {
                 UnityEngine.Object.Destroy(_auditCutinGo);
                 _auditCutinGo = null;
+            }
+        }
+
+        public void ClearAuditStarSurge()
+        {
+            if (_auditSurgeGo != null)
+            {
+                UnityEngine.Object.Destroy(_auditSurgeGo);
+                _auditSurgeGo = null;
             }
         }
 
@@ -1046,6 +1057,330 @@ namespace PetTower.UI.Battle
                 subCol, TextAnchor.MiddleLeft, bold: true);
             UiKit.AnchorBottomLeft((RectTransform)subTxt.transform, _L.Px(6f), _L.Px(10f), _L.Px(420f), _L.Px(36f));
             UiKit.AddOutline(subTxt, UiTheme.Hex(0x120A1A), 1.8f);
+        }
+
+        // ════════════ AAA 灵耀增伤珠「从棋盘一路升空灌注」双通光学特效 ════════════
+
+        /// <summary>
+        /// 消除灵耀增伤珠时的三段式全视线贯通演出：
+        /// 1. 棋盘珠子原地爆开双通鎏金星芒 + 垂直升腾金焰光柱 + 原地「+20%」瞬闪（紧锁玩家停留在棋盘的目光）
+        /// 2. 每颗灵耀珠发射拖尾金焰彗星，沿优雅贝塞尔弧线一路向上飞射直灌对应灵宠头像（命中爆裂 + 卡片弹跳）
+        /// 3. 主增伤彗星自珠组中心一路冲霄直射顶部「翼冠总倍率计」（命中炸开星芒 + 翼冠弹跳 + 飘出「灵耀增伤 +XX%!」）
+        /// </summary>
+        public void LaunchEnhancedOrbSurge(
+            IReadOnlyList<Vector2> orbPositions750,
+            IReadOnlyList<(int petIndex, Vector2 slotPos750)> petTargets,
+            Vector2 crestTarget750,
+            int totalBonusPct,
+            bool showCrestBannerFloat,
+            Action<int> onPetImpact = null,
+            Action onCrestImpact = null,
+            float animSpeed = 1f)
+        {
+            if (_fxLayerRt == null || _host == null || orbPositions750 == null || orbPositions750.Count == 0) return;
+            float speed = Mathf.Max(0.5f, animSpeed);
+
+            var cometSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/fx_star_surge_comet.png");
+            var burstSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/fx_star_surge_burst.png");
+            var pillarSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/fx_star_surge_pillar.png");
+
+            int maxOrbs = Mathf.Min(orbPositions750.Count, 5);
+            Vector2 avgOrb = Vector2.zero;
+            for (int i = 0; i < maxOrbs; i++)
+            {
+                Vector2 op = orbPositions750[i];
+                avgOrb += op;
+
+                // Stage A: 原地爆开双通鎏金星芒 + 升腾金焰光柱 + 落眼处「+20%」快闪
+                SpawnDualPassStarBurst(op.x, op.y, burstSp, 128f, 0.28f / speed);
+                SpawnRisingGoldenPillar(op.x, op.y - 26f, pillarSp, 74f, 164f, 0.32f / speed);
+                Burst(op.x, op.y, UiTheme.Hex(0xFFE670), count: 8, speed: 240f, size: 12f, life: 0.34f,
+                    gravity: -160f, additive: true, angleRad: -Mathf.PI * 0.5f, spread: 1.1f, drag: 0.93f);
+                if (i < 3)
+                {
+                    SpawnFloat("+20%", op.x, op.y - 24f, UiTheme.Hex(0xFFF39C), 0.92f);
+                }
+
+                // Stage B1: 每颗灵耀珠各发射 1 枚金焰彗星沿弧线向上飞入对应灵宠槽位！
+                if (petTargets != null && petTargets.Count > 0)
+                {
+                    var tgt = petTargets[i % petTargets.Count];
+                    float delay = i * 0.035f / speed;
+                    int capturedPetIdx = tgt.petIndex;
+                    _host.StartCoroutine(FlyGoldenSurgeCometRoutine(
+                        op, tgt.slotPos750, cometSp, burstSp,
+                        cometW750: 142f, cometH750: 86f,
+                        curveOffsetX: (i % 2 == 0 ? -1f : 1f) * (54f + i * 16f),
+                        dur: 0.34f / speed,
+                        delay: delay,
+                        impactBurstSz: 136f,
+                        onImpact: () => onPetImpact?.Invoke(capturedPetIdx)));
+                }
+            }
+            avgOrb /= maxOrbs;
+
+            // Stage B2: 主鎏金凤凰彗星自珠组中心一路贯通全场直射「翼冠总倍率计」！
+            _host.StartCoroutine(FlyGoldenSurgeCometRoutine(
+                avgOrb, crestTarget750, cometSp, burstSp,
+                cometW750: 184f, cometH750: 112f,
+                curveOffsetX: avgOrb.x >= BattleLayoutMetrics.LogicW * 0.5f ? 78f : -78f,
+                dur: 0.40f / speed,
+                delay: 0.02f / speed,
+                impactBurstSz: 196f,
+                onImpact: () =>
+                {
+                    onCrestImpact?.Invoke();
+                    Burst(crestTarget750.x, crestTarget750.y, UiTheme.Hex(0xFFEE7A), count: 14, speed: 320f,
+                        size: 14f, life: 0.40f, gravity: 40f, additive: true);
+                    if (showCrestBannerFloat && totalBonusPct > 0)
+                    {
+                        SpawnFloat($"灵耀增伤 +{totalBonusPct}%!", BattleLayoutMetrics.LogicW * 0.5f, crestTarget750.y - 68f, UiTheme.Hex(0xFFEE7A), 1.24f);
+                    }
+                }));
+        }
+
+        private void SpawnDualPassStarBurst(float x750, float y750, Sprite burstSp, float size750, float dur)
+        {
+            if (_fxLayerRt == null || burstSp == null) return;
+            var core = UiKit.CreateImage("SurgeBurstCore", _fxLayerRt, Color.white);
+            core.sprite = burstSp;
+            core.preserveAspect = true;
+            var crt = (RectTransform)core.transform;
+            _L.SetCenter(crt, x750, y750, size750, size750);
+            _host.StartCoroutine(FadeExpandAndDestroy(core, crt, 0.38f, 1.28f, dur, rotateDeg: 28f));
+
+            var glow = UiKit.CreateImage("SurgeBurstGlow", _fxLayerRt, new Color(1f, 0.88f, 0.45f, 0.52f));
+            glow.sprite = burstSp;
+            glow.preserveAspect = true;
+            if (BattleMaterials.Additive != null) glow.material = BattleMaterials.Additive;
+            var grt = (RectTransform)glow.transform;
+            _L.SetCenter(grt, x750, y750, size750 * 1.24f, size750 * 1.24f);
+            _host.StartCoroutine(FadeExpandAndDestroy(glow, grt, 0.44f, 1.42f, dur * 1.08f, rotateDeg: -22f));
+        }
+
+        private void SpawnRisingGoldenPillar(float x750, float y750, Sprite pillarSp, float w750, float h750, float dur)
+        {
+            if (_fxLayerRt == null || pillarSp == null) return;
+            var img = UiKit.CreateImage("SurgePillar", _fxLayerRt, new Color(1f, 0.96f, 0.84f, 0.90f));
+            img.sprite = pillarSp;
+            img.preserveAspect = true;
+            var rt = (RectTransform)img.transform;
+            _L.SetCenter(rt, x750, y750, w750, h750);
+            _host.StartCoroutine(RiseAndFadeRoutine(img, rt, risePx750: 88f, dur: dur));
+        }
+
+        private IEnumerator RiseAndFadeRoutine(Image img, RectTransform rt, float risePx750, float dur)
+        {
+            float t = 0f;
+            Vector2 p0 = rt.anchoredPosition;
+            float baseA = img.color.a;
+            while (t < dur && img != null && rt != null)
+            {
+                t += Time.deltaTime;
+                float u = Mathf.Clamp01(t / dur);
+                float ease = BattleEasings.OutCubic(u);
+                rt.anchoredPosition = p0 + new Vector2(0f, _L.Px(risePx750 * ease));
+                rt.localScale = new Vector3(Mathf.Lerp(1.08f, 0.68f, u), Mathf.Lerp(0.70f, 1.28f, ease), 1f);
+                var c = img.color;
+                c.a = baseA * (u < 0.25f ? u / 0.25f : 1f - (u - 0.25f) / 0.75f);
+                img.color = c;
+                yield return null;
+            }
+            if (rt != null) UnityEngine.Object.Destroy(rt.gameObject);
+        }
+
+        private IEnumerator FlyGoldenSurgeCometRoutine(
+            Vector2 from750,
+            Vector2 to750,
+            Sprite cometSp,
+            Sprite burstSp,
+            float cometW750,
+            float cometH750,
+            float curveOffsetX,
+            float dur,
+            float delay,
+            float impactBurstSz,
+            Action onImpact)
+        {
+            if (delay > 0f) yield return new WaitForSeconds(delay);
+            if (_fxLayerRt == null) { onImpact?.Invoke(); yield break; }
+
+            Vector2 mid750 = new Vector2((from750.x + to750.x) * 0.5f + curveOffsetX, (from750.y + to750.y) * 0.5f + 22f);
+            var addMat = BattleMaterials.Additive;
+
+            // 双通渲染：主 Core (AlphaBlend 亮底高饱和金焰) + 辅 Glow (Additive 炽光外晕)
+            var glowImg = UiKit.CreateImage("SurgeCometGlow", _fxLayerRt, new Color(1f, 0.85f, 0.36f, 0.54f));
+            glowImg.sprite = cometSp != null ? cometSp : MoteSprite();
+            glowImg.preserveAspect = true;
+            if (addMat != null) glowImg.material = addMat;
+            var glowRt = (RectTransform)glowImg.transform;
+            _L.SetCenter(glowRt, from750.x, from750.y, cometW750 * 1.24f, cometH750 * 1.24f);
+
+            var coreImg = UiKit.CreateImage("SurgeCometCore", _fxLayerRt, Color.white);
+            coreImg.sprite = cometSp != null ? cometSp : MoteSprite();
+            coreImg.preserveAspect = true;
+            var coreRt = (RectTransform)coreImg.transform;
+            _L.SetCenter(coreRt, from750.x, from750.y, cometW750, cometH750);
+
+            float elapsed = 0f;
+            int frame = 0;
+            while (elapsed < dur && coreRt != null)
+            {
+                elapsed += Time.deltaTime;
+                float uRaw = Mathf.Clamp01(elapsed / dur);
+                // 先加速跃出棋盘，后优雅弧线精准砸入顶部目标（视线追踪极其清晰！）
+                float t = uRaw < 0.5f ? 2f * uRaw * uRaw : 1f - Mathf.Pow(-2f * uRaw + 2f, 2f) * 0.5f;
+                float inv = 1f - t;
+                float x = inv * inv * from750.x + 2f * inv * t * mid750.x + t * t * to750.x;
+                float y = inv * inv * from750.y + 2f * inv * t * mid750.y + t * t * to750.y;
+                float dx = 2f * inv * (mid750.x - from750.x) + 2f * t * (to750.x - mid750.x);
+                float dy = 2f * inv * (mid750.y - from750.y) + 2f * t * (to750.y - mid750.y);
+                float angleRad = Mathf.Atan2(dy, dx);
+                float degUnity = -angleRad * Mathf.Rad2Deg;
+
+                Vector2 pos = _L.Pos(x, y);
+                float scaleBoost = 0.88f + 0.24f * Mathf.Sin(uRaw * Mathf.PI);
+                coreRt.anchoredPosition = pos;
+                coreRt.localEulerAngles = new Vector3(0f, 0f, degUnity);
+                coreRt.localScale = Vector3.one * scaleBoost;
+
+                glowRt.anchoredPosition = pos;
+                glowRt.localEulerAngles = new Vector3(0f, 0f, degUnity);
+                glowRt.localScale = Vector3.one * scaleBoost;
+
+                if (++frame % 2 == 0)
+                {
+                    Burst(x, y, UiTheme.Hex(0xFFD95A), count: 2, speed: 60f, size: 11f, life: 0.18f,
+                        gravity: 0f, additive: true, angleRad: angleRad + Mathf.PI, spread: 0.55f, drag: 0.88f);
+                    if (cometSp != null)
+                    {
+                        SpawnBladeGhost(cometSp, pos, degUnity, _L.Px(cometW750 * 0.84f), _L.Px(cometH750 * 0.84f),
+                            UiTheme.Hex(0xFFB838), 0.42f, 0.14f);
+                    }
+                }
+                yield return null;
+            }
+
+            if (glowRt != null) UnityEngine.Object.Destroy(glowRt.gameObject);
+            if (coreRt != null) UnityEngine.Object.Destroy(coreRt.gameObject);
+
+            // 目标受能命中：采用柔通透 Additive 星芒爆闪，让总倍率大字（×16.8）与宠栏实伤跳数穿透光爆依然 100% 锐利可读！
+            SpawnHudFriendlyStarBurst(to750.x, to750.y, burstSp, impactBurstSz, 0.30f);
+            onImpact?.Invoke();
+        }
+
+        private void SpawnHudFriendlyStarBurst(float x750, float y750, Sprite burstSp, float size750, float dur)
+        {
+            if (_fxLayerRt == null || burstSp == null) return;
+            var glow = UiKit.CreateImage("SurgeImpactGlow", _fxLayerRt, new Color(1f, 0.90f, 0.46f, 0.62f));
+            glow.sprite = burstSp;
+            glow.preserveAspect = true;
+            if (BattleMaterials.Additive != null) glow.material = BattleMaterials.Additive;
+            var grt = (RectTransform)glow.transform;
+            _L.SetCenter(grt, x750, y750, size750, size750);
+            _host.StartCoroutine(FadeExpandAndDestroy(glow, grt, 0.42f, 1.38f, dur, rotateDeg: 26f));
+        }
+
+        /// <summary>供自动化双分辨率 GPU 巡检定格「增伤珠从棋盘一路向上飞入宠栏与翼冠总倍率计」的满帧能量轨迹实拍。</summary>
+        public GameObject ShowAuditStarSurgePreview(
+            IReadOnlyList<Vector2> orbPositions750,
+            IReadOnlyList<Vector2> petTargetPositions750,
+            Vector2 crestTarget750)
+        {
+            ClearAuditStarSurge();
+            if (_fxLayerRt == null || orbPositions750 == null || orbPositions750.Count == 0) return null;
+
+            var cometSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/fx_star_surge_comet.png");
+            var burstSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/fx_star_surge_burst.png");
+            var pillarSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/fx_star_surge_pillar.png");
+            var moteSp = MoteSprite();
+            var addMat = BattleMaterials.Additive;
+
+            var rootRt = UiKit.CreateRect("AuditStarSurgeRoot", _fxLayerRt);
+            UiKit.Stretch(rootRt);
+            _auditSurgeGo = rootRt.gameObject;
+
+            void PlaceStaticCometArc(Vector2 from, Vector2 to, float curveX, float progressT, float cw, float ch, bool showOrigin, bool showArrival)
+            {
+                Vector2 mid = new Vector2((from.x + to.x) * 0.5f + curveX, (from.y + to.y) * 0.5f + 16f);
+                if (showOrigin && burstSp != null)
+                {
+                    var ob = UiKit.CreateImage("OriginBurst", rootRt, new Color(1f, 0.96f, 0.84f, 0.94f));
+                    ob.sprite = burstSp;
+                    ob.preserveAspect = true;
+                    _L.SetCenter((RectTransform)ob.transform, from.x, from.y, 122f, 122f);
+                }
+                if (showOrigin && pillarSp != null)
+                {
+                    var pil = UiKit.CreateImage("OriginPillar", rootRt, new Color(1f, 0.94f, 0.78f, 0.88f));
+                    pil.sprite = pillarSp;
+                    pil.preserveAspect = true;
+                    _L.SetCenter((RectTransform)pil.transform, from.x, from.y - 54f, 76f, 168f);
+                }
+                // 沿贝塞尔弧线布设渐亮金芒星尘珠串，一眼看清能量由下而上飞升轨！
+                for (int s = 1; s <= 9; s++)
+                {
+                    float st = progressT * (s / 10f);
+                    float inv = 1f - st;
+                    float sx = inv * inv * from.x + 2f * inv * st * mid.x + st * st * to.x;
+                    float sy = inv * inv * from.y + 2f * inv * st * mid.y + st * st * to.y;
+                    float sz = Mathf.Lerp(14f, 28f, s / 9f);
+                    var bead = UiKit.CreateImage($"TrailBead_{s}", rootRt, new Color(1f, 0.86f, 0.36f, Mathf.Lerp(0.32f, 0.86f, s / 9f)));
+                    bead.sprite = moteSp;
+                    bead.preserveAspect = true;
+                    if (addMat != null) bead.material = addMat;
+                    _L.SetCenter((RectTransform)bead.transform, sx, sy, sz, sz);
+                }
+                // 彗星主体（双通渲染 + 切线朝上）
+                float t = progressT;
+                float invT = 1f - t;
+                float cx = invT * invT * from.x + 2f * invT * t * mid.x + t * t * to.x;
+                float cy = invT * invT * from.y + 2f * invT * t * mid.y + t * t * to.y;
+                float dx = 2f * invT * (mid.x - from.x) + 2f * t * (to.x - mid.x);
+                float dy = 2f * invT * (mid.y - from.y) + 2f * t * (to.y - mid.y);
+                float deg = -Mathf.Atan2(dy, dx) * Mathf.Rad2Deg;
+
+                if (cometSp != null)
+                {
+                    var cg = UiKit.CreateImage("CometGlow", rootRt, new Color(1f, 0.84f, 0.34f, 0.56f));
+                    cg.sprite = cometSp;
+                    cg.preserveAspect = true;
+                    if (addMat != null) cg.material = addMat;
+                    var cgrt = (RectTransform)cg.transform;
+                    _L.SetCenter(cgrt, cx, cy, cw * 1.22f, ch * 1.22f);
+                    cgrt.localEulerAngles = new Vector3(0f, 0f, deg);
+
+                    var cc = UiKit.CreateImage("CometCore", rootRt, Color.white);
+                    cc.sprite = cometSp;
+                    cc.preserveAspect = true;
+                    var ccrt = (RectTransform)cc.transform;
+                    _L.SetCenter(ccrt, cx, cy, cw, ch);
+                    ccrt.localEulerAngles = new Vector3(0f, 0f, deg);
+                }
+                if (showArrival && burstSp != null)
+                {
+                    var ab = UiKit.CreateImage("ArrivalBurst", rootRt, new Color(1f, 0.90f, 0.48f, 0.58f));
+                    ab.sprite = burstSp;
+                    ab.preserveAspect = true;
+                    if (addMat != null) ab.material = addMat;
+                    _L.SetCenter((RectTransform)ab.transform, to.x, to.y, 164f, 164f);
+                }
+            }
+
+            // 1. 左侧与右侧增伤珠 → 飞向对应灵宠槽位（中段定格）
+            int count = Mathf.Min(orbPositions750.Count, 2);
+            for (int i = 0; i < count; i++)
+            {
+                Vector2 petTgt = petTargetPositions750 != null && petTargetPositions750.Count > 0
+                    ? petTargetPositions750[i % petTargetPositions750.Count]
+                    : new Vector2(BattleLayoutMetrics.LogicW * 0.5f, _L.PetBarY);
+                PlaceStaticCometArc(orbPositions750[i], petTgt, i == 0 ? -56f : 56f, 0.68f, 148f, 90f, showOrigin: true, showArrival: true);
+            }
+            // 2. 主增伤彗星 → 贯穿全场直冲翼冠总倍率计！
+            Vector2 centerFrom = orbPositions750[orbPositions750.Count - 1];
+            PlaceStaticCometArc(centerFrom, crestTarget750, 68f, 0.76f, 184f, 112f, showOrigin: orbPositions750.Count > 2, showArrival: true);
+
+            return _auditSurgeGo;
         }
 
         private static IEnumerator FadeExpandAndDestroy(Image img, RectTransform rt, float fromScale, float toScale, float dur, float rotateDeg = 0f)

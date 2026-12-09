@@ -110,6 +110,7 @@ namespace PetTower.UI.Battle
             public RectTransform SubElementGemRt;
             public RectTransform LeaderCrownRt;
             public float LeaderCrownPunchT;
+            public float PowerSurgePunchT;
         }
 
         private readonly BattleController _ctrl;
@@ -542,6 +543,20 @@ namespace PetTower.UI.Battle
             }
         }
 
+        /// <summary>棋盘灵耀增伤珠金焰彗星飞入对应灵宠槽瞬间的蓄能闪爆弹跳！</summary>
+        public void PulseEnhancedPowerImpact(int petIndex)
+        {
+            if (petIndex < 0 || petIndex >= _slots.Count) return;
+            var sv = _slots[petIndex];
+            sv.PowerSurgePunchT = 0.24f;
+            sv.ReadyFlashT = Mathf.Max(sv.ReadyFlashT, 0.24f);
+            if (sv.RollingMultGo != null && sv.RollingMultGo.activeSelf && sv.RollingMultRt != null)
+            {
+                sv.RollingPunchT = 0.22f;
+                sv.RollingMultRt.localScale = Vector3.one * 1.42f;
+            }
+        }
+
         public void ClearAllRollingMultipliers()
         {
             for (int i = 0; i < _slots.Count; i++)
@@ -606,11 +621,20 @@ namespace PetTower.UI.Battle
                     float u = 1f - sv.LeaderCrownPunchT / 0.28f;
                     sv.LeaderCrownRt.localScale = Vector3.one * Mathf.LerpUnclamped(1.42f, 1f, BattleEasings.OutBack(u));
                 }
+                if (sv.PowerSurgePunchT > 0f)
+                {
+                    sv.PowerSurgePunchT = Mathf.Max(0f, sv.PowerSurgePunchT - dt);
+                    if (!isSwipingThis && sv.RootRt != null)
+                    {
+                        float u = 1f - sv.PowerSurgePunchT / 0.24f;
+                        sv.RootRt.localScale = Vector3.one * Mathf.LerpUnclamped(1.13f, 1f, BattleEasings.OutBack(u));
+                    }
+                }
 
                 sv.ReadyFxGo.SetActive(showReady);
                 if (!showReady)
                 {
-                    if (!isSwipingThis) sv.RootRt.localScale = Vector3.one;
+                    if (!isSwipingThis && sv.PowerSurgePunchT <= 0f) sv.RootRt.localScale = Vector3.one;
                     continue;
                 }
 

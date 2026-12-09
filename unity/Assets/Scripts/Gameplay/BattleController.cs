@@ -54,6 +54,31 @@ namespace PetTower.Gameplay
         public EnemyChargeState Charging;
         public double DmgReduction;
         public int DmgReductionTurns;
+        public int SlotIndex;
+        public string RoleTag = "";
+    }
+
+    public readonly struct EnemyHitOutcome
+    {
+        public readonly int EnemyIndex;
+        public readonly int Damage;
+        public readonly bool Killed;
+
+        public EnemyHitOutcome(int enemyIndex, int damage, bool killed)
+        {
+            EnemyIndex = enemyIndex;
+            Damage = damage;
+            Killed = killed;
+        }
+    }
+
+    public sealed class SquadEnemyStrike
+    {
+        public int EnemyIndex;
+        public string Element;
+        public int Damage;
+        public int Absorbed;
+        public bool HeroDead;
     }
 
     public sealed class PetAttackEvent
@@ -68,6 +93,7 @@ namespace PetTower.Gameplay
         public MatchShapeKind Shape;
         public bool IsSubElement;
         public int EnhancedOrbs;
+        public bool IsMassAttack;
     }
 
     public sealed class LiveMultiplierPreview
@@ -118,6 +144,7 @@ namespace PetTower.Gameplay
         public double Value;
         public int Turns;
         public string AbsorbElement;
+        public List<SquadEnemyStrike> SquadStrikes;
     }
 
     public sealed class BattleResultData
@@ -226,6 +253,52 @@ namespace PetTower.Gameplay
         public int WaveIndex { get; private set; }
         public int TotalWaves => Stage.Waves.Count;
         public EnemyUnit Enemy { get; private set; }
+        public List<EnemyUnit> Enemies { get; } = new List<EnemyUnit>();
+        public int TargetEnemyIndex { get; private set; }
+        public bool IsMultiEnemyWave => Enemies.Count > 1;
+        public int AliveEnemyCount
+        {
+            get
+            {
+                int n = 0;
+                for (int i = 0; i < Enemies.Count; i++) if (Enemies[i].Hp > 0) n++;
+                return n;
+            }
+        }
+        public bool AllEnemiesDead => AliveEnemyCount == 0;
+
+        /// <summary>玩家点击场内任意存活敌怪即可切换锁定目标（单体 3~4 消优先集火该目标）。</summary>
+        public bool SelectTargetEnemy(int index)
+        {
+            if (index < 0 || index >= Enemies.Count || Enemies[index].Hp <= 0) return false;
+            TargetEnemyIndex = index;
+            Enemy = Enemies[index];
+            SyncEnemyStatusMirrors();
+            return true;
+        }
+
+        private void AutoRetargetIfNeeded()
+        {
+            if (Enemy != null && Enemy.Hp > 0 && TargetEnemyIndex >= 0 && TargetEnemyIndex < Enemies.Count && ReferenceEquals(Enemies[TargetEnemyIndex], Enemy))
+                return;
+            int bestIdx = -1;
+            int bestCd = int.MaxValue;
+            for (int i = 0; i < Enemies.Count; i++)
+            {
+                if (Enemies[i].Hp <= 0) continue;
+                int cd = Enemies[i].AttackCountdown;
+                if (cd < bestCd)
+                {
+                    bestCd = cd;
+                    bestIdx = i;
+                }
+            }
+            if (bestIdx >= 0)
+            {
+                TargetEnemyIndex = bestIdx;
+                Enemy = Enemies[bestIdx];
+            }
+        }
         public int TurnsUsed { get; private set; }
         public bool TookDamage { get; private set; }
         public bool UndyingTriggered { get; set; }
@@ -360,7 +433,7 @@ namespace PetTower.Gameplay
                 ? Formulas.EvaluateCompPenalty(TeamElementSet.Count, _db)
                 : new CompPenalty();
 
-            Enemy = SpawnWaveEnemy(0);
+            SpawnWaveSquad(0);
             ApplyCompPenaltyToEnemy();
         }
 
@@ -638,6 +711,11 @@ namespace PetTower.Gameplay
                         damage = Math.Max(1, voidOutcome.Damage);
                         if (voidOutcome.Pierced) res.AnyGateBroken = true;
 
+                        bool isMass = g.Cells.Count >= 5
+                            || g.Shape == MatchShapeKind.RowFull
+                            || g.Shape == MatchShapeKind.Cross5
+                            || g.Shape == MatchShapeKind.VdpBox3x3;
+
                         res.Attacks.Add(new PetAttackEvent
                         {
                             PetIndex = pi,
@@ -650,6 +728,7 @@ namespace PetTower.Gameplay
                             Shape = g.Shape,
                             IsSubElement = isSubPass,
                             EnhancedOrbs = g.EnhancedCount,
+                            IsMassAttack = isMass,
                         });
                     }
                 }
@@ -857,40 +936,95 @@ namespace PetTower.Gameplay
             return (dmg, HeroHp <= 0);
         }
 
-        /// <summary>多色追打流固定真伤追击（在全队常规攻击后触发，无视防御/减伤并直接终结 1 血不灭根性残血！）。</summary>
+        /// <summary>多色追打流固定真伤追击（在全队常规攻击后触发，无视防御/减伤并直接终结 1 血不灭根性残血；多目标波次自动全体扫射！）。</summary>
         public bool ApplyAutoFollowUpTrueDamage(int trueDmg)
         {
-            if (trueDmg <= 0 || Enemy == null || Enemy.Hp <= 0) return Enemy != null && Enemy.Hp <= 0;
-            // 若敌人因本回合刚触发不灭而留 1 血，追打真伤直接斩杀！
-            Enemy.Hp = Math.Max(0, Enemy.Hp - trueDmg);
-            if (Enemy.Hp <= 0 && RunMods.KillHealPct > 0.0)
+            if (trueDmg <= 0 || AllEnemiesDead) return AllEnemiesDead;
+            bool anyKilled = false;
+            for (int i = 0; i < Enemies.Count; i++)
+            {
+                if (Enemies[i].Hp <= 0) continue;
+                Enemies[i].Hp = Math.Max(0, Enemies[i].Hp - trueDmg);
+                if (Enemies[i].Hp <= 0) anyKilled = true;
+            }
+            if (anyKilled && RunMods.KillHealPct > 0.0)
             {
                 ApplyHeal((int)Math.Floor(HeroMaxHp * RunMods.KillHealPct));
             }
-            return Enemy.Hp <= 0;
+            AutoRetargetIfNeeded();
+            return AllEnemiesDead;
         }
 
         public bool ApplyPetAttack(int damage)
         {
-            bool dead = DamageEnemy(damage);
-            if (dead && RunMods.KillHealPct > 0.0)
+            ApplyPetAttackWithTargets(damage, isMassAttack: false);
+            return AllEnemiesDead;
+        }
+
+        /// <summary>
+        /// 统一支持单体锁敌集火（3~4 消）与 5+消/横排/十字/九宫全体群攻（同时扫射全部存活敌怪）！
+        /// 返回本次出招实际命中的全部敌怪索引、伤害与击杀状态。
+        /// </summary>
+        public List<EnemyHitOutcome> ApplyPetAttackWithTargets(int damage, bool isMassAttack)
+        {
+            var hits = new List<EnemyHitOutcome>();
+            if (AllEnemiesDead || damage <= 0) return hits;
+
+            if (isMassAttack && Enemies.Count > 1)
             {
-                ApplyHeal((int)Math.Floor(HeroMaxHp * RunMods.KillHealPct));
+                bool anyKilled = false;
+                for (int i = 0; i < Enemies.Count; i++)
+                {
+                    if (Enemies[i].Hp <= 0) continue;
+                    bool killed = DamageEnemyAt(i, damage);
+                    hits.Add(new EnemyHitOutcome(i, damage, killed));
+                    if (killed) anyKilled = true;
+                }
+                if (anyKilled && RunMods.KillHealPct > 0.0)
+                {
+                    ApplyHeal((int)Math.Floor(HeroMaxHp * RunMods.KillHealPct));
+                }
+                AutoRetargetIfNeeded();
+                return hits;
             }
-            return dead;
+
+            AutoRetargetIfNeeded();
+            int idx = TargetEnemyIndex;
+            if (idx >= 0 && idx < Enemies.Count && Enemies[idx].Hp > 0)
+            {
+                bool killed = DamageEnemyAt(idx, damage);
+                hits.Add(new EnemyHitOutcome(idx, damage, killed));
+                if (killed && RunMods.KillHealPct > 0.0)
+                {
+                    ApplyHeal((int)Math.Floor(HeroMaxHp * RunMods.KillHealPct));
+                }
+                AutoRetargetIfNeeded();
+            }
+            return hits;
+        }
+
+        public bool DamageEnemyAt(int enemyIndex, int amount)
+        {
+            if (enemyIndex < 0 || enemyIndex >= Enemies.Count) return false;
+            var target = Enemies[enemyIndex];
+            if (target.Hp <= 0) return true;
+            int next = target.Hp - amount;
+            if (next <= 0 && ReferenceEquals(target, Enemy) && Statuses.ConsumeUndying())
+            {
+                target.Hp = 1;
+                UndyingTriggered = true;
+                return false;
+            }
+            target.Hp = Math.Max(0, next);
+            return target.Hp <= 0;
         }
 
         public bool DamageEnemy(int amount)
         {
-            int next = Enemy.Hp - amount;
-            if (next <= 0 && Statuses.ConsumeUndying())
-            {
-                Enemy.Hp = 1;
-                UndyingTriggered = true;
-                return false;
-            }
-            Enemy.Hp = Math.Max(0, next);
-            return Enemy.Hp <= 0;
+            AutoRetargetIfNeeded();
+            bool killed = DamageEnemyAt(TargetEnemyIndex, amount);
+            if (killed) AutoRetargetIfNeeded();
+            return AllEnemiesDead;
         }
 
         public (int damage, int absorbed, bool heroDead) ApplyEnemyDamage(int raw)
@@ -933,7 +1067,7 @@ namespace PetTower.Gameplay
             WaveIndex++;
             _waveFirstHitPending = true;
             Statuses.ClearOwner("enemy");
-            Enemy = SpawnWaveEnemy(WaveIndex);
+            SpawnWaveSquad(WaveIndex);
             ApplyCompPenaltyToEnemy();
             return Enemy;
         }
@@ -976,15 +1110,47 @@ namespace PetTower.Gameplay
                 if (result.HealEvents[i].Target == "team") heal += result.HealEvents[i].Amount;
             result.TotalDamage = dmg;
             result.TotalHeal = heal;
-            result.EnemyDead = Enemy.Hp <= 0;
+            result.EnemyDead = AllEnemiesDead;
             return result;
         }
 
         public EnemyActResult EnemyAct()
         {
+            AutoRetargetIfNeeded();
             bool stunnedBefore = Statuses.IsStunned("enemy");
             var res = RunEnemyTurnAction();
             if (stunnedBefore && res.Action == "idle") res.StunnedSkip = true;
+
+            // 多目标波次：其余存活护卫/急袭小怪同步递减倒计时，归零时依次协同突袭！
+            if (Enemies.Count > 1 && !res.HeroDead && HeroHp > 0 && !stunnedBefore)
+            {
+                for (int i = 0; i < Enemies.Count; i++)
+                {
+                    var unit = Enemies[i];
+                    if (unit.Hp <= 0 || ReferenceEquals(unit, Enemy)) continue;
+                    unit.AttackCountdown--;
+                    if (unit.AttackCountdown <= 0)
+                    {
+                        unit.AttackCountdown = Math.Max(2, unit.AttackInterval);
+                        int rawFlank = Math.Max(1, (int)Math.Floor(unit.Atk * 0.52));
+                        var hit = ApplyEnemyDamage(rawFlank);
+                        if (res.SquadStrikes == null) res.SquadStrikes = new List<SquadEnemyStrike>();
+                        res.SquadStrikes.Add(new SquadEnemyStrike
+                        {
+                            EnemyIndex = i,
+                            Element = unit.Def.Element,
+                            Damage = hit.damage,
+                            Absorbed = hit.absorbed,
+                            HeroDead = hit.heroDead,
+                        });
+                        if (hit.heroDead)
+                        {
+                            res.HeroDead = true;
+                            break;
+                        }
+                    }
+                }
+            }
 
             var ticks = Statuses.TickTurnEnd();
             for (int i = 0; i < ticks.Count; i++)
@@ -1174,9 +1340,9 @@ namespace PetTower.Gameplay
         /// <summary>GM 快捷跳过当前波次（仅 DevTools / Editor 允许入口调用）。</summary>
         public void ForceKillCurrentEnemyForGm()
         {
-            if (Enemy == null) return;
             Statuses.Remove("enemy", "undying");
-            Enemy.Hp = 0;
+            for (int i = 0; i < Enemies.Count; i++) Enemies[i].Hp = 0;
+            if (Enemy != null) Enemy.Hp = 0;
         }
 
         private EnemyActResult StrikeBasic()
@@ -1306,7 +1472,13 @@ namespace PetTower.Gameplay
                 }
             }
             if (result.CleanseTeam) Statuses.CleanseTeamDebuffs();
-            if (result.EnemyAttackDelay > 0) Enemy.AttackCountdown += result.EnemyAttackDelay;
+            if (result.EnemyAttackDelay > 0)
+            {
+                for (int i = 0; i < Enemies.Count; i++)
+                {
+                    if (Enemies[i].Hp > 0) Enemies[i].AttackCountdown += result.EnemyAttackDelay;
+                }
+            }
             SyncEnemyStatusMirrors();
         }
 
@@ -1323,20 +1495,141 @@ namespace PetTower.Gameplay
             for (int pi = 0; pi < Team.Count; pi++)
             {
                 var pet = Team[pi];
-                int same = 0, other = 0;
+                int same = 0, other = 0, enhSame = 0, enhOther = 0;
                 for (int gi = 0; gi < groups.Count; gi++)
                 {
                     var g = groups[gi];
                     if (g.Orb == "poison") continue;
                     if (g.Orb != "heart" && BannedElements.Contains(g.Orb)) continue;
-                    if (g.Orb == pet.Def.Element || (!string.IsNullOrEmpty(pet.SubElement) && g.Orb == pet.SubElement)) same += g.Cells.Count;
-                    else other += g.Cells.Count;
+                    if (g.Orb == pet.Def.Element || (!string.IsNullOrEmpty(pet.SubElement) && g.Orb == pet.SubElement))
+                    {
+                        same += g.Cells.Count;
+                        enhSame += g.EnhancedCount;
+                    }
+                    else
+                    {
+                        other += g.Cells.Count;
+                        enhOther += g.EnhancedCount;
+                    }
                 }
                 int gain = Formulas.TurnChargeGain(same, other, _db);
+                // 灵耀增伤珠协同充能加速：同色灵耀珠额外 +3 充能、异色 +1 充能，让 UR 短冷循环更丝滑！
+                if (enhSame > 0) gain += enhSame * 3;
+                if (enhOther > 0) gain += enhOther;
                 if (hasWood4Plus && pet.Def.Element == "wood" && SkinMods.IsPetPerkActive(pet.Def.Id, "moon_charge"))
                     gain += 1;
                 pet.Charge = Math.Min(pet.ChargeMax, pet.Charge + gain);
             }
+        }
+
+        /// <summary>
+        /// 依据关卡与波次智能编排单怪或 2~3 怪协同战术阵列：
+        /// - 首领关与第 1 章新手引导保持经典 1v5 聚焦体验；
+        /// - 第 2 章起普通/精英/通天塔非首领波次自动编排 2~3 只错峰倒计时敌怪（主将 + 1回急袭 + 护卫），激活点击锁敌与 5+ 消/横排群攻清场策略！
+        /// </summary>
+        private void SpawnWaveSquad(int waveIndex)
+        {
+            Enemies.Clear();
+            TargetEnemyIndex = 0;
+            var primary = SpawnWaveEnemy(waveIndex);
+            primary.SlotIndex = 0;
+            primary.RoleTag = "主将";
+            Enemies.Add(primary);
+            Enemy = primary;
+
+            bool allowMulti = !Stage.IsBoss
+                && Stage.EffectiveChapter >= 2
+                && primary.Def != null
+                && !string.Equals(primary.Def.DisplayTier, "boss", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(primary.Def.DisplayTier, "miniBoss", StringComparison.OrdinalIgnoreCase);
+            if (!allowMulti) return;
+
+            int squadCount = (waveIndex == 0 && Stage.Waves.Count >= 2) ? 3 : 2;
+            int totalWaveHp = Math.Max(100, (int)Math.Floor(primary.MaxHp * (squadCount == 3 ? 1.16 : 1.12)));
+
+            // 收集同关或相邻关卡的不同小怪模板作为侧翼护卫（视觉丰富不重样）
+            var escortDefs = CollectEscortEnemyDefs(primary.Def);
+            if (squadCount == 3)
+            {
+                primary.MaxHp = Math.Max(40, (int)Math.Floor(totalWaveHp * 0.50));
+                primary.Hp = primary.MaxHp;
+                primary.AttackCountdown = 2;
+
+                var fastDef = escortDefs.Count > 0 ? escortDefs[0] : primary.Def;
+                var guardDef = escortDefs.Count > 1 ? escortDefs[1] : fastDef;
+
+                int flankHp = Math.Max(30, (int)Math.Floor(totalWaveHp * 0.25));
+                Enemies.Add(MakeFlankerUnit(fastDef, slotIndex: 1, roleTag: "急袭", hp: flankHp, baseAtk: primary.BaseAtk, baseDef: primary.DefVal, initialCd: 1, interval: 2));
+                Enemies.Add(MakeFlankerUnit(guardDef, slotIndex: 2, roleTag: "护卫", hp: flankHp, baseAtk: primary.BaseAtk, baseDef: primary.DefVal, initialCd: 3, interval: 3));
+            }
+            else
+            {
+                primary.MaxHp = Math.Max(40, (int)Math.Floor(totalWaveHp * 0.60));
+                primary.Hp = primary.MaxHp;
+                primary.AttackCountdown = 2;
+
+                var fastDef = escortDefs.Count > 0 ? escortDefs[0] : primary.Def;
+                int flankHp = Math.Max(30, (int)Math.Floor(totalWaveHp * 0.40));
+                Enemies.Add(MakeFlankerUnit(fastDef, slotIndex: 1, roleTag: "急袭", hp: flankHp, baseAtk: primary.BaseAtk, baseDef: primary.DefVal, initialCd: 1, interval: 2));
+            }
+        }
+
+        private List<EnemyDef> CollectEscortEnemyDefs(EnemyDef primaryDef)
+        {
+            var list = new List<EnemyDef>();
+            var seenIds = new HashSet<string>();
+            var seenImgs = new HashSet<string>();
+            if (primaryDef != null)
+            {
+                if (!string.IsNullOrEmpty(primaryDef.Id)) seenIds.Add(primaryDef.Id);
+                if (!string.IsNullOrEmpty(primaryDef.Image)) seenImgs.Add(primaryDef.Image);
+            }
+            bool TryAdd(EnemyDef d)
+            {
+                if (d == null || d.DisplayTier == "boss" || d.DisplayTier == "miniBoss") return false;
+                if (!string.IsNullOrEmpty(d.Id) && seenIds.Contains(d.Id)) return false;
+                if (!string.IsNullOrEmpty(d.Image) && seenImgs.Contains(d.Image)) return false;
+                if (!string.IsNullOrEmpty(d.Id)) seenIds.Add(d.Id);
+                if (!string.IsNullOrEmpty(d.Image)) seenImgs.Add(d.Image);
+                list.Add(d);
+                return true;
+            }
+            for (int i = 0; i < Stage.Waves.Count && list.Count < 2; i++)
+            {
+                TryAdd(Stage.Waves[i].Def);
+            }
+            if (list.Count < 2 && _db?.Root?.Stages != null)
+            {
+                for (int s = 0; s < _db.Root.Stages.Count && list.Count < 2; s++)
+                {
+                    var st = _db.Root.Stages[s];
+                    if (Math.Abs(st.Chapter - Stage.Chapter) > 1 || st.Waves == null) continue;
+                    for (int w = 0; w < st.Waves.Count && list.Count < 2; w++)
+                    {
+                        TryAdd(st.Waves[w].Def);
+                    }
+                }
+            }
+            return list;
+        }
+
+        private static EnemyUnit MakeFlankerUnit(EnemyDef def, int slotIndex, string roleTag, int hp, int baseAtk, int baseDef, int initialCd, int interval)
+        {
+            return new EnemyUnit
+            {
+                Def = def,
+                MaxHp = hp,
+                Hp = hp,
+                Atk = Math.Max(1, (int)Math.Floor(baseAtk * 0.85)),
+                DefVal = Math.Max(0, (int)Math.Floor(baseDef * 0.75)),
+                BaseAtk = Math.Max(1, (int)Math.Floor(baseAtk * 0.85)),
+                AttackCountdown = initialCd,
+                AttackInterval = interval,
+                SkillIds = new List<string>(),
+                SkillCds = new List<int>(),
+                SlotIndex = slotIndex,
+                RoleTag = roleTag,
+            };
         }
 
         private EnemyUnit SpawnWaveEnemy(int waveIndex)

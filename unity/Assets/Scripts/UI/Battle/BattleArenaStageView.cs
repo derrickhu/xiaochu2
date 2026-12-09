@@ -27,6 +27,17 @@ namespace PetTower.UI.Battle
             public float Scale;
         }
 
+        private sealed class EnemySquadHud
+        {
+            public GameObject RootGo;
+            public RectTransform PlaqueRt;
+            public RectTransform HpFillRt;
+            public float HpInnerW;
+            public Text CdText;
+            public Image FrameBg;
+            public GameObject TapBtnGo;
+        }
+
         private readonly BattleController _ctrl;
         private readonly BattleLayoutMetrics _L;
         private readonly MonoBehaviour _host;
@@ -37,12 +48,20 @@ namespace PetTower.UI.Battle
         private RectTransform _ambientLayerRt;
         private RectTransform _actorsLayerRt;
         private RectTransform _frontEnclosureLayerRt;
+        private RectTransform _squadHudLayerRt;
         private BattleStatusStageController _statusStage;
         private FxUberPlayer _fxUber;
 
         private readonly List<PetRigView> _petRigs = new List<PetRigView>();
+        private readonly List<PetRigView> _enemyRigs = new List<PetRigView>();
+        private readonly List<EnemySquadHud> _enemyMiniHuds = new List<EnemySquadHud>();
         private PetRigView _enemyRig;
+        private RectTransform _targetReticleRt;
+        private Image _targetReticleImg;
+        private float _reticlePunchT;
         private readonly List<AmbientPetal> _petals = new List<AmbientPetal>();
+
+        public Action<int> OnSelectEnemyTarget;
 
         private float _stageTime;
         private float _zoneTop750;
@@ -91,6 +110,9 @@ namespace PetTower.UI.Battle
             _frontEnclosureLayerRt = UiKit.CreateRect("FrontShieldAndStatusLayer", _stageRootRt);
             UiKit.Stretch(_frontEnclosureLayerRt);
 
+            _squadHudLayerRt = UiKit.CreateRect("EnemySquadHudLayer", _stageRootRt);
+            UiKit.Stretch(_squadHudLayerRt);
+
             _statusStage = new BattleStatusStageController(_L, _host);
             _statusStage.Build(_groundRingsLayerRt, _backEnclosureLayerRt, _frontEnclosureLayerRt, _yFar, _yMid, _yNear);
 
@@ -107,18 +129,50 @@ namespace PetTower.UI.Battle
             _statusStage = null;
             for (int i = 0; i < _petRigs.Count; i++) _petRigs[i]?.Dispose();
             _petRigs.Clear();
-            _enemyRig?.Dispose();
-            _enemyRig = null;
+            DisposeEnemySquad();
             _petals.Clear();
+        }
+
+        private void DisposeEnemySquad()
+        {
+            for (int i = 0; i < _enemyRigs.Count; i++) _enemyRigs[i]?.Dispose();
+            _enemyRigs.Clear();
+            _enemyRig = null;
+            for (int i = 0; i < _enemyMiniHuds.Count; i++)
+            {
+                if (_enemyMiniHuds[i]?.RootGo != null) UnityEngine.Object.Destroy(_enemyMiniHuds[i].RootGo);
+                if (_enemyMiniHuds[i]?.TapBtnGo != null) UnityEngine.Object.Destroy(_enemyMiniHuds[i].TapBtnGo);
+            }
+            _enemyMiniHuds.Clear();
+            if (_targetReticleRt != null)
+            {
+                UnityEngine.Object.Destroy(_targetReticleRt.gameObject);
+                _targetReticleRt = null;
+                _targetReticleImg = null;
+            }
         }
 
         public void Update(float dt)
         {
             _stageTime += dt;
             for (int i = 0; i < _petRigs.Count; i++) _petRigs[i]?.Update(dt);
-            _enemyRig?.Update(dt);
+            for (int i = 0; i < _enemyRigs.Count; i++) _enemyRigs[i]?.Update(dt);
             _statusStage?.Update(dt);
             UpdateAmbientPetals(dt);
+
+            if (_targetReticleRt != null && _targetReticleRt.gameObject.activeSelf)
+            {
+                float rot = (_stageTime * 28f) % 360f;
+                _targetReticleRt.localEulerAngles = new Vector3(0f, 0f, -rot);
+                float basePulse = 0.96f + 0.06f * (0.5f + 0.5f * Mathf.Sin(_stageTime * 4.2f));
+                if (_reticlePunchT > 0f)
+                {
+                    _reticlePunchT = Mathf.Max(0f, _reticlePunchT - dt);
+                    float u = 1f - _reticlePunchT / 0.24f;
+                    basePulse *= Mathf.LerpUnclamped(1.32f, 1f, BattleEasings.OutBack(u));
+                }
+                _targetReticleRt.localScale = Vector3.one * basePulse;
+            }
         }
 
         // ════════════ 左五灵宠对角棋盘「前2后3」零重叠阵型 ════════════
@@ -267,40 +321,261 @@ namespace PetTower.UI.Battle
         public void RefreshEnemyRig(bool switchWave)
         {
             if (_actorsLayerRt == null || _ctrl.Enemy == null) return;
-            var def = _ctrl.Enemy.Def;
-            string tier = BattleLayoutMetrics.EnemyTierOf(def);
-            bool isBoss = tier == "boss" || tier == "miniBoss" || _ctrl.Stage.IsBoss;
+            DisposeEnemySquad();
 
             float stageH = Mathf.Max(260f, _zoneBottom750 - _zoneTop750);
-            float groundY = _yMid + 34f;
-            float ratio = tier == "boss" ? 0.55f : (tier == "miniBoss" ? 0.51f : (tier == "elite" ? 0.48f : 0.44f));
-            float enemyH = Mathf.Clamp(stageH * ratio, 232f, 340f);
+            var enemies = _ctrl.Enemies;
+            if (enemies == null || enemies.Count <= 1)
+            {
+                var def = _ctrl.Enemy.Def;
+                string tier = BattleLayoutMetrics.EnemyTierOf(def);
+                bool isBoss = tier == "boss" || tier == "miniBoss" || _ctrl.Stage.IsBoss;
+                float groundY = _yMid + 34f;
+                float ratio = tier == "boss" ? 0.55f : (tier == "miniBoss" ? 0.51f : (tier == "elite" ? 0.48f : 0.44f));
+                float enemyH = Mathf.Clamp(stageH * ratio, 232f, 340f);
 
-            _L.EnemyCenterX = 618f;
-            _L.EnemyCenterY = groundY - enemyH * 0.48f;
+                _L.EnemyCenterX = 618f;
+                _L.EnemyCenterY = groundY - enemyH * 0.48f;
 
-            _enemyRig?.Dispose();
-            _enemyRig = new PetRigView(_L, _host, phaseOffset: 0.8f);
-            _enemyRig.BuildEnemy(_actorsLayerRt, def.Id, def.Image, isBoss, def.Element, _L.EnemyCenterX, groundY, enemyH);
-            if (!switchWave) _enemyRig.SetAlpha(1f);
+                var rig = new PetRigView(_L, _host, phaseOffset: 0.8f);
+                rig.BuildEnemy(_actorsLayerRt, def.Id, def.Image, isBoss, def.Element, _L.EnemyCenterX, groundY, enemyH);
+                if (!switchWave) rig.SetAlpha(1f);
+                _enemyRigs.Add(rig);
+                _enemyRig = rig;
+
+                SortActorsByDepth();
+                _statusStage?.BindEnemyAnchor(_enemyRig);
+                return;
+            }
+
+            // 多目标战术波次（2~3 怪错峰站位：零重叠 + 脚底独立血条/倒计时 + 旋转鎏金锁敌准星 + 点击任意怪切换锁敌！）
+            int count = enemies.Count;
+            Vector2[] squadGrounds = count == 2
+                ? new[]
+                {
+                    new Vector2(540f, _yMid + 42f),
+                    new Vector2(662f, _yFar + 24f),
+                }
+                : new[]
+                {
+                    new Vector2(526f, _yMid + 20f),
+                    new Vector2(662f, _yFar + 12f),
+                    new Vector2(664f, _yNear - 28f),
+                };
+            float[] squadHeights = count == 2
+                ? new[]
+                {
+                    Mathf.Clamp(stageH * 0.42f, 174f, 224f),
+                    Mathf.Clamp(stageH * 0.34f, 142f, 182f),
+                }
+                : new[]
+                {
+                    Mathf.Clamp(stageH * 0.39f, 162f, 206f),
+                    Mathf.Clamp(stageH * 0.31f, 134f, 168f),
+                    Mathf.Clamp(stageH * 0.31f, 134f, 170f),
+                };
+
+            for (int i = 0; i < count; i++)
+            {
+                var unit = enemies[i];
+                Vector2 gPos = squadGrounds[Mathf.Min(i, squadGrounds.Length - 1)];
+                float eh = squadHeights[Mathf.Min(i, squadHeights.Length - 1)];
+                var rig = new PetRigView(_L, _host, phaseOffset: 0.65f + i * 0.9f);
+                rig.BuildEnemy(_actorsLayerRt, unit.Def.Id, unit.Def.Image, isBoss: false, unit.Def.Element, gPos.x, gPos.y, eh);
+                if (!switchWave) rig.SetAlpha(unit.Hp > 0 ? 1f : 0f);
+                _enemyRigs.Add(rig);
+
+                if (_squadHudLayerRt != null)
+                {
+                    _enemyMiniHuds.Add(BuildEnemyMiniHud(i, unit, gPos, eh));
+                }
+            }
+
+            // 挂载 AI 精绘旋转鎏金锁敌准星（仅多目标波次显现）
+            if (_squadHudLayerRt != null)
+            {
+                var retSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/fx_target_reticle.png");
+                if (retSp != null)
+                {
+                    _targetReticleImg = UiKit.CreateImage("TargetLockReticle", _squadHudLayerRt, new Color(1f, 0.96f, 0.80f, 0.96f));
+                    _targetReticleImg.sprite = retSp;
+                    _targetReticleImg.preserveAspect = true;
+                    _targetReticleRt = (RectTransform)_targetReticleImg.transform;
+                    _targetReticleRt.SetAsFirstSibling();
+                }
+            }
 
             SortActorsByDepth();
-            _statusStage?.BindEnemyAnchor(_enemyRig);
+            SyncEnemySquadState(punchReticle: false);
+        }
+
+        private EnemySquadHud BuildEnemyMiniHud(int idx, EnemyUnit unit, Vector2 ground750, float enemyH750)
+        {
+            // 1. 透明点击锁敌热区覆盖该怪全身（玩家随时点击场上任意怪切换单体集火目标！）
+            var tapImg = UiKit.CreateImage($"EnemyTap_{idx}", _squadHudLayerRt, new Color(0f, 0f, 0f, 0f), raycast: true);
+            var tapRt = (RectTransform)tapImg.transform;
+            _L.SetCenter(tapRt, ground750.x, ground750.y - enemyH750 * 0.46f, 134f, enemyH750 * 0.94f);
+            var tapBtn = tapImg.gameObject.AddComponent<Button>();
+            tapBtn.transition = Selectable.Transition.None;
+            tapImg.gameObject.AddComponent<PressScaleFeedback>().PressedScale = 0.96f;
+            int captured = idx;
+            tapBtn.onClick.AddListener(() => OnSelectEnemyTarget?.Invoke(captured));
+
+            // 2. 紧凑脚底迷你血条 + 倒计时胶囊（134×42，严格零碰撞相邻敌怪与底栏，字号 >= 30px@1080p）
+            float plaqueY = Mathf.Clamp(ground750.y + 10f, _zoneTop750 + 42f, _zoneBottom750 - 24f);
+            float plaqueX = Mathf.Clamp(ground750.x, 456f, BattleLayoutMetrics.LogicW - 72f);
+            var plaqueImg = UiKit.CreateRoundedPanel($"EnemyMiniHud_{idx}", _squadHudLayerRt,
+                UiTheme.Hex(0x0E1B24, 0.92f), UiTheme.Hex(0xD8B468, 0.88f), 10, 1.8f);
+            var prt = (RectTransform)plaqueImg.transform;
+            _L.SetCenter(prt, plaqueX, plaqueY, 134f, 42f);
+
+            // 顶排：细红血条
+            float hpW750 = 118f;
+            float hpWpx = _L.Px(hpW750);
+            var hpBg = UiKit.CreateRoundedPanel("HpBg", prt, UiTheme.Hex(0x281014, 0.95f), UiTheme.Hex(0x70423A, 0.70f), 4, 1f);
+            var hpBgRt = UiKit.AnchorTop((RectTransform)hpBg.transform, _L.Px(5f), hpWpx, _L.Px(9f));
+            var hpFill = UiKit.CreateImage("HpFill", hpBgRt, UiTheme.Hex(0xE84C42));
+            var hpFillRt = (RectTransform)hpFill.transform;
+            hpFillRt.anchorMin = new Vector2(0f, 0f);
+            hpFillRt.anchorMax = new Vector2(0f, 1f);
+            hpFillRt.pivot = new Vector2(0f, 0.5f);
+            hpFillRt.anchoredPosition = Vector2.zero;
+            hpFillRt.sizeDelta = new Vector2(hpWpx, 0f);
+
+            // 底排：左小属性珠 + 右倒计时大字（1回急袭橙红预警！）
+            var elOrb = UiKit.CreateSpriteImage("ElOrb", prt, AssetLoader.OrbImagePath(unit.Def.Element), preserveAspect: true);
+            UiKit.AnchorBottomLeft((RectTransform)elOrb.transform, _L.Px(8f), _L.Px(3f), _L.Px(22f), _L.Px(22f));
+
+            var cdTxt = UiKit.CreateText("CdTxt", prt, $"{unit.AttackCountdown}回", _L.FontPx(21f),
+                unit.AttackCountdown <= 1 ? UiTheme.Hex(0xFF8258) : UiTheme.Hex(0xFFEAA0), TextAnchor.MiddleRight, bold: true);
+            cdTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
+            UiKit.AnchorBottomRight((RectTransform)cdTxt.transform, _L.Px(8f), _L.Px(1f), _L.Px(90f), _L.Px(26f));
+            UiKit.AddOutline(cdTxt, UiTheme.Hex(0x091016), 1.4f);
+
+            return new EnemySquadHud
+            {
+                RootGo = plaqueImg.gameObject,
+                PlaqueRt = prt,
+                HpFillRt = hpFillRt,
+                HpInnerW = hpWpx,
+                CdText = cdTxt,
+                FrameBg = plaqueImg,
+                TapBtnGo = tapImg.gameObject,
+            };
+        }
+
+        /// <summary>同步多目标阵列全部敌怪的血量条、倒计时预警、阵亡淡出以及旋转锁敌准星位置！</summary>
+        public void SyncEnemySquadState(bool punchReticle = true)
+        {
+            var enemies = _ctrl.Enemies;
+            if (enemies == null || enemies.Count == 0 || _enemyRigs.Count == 0) return;
+
+            int tgtIdx = Mathf.Clamp(_ctrl.TargetEnemyIndex, 0, _enemyRigs.Count - 1);
+            _enemyRig = _enemyRigs[tgtIdx];
+            if (_enemyRig != null)
+            {
+                _L.EnemyCenterX = _enemyRig.CenterWorld750.x;
+                _L.EnemyCenterY = _enemyRig.CenterWorld750.y;
+                _statusStage?.BindEnemyAnchor(_enemyRig);
+            }
+
+            for (int i = 0; i < enemies.Count && i < _enemyRigs.Count; i++)
+            {
+                var u = enemies[i];
+                bool alive = u.Hp > 0;
+                if (!alive) _enemyRigs[i]?.SetAlpha(0f);
+
+                if (i < _enemyMiniHuds.Count && _enemyMiniHuds[i] != null)
+                {
+                    var hud = _enemyMiniHuds[i];
+                    if (hud.RootGo != null) hud.RootGo.SetActive(alive);
+                    if (hud.TapBtnGo != null) hud.TapBtnGo.SetActive(alive);
+                    if (alive)
+                    {
+                        float ratio = u.MaxHp > 0 ? Mathf.Clamp01((float)u.Hp / u.MaxHp) : 0f;
+                        if (hud.HpFillRt != null) hud.HpFillRt.sizeDelta = new Vector2(hud.HpInnerW * ratio, 0f);
+                        if (hud.CdText != null)
+                        {
+                            hud.CdText.text = $"{u.AttackCountdown}回";
+                            hud.CdText.color = u.AttackCountdown <= 1 ? UiTheme.Hex(0xFF7A52) : UiTheme.Hex(0xFFEAA0);
+                        }
+                        bool isLocked = i == tgtIdx;
+                        if (hud.FrameBg != null)
+                        {
+                            hud.FrameBg.sprite = UiSprites.RoundedPanel(
+                                isLocked ? UiTheme.Hex(0x22190D, 0.96f) : UiTheme.Hex(0x0E1B24, 0.90f),
+                                isLocked ? UiTheme.Hex(0xFFE074, 0.98f) : UiTheme.Hex(0x88A6AE, 0.72f), 10, isLocked ? 2.4f : 1.6f);
+                        }
+                    }
+                }
+            }
+
+            if (_targetReticleRt != null)
+            {
+                bool showReticle = enemies.Count > 1 && tgtIdx < enemies.Count && enemies[tgtIdx].Hp > 0 && _enemyRig != null;
+                _targetReticleRt.gameObject.SetActive(showReticle);
+                if (showReticle)
+                {
+                    Vector2 c = _enemyRig.CenterWorld750;
+                    _L.SetCenter(_targetReticleRt, c.x, c.y, 128f, 128f);
+                    if (punchReticle) _reticlePunchT = 0.24f;
+                }
+            }
         }
 
         private void SortActorsByDepth()
         {
-            var list = new List<PetRigView>(_petRigs.Count + 1);
+            var list = new List<PetRigView>(_petRigs.Count + _enemyRigs.Count);
             for (int i = 0; i < _petRigs.Count; i++)
             {
                 if (_petRigs[i]?.ContainerRt != null) list.Add(_petRigs[i]);
             }
-            if (_enemyRig?.ContainerRt != null) list.Add(_enemyRig);
+            for (int i = 0; i < _enemyRigs.Count; i++)
+            {
+                if (_enemyRigs[i]?.ContainerRt != null) list.Add(_enemyRigs[i]);
+            }
             list.Sort((a, b) => a.BasePos750.y.CompareTo(b.BasePos750.y));
             for (int i = 0; i < list.Count; i++)
             {
                 list[i].ContainerRt.SetSiblingIndex(i);
             }
+        }
+
+        public Vector2 GetEnemyImpactPos750(int enemyIndex)
+        {
+            if (enemyIndex >= 0 && enemyIndex < _enemyRigs.Count && _enemyRigs[enemyIndex] != null)
+                return _enemyRigs[enemyIndex].CenterWorld750;
+            return GetEnemyImpactPos750();
+        }
+
+        public void TriggerEnemyHitAt(int enemyIndex, string element, bool strong, BattleFxController fx = null)
+        {
+            if (enemyIndex < 0 || enemyIndex >= _enemyRigs.Count || _enemyRigs[enemyIndex] == null)
+            {
+                TriggerEnemyHit(element, strong, fx);
+                return;
+            }
+            var rig = _enemyRigs[enemyIndex];
+            Color flashCol = Color.Lerp(BattleLayoutMetrics.FxElementColor(element), Color.white, 0.32f);
+            rig.TriggerHitRecoil(flashCol, strong ? 0.34f : 0.24f, intensity: strong ? 1.24f : 0.96f, hitStopSec: strong ? 0.036f : 0.016f);
+            if (fx != null) _fxUber?.PlayOnBodyHitFeedback(rig.CenterWorld750, element, strong, fx);
+        }
+
+        public IEnumerator PlayFlankerAttackRoutine(int enemyIndex, string element, Action onStrikePeak, bool hitShield = false)
+        {
+            if (enemyIndex < 0 || enemyIndex >= _enemyRigs.Count || _enemyRigs[enemyIndex] == null)
+            {
+                onStrikePeak?.Invoke();
+                yield break;
+            }
+            var rig = _enemyRigs[enemyIndex];
+            Vector2 targetCenter = hitShield ? GetTeamShieldImpactPos750() : new Vector2(205f, _yMid);
+            Vector2 targetGround = hitShield ? new Vector2(targetCenter.x, _yMid + 46f) : new Vector2(215f, _yMid + 46f);
+            yield return rig.PlayAttackRoutine(targetCenter, heavy: false, () =>
+            {
+                _fxUber?.PlayBossSlamWave(rig.CenterWorld750, targetCenter, targetGround, element, heavy: false, hitShield: hitShield);
+                onStrikePeak?.Invoke();
+            });
         }
 
         // ════════════ 战斗联动接口（消珠导流 / 定制普攻 / 定制大招 / 治疗莲阵 / 灵盾光罩） ════════════

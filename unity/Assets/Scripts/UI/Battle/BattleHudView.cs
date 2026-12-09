@@ -134,6 +134,7 @@ namespace PetTower.UI.Battle
         private Sprite _crownCoSp;
         private Sprite _starSparkSp;
         private float _masterMultPunchT;
+        private float _masterMultPeakScale = 1.18f;
 
         // HP animation state (shown fast, white delayed)
         private float _enemyShown = 1f;
@@ -254,16 +255,42 @@ namespace PetTower.UI.Battle
             _enemyElementRowRt = UiKit.CreateRect("EnemyElementRow", parent);
             _L.SetCenter(_enemyElementRowRt, _L.EnemyTagX, _L.EnemyTagY, 272f, 44f);
 
-            // 5. 透明点怪看详情热区（聚焦右半场怪物区，不遮挡左半场灵宠视线）
+            // 5. 透明点怪看详情热区（单怪波次覆右半场；多目标波次自动缩至顶部敌方血条以释放下方每只怪的点击锁敌！）
             var hitImg = UiKit.CreateImage("EnemyHitZone", parent, new Color(0, 0, 0, 0), raycast: true);
             _enemyHitZoneRt = (RectTransform)hitImg.transform;
-            _L.SetBox(_enemyHitZoneRt, BattleLayoutMetrics.LogicW * 0.48f, _L.SpriteZoneTop,
-                BattleLayoutMetrics.LogicW * 0.52f, Mathf.Max(40f, _L.SpriteZoneBottom - _L.SpriteZoneTop));
+            SyncEnemyHitZoneBounds();
             var hitBtn = hitImg.gameObject.AddComponent<Button>();
             hitBtn.transition = Selectable.Transition.None;
             hitImg.gameObject.AddComponent<PressScaleFeedback>().PressedScale = 0.99f;
             hitBtn.onClick.AddListener(() => onTapEnemyDetail?.Invoke());
             if (_arenaStage != null && _enemyContainerRt != null) _enemyContainerRt.gameObject.SetActive(false);
+        }
+
+        public void SyncEnemyHitZoneBounds()
+        {
+            if (_enemyHitZoneRt == null) return;
+            if (_ctrl != null && _ctrl.IsMultiEnemyWave)
+            {
+                // 多目标波次：点击顶部敌方血条仍可查锁敌详情，场内点击直达各怪切换锁敌准星！
+                _L.SetBox(_enemyHitZoneRt, _enemyHpBarLeft750, _L.EnemyHpBarY - 6f,
+                    _enemyHpBarWidth750, _L.EnemyHpBarHeightVal + 18f);
+            }
+            else
+            {
+                _L.SetBox(_enemyHitZoneRt, BattleLayoutMetrics.LogicW * 0.48f, _L.SpriteZoneTop,
+                    BattleLayoutMetrics.LogicW * 0.52f, Mathf.Max(40f, _L.SpriteZoneBottom - _L.SpriteZoneTop));
+            }
+        }
+
+        /// <summary>多目标波次切换锁定目标后，立即同步顶部血条/名匾/弱点抵抗/倒计时与热区范围。</summary>
+        public void RefreshEnemyTargetSwitch()
+        {
+            SyncEnemyHitZoneBounds();
+            RefreshEnemyNamePlaque();
+            if (_ctrl?.Enemy?.Def != null) RefreshEnemyElementTags(_ctrl.Enemy.Def.Element);
+            RefreshEnemyCd();
+            RefreshEnemyHp(snap: true);
+            RefreshStatusIcons();
         }
 
         public void BuildHeroBar(Transform parent)
@@ -707,8 +734,8 @@ namespace PetTower.UI.Battle
             if (_masterMultPunchT > 0f && _livePreviewRt != null)
             {
                 _masterMultPunchT = Mathf.Max(0f, _masterMultPunchT - dt);
-                float u = 1f - _masterMultPunchT / 0.22f;
-                float sc = Mathf.LerpUnclamped(1.18f, 1f, BattleEasings.OutBack(u));
+                float u = 1f - _masterMultPunchT / 0.24f;
+                float sc = Mathf.LerpUnclamped(_masterMultPeakScale, 1f, BattleEasings.OutBack(u));
                 _livePreviewRt.localScale = Vector3.one * sc;
             }
         }
@@ -1001,12 +1028,29 @@ namespace PetTower.UI.Battle
             _livePreviewRt.gameObject.SetActive(true);
             if (punch)
             {
-                _masterMultPunchT = 0.22f;
-                _livePreviewRt.localScale = Vector3.one * (totalMult >= 8.0 ? 1.18f : 1.12f);
+                _masterMultPunchT = 0.24f;
+                _masterMultPeakScale = totalMult >= 8.0 ? 1.18f : 1.12f;
+                _livePreviewRt.localScale = Vector3.one * _masterMultPeakScale;
             }
             else if (_masterMultPunchT <= 0f)
             {
                 _livePreviewRt.localScale = Vector3.one;
+            }
+        }
+
+        /// <summary>返回翼冠总倍率计的 750 逻辑坐标中心（供棋盘增伤珠金焰彗星直飞锁敌命中）。</summary>
+        public Vector2 GetMasterMultCenter750() => new Vector2(BattleLayoutMetrics.LogicW * 0.5f, _L.HeroBarY - 86f);
+
+        /// <summary>棋盘灵耀增伤彗星飞入翼冠总倍率计瞬间的受能爆发弹跳与圣光炽亮。</summary>
+        public void PulseStarSurgeImpact()
+        {
+            if (_livePreviewRt == null || !_livePreviewRt.gameObject.activeSelf) return;
+            _masterMultPunchT = 0.24f;
+            _masterMultPeakScale = 1.24f;
+            _livePreviewRt.localScale = Vector3.one * 1.24f;
+            if (_livePreviewGlowImg != null)
+            {
+                _livePreviewGlowImg.color = UiTheme.Hex(0xFFE678, 0.72f);
             }
         }
 

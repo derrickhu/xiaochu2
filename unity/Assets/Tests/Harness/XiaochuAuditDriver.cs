@@ -358,6 +358,16 @@ namespace PetTower.TestHarness
                     SettleFrames = 4,
                     ExtraWaitSec = 0.12f,
                 },
+                // 5f4b. L3 交互态：Milestone 3A 灵耀增伤珠「从棋盘一路向上飞射灌注」金焰彗星 + 光柱 + 宠栏/翼冠爆裂实拍
+                new AuditScenario
+                {
+                    Id = "battle_star_surge",
+                    Label = "战斗实战态（灵耀增伤珠金焰彗星升空灌注特效）",
+                    IsGameplayStage = true,
+                    EnterRoutine = PrepareBattleStarSurgeRoutine,
+                    SettleFrames = 4,
+                    ExtraWaitSec = 0.12f,
+                },
                 // 5f5. L3 交互态：Milestone 2A 乾坤大盘 7×6=42格实拍（验证 7×6 网格严丝合缝 + 紫金总倍率核爆计）
                 new AuditScenario
                 {
@@ -378,6 +388,26 @@ namespace PetTower.TestHarness
                     ExitRoutine = ClearBattlePadShowcaseRoutine,
                     SettleFrames = 4,
                     ExtraWaitSec = 0.12f,
+                },
+                // 5f7. L3 交互态：Milestone 3A 同屏 3 怪多目标战术波次 + 独立迷你血条/CD + 旋转鎏金锁敌准星实拍
+                new AuditScenario
+                {
+                    Id = "battle_multi_enemy",
+                    Label = "战斗实战态（3-1 同屏3怪多目标阵列+鎏金锁敌准星）",
+                    IsGameplayStage = true,
+                    EnterRoutine = () =>
+                    {
+                        _boot.OpenBattle(new BattleLaunchContext { Mode = "mainline", StageId = "stage_3_1" });
+                        return Empty();
+                    },
+                    ExitRoutine = () =>
+                    {
+                        // 恢复至 2-8 供后续结算与敌情弹窗场景沿用
+                        _boot.OpenBattle(new BattleLaunchContext { Mode = "mainline", StageId = "stage_2_8" });
+                        return Empty();
+                    },
+                    SettleFrames = 14,
+                    ExtraWaitSec = 0.35f,
                 },
                 // 5g. Style A 战斗胜利结算页（三星礼赞 + 战利品陈列 + 双倍视频 CTA）
                 new AuditScenario
@@ -985,6 +1015,14 @@ namespace PetTower.TestHarness
             var bv = UnityEngine.Object.FindObjectOfType<BattleView>();
             if (bv == null) yield break;
             bv.PrepareAuditPadMasteryShowcase();
+            yield return null;
+        }
+
+        private IEnumerator PrepareBattleStarSurgeRoutine()
+        {
+            var bv = UnityEngine.Object.FindObjectOfType<BattleView>();
+            if (bv == null) yield break;
+            bv.PrepareAuditStarSurgeShowcase();
             yield return null;
         }
 

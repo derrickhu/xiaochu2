@@ -297,5 +297,65 @@ namespace PetTower.Tests
             Assert.AreEqual(coinsBefore + okSweep.Coins, pd.Coins);
             Assert.AreEqual(expBefore + okSweep.Exp, pd.Exp);
         }
+
+        [Test]
+        public void MultiTargetWave_LockTarget_MassAttackAoE_AndEnhancedChargeSynergy()
+        {
+            // 1. 第 3 章普通双波关（stage_3_1）Wave 0 应编排 3 怪错峰战术阵列；首领关（stage_2_8）保持单首领
+            var squadCtrl = new BattleController("stage_3_1", _db.Root.Defaults.Team, () => 0.99, _ => (25, 3), _db);
+            Assert.IsTrue(squadCtrl.IsMultiEnemyWave, "第 2 章起普通关第 1 波应启用多目标战术阵列");
+            Assert.AreEqual(3, squadCtrl.Enemies.Count, "3-1 第 1 波应生成 3 只错峰倒计时敌怪");
+            Assert.AreEqual(1, squadCtrl.Enemies[1].AttackCountdown, "急袭侧翼怪应以 1 回合紧迫倒计时制造锁敌决策张力");
+
+            var bossCtrl = new BattleController("stage_2_8", _db.Root.Defaults.Team, () => 0.99, _ => (25, 3), _db);
+            Assert.IsFalse(bossCtrl.IsMultiEnemyWave, "首领关应保持单体首领聚焦体验");
+            Assert.AreEqual(1, bossCtrl.Enemies.Count);
+
+            // 2. 点击切换锁敌至 1 号急袭怪，单体 3 消仅打击被锁定目标且击杀后自动换靶
+            Assert.IsTrue(squadCtrl.SelectTargetEnemy(1));
+            Assert.AreEqual(1, squadCtrl.TargetEnemyIndex);
+            int hp0Before = squadCtrl.Enemies[0].Hp;
+            int hp2Before = squadCtrl.Enemies[2].Hp;
+            var singleHits = squadCtrl.ApplyPetAttackWithTargets(squadCtrl.Enemies[1].Hp + 50, isMassAttack: false);
+            Assert.AreEqual(1, singleHits.Count, "单体攻击应仅命中锁定的 1 只敌怪");
+            Assert.AreEqual(1, singleHits[0].EnemyIndex);
+            Assert.IsTrue(singleHits[0].Killed);
+            Assert.AreEqual(hp0Before, squadCtrl.Enemies[0].Hp, "未锁定目标不受单体伤害");
+            Assert.AreEqual(hp2Before, squadCtrl.Enemies[2].Hp);
+            Assert.IsTrue(squadCtrl.TargetEnemyIndex != 1, "锁定目标阵亡后应自动切靶至其余存活怪");
+
+            // 3. 5+ 消全体群攻：ResolveTurn 标记 IsMassAttack=true，命中全部剩余存活敌怪！
+            var fiveFire = new MatchGroup
+            {
+                Orb = "fire",
+                WaveIndex = 0,
+                EnhancedCount = 2,
+                Cells = new List<BoardCell>
+                {
+                    new BoardCell(0, 0), new BoardCell(0, 1), new BoardCell(0, 2), new BoardCell(0, 3), new BoardCell(0, 4)
+                },
+            };
+            squadCtrl.BeginResolve();
+            var tr = squadCtrl.ResolveTurn(new[] { fiveFire });
+            Assert.Greater(tr.Attacks.Count, 0);
+            Assert.IsTrue(tr.Attacks[0].IsMassAttack, "5 颗及以上消除必须激活全体群攻标记");
+
+            int aliveBeforeMass = squadCtrl.AliveEnemyCount;
+            Assert.AreEqual(2, aliveBeforeMass);
+            var aoeHits = squadCtrl.ApplyPetAttackWithTargets(50, isMassAttack: true);
+            Assert.AreEqual(2, aoeHits.Count, "全体群攻必须同时命中场上全部 2 只存活敌怪");
+
+            // 4. 灵耀增伤珠充能协同加速：含 2 颗同色灵耀珠的消除应比普通珠多 +6 充能
+            var cPlain = new BattleController("stage_1_5", _db.Root.Defaults.Team, () => 0.99, _ => (20, 3), _db);
+            var cEnh = new BattleController("stage_1_5", _db.Root.Defaults.Team, () => 0.99, _ => (20, 3), _db);
+            var gPlain = new MatchGroup { Orb = "fire", WaveIndex = 0, EnhancedCount = 0, Cells = new List<BoardCell> { new BoardCell(0, 0), new BoardCell(0, 1), new BoardCell(0, 2) } };
+            var gEnh = new MatchGroup { Orb = "fire", WaveIndex = 0, EnhancedCount = 2, Cells = new List<BoardCell> { new BoardCell(0, 0), new BoardCell(0, 1), new BoardCell(0, 2) } };
+            cPlain.BeginResolve();
+            cPlain.ResolveTurn(new[] { gPlain });
+            cEnh.BeginResolve();
+            cEnh.ResolveTurn(new[] { gEnh });
+            // pet_007 (fire) is at slot 3 in default team
+            Assert.AreEqual(cPlain.Team[3].Charge + 6, cEnh.Team[3].Charge, "2 颗同色灵耀珠应额外带来 +6 技能充能加速");
+        }
     }
 }
