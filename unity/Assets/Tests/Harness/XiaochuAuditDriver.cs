@@ -348,13 +348,24 @@ namespace PetTower.TestHarness
                     SettleFrames = 4,
                     ExtraWaitSec = 0.10f,
                 },
-                // 5f4. L3 交互态：Milestone 1 顶级转珠机制实拍（实时预判胶囊 + 宠栏倍率滚涨 + 十字铁壁 + 2× 极速钮）
+                // 5f4. L3 交互态：Milestone 2A 顶级转珠机制实拍（6×5 巨型总倍率核爆计 + PAD宠栏实伤滚涨 + 强化/毒/暗黑/轮盘灵珠 + Fever光晕）
                 new AuditScenario
                 {
                     Id = "battle_pad_mastery",
-                    Label = "战斗实战态（实时预判+宠栏倍率滚涨+十字铁壁+2×倍速）",
+                    Label = "战斗实战态（巨型总倍率计+宠栏实伤滚涨+特殊灵珠+Fever光晕）",
                     IsGameplayStage = true,
                     EnterRoutine = PrepareBattlePadMasteryRoutine,
+                    SettleFrames = 4,
+                    ExtraWaitSec = 0.12f,
+                },
+                // 5f5. L3 交互态：Milestone 2A 乾坤大盘 7×6=42格实拍（验证 7×6 网格严丝合缝 + 紫金总倍率核爆计）
+                new AuditScenario
+                {
+                    Id = "battle_7x6_ecology",
+                    Label = "战斗实战态（乾坤大盘 7×6=42格 + 六大特殊灵珠生态）",
+                    IsGameplayStage = true,
+                    EnterRoutine = PrepareBattle7x6EcologyRoutine,
+                    ExitRoutine = ClearBattlePadShowcaseRoutine,
                     SettleFrames = 4,
                     ExtraWaitSec = 0.12f,
                 },
@@ -952,6 +963,21 @@ namespace PetTower.TestHarness
             var bv = UnityEngine.Object.FindObjectOfType<BattleView>();
             if (bv == null) yield break;
             bv.PrepareAuditPadMasteryShowcase();
+            yield return null;
+        }
+
+        private IEnumerator PrepareBattle7x6EcologyRoutine()
+        {
+            var bv = UnityEngine.Object.FindObjectOfType<BattleView>();
+            if (bv == null) yield break;
+            bv.PrepareAudit7x6BoardShowcase();
+            yield return null;
+        }
+
+        private IEnumerator ClearBattlePadShowcaseRoutine()
+        {
+            var bv = UnityEngine.Object.FindObjectOfType<BattleView>();
+            if (bv != null) bv.ClearAuditPadShowcase();
             yield return null;
         }
 

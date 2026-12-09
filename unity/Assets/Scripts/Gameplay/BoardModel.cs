@@ -42,6 +42,7 @@ namespace PetTower.Gameplay
         public int WaveIndex;
         public MatchShapeKind Shape = MatchShapeKind.Normal;
         public int FullRowCount;
+        public int EnhancedCount;
     }
 
     public sealed class FallMove
@@ -61,20 +62,26 @@ namespace PetTower.Gameplay
     {
         public int Cols { get; }
         public int Rows { get; }
+        public double EnhancedSpawnRate { get; set; }
 
         private readonly string[,] _grid;
         private readonly bool[,] _locked;
+        private readonly bool[,] _enhanced;
+        private readonly bool[,] _shrouded;
+        private readonly bool[,] _roulette;
         private readonly Func<double> _rng;
         private readonly string[] _spawnPool;
 
+        private static readonly string[] RouletteCycle = { "metal", "wood", "water", "fire", "earth", "heart" };
         private static readonly int[] Dr = { 0, 0, 1, -1 };
         private static readonly int[] Dc = { 1, -1, 0, 0 };
 
-        public BoardModel(Func<double> rng = null, IList<string> spawnPool = null, int? cols = null, int? rows = null)
+        public BoardModel(Func<double> rng = null, IList<string> spawnPool = null, int? cols = null, int? rows = null, double enhancedSpawnRate = 0.0)
         {
             var combat = BalanceDatabase.Instance.Root.Combat;
             Cols = cols ?? combat.BoardCols;
             Rows = rows ?? combat.BoardRows;
+            EnhancedSpawnRate = Math.Max(0.0, Math.Min(0.85, enhancedSpawnRate));
             _rng = rng ?? DefaultRng;
 
             if (spawnPool != null && spawnPool.Count >= 3)
@@ -89,24 +96,74 @@ namespace PetTower.Gameplay
 
             _grid = new string[Rows, Cols];
             _locked = new bool[Rows, Cols];
+            _enhanced = new bool[Rows, Cols];
+            _shrouded = new bool[Rows, Cols];
+            _roulette = new bool[Rows, Cols];
             for (int r = 0; r < Rows; r++)
             {
                 for (int c = 0; c < Cols; c++)
                 {
                     _grid[r, c] = RandomOrb();
                     _locked[r, c] = false;
+                    _enhanced[r, c] = RollEnhanced(_grid[r, c]);
                 }
             }
             RemoveInitialMatches();
         }
 
+        private bool RollEnhanced(string orb) =>
+            EnhancedSpawnRate > 0.0 && !string.IsNullOrEmpty(orb) && orb != "poison" && _rng() < EnhancedSpawnRate;
+
         private static readonly System.Random SharedRand = new System.Random();
         private static double DefaultRng() => SharedRand.NextDouble();
 
         public string Get(int r, int c) => _grid[r, c];
-        public void Set(int r, int c, string orb) => _grid[r, c] = orb;
+        public void Set(int r, int c, string orb)
+        {
+            _grid[r, c] = orb;
+            if (orb == "poison") _enhanced[r, c] = false;
+        }
         public bool InBounds(int r, int c) => r >= 0 && r < Rows && c >= 0 && c < Cols;
         public bool IsLocked(int r, int c) => InBounds(r, c) && _locked[r, c];
+        public bool IsEnhanced(int r, int c) => InBounds(r, c) && _enhanced[r, c];
+        public bool IsShrouded(int r, int c) => InBounds(r, c) && _shrouded[r, c];
+        public bool IsRoulette(int r, int c) => InBounds(r, c) && _roulette[r, c];
+
+        public void SetEnhanced(int r, int c, bool val)
+        {
+            if (InBounds(r, c) && _grid[r, c] != "poison") _enhanced[r, c] = val;
+        }
+
+        public void SetShrouded(int r, int c, bool val)
+        {
+            if (InBounds(r, c) && !string.IsNullOrEmpty(_grid[r, c])) _shrouded[r, c] = val;
+        }
+
+        public void RevealShroud(int r, int c)
+        {
+            if (InBounds(r, c)) _shrouded[r, c] = false;
+        }
+
+        public void SetRoulette(int r, int c, bool val)
+        {
+            if (InBounds(r, c)) _roulette[r, c] = val;
+        }
+
+        public bool HasShrouded()
+        {
+            for (int r = 0; r < Rows; r++)
+                for (int c = 0; c < Cols; c++)
+                    if (_shrouded[r, c]) return true;
+            return false;
+        }
+
+        public bool HasRoulette()
+        {
+            for (int r = 0; r < Rows; r++)
+                for (int c = 0; c < Cols; c++)
+                    if (_roulette[r, c]) return true;
+            return false;
+        }
 
         public void Swap(int r1, int c1, int r2, int c2)
         {
@@ -117,6 +174,14 @@ namespace PetTower.Gameplay
             bool lt = _locked[r1, c1];
             _locked[r1, c1] = _locked[r2, c2];
             _locked[r2, c2] = lt;
+
+            bool et = _enhanced[r1, c1];
+            _enhanced[r1, c1] = _enhanced[r2, c2];
+            _enhanced[r2, c2] = et;
+
+            // 触碰换过的暗黑盖布珠立刻揭露真身（PAD 经典「摸黑解盲」体验）
+            _shrouded[r1, c1] = false;
+            _shrouded[r2, c2] = false;
         }
 
         public bool HasLocked()
@@ -278,6 +343,7 @@ namespace PetTower.Gameplay
                     {
                         var cur = queue.Dequeue();
                         group.Cells.Add(cur);
+                        if (_enhanced[cur.R, cur.C]) group.EnhancedCount++;
                         for (int d = 0; d < 4; d++)
                         {
                             int nr = cur.R + Dr[d];
@@ -455,6 +521,8 @@ namespace PetTower.Gameplay
                 var cell = cells[i];
                 _grid[cell.R, cell.C] = null;
                 _locked[cell.R, cell.C] = false;
+                _enhanced[cell.R, cell.C] = false;
+                _shrouded[cell.R, cell.C] = false;
             }
             for (int i = 0; i < cells.Count; i++)
             {
@@ -466,6 +534,135 @@ namespace PetTower.Gameplay
                     if (InBounds(nr, nc) && _locked[nr, nc]) _locked[nr, nc] = false;
                 }
             }
+        }
+
+        public List<BoardCell> UnshroudAll()
+        {
+            var cleared = new List<BoardCell>();
+            for (int r = 0; r < Rows; r++)
+            {
+                for (int c = 0; c < Cols; c++)
+                {
+                    if (_shrouded[r, c])
+                    {
+                        _shrouded[r, c] = false;
+                        cleared.Add(new BoardCell(r, c));
+                    }
+                }
+            }
+            return cleared;
+        }
+
+        public List<BoardCell> ShroudRandom(int count)
+        {
+            var candidates = new List<BoardCell>();
+            for (int r = 0; r < Rows; r++)
+                for (int c = 0; c < Cols; c++)
+                    if (!string.IsNullOrEmpty(_grid[r, c]) && !_shrouded[r, c] && !_locked[r, c])
+                        candidates.Add(new BoardCell(r, c));
+            int n = Math.Min(count, candidates.Count);
+            var picked = new List<BoardCell>(n);
+            for (int i = 0; i < n; i++)
+            {
+                int j = i + (int)Math.Floor(_rng() * (candidates.Count - i));
+                if (j >= candidates.Count) j = candidates.Count - 1;
+                var tmp = candidates[i]; candidates[i] = candidates[j]; candidates[j] = tmp;
+                _shrouded[candidates[i].R, candidates[i].C] = true;
+                picked.Add(candidates[i]);
+            }
+            return picked;
+        }
+
+        public List<BoardCell> SpawnPoison(int count)
+        {
+            var candidates = new List<BoardCell>();
+            for (int r = 0; r < Rows; r++)
+                for (int c = 0; c < Cols; c++)
+                    if (!string.IsNullOrEmpty(_grid[r, c]) && _grid[r, c] != "poison" && !_locked[r, c])
+                        candidates.Add(new BoardCell(r, c));
+            int n = Math.Min(count, candidates.Count);
+            var picked = new List<BoardCell>(n);
+            for (int i = 0; i < n; i++)
+            {
+                int j = i + (int)Math.Floor(_rng() * (candidates.Count - i));
+                if (j >= candidates.Count) j = candidates.Count - 1;
+                var tmp = candidates[i]; candidates[i] = candidates[j]; candidates[j] = tmp;
+                _grid[candidates[i].R, candidates[i].C] = "poison";
+                _enhanced[candidates[i].R, candidates[i].C] = false;
+                picked.Add(candidates[i]);
+            }
+            return picked;
+        }
+
+        public List<BoardCell> EnhanceRandom(int count, string elementFilter = null)
+        {
+            var candidates = new List<BoardCell>();
+            for (int r = 0; r < Rows; r++)
+                for (int c = 0; c < Cols; c++)
+                {
+                    string orb = _grid[r, c];
+                    if (string.IsNullOrEmpty(orb) || orb == "poison" || _enhanced[r, c]) continue;
+                    if (!string.IsNullOrEmpty(elementFilter) && orb != elementFilter) continue;
+                    candidates.Add(new BoardCell(r, c));
+                }
+            int n = Math.Min(count, candidates.Count);
+            var picked = new List<BoardCell>(n);
+            for (int i = 0; i < n; i++)
+            {
+                int j = i + (int)Math.Floor(_rng() * (candidates.Count - i));
+                if (j >= candidates.Count) j = candidates.Count - 1;
+                var tmp = candidates[i]; candidates[i] = candidates[j]; candidates[j] = tmp;
+                _enhanced[candidates[i].R, candidates[i].C] = true;
+                picked.Add(candidates[i]);
+            }
+            return picked;
+        }
+
+        public List<BoardCell> AddRouletteRandom(int count)
+        {
+            var candidates = new List<BoardCell>();
+            for (int r = 0; r < Rows; r++)
+                for (int c = 0; c < Cols; c++)
+                    if (!_roulette[r, c] && !_locked[r, c])
+                        candidates.Add(new BoardCell(r, c));
+            int n = Math.Min(count, candidates.Count);
+            var picked = new List<BoardCell>(n);
+            for (int i = 0; i < n; i++)
+            {
+                int j = i + (int)Math.Floor(_rng() * (candidates.Count - i));
+                if (j >= candidates.Count) j = candidates.Count - 1;
+                var tmp = candidates[i]; candidates[i] = candidates[j]; candidates[j] = tmp;
+                _roulette[candidates[i].R, candidates[i].C] = true;
+                picked.Add(candidates[i]);
+            }
+            return picked;
+        }
+
+        public void ClearRoulette()
+        {
+            for (int r = 0; r < Rows; r++)
+                for (int c = 0; c < Cols; c++)
+                    _roulette[r, c] = false;
+        }
+
+        /// <summary>推进全部轮盘变色珠格（跳过玩家手中正拎起的格位与封印格）。</summary>
+        public List<BoardCell> TickRoulette(int? excludeR = null, int? excludeC = null)
+        {
+            var changed = new List<BoardCell>();
+            for (int r = 0; r < Rows; r++)
+            {
+                for (int c = 0; c < Cols; c++)
+                {
+                    if (!_roulette[r, c] || _locked[r, c]) continue;
+                    if (excludeR.HasValue && excludeC.HasValue && r == excludeR.Value && c == excludeC.Value) continue;
+                    string cur = _grid[r, c];
+                    int idx = Array.IndexOf(RouletteCycle, cur);
+                    string next = RouletteCycle[(idx + 1) % RouletteCycle.Length];
+                    _grid[r, c] = next;
+                    changed.Add(new BoardCell(r, c));
+                }
+            }
+            return changed;
         }
 
         public List<FallMove> Collapse()
@@ -482,8 +679,12 @@ namespace PetTower.Gameplay
                     {
                         _grid[writeRow, c] = orb;
                         _locked[writeRow, c] = _locked[r, c];
+                        _enhanced[writeRow, c] = _enhanced[r, c];
+                        _shrouded[writeRow, c] = _shrouded[r, c];
                         _grid[r, c] = null;
                         _locked[r, c] = false;
+                        _enhanced[r, c] = false;
+                        _shrouded[r, c] = false;
                         moves.Add(new FallMove { Col = c, ToRow = writeRow, Orb = orb, FromRow = r, SpawnAbove = 0 });
                     }
                     writeRow--;
@@ -494,6 +695,8 @@ namespace PetTower.Gameplay
                     string orb = RandomOrb();
                     _grid[r, c] = orb;
                     _locked[r, c] = false;
+                    _enhanced[r, c] = RollEnhanced(orb);
+                    _shrouded[r, c] = false;
                     moves.Add(new FallMove { Col = c, ToRow = r, Orb = orb, FromRow = null, SpawnAbove = spawnAbove });
                     spawnAbove++;
                 }

@@ -100,7 +100,7 @@ namespace PetTower.UI.Battle
         private readonly Dictionary<string, RectTransform> _statusIconMap = new Dictionary<string, RectTransform>();
         private List<GateUnmet> _shortfall = new List<GateUnmet>();
 
-        // Drag timer bar & live match/shape preview pill
+        // Drag timer bar & PAD-grade Giant Master Multiplier Banner
         private RectTransform _dragBarRootRt;
         private Image _dragTrackImg;
         private RectTransform _dragFillRt;
@@ -112,7 +112,10 @@ namespace PetTower.UI.Battle
         private float _dragBarInnerW;
         private RectTransform _livePreviewRt;
         private Image _livePreviewBg;
+        private Image _livePreviewGlowImg;
         private Text _livePreviewText;
+        private Text _livePreviewSubText;
+        private float _masterMultPunchT;
 
         // HP animation state (shown fast, white delayed)
         private float _enemyShown = 1f;
@@ -393,16 +396,45 @@ namespace PetTower.UI.Battle
 
             _dragBarRootRt.gameObject.SetActive(false);
 
-            // 拖动中实时消珠/形状/闸门预判胶囊（悬于战区中轴净空走廊、队伍状态条上方，仅拖珠成型时显现，零遮挡血条/星排/双方灵宠）
-            _livePreviewBg = UiKit.CreatePill("LiveMatchPreviewPill", parent,
-                UiTheme.Hex(0x10222A, 0.95f), UiTheme.Hex(0xFFD55A, 0.96f), 2.2f);
+            // PAD 级双行巨型总倍率核爆计（上行大号雕金总倍率「6连击 · 总倍率 ×16.8」，下行通俗中文拆解「连击×2.5 · 双队长×3.9 · 十字×1.65」；
+            // 悬于战区中轴净空走廊、队伍状态条正上方，完全非阻塞，杜绝遮挡血条/状态栏/灵宠/怪物）
+            _livePreviewBg = UiKit.CreateRoundedPanel("MasterMultBanner", parent,
+                UiTheme.Hex(0x0D1B24, 0.94f), UiTheme.Hex(0xFFD55A, 0.96f), 18, 2.6f, raycast: false, doubleBorder: true);
             _livePreviewRt = (RectTransform)_livePreviewBg.transform;
-            _L.SetCenter(_livePreviewRt, BattleLayoutMetrics.LogicW * 0.5f, _L.HeroBarY - 58f, 360f, 40f);
-            _livePreviewText = UiKit.CreateText("Txt", _livePreviewRt, "", _L.FontPx(21f),
-                UiTheme.Hex(0xFFF6D4), TextAnchor.MiddleCenter, bold: true);
+            _L.SetCenter(_livePreviewRt, BattleLayoutMetrics.LogicW * 0.5f, _L.HeroBarY - 82f, 480f, 82f);
+
+            // 顶部极细高光鎏金饰线（提升视觉尊贵质感）
+            _livePreviewGlowImg = UiKit.CreateImage("TopAccent", _livePreviewRt, UiTheme.Hex(0xFFE99A, 0.42f));
+            var accentRt = (RectTransform)_livePreviewGlowImg.transform;
+            accentRt.anchorMin = new Vector2(0.08f, 1f);
+            accentRt.anchorMax = new Vector2(0.92f, 1f);
+            accentRt.pivot = new Vector2(0.5f, 1f);
+            accentRt.anchoredPosition = new Vector2(0f, -_L.Px(3f));
+            accentRt.sizeDelta = new Vector2(0f, _L.Px(2.5f));
+
+            // 上行：玩家一秒看清的核心总倍率大字（FontPx(26.5f) = 38px @ 1080p）
+            _livePreviewText = UiKit.CreateText("MainMult", _livePreviewRt, "", _L.FontPx(26.5f),
+                UiTheme.Hex(0xFFE878), TextAnchor.MiddleCenter, bold: true);
             _livePreviewText.horizontalOverflow = HorizontalWrapMode.Overflow;
-            UiKit.Stretch((RectTransform)_livePreviewText.transform, 14, 0, 14, 0);
-            UiKit.AddOutline(_livePreviewText, UiTheme.Hex(0x0A1418), 1.6f);
+            var mainMultRt = (RectTransform)_livePreviewText.transform;
+            mainMultRt.anchorMin = mainMultRt.anchorMax = new Vector2(0.5f, 0.5f);
+            mainMultRt.pivot = new Vector2(0.5f, 0.5f);
+            mainMultRt.anchoredPosition = new Vector2(0f, _L.Px(17f));
+            mainMultRt.sizeDelta = new Vector2(_L.Px(640f), _L.Px(40f));
+            UiKit.AddOutline(_livePreviewText, UiTheme.Hex(0x160A02), 2.2f);
+            UiKit.AddShadow(_livePreviewText, new Color(0f, 0f, 0f, 0.65f), 0f, -2f);
+
+            // 下行：通俗中文乘区拆解（FontPx(21f) = 30.2px @ 1080p，零术语、单行高对比直读）
+            _livePreviewSubText = UiKit.CreateText("SubBreakdown", _livePreviewRt, "", _L.FontPx(21f),
+                UiTheme.Hex(0xF6ECCE), TextAnchor.MiddleCenter, bold: true);
+            _livePreviewSubText.horizontalOverflow = HorizontalWrapMode.Overflow;
+            var subMultRt = (RectTransform)_livePreviewSubText.transform;
+            subMultRt.anchorMin = subMultRt.anchorMax = new Vector2(0.5f, 0.5f);
+            subMultRt.pivot = new Vector2(0.5f, 0.5f);
+            subMultRt.anchoredPosition = new Vector2(0f, -_L.Px(20f));
+            subMultRt.sizeDelta = new Vector2(_L.Px(640f), _L.Px(30f));
+            UiKit.AddOutline(_livePreviewSubText, UiTheme.Hex(0x0A1218), 1.6f);
+
             _livePreviewRt.gameObject.SetActive(false);
         }
 
@@ -627,6 +659,14 @@ namespace PetTower.UI.Battle
                 float sc = 1f + 0.08f * Mathf.Sin(_idleTime * 5.2f);
                 _heroHealBlockRt.localScale = Vector3.one * sc;
             }
+
+            if (_masterMultPunchT > 0f && _livePreviewRt != null)
+            {
+                _masterMultPunchT = Mathf.Max(0f, _masterMultPunchT - dt);
+                float u = 1f - _masterMultPunchT / 0.22f;
+                float sc = Mathf.LerpUnclamped(1.18f, 1f, BattleEasings.OutBack(u));
+                _livePreviewRt.localScale = Vector3.one * sc;
+            }
         }
 
         private static void StepHealWave(ref float waveT, RectTransform waveRt, Image waveImg, Image glowImg, float innerW, float targetRatio, float dt)
@@ -744,63 +784,106 @@ namespace PetTower.UI.Battle
 
         public void UpdateLiveDragPreview(IReadOnlyList<MatchGroup> groups)
         {
-            if (_livePreviewRt == null || _livePreviewText == null) return;
             if (groups == null || groups.Count == 0)
             {
-                _livePreviewRt.gameObject.SetActive(false);
+                HideMasterMultiplier();
+                return;
+            }
+            var prev = _ctrl.EstimateLiveMultiplierPreview(groups);
+            ShowMasterMultiplier(prev.Combo, prev.TotalMultiplier, prev.Breakdown, isLiveDrag: true, punch: false);
+        }
+
+        /// <summary>
+        /// 展示/实时滚涨中央巨型总倍率核爆计（4 档视觉阶梯：苍翠 &lt;3× → 鎏金 3..8× → 烈焰 8..18× → 紫金神威 18×+）。
+        /// </summary>
+        public void ShowMasterMultiplier(int combo, double totalMult, string breakdown, bool isLiveDrag, bool punch = true)
+        {
+            if (_livePreviewRt == null || _livePreviewText == null) return;
+            if (combo <= 0 || totalMult <= 0.01)
+            {
+                HideMasterMultiplier();
                 return;
             }
 
-            int combo = groups.Count;
-            string topShapeTag = null;
-            int topPriority = 0;
-            var matchedEls = new HashSet<string>();
-
-            for (int i = 0; i < groups.Count; i++)
+            string multFmt = totalMult >= 100.0 ? $"×{totalMult:0}" : (totalMult >= 10.0 ? $"×{totalMult:0.#}" : $"×{totalMult:0.##}");
+            string prefix = isLiveDrag ? $"当前 {combo}连" : $"{combo}连击";
+            _livePreviewText.text = $"{prefix} · 总倍率 {multFmt}";
+            if (_livePreviewSubText != null)
             {
-                var g = groups[i];
-                if (g.Orb != "heart" && _ctrl.TeamElementSet.Contains(g.Orb)) matchedEls.Add(g.Orb);
-                int prio = g.Shape == MatchShapeKind.VdpBox3x3 ? 5
-                    : (g.Shape == MatchShapeKind.Cross5 ? 4
-                    : (g.Shape == MatchShapeKind.LShape ? 3
-                    : (g.Shape == MatchShapeKind.RowFull ? 2
-                    : (g.Shape == MatchShapeKind.Tpa4 ? 1 : 0))));
-                if (prio > topPriority)
-                {
-                    topPriority = prio;
-                    topShapeTag = Formulas.MatchShapeShortLabel(g.Shape, g.Orb);
-                }
+                _livePreviewSubText.text = string.IsNullOrEmpty(breakdown) ? "基础消除" : breakdown;
             }
 
-            string msg = $"预估 {combo} 连";
-            if (combo >= 6) msg += $" (狂澜×{Formulas.HighComboSurgeMultiplier(combo):0.00})";
-            if (!string.IsNullOrEmpty(topShapeTag)) msg += $" · {topShapeTag}!";
-
-            var gates = _ctrl.Statuses.GetGateSnapshot();
-            bool gateReady = false;
-            if (gates.ElementNeed > 0)
+            // 四档顶级视觉阶梯色（清晰区分普通连消 vs 中高连爆发 vs 核爆神威！）
+            Color fillCol, rimCol, mainTxtCol, accentCol;
+            if (totalMult >= 18.0)
             {
-                gateReady = matchedEls.Count >= gates.ElementNeed;
-                msg += gateReady ? $" · 五行 {matchedEls.Count}/{gates.ElementNeed} ✓" : $" · 五行 {matchedEls.Count}/{gates.ElementNeed}";
+                fillCol = UiTheme.Hex(0x2A0F3B, 0.96f);
+                rimCol = UiTheme.Hex(0xF0A6FF, 0.98f);
+                mainTxtCol = UiTheme.Hex(0xFFF0A6);
+                accentCol = UiTheme.Hex(0xF6B8FF, 0.65f);
             }
-            else if (gates.ComboNeed > 0)
+            else if (totalMult >= 8.0)
             {
-                gateReady = combo >= gates.ComboNeed;
-                msg += gateReady ? $" · 连锁 {combo}/{gates.ComboNeed} ✓" : $" · 连锁 {combo}/{gates.ComboNeed}";
+                fillCol = UiTheme.Hex(0x46150E, 0.96f);
+                rimCol = UiTheme.Hex(0xFFB44C, 0.98f);
+                mainTxtCol = UiTheme.Hex(0xFFE878);
+                accentCol = UiTheme.Hex(0xFFC86A, 0.60f);
+            }
+            else if (totalMult >= 3.0)
+            {
+                fillCol = UiTheme.Hex(0x2F210A, 0.95f);
+                rimCol = UiTheme.Hex(0xFFD85E, 0.96f);
+                mainTxtCol = UiTheme.Hex(0xFFF29C);
+                accentCol = UiTheme.Hex(0xFFE88A, 0.48f);
+            }
+            else
+            {
+                fillCol = UiTheme.Hex(0x0E222A, 0.94f);
+                rimCol = UiTheme.Hex(0x7EE8C8, 0.94f);
+                mainTxtCol = UiTheme.Hex(0xE8FFF4);
+                accentCol = UiTheme.Hex(0x98F2DC, 0.40f);
             }
 
-            Color rim = topPriority >= 4 || gateReady || combo >= 7
-                ? UiTheme.Hex(0xFFE066)
-                : UiTheme.Hex(0x7CF4FF);
-            Color fill = topPriority >= 4 || combo >= 7
-                ? UiTheme.Hex(0x3B1D0A, 0.96f)
-                : UiTheme.Hex(0x10222A, 0.95f);
-            _livePreviewBg.sprite = UiSprites.Pill(fill, rim, 2.2f);
-            _livePreviewText.text = msg;
+            _livePreviewBg.sprite = UiSprites.RoundedPanel(fillCol, rimCol, 18, 2.6f, accentCol, 1.5f);
+            _livePreviewText.color = mainTxtCol;
+            if (_livePreviewGlowImg != null) _livePreviewGlowImg.color = accentCol;
 
-            float wPx = Mathf.Clamp(_livePreviewText.preferredWidth + _L.Px(34f), _L.Px(190f), _L.Px(680f));
-            _livePreviewRt.sizeDelta = new Vector2(wPx, _L.Px(38f));
+            float topW = _livePreviewText.preferredWidth;
+            float subW = _livePreviewSubText != null ? _livePreviewSubText.preferredWidth : 0f;
+            float maxPanelW = _L.Px(684f);
+            float maxInnerW = maxPanelW - _L.Px(44f);
+            float panelW = Mathf.Clamp(Mathf.Max(topW, subW) + _L.Px(48f), _L.Px(360f), maxPanelW);
+            _livePreviewRt.sizeDelta = new Vector2(panelW, _L.Px(82f));
+
+            // 极端长拆解文案防溢保底缩放（仅当超宽时平滑收敛，常规 1.0x 原字号）
+            float topScale = topW > maxInnerW && topW > 1f ? Mathf.Clamp(maxInnerW / topW, 0.80f, 1f) : 1f;
+            _livePreviewText.rectTransform.localScale = Vector3.one * topScale;
+            if (_livePreviewSubText != null)
+            {
+                float subScale = subW > maxInnerW && subW > 1f ? Mathf.Clamp(maxInnerW / subW, 0.78f, 1f) : 1f;
+                _livePreviewSubText.rectTransform.localScale = Vector3.one * subScale;
+            }
+
             _livePreviewRt.gameObject.SetActive(true);
+            if (punch)
+            {
+                _masterMultPunchT = 0.22f;
+                _livePreviewRt.localScale = Vector3.one * (totalMult >= 8.0 ? 1.22f : 1.14f);
+            }
+            else if (_masterMultPunchT <= 0f)
+            {
+                _livePreviewRt.localScale = Vector3.one;
+            }
+        }
+
+        public void HideMasterMultiplier()
+        {
+            _masterMultPunchT = 0f;
+            if (_livePreviewRt != null)
+            {
+                _livePreviewRt.localScale = Vector3.one;
+                _livePreviewRt.gameObject.SetActive(false);
+            }
         }
 
         // ════════════ 数据刷新 ════════════
@@ -1474,6 +1557,7 @@ namespace PetTower.UI.Battle
             {
                 case "teamDamageBuff": glyph = "伤"; label = $"伤害×{s.Value:0.##}"; col = UiTheme.Hex(0xFFD76A); return true;
                 case "crossGuard": glyph = "盾"; label = "十字铁壁"; col = UiTheme.Hex(0x6EE7B7); return true;
+                case "leaderGuard": glyph = "阵"; label = $"减伤{Mathf.RoundToInt((float)(s.Value * 100.0))}%"; col = UiTheme.Hex(0x7EE8FF); return true;
                 case "guaranteedCrit": glyph = "暴"; label = "必暴击"; col = UiTheme.Hex(0xFFE14D); return true;
                 case "elementDamageBuff": glyph = "强"; label = $"{BalanceDatabase.ElementName(s.Element)}×{s.Value:0.##}"; col = UiTheme.Hex(0x8FD4FF); return true;
                 case "extraDragTime": glyph = "时"; label = $"时限+{s.Value:0.#}秒"; col = UiTheme.Hex(0x6FD86A); return true;

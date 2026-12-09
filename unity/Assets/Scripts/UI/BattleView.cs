@@ -139,7 +139,10 @@ namespace PetTower.UI
                 _ctrl.ApplyCarriedSkillCharges(tower.RunCharges);
             }
 
-            _board = new BoardModel();
+            _board = new BoardModel(
+                cols: _ctrl.BoardCols,
+                rows: _ctrl.BoardRows,
+                enhancedSpawnRate: _ctrl.EnhancedOrbSpawnRate);
             if (_ctrl.SealColumnCount > 0) _board.SealColumns(_ctrl.SealColumnCount);
             if (_ctrl.SealOrbCount > 0) _board.SealRandom(_ctrl.SealOrbCount);
 
@@ -352,11 +355,11 @@ namespace PetTower.UI
             _petBar.RaiseSlotsLayer(_shakeRoot);
             _hud.RaiseHpReadouts(_shakeRoot);
 
-            // 5. 6×5 棋盘（厚奶油雕花外框 + 暖米色棋盘格，贴底 40px）
+            // 5. 6×5 / 7×6 自适应棋盘（厚奶油雕花外框 + 深青玉棋盘格 + Combo Fever 流金光晕）
             _boardView = new BattleBoardView(
                 _board, _L, this,
                 canDrag: () => !_busy && !_resultOpen && _ctrl.State == BattleState.PlayerTurn && !_ctrl.IsFinished,
-                isOrbActive: orb => orb == "heart" || _ctrl.TeamElementSet.Contains(orb),
+                isOrbActive: IsOrbActiveForTeam,
                 dragTimeLimit: () => (float)_ctrl.DragTimeLimit,
                 onDragStart: () =>
                 {
@@ -372,7 +375,21 @@ namespace PetTower.UI
                 },
                 onDragEnd: HandleBoardDragEnd);
             _boardView.AnimSpeedGetter = () => AnimSpeed;
-            _boardView.OnLivePreviewChanged = previewGroups => _hud?.UpdateLiveDragPreview(previewGroups);
+            _boardView.OnLivePreviewChanged = previewGroups =>
+            {
+                _hud?.UpdateLiveDragPreview(previewGroups);
+                if (previewGroups == null || previewGroups.Count == 0)
+                {
+                    _boardView?.SetFeverLevel(0);
+                }
+                else
+                {
+                    var prev = _ctrl.EstimateLiveMultiplierPreview(previewGroups);
+                    int flv = prev.TotalMultiplier >= 8.0 || prev.Combo >= 7 ? 2
+                        : (prev.TotalMultiplier >= 3.0 || prev.Combo >= 4 ? 1 : 0);
+                    _boardView?.SetFeverLevel(flv);
+                }
+            };
             _boardView.OnDiagonalCut = (fromW, toW, orb) =>
             {
                 Vector2 mid = (fromW + toW) * 0.5f;
@@ -417,6 +434,18 @@ namespace PetTower.UI
             _blessLayer.gameObject.SetActive(false);
         }
 
+        private bool IsOrbActiveForTeam(string orb)
+        {
+            if (orb == "heart" || orb == "poison") return true;
+            if (_ctrl == null) return true;
+            if (_ctrl.TeamElementSet.Contains(orb)) return true;
+            for (int i = 0; i < _ctrl.Team.Count; i++)
+            {
+                if (_ctrl.Team[i].SubElement == orb) return true;
+            }
+            return false;
+        }
+
         // ════════════ 核心回合演出（1:1 对齐 BattleScene.ts _onDragEnd → _playPetPhase → _enemyPhase） ════════════
 
         private void HandleBoardDragEnd(bool didMove)
@@ -437,11 +466,9 @@ namespace PetTower.UI
             _ctrl.BeginResolve();
             _hud.RefreshStageHeader();
 
-            // ── Phase 1: 逐波、逐组消除（Combo 递进节拍 + 五大战术形状印章 + 宠栏倍率实时滚涨 + L字隔空破封） ──
+            // ── Phase 1: 逐波、逐组消除（Combo 递进节拍 + 五大战术形状印章 + 巨型总倍率核爆计 + 宠栏实伤滚涨 + L字破封 + 十字破暗） ──
             var allGroups = new List<MatchGroup>();
-            var elementMatchCounts = new Dictionary<string, int>(StringComparer.Ordinal);
-            var elementShapeFactors = new Dictionary<string, double>(StringComparer.Ordinal);
-            var elementTopShapeLabel = new Dictionary<string, string>(StringComparer.Ordinal);
+            var groupsSoFar = new List<MatchGroup>();
             int runningCombo = 0;
             int waveIdx = 0;
 
@@ -456,6 +483,7 @@ namespace PetTower.UI
                 for (int g = 0; g < found.Count; g++)
                 {
                     var group = found[g];
+                    groupsSoFar.Add(group);
                     runningCombo++;
                     if (runningCombo > _maxCombo) _maxCombo = runningCombo;
 
@@ -464,7 +492,7 @@ namespace PetTower.UI
                     AudioManager.PlayComboHit(runningCombo);
                     bool isMs = BattleLayoutMetrics.IsComboMilestone(runningCombo);
                     int tier = BattleLayoutMetrics.GetComboTier(runningCombo);
-                    bool isActiveOrb = group.Orb == "heart" || _ctrl.TeamElementSet.Contains(group.Orb);
+                    bool isActiveOrb = IsOrbActiveForTeam(group.Orb);
                     int cellCnt = group.Cells.Count;
                     if (!isMs && isActiveOrb)
                     {
@@ -487,7 +515,7 @@ namespace PetTower.UI
                     }
                     else if (isMs && tier >= 2)
                     {
-                        _fx.Flash(UiTheme.ElementColor(group.Orb), 0.16f + tier * 0.02f, Mathf.Min(0.32f, 0.14f + tier * 0.03f));
+                        _fx.Flash(BattleLayoutMetrics.FxElementColor(group.Orb), 0.16f + tier * 0.02f, Mathf.Min(0.32f, 0.14f + tier * 0.03f));
                     }
 
                     // 消珠粒子爆发（数量/速度/体积随 Combo 放大）+ 灵力导流飞向左侧对应活态灵宠！
@@ -507,7 +535,7 @@ namespace PetTower.UI
                             life: 0.36f, gravity: 240f, additive: true);
                     }
                     Vector2 avgCenter = group.Cells.Count > 0 ? groupCenter / group.Cells.Count : new Vector2(BattleLayoutMetrics.LogicW * 0.5f, _L.BoardY + _L.BoardH * 0.5f);
-                    if (group.Cells.Count > 0 && _arenaStage != null)
+                    if (group.Cells.Count > 0 && group.Orb != "poison" && _arenaStage != null)
                     {
                         _arenaStage.OnBoardGroupCleared(
                             avgCenter,
@@ -515,8 +543,8 @@ namespace PetTower.UI
                             group.Orb == "heart" ? (Vector2?)_hud.GetHeroHpFillEdge750() : null);
                     }
 
-                    // ── 五大战术形状即时印章 + L 字隔空解封反馈 ──
-                    if (group.Shape != MatchShapeKind.Normal)
+                    // ── 五大战术形状即时印章 + L 字隔空解封 + 十字破暗全盘驱散 ──
+                    if (group.Shape != MatchShapeKind.Normal && group.Orb != "poison")
                     {
                         string shapeLbl = Formulas.MatchShapeShortLabel(group.Shape, group.Orb);
                         Color shapeCol = group.Shape == MatchShapeKind.VdpBox3x3 ? UiTheme.Hex(0xFF9EFF)
@@ -545,33 +573,37 @@ namespace PetTower.UI
                                 _fx.SpawnStatusAnnounceFloat($"L字破封！隔空解除 {unsealed.Count} 颗封印珠", _L.StatusAnnounceX, _L.StatusAnnounceY, UiTheme.Hex(0x7CF4FF));
                             }
                         }
-                    }
 
-                    // ── PAD 级宠栏倍率实时滚涨（每消一组，匹配宠物槽瞬间翻滚跳涨！） ──
-                    if (group.Orb != "heart" && _ctrl.TeamElementSet.Contains(group.Orb))
-                    {
-                        int cnt = elementMatchCounts.TryGetValue(group.Orb, out var oldCnt) ? oldCnt + 1 : 1;
-                        elementMatchCounts[group.Orb] = cnt;
-                        double groupFactor = Formulas.MatchCountMultiplier(group.Cells.Count)
-                            * Formulas.MatchShapeDamageMultiplier(group.Shape)
-                            * (1.0 + group.FullRowCount * Formulas.RowFullElementBonusPerRow);
-                        double accFactor = elementShapeFactors.TryGetValue(group.Orb, out var prevF)
-                            ? prevF + groupFactor * 0.45
-                            : groupFactor;
-                        elementShapeFactors[group.Orb] = accFactor;
-                        if (group.Shape != MatchShapeKind.Normal)
+                        if (group.Shape == MatchShapeKind.Cross5 && _board.HasShrouded())
                         {
-                            elementTopShapeLabel[group.Orb] = Formulas.MatchShapeShortLabel(group.Shape, group.Orb);
+                            var unshrouded = _board.UnshroudAll();
+                            if (unshrouded.Count > 0)
+                            {
+                                _boardView.RefreshOrbStates();
+                                for (int u = 0; u < unshrouded.Count; u++)
+                                {
+                                    Vector2 up = _boardView.WorldPos750Of(unshrouded[u]);
+                                    _fx.Burst(up.x, up.y, UiTheme.Hex(0xF0A6FF), 10, 260f, 13f, 0.38f, gravity: 40f, additive: true);
+                                }
+                                _fx.SpawnStatusAnnounceFloat($"十字破暗！驱散全盘 {unshrouded.Count} 处暗黑盖布", _L.StatusAnnounceX, _L.StatusAnnounceY, UiTheme.Hex(0xFFE566));
+                            }
                         }
                     }
+
+                    // ── 巨型中央总倍率核爆计 + Combo Fever 棋盘流金光晕 + PAD 宠栏实伤跳数实时滚涨 ──
+                    var stepPreview = _ctrl.EstimateLiveMultiplierPreview(groupsSoFar);
+                    _hud.ShowMasterMultiplier(runningCombo, stepPreview.TotalMultiplier, stepPreview.Breakdown, isLiveDrag: false, punch: true);
+                    int feverLv = stepPreview.TotalMultiplier >= 8.0 || runningCombo >= 7 ? 2
+                        : (stepPreview.TotalMultiplier >= 3.0 || runningCombo >= 4 ? 1 : 0);
+                    _boardView.SetFeverLevel(feverLv);
+
                     for (int pi = 0; pi < _ctrl.Team.Count; pi++)
                     {
-                        string pEl = _ctrl.Team[pi].Def.Element;
-                        if (!elementMatchCounts.TryGetValue(pEl, out int elCnt) || elCnt <= 0) continue;
-                        double accF = elementShapeFactors.TryGetValue(pEl, out var fVal) ? fVal : 1.0;
-                        double rollMult = _ctrl.EstimatePetRollingMultiplier(pi, runningCombo, elCnt, accF);
-                        elementTopShapeLabel.TryGetValue(pEl, out string sTag);
-                        _petBar.SetPetRollingMultiplier(pi, rollMult, sTag);
+                        var (estAtk, petMult) = _ctrl.EstimatePetRollingAttack(pi, groupsSoFar, runningCombo);
+                        if (estAtk > 0)
+                        {
+                            _petBar.SetPetRollingAttack(pi, estAtk, petMult);
+                        }
                     }
 
                     // 播该组弹大→缩隐动画（与节拍并行）
@@ -593,6 +625,8 @@ namespace PetTower.UI
             if (allGroups.Count == 0)
             {
                 _comboDisplay.Hide(false);
+                _hud.HideMasterMultiplier();
+                _boardView.SetFeverLevel(0);
                 _dragHint?.NotifyFruitless();
                 if (_ctrl.NoviceMercy)
                 {
@@ -618,10 +652,11 @@ namespace PetTower.UI
                 });
             }
 
-            // ── Phase 2: 伤害结算 + 回血 + 宠物错峰冲刺与属性刃飞击 ──
+            // ── Phase 2: 伤害结算 + 回血/毒反噬 + 宠物错峰冲刺与 UR 副属性双打点 + 多色真伤追打 ──
             var res = _ctrl.ResolveTurn(allGroups);
             _petBar.RefreshSkills();
             _hud.SetGateShortfall(res.GateUnmet);
+            _hud.ShowMasterMultiplier(res.Combo, res.DisplayTotalMultiplier, res.DisplayMultiplierBreakdown, isLiveDrag: false, punch: false);
             _comboDisplay.Hide(false);
 
             // 1-1~1-3 连击/克制即时小灵教学（1:1 battleCoach.ts）
@@ -664,6 +699,10 @@ namespace PetTower.UI
                 _hud.RefreshStatusIcons();
                 _fx.SpawnStatusAnnounceFloat("十字铁壁！本回合减伤 35%", _L.StatusAnnounceX, _L.StatusAnnounceY, UiTheme.Hex(0x6EE7B7));
             }
+            else if (res.LeaderVerdict != null && res.LeaderVerdict.ExtraDamageReduction > 0.0)
+            {
+                _hud.RefreshStatusIcons();
+            }
 
             if (res.Heal > 0)
             {
@@ -673,6 +712,29 @@ namespace PetTower.UI
                     AudioManager.PlayHeal();
                     _hud.PlayHeroHealFx(actualHeal, _fx);
                     yield return new WaitForSeconds(BattleLayoutMetrics.AnimAttackGap / AnimSpeed);
+                }
+            }
+
+            // 毒珠反噬自伤（穿透护盾直扣血量，可被心十字/队长减伤缓和）
+            if (res.PoisonSelfDamage > 0)
+            {
+                var pHit = _ctrl.ApplyPoisonSelfDamage(res.PoisonSelfDamage);
+                if (pHit.damage > 0)
+                {
+                    AudioManager.PlaySfx("dot_tick", 0.72f);
+                    _hud.RefreshHeroHp();
+                    _hud.FlashHeroHpBar(damage: true);
+                    _fx.Flash(UiTheme.Hex(0x9E42F5), 0.20f, 0.30f);
+                    _fx.SpawnHeroHitFloat($"毒珠 -{pHit.damage}", BattleLayoutMetrics.LogicW * 0.5f, _L.HeroBarY - 30f, shield: false, heavy: false);
+                    yield return new WaitForSeconds(0.28f / AnimSpeed);
+                    if (pHit.heroDead)
+                    {
+                        _hud.HideMasterMultiplier();
+                        _boardView.SetFeverLevel(0);
+                        _petBar.ClearAllRollingMultipliers();
+                        yield return PresentDefeatAfterHitRoutine();
+                        yield break;
+                    }
                 }
             }
 
@@ -715,7 +777,10 @@ namespace PetTower.UI
                 if (willLikelyKill) break;
                 if (i < res.Attacks.Count - 1)
                 {
-                    yield return new WaitForSeconds(BattleLayoutMetrics.AnimPetAttackStagger / AnimSpeed);
+                    float stagger = atk.IsSubElement
+                        ? BattleLayoutMetrics.AnimPetAttackStagger * 0.65f
+                        : BattleLayoutMetrics.AnimPetAttackStagger;
+                    yield return new WaitForSeconds(stagger / AnimSpeed);
                 }
             }
 
@@ -726,7 +791,27 @@ namespace PetTower.UI
                 waitGuard += Time.deltaTime;
                 yield return null;
             }
+
+            // ── 五行追打流固定真伤追击（在常规出招后降下鎏金追雷，直接终结 1 血不灭根性残血！） ──
+            if (!enemyDied && res.AutoFollowUpTrueDamage > 0 && _ctrl.Enemy.Hp > 0)
+            {
+                yield return new WaitForSeconds(0.18f / AnimSpeed);
+                int fuaDmg = res.AutoFollowUpTrueDamage;
+                appliedDamage += fuaDmg;
+                enemyDied = _ctrl.ApplyAutoFollowUpTrueDamage(fuaDmg);
+                AudioManager.PlayAttackCrit();
+                PlatformService.VibrateShort("medium");
+                Vector2 hitPt = _arenaStage != null ? _arenaStage.GetEnemyImpactPos750() : new Vector2(_L.EnemyCenterX, _L.EnemyCenterY);
+                _hud.PlayEnemyHit(_fx, "metal", fuaDmg, forceStrong: true);
+                _hud.RefreshEnemyHp();
+                _fx.Burst(hitPt.x, hitPt.y, UiTheme.Hex(0xFFE066), 16, 340f, 15f, 0.42f, gravity: 60f, additive: true);
+                _fx.SpawnFloat($"追打真伤 -{fuaDmg}!", BattleLayoutMetrics.LogicW * 0.5f, _L.EnemyCenterY - 24f, UiTheme.Hex(0xFFE866), 1.32f);
+                yield return new WaitForSeconds(0.24f / AnimSpeed);
+            }
+
             _petBar.ClearAllRollingMultipliers();
+            _hud.HideMasterMultiplier();
+            _boardView.SetFeverLevel(0);
 
             var petSummaries = BuildTurnPetSummaries(appliedAttacks);
 
@@ -909,6 +994,14 @@ namespace PetTower.UI
                 case "sealOrbs":
                 {
                     var sealedCells = _board.SealRandom(act.BoardSealCount);
+                    if (_ctrl.IsTowerSeason || _ctrl.Stage.EffectiveChapter >= 3)
+                    {
+                        _board.ShroudRandom(2);
+                    }
+                    if (_ctrl.IsTowerSeason || _ctrl.Stage.EffectiveChapter >= 5)
+                    {
+                        _board.AddRouletteRandom(1);
+                    }
                     _boardView.RefreshOrbStates();
                     yield return PlayEnemyDebuffRoutine(act.SkillName, $"封印 {sealedCells.Count} 颗珠子！", sealedCells);
                     break;
@@ -969,6 +1062,11 @@ namespace PetTower.UI
                 case "damageVoid":
                 case "undying":
                 {
+                    if (act.Action == "poison" && (_ctrl.IsTowerSeason || _ctrl.Stage.EffectiveChapter >= 2))
+                    {
+                        _board.SpawnPoison(2);
+                        _boardView.RefreshOrbStates();
+                    }
                     yield return PlayEnemyDebuffRoutine(act.SkillName, EnemySkillBannerText(act), null);
                     if (act.Damage > 0 || act.Absorbed > 0)
                     {
@@ -2912,10 +3010,10 @@ namespace PetTower.UI
             _hud.PlayHeroHealFx(healAmt, _fx);
         }
 
-        /// <summary>Milestone 1 顶级转珠机制实机巡检态：实时消珠/形状预判胶囊 + 宠栏倍率滚涨 + 十字铁壁 + 2× 极速按钮。</summary>
+        /// <summary>Milestone 2A 顶级转珠机制实机巡检态：巨型总倍率核爆计 + PAD 宠栏实伤滚涨 + 强化/毒/暗黑/轮盘灵珠 + Combo Fever 光晕。</summary>
         public void PrepareAuditPadMasteryShowcase()
         {
-            if (_ctrl == null || _hud == null || _petBar == null) return;
+            if (_ctrl == null || _hud == null || _petBar == null || _board == null || _boardView == null) return;
             _fx?.ClearAllFloats();
             _fastMode = true;
             RefreshSpeedButton();
@@ -2931,25 +3029,104 @@ namespace PetTower.UI
             });
             _hud.RefreshStatusIcons();
 
-            var samplePreview = new List<MatchGroup>
-            {
-                new MatchGroup { Orb = "fire", Shape = MatchShapeKind.Cross5, Cells = new List<BoardCell> { new BoardCell(1, 2), new BoardCell(0, 2), new BoardCell(2, 2), new BoardCell(1, 1), new BoardCell(1, 3) } },
-                new MatchGroup { Orb = "water", Shape = MatchShapeKind.Tpa4, Cells = new List<BoardCell> { new BoardCell(3, 0), new BoardCell(3, 1), new BoardCell(3, 2), new BoardCell(3, 3) } },
-                new MatchGroup { Orb = "wood", Shape = MatchShapeKind.Normal, Cells = new List<BoardCell> { new BoardCell(4, 0), new BoardCell(4, 1), new BoardCell(4, 2) } },
-                new MatchGroup { Orb = "metal", Shape = MatchShapeKind.Normal, Cells = new List<BoardCell> { new BoardCell(0, 4), new BoardCell(1, 4), new BoardCell(2, 4) } },
-                new MatchGroup { Orb = "earth", Shape = MatchShapeKind.Normal, Cells = new List<BoardCell> { new BoardCell(2, 0), new BoardCell(2, 1), new BoardCell(2, 2) } },
-                new MatchGroup { Orb = "heart", Shape = MatchShapeKind.Cross5, Cells = new List<BoardCell> { new BoardCell(3, 4), new BoardCell(2, 4), new BoardCell(4, 4), new BoardCell(3, 3), new BoardCell(3, 5) } },
-            };
-            _hud.SetDragBar(true, 0.72f);
-            _hud.UpdateLiveDragPreview(samplePreview);
+            // 在 6×5 棋盘呈现强化+、毒珠、暗黑盖布与轮盘旋转环全部特殊珠实机质感
+            _board.SetEnhanced(0, 1, true);
+            _board.SetEnhanced(1, 2, true);
+            _board.SetEnhanced(2, 4, true);
+            _board.SetEnhanced(3, 1, true);
+            _board.Set(0, 5, "poison");
+            _board.Set(4, 0, "poison");
+            _board.SetShrouded(1, 4, true);
+            _board.SetShrouded(3, 5, true);
+            _board.SetRoulette(2, 2, true);
+            _boardView.RefreshOrbStates();
+            _boardView.SetFeverLevel(2);
 
+            _hud.SetDragBar(true, 0.72f);
+            _hud.ShowMasterMultiplier(
+                combo: 6,
+                totalMult: 16.8,
+                breakdown: "连击×2.5 · 双队长×3.8 · 十字×1.65 · +珠×1.4",
+                isLiveDrag: false,
+                punch: false);
+
+            int[] sampleAtks = { 14820, 28600, 42900, 68400, 118500 };
+            double[] sampleMults = { 4.2, 6.8, 9.6, 16.8, 22.4 };
             for (int i = 0; i < _ctrl.Team.Count; i++)
             {
-                double m = i == 0 ? 4.85 : (i == 1 ? 3.12 : (i == 2 ? 2.45 : (i == 3 ? 6.20 : 1.92)));
-                string tag = i == 3 ? "十字" : (i == 0 ? "破甲" : null);
-                _petBar.SetPetRollingMultiplier(i, m, tag);
+                int idx = Mathf.Min(i, sampleAtks.Length - 1);
+                _petBar.SetPetRollingAttack(i, sampleAtks[idx], sampleMults[idx]);
             }
             _fx?.SpawnFloat("十字爆发 ×1.65!", BattleLayoutMetrics.LogicW * 0.5f, _L.EnemyCenterY - 12f, UiTheme.Hex(0xFFE566), 1.28f);
+        }
+
+        /// <summary>Milestone 2A 乾坤大盘 7×6=42格实机巡检态：验证 7×6 网格居中严丝合缝 + 6大机制特殊珠 + 紫金总倍率核爆计。</summary>
+        public void PrepareAudit7x6BoardShowcase()
+        {
+            if (_ctrl == null || _hud == null || _petBar == null || _shakeRoot == null) return;
+            _fx?.ClearAllFloats();
+
+            // 原地替换为 7×6 乾坤大盘并挂载到原棋盘层级，验证在 9:16 与 19.5:9 下与上方宠物栏零碰撞！
+            int boardSibling = _boardView?.BoardAreaRt != null ? _boardView.BoardAreaRt.GetSiblingIndex() : -1;
+            if (_boardView?.BoardAreaRt != null)
+            {
+                UnityEngine.Object.Destroy(_boardView.BoardAreaRt.gameObject);
+            }
+            _board = new BoardModel(rng: () => 0.37, cols: 7, rows: 6, enhancedSpawnRate: 0.28);
+            string[] pat = { "fire", "water", "wood", "metal", "earth", "heart" };
+            for (int r = 0; r < _board.Rows; r++)
+            {
+                for (int c = 0; c < _board.Cols; c++)
+                {
+                    _board.Set(r, c, pat[(r * 2 + c) % pat.Length]);
+                    _board.SetEnhanced(r, c, (r + c) % 4 == 0);
+                }
+            }
+            _board.Set(0, 6, "poison");
+            _board.Set(5, 0, "poison");
+            _board.SetShrouded(1, 5, true);
+            _board.SetShrouded(4, 6, true);
+            _board.SetRoulette(2, 3, true);
+            _board.SetRoulette(3, 4, true);
+
+            _boardView = new BattleBoardView(
+                _board, _L, this,
+                canDrag: () => false,
+                isOrbActive: _ => true,
+                dragTimeLimit: () => 12f,
+                onDragStart: null,
+                onDragEnd: null);
+            _boardView.Build(_shakeRoot);
+            if (boardSibling >= 0 && _boardView.BoardAreaRt != null)
+            {
+                _boardView.BoardAreaRt.SetSiblingIndex(boardSibling);
+            }
+            _boardView.SetFeverLevel(2);
+
+            _hud.SetDragBar(true, 0.84f);
+            _hud.ShowMasterMultiplier(
+                combo: 8,
+                totalMult: 28.4,
+                breakdown: "连击×4.1 · 双队长×4.2 · 十字×1.65",
+                isLiveDrag: false,
+                punch: false);
+
+            int[] sampleAtks = { 24600, 48200, 76800, 128000, 196000 };
+            double[] sampleMults = { 8.4, 12.6, 16.4, 24.8, 28.4 };
+            for (int i = 0; i < _ctrl.Team.Count; i++)
+            {
+                int idx = Mathf.Min(i, sampleAtks.Length - 1);
+                _petBar.SetPetRollingAttack(i, sampleAtks[idx], sampleMults[idx]);
+            }
+        }
+
+        public void ClearAuditPadShowcase()
+        {
+            _fx?.ClearAllFloats();
+            _hud?.SetDragBar(false, 1f);
+            _hud?.HideMasterMultiplier();
+            _petBar?.ClearAllRollingMultipliers();
+            _boardView?.SetFeverLevel(0);
         }
     }
 }

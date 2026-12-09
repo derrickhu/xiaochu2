@@ -349,6 +349,7 @@ namespace PetTower.UI.Battle
                 case "fire": return UiTheme.Hex(0xFF5A36);
                 case "earth": return UiTheme.Hex(0xE89B4C);
                 case "heart": return UiTheme.Hex(0xFF6EA8);
+                case "poison": return UiTheme.Hex(0xC864FF);
                 default: return Color.white;
             }
         }
@@ -364,6 +365,7 @@ namespace PetTower.UI.Battle
                 case "water": return (UiTheme.Hex(0x6BD5FF), UiTheme.Hex(0x103A68));
                 case "fire": return (UiTheme.Hex(0xFF7B54), UiTheme.Hex(0x5E1608));
                 case "earth": return (UiTheme.Hex(0xF0B26A), UiTheme.Hex(0x4D2A0C));
+                case "poison": return (UiTheme.Hex(0xD685FF), UiTheme.Hex(0x360C54));
                 default: return (UiTheme.Hex(0xFFFFFF), UiTheme.Hex(0x281B0E));
             }
         }

@@ -52,14 +52,31 @@ namespace PetTower.UI.Battle
         private RectTransform _boardRootRt;
         private RectTransform _gridRt;
         private RectTransform _orbsLayerRt;
+        private Image _feverGlowImg;
+        private int _feverLevel;
+        private float _feverPulseT;
+        private float _cellSize750 = BattleLayoutMetrics.BoardCellSize;
+        private float _gridW750 = BattleLayoutMetrics.BoardCols * BattleLayoutMetrics.BoardCellSize;
+        private float _gridH750 = BattleLayoutMetrics.BoardRows * BattleLayoutMetrics.BoardCellSize;
+        private float _gridOffsetX750;
+        private float _gridOffsetY750;
+
         private Image[,] _orbImgs;
         private RectTransform[,] _orbRts;
+        private Image[,] _enhancedImgs;
+        private RectTransform[,] _enhancedRts;
+        private Image[,] _shroudImgs;
+        private Image[,] _rouletteImgs;
+        private RectTransform[,] _rouletteRts;
         private Image[,] _sealImgs;
         private Image[,] _previewRingImgs;
         private RectTransform[,] _previewRingRts;
         private bool[,] _previewMatched;
         private bool[,] _previewSpecial;
         private Coroutine[,] _slideTweens;
+        private float _rouletteTickAccum;
+        private float _rouletteSpinDeg;
+        private const float RouletteTickIntervalSec = 1.20f;
 
         private sealed class TrailBead
         {
@@ -127,15 +144,20 @@ namespace PetTower.UI.Battle
         {
             int rows = _board.Rows;
             int cols = _board.Cols;
-            float cell = BattleLayoutMetrics.BoardCellSize;
-            float boardW = cols * cell;
-            float boardH = rows * cell;
+            float containerW = _L.BoardW;
+            float containerH = _L.BoardH;
+            _cellSize750 = Mathf.Min(containerW / Mathf.Max(1, cols), containerH / Mathf.Max(1, rows));
+            _gridW750 = cols * _cellSize750;
+            _gridH750 = rows * _cellSize750;
+            _gridOffsetX750 = (containerW - _gridW750) * 0.5f;
+            _gridOffsetY750 = (containerH - _gridH750) * 0.5f;
+            float cell = _cellSize750;
             float pad = BattleLayoutMetrics.BoardFramePad;
 
             _boardRootRt = UiKit.CreateRect("BoardRoot", parent);
-            _L.SetBox(_boardRootRt, _L.BoardX, _L.BoardY, boardW, boardH);
+            _L.SetBox(_boardRootRt, _L.BoardX, _L.BoardY, containerW, containerH);
 
-            // 1. 厚奶油雕花外框（向外扩 pad=24，贴齐棋盘内区）
+            // 1. 厚奶油雕花外框（向外扩 pad，6×5 与 7×6 严丝合缝共用同一 708×590 容器，绝不挤压上方宠物栏与血条！）
             var frameImg = UiKit.CreateSpriteImage("BoardFrame", _boardRootRt,
                 "subpackages/pkg-battle/images/ui/battle/battle_board_panel.png", preserveAspect: false, sliced: true);
             var frt = (RectTransform)frameImg.transform;
@@ -143,12 +165,28 @@ namespace PetTower.UI.Battle
             frt.anchorMax = new Vector2(0f, 1f);
             frt.pivot = new Vector2(0f, 1f);
             frt.anchoredPosition = new Vector2(-_L.Px(pad), _L.Px(pad));
-            frt.sizeDelta = new Vector2(_L.Px(boardW + pad * 2f), _L.Px(boardH + pad * 2f));
+            frt.sizeDelta = new Vector2(_L.Px(containerW + pad * 2f), _L.Px(containerH + pad * 2f));
 
-            // 2. 暖米色棋盘格内区（圆角裁切 + #F5ECD8 / #E8D5B0 交替 + 浅金格线）
+            // 1b. Combo Fever 棋盘外框流金神威光晕（4×超采样中空九宫格，仅高连/高倍时呼吸闪耀，平时关闭零开销）
+            var feverSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/board_fever_glow.png");
+            _feverGlowImg = UiKit.CreateImage("BoardFeverGlow", _boardRootRt, UiTheme.Hex(0xFFD65E, 0.85f));
+            _feverGlowImg.sprite = feverSp != null ? feverSp : UiSprites.RoundedPanel(Color.clear, UiTheme.Hex(0xFFD65E), 22, 6f);
+            _feverGlowImg.type = Image.Type.Sliced;
+            if (BattleMaterials.Additive != null) _feverGlowImg.material = BattleMaterials.Additive;
+            var fvrt = (RectTransform)_feverGlowImg.transform;
+            fvrt.anchorMin = new Vector2(0f, 1f);
+            fvrt.anchorMax = new Vector2(0f, 1f);
+            fvrt.pivot = new Vector2(0f, 1f);
+            fvrt.anchoredPosition = new Vector2(-_L.Px(pad + 6f), _L.Px(pad + 6f));
+            fvrt.sizeDelta = new Vector2(_L.Px(containerW + (pad + 6f) * 2f), _L.Px(containerH + (pad + 6f) * 2f));
+            _feverGlowImg.gameObject.SetActive(false);
+
+            // 2. 深墨青玉棋盘格内区（居中承载 6×5 或 7×6 网格 + 浅金格线）
             _gridRt = UiKit.CreateRect("BoardGrid", _boardRootRt);
             UiKit.Stretch(_gridRt);
             _gridRt.gameObject.AddComponent<RectMask2D>();
+            var recessBg = UiKit.CreateImage("BoardRecess", _gridRt, UiTheme.Hex(0x0F2028, 0.96f));
+            UiKit.Stretch((RectTransform)recessBg.transform);
 
             var tilesLayer = UiKit.CreateRect("TilesLayer", _gridRt);
             UiKit.Stretch(tilesLayer);
@@ -161,10 +199,9 @@ namespace PetTower.UI.Battle
                     var trt = (RectTransform)tile.transform;
                     trt.anchorMin = trt.anchorMax = new Vector2(0f, 1f);
                     trt.pivot = new Vector2(0f, 1f);
-                    trt.anchoredPosition = new Vector2(_L.Px(c * cell), -_L.Px(r * cell));
+                    trt.anchoredPosition = new Vector2(_L.Px(_gridOffsetX750 + c * cell), -_L.Px(_gridOffsetY750 + r * cell));
                     trt.sizeDelta = new Vector2(_L.Px(cell), _L.Px(cell));
 
-                    // 极淡内边框（0.35 alpha）
                     var bdr = UiKit.CreateImage("Line", trt, Color.white);
                     bdr.sprite = UiSprites.RoundedPanel(Color.clear, TileBorder, 2, 1.2f);
                     bdr.type = Image.Type.Sliced;
@@ -172,12 +209,17 @@ namespace PetTower.UI.Battle
                 }
             }
 
-            // 3. 珠子层
+            // 3. 珠子层（预分配全部 6 大机制覆盖层：强化+ / 轮盘旋转环 / 暗黑盖布 / 封印锁链 / 实时连消高光环）
             _orbsLayerRt = UiKit.CreateRect("OrbsLayer", _boardRootRt);
             UiKit.Stretch(_orbsLayerRt);
 
             _orbImgs = new Image[rows, cols];
             _orbRts = new RectTransform[rows, cols];
+            _enhancedImgs = new Image[rows, cols];
+            _enhancedRts = new RectTransform[rows, cols];
+            _shroudImgs = new Image[rows, cols];
+            _rouletteImgs = new Image[rows, cols];
+            _rouletteRts = new RectTransform[rows, cols];
             _sealImgs = new Image[rows, cols];
             _previewRingImgs = new Image[rows, cols];
             _previewRingRts = new RectTransform[rows, cols];
@@ -186,11 +228,18 @@ namespace PetTower.UI.Battle
             _slideTweens = new Coroutine[rows, cols];
 
             var sealSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/battle_orb_seal.png");
+            var enhancedSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/orb_enhanced_badge.png");
+            var shroudSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/orb_blind_shroud.png");
+            var rouletteSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/orb_roulette_ring.png");
             var ringSp = BattleMaterials.ThinRingSprite();
             var addMat = BattleMaterials.Additive;
             float orbSzPx = _L.Px(cell * 0.92f);
             float sealSzPx = _L.Px(cell * 0.96f);
             float ringSzPx = _L.Px(cell * 1.04f);
+            float enhSzPx = _L.Px(cell * 0.42f);
+            float enhOffPx = _L.Px(cell * 0.26f);
+            float shroudSzPx = _L.Px(cell * 0.98f);
+            float rouletteSzPx = _L.Px(cell * 1.05f);
 
             for (int r = 0; r < rows; r++)
             {
@@ -213,6 +262,29 @@ namespace PetTower.UI.Battle
                     pRing.gameObject.SetActive(false);
                     _previewRingImgs[r, c] = pRing;
                     _previewRingRts[r, c] = prt;
+
+                    var enh = UiKit.CreateImage($"Enhanced_{r}_{c}", ort, Color.white);
+                    enh.sprite = enhancedSp;
+                    enh.preserveAspect = true;
+                    var ert = UiKit.AnchorCenter((RectTransform)enh.transform, enhOffPx, -enhOffPx, enhSzPx, enhSzPx);
+                    enh.gameObject.SetActive(false);
+                    _enhancedImgs[r, c] = enh;
+                    _enhancedRts[r, c] = ert;
+
+                    var roul = UiKit.CreateImage($"Roulette_{r}_{c}", ort, Color.white);
+                    roul.sprite = rouletteSp != null ? rouletteSp : ringSp;
+                    roul.preserveAspect = true;
+                    var rrt = UiKit.AnchorCenter((RectTransform)roul.transform, 0f, 0f, rouletteSzPx, rouletteSzPx);
+                    roul.gameObject.SetActive(false);
+                    _rouletteImgs[r, c] = roul;
+                    _rouletteRts[r, c] = rrt;
+
+                    var shroud = UiKit.CreateImage($"Shroud_{r}_{c}", ort, Color.white);
+                    shroud.sprite = shroudSp;
+                    shroud.preserveAspect = true;
+                    UiKit.AnchorCenter((RectTransform)shroud.transform, 0f, 0f, shroudSzPx, shroudSzPx);
+                    shroud.gameObject.SetActive(false);
+                    _shroudImgs[r, c] = shroud;
 
                     var seal = UiKit.CreateImage($"Seal_{r}_{c}", ort, Color.white);
                     seal.sprite = sealSp;
@@ -270,16 +342,34 @@ namespace PetTower.UI.Battle
 
         public Vector2 WorldPos750Of(BoardCell cell)
         {
-            float csz = BattleLayoutMetrics.BoardCellSize;
+            float csz = _cellSize750;
             return new Vector2(
-                _L.BoardX + cell.C * csz + csz * 0.5f,
-                _L.BoardY + cell.R * csz + csz * 0.5f);
+                _L.BoardX + _gridOffsetX750 + cell.C * csz + csz * 0.5f,
+                _L.BoardY + _gridOffsetY750 + cell.R * csz + csz * 0.5f);
         }
 
         private Vector2 CellLocalPos(int r, int c)
         {
-            float csz = BattleLayoutMetrics.BoardCellSize;
-            return new Vector2(_L.Px(c * csz + csz * 0.5f), -_L.Px(r * csz + csz * 0.5f));
+            float csz = _cellSize750;
+            return new Vector2(
+                _L.Px(_gridOffsetX750 + c * csz + csz * 0.5f),
+                -_L.Px(_gridOffsetY750 + r * csz + csz * 0.5f));
+        }
+
+        /// <summary>Combo Fever 棋盘边框神威光晕控制（0 关闭 / 1 鎏金暖涌 / 2 烈焰紫金核爆）。</summary>
+        public void SetFeverLevel(int level)
+        {
+            _feverLevel = Mathf.Clamp(level, 0, 2);
+            if (_feverGlowImg == null) return;
+            _feverGlowImg.gameObject.SetActive(_feverLevel > 0);
+            if (_feverLevel == 1)
+            {
+                _feverGlowImg.color = UiTheme.Hex(0xFFD65E, 0.72f);
+            }
+            else if (_feverLevel >= 2)
+            {
+                _feverGlowImg.color = UiTheme.Hex(0xFF9844, 0.92f);
+            }
         }
 
         public void SyncAllSprites()
@@ -312,10 +402,16 @@ namespace PetTower.UI.Battle
             string orb = _board.Get(r, c);
             var img = _orbImgs[r, c];
             var seal = _sealImgs[r, c];
+            var enh = _enhancedImgs != null ? _enhancedImgs[r, c] : null;
+            var shroud = _shroudImgs != null ? _shroudImgs[r, c] : null;
+            var roul = _rouletteImgs != null ? _rouletteImgs[r, c] : null;
             if (string.IsNullOrEmpty(orb))
             {
                 img.enabled = false;
                 seal.gameObject.SetActive(false);
+                if (enh != null) enh.gameObject.SetActive(false);
+                if (shroud != null) shroud.gameObject.SetActive(false);
+                if (roul != null) roul.gameObject.SetActive(false);
                 return;
             }
             img.enabled = true;
@@ -323,6 +419,9 @@ namespace PetTower.UI.Battle
             img.sprite = sp;
 
             bool locked = _board.IsLocked(r, c);
+            bool enhanced = _board.IsEnhanced(r, c);
+            bool shrouded = _board.IsShrouded(r, c);
+            bool roulette = _board.IsRoulette(r, c);
             bool active = _isOrbActive == null || _isOrbActive(orb);
             bool isDraggedCell = _dragging && r == _dragR && c == _dragC;
 
@@ -343,11 +442,58 @@ namespace PetTower.UI.Battle
                 img.color = sp != null ? Color.white : UiTheme.ElementColor(orb);
             }
             seal.gameObject.SetActive(locked);
+            if (enh != null) enh.gameObject.SetActive(enhanced && !shrouded && !isDraggedCell);
+            if (shroud != null) shroud.gameObject.SetActive(shrouded && !isDraggedCell);
+            if (roul != null) roul.gameObject.SetActive(roulette);
         }
 
         public void Update(float dt)
         {
             UpdateTrailPool(dt);
+            _feverPulseT += dt;
+
+            if (_feverLevel > 0 && _feverGlowImg != null && _feverGlowImg.gameObject.activeSelf)
+            {
+                float pulse = 0.5f + 0.5f * Mathf.Sin(_feverPulseT * (_feverLevel >= 2 ? 7.5f : 4.2f));
+                Color c = _feverLevel >= 2
+                    ? Color.Lerp(UiTheme.Hex(0xFF9438), UiTheme.Hex(0xF0A6FF), pulse * 0.55f)
+                    : UiTheme.Hex(0xFFE066);
+                c.a = (_feverLevel >= 2 ? 0.65f : 0.44f) + pulse * 0.32f;
+                _feverGlowImg.color = c;
+            }
+
+            // 轮盘旋转环平滑自转 & 玩家可操作期间每 1.2s 自动切色（零 GC）
+            if (_board.HasRoulette())
+            {
+                _rouletteSpinDeg = (_rouletteSpinDeg + dt * 95f) % 360f;
+                int rows = _board.Rows;
+                int cols = _board.Cols;
+                for (int r = 0; r < rows; r++)
+                {
+                    for (int c = 0; c < cols; c++)
+                    {
+                        if (_rouletteRts[r, c] != null && _rouletteImgs[r, c].gameObject.activeSelf)
+                        {
+                            _rouletteRts[r, c].localRotation = Quaternion.Euler(0f, 0f, -_rouletteSpinDeg);
+                        }
+                    }
+                }
+                if (_dragging || (_canDrag != null && _canDrag()))
+                {
+                    _rouletteTickAccum += dt;
+                    if (_rouletteTickAccum >= RouletteTickIntervalSec)
+                    {
+                        _rouletteTickAccum -= RouletteTickIntervalSec;
+                        var changed = _board.TickRoulette(_dragging ? _dragR : -1, _dragging ? _dragC : -1);
+                        if (changed.Count > 0)
+                        {
+                            for (int i = 0; i < changed.Count; i++) ApplyCellVisual(changed[i].R, changed[i].C);
+                            if (_dragging) RefreshLiveMatchPreview();
+                        }
+                    }
+                }
+            }
+
             if (_dragging)
             {
                 _previewPulseT += dt;
@@ -389,9 +535,11 @@ namespace PetTower.UI.Battle
             if (!_canDrag() || _dragging) return;
             if (!ScreenToBoardLocal750(screenPos, out float x750, out float y750)) return;
 
-            float csz = BattleLayoutMetrics.BoardCellSize;
-            int col = Mathf.Clamp(Mathf.FloorToInt(x750 / csz), 0, _board.Cols - 1);
-            int row = Mathf.Clamp(Mathf.FloorToInt(y750 / csz), 0, _board.Rows - 1);
+            float csz = _cellSize750;
+            float gx = x750 - _gridOffsetX750;
+            float gy = y750 - _gridOffsetY750;
+            int col = Mathf.Clamp(Mathf.FloorToInt(gx / csz), 0, _board.Cols - 1);
+            int row = Mathf.Clamp(Mathf.FloorToInt(gy / csz), 0, _board.Rows - 1);
             if (_board.IsLocked(row, col))
             {
                 AudioManager.PlaySfx("error_denied", 0.7f);
@@ -400,6 +548,12 @@ namespace PetTower.UI.Battle
             }
             string orb = _board.Get(row, col);
             if (string.IsNullOrEmpty(orb)) return;
+
+            // 触摸暗黑盖布珠立刻揭露真身（PAD 经典摸黑解盲手感）
+            if (_board.IsShrouded(row, col))
+            {
+                _board.RevealShroud(row, col);
+            }
 
             _dragging = true;
             _hasSwapped = false;
@@ -439,10 +593,10 @@ namespace PetTower.UI.Battle
 
             if (Time.unscaledTime < _swapLockUntil) return;
 
-            // PAD 级 8 向（正交 + 精准斜拉走廊）换珠判定
+            // PAD 级 8 向（正交 + 精准斜拉走廊）换珠判定（自动适配 6×5 与 7×6 动态格宽）
             var swap = BoardDragMath.PickSwapTarget(
                 _dragR, _dragC, _board.Rows, _board.Cols,
-                BattleLayoutMetrics.BoardCellSize, x750, y750, _board.IsLocked);
+                _cellSize750, x750 - _gridOffsetX750, y750 - _gridOffsetY750, _board.IsLocked);
             if (!swap.Found) return;
 
             int oldR = _dragR;
@@ -461,7 +615,7 @@ namespace PetTower.UI.Battle
                 PlatformService.VibrateShort("light");
                 Vector2 fromW = WorldPos750Of(new BoardCell(oldR, oldC));
                 Vector2 toW = WorldPos750Of(new BoardCell(tr, tc));
-                SpawnTrailBead((oldC + 0.5f) * BattleLayoutMetrics.BoardCellSize, (oldR + 0.5f) * BattleLayoutMetrics.BoardCellSize, _board.Get(tr, tc), 1.12f);
+                SpawnTrailBead(_gridOffsetX750 + (oldC + 0.5f) * _cellSize750, _gridOffsetY750 + (oldR + 0.5f) * _cellSize750, _board.Get(tr, tc), 1.12f);
                 OnDiagonalCut?.Invoke(fromW, toW, _board.Get(tr, tc));
             }
 
@@ -632,9 +786,9 @@ namespace PetTower.UI.Battle
 
         private void UpdateFloatOrbPos(float x750, float y750)
         {
-            float half = BattleLayoutMetrics.BoardCellSize * 0.5f;
-            float cx = Mathf.Clamp(x750, half, _L.BoardW - half);
-            float cy = Mathf.Clamp(y750, half, _L.BoardH - half);
+            float half = _cellSize750 * 0.5f;
+            float cx = Mathf.Clamp(x750, _gridOffsetX750 + half, _gridOffsetX750 + _gridW750 - half);
+            float cy = Mathf.Clamp(y750, _gridOffsetY750 + half, _gridOffsetY750 + _gridH750 - half);
             _dragFloatRt.anchoredPosition = new Vector2(_L.Px(cx), -_L.Px(cy));
         }
 
@@ -718,6 +872,9 @@ namespace PetTower.UI.Battle
                 var cell = cells[i];
                 _orbImgs[cell.R, cell.C].enabled = false;
                 _orbRts[cell.R, cell.C].localScale = Vector3.one;
+                if (_enhancedImgs != null && _enhancedImgs[cell.R, cell.C] != null) _enhancedImgs[cell.R, cell.C].gameObject.SetActive(false);
+                if (_shroudImgs != null && _shroudImgs[cell.R, cell.C] != null) _shroudImgs[cell.R, cell.C].gameObject.SetActive(false);
+                if (_sealImgs != null && _sealImgs[cell.R, cell.C] != null) _sealImgs[cell.R, cell.C].gameObject.SetActive(false);
             }
         }
 

@@ -460,9 +460,9 @@ public static class NUnitMiniRunner
 }
 `, 'utf8');
 
-// Pure non-MonoBehaviour-UI sources for headless NUnit execution (includes real com.gp.publish-sdk Runtime!)
+// Pure non-MonoBehaviour-UI sources for headless NUnit execution (includes real com.gp.publish-sdk Runtime, excluding Unity uGUI Runtime/UI views!)
 const headlessRuntimeCs = [
-  ...publishSdkCoreCs,
+  ...publishSdkCoreCs.filter((f) => !f.replace(/\\/g, '/').includes('/Runtime/UI/')),
   ...listCs(path.join(root, 'unity/Assets/Scripts/Data')),
   ...listCs(path.join(root, 'unity/Assets/Scripts/Backend')),
   ...listCs(path.join(root, 'unity/Assets/Scripts/Gameplay')),

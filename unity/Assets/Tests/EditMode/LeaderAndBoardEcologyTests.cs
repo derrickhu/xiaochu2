@@ -1,0 +1,224 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using NUnit.Framework;
+using PetTower.Data;
+using PetTower.Gameplay;
+
+namespace PetTower.Tests
+{
+    /// <summary>
+    /// Milestone 2A 顶级转珠生态与双队长引擎确定性单测：
+    /// 覆盖 6 大流派双队长协同、7×6 乾坤大盘、UR 副属性双打点（35% 追加打击）、
+    /// 多色追打真伤破不灭根性、强化+珠（+20%/颗）、毒珠反噬自伤、暗黑盖布（触摸揭露 + 十字全盘驱散）、
+    /// 轮盘旋转珠（自动切色 + 跳过抓起与封印格）、总倍率通俗中文拆解与 PAD 宠栏实伤滚涨单调性。
+    /// </summary>
+    public sealed class LeaderAndBoardEcologyTests
+    {
+        private BalanceDatabase _db;
+
+        [OneTimeSetUp]
+        public void SetUp()
+        {
+            string[] candidates =
+            {
+                Path.Combine(AppContext.BaseDirectory, "Data", "balance.json"),
+                Path.GetFullPath("Assets/Resources/Data/balance.json"),
+                Path.GetFullPath("unity/Assets/Resources/Data/balance.json"),
+            };
+            foreach (var p in candidates)
+            {
+                if (File.Exists(p))
+                {
+                    _db = BalanceDatabase.LoadFromJson(File.ReadAllText(p));
+                    return;
+                }
+            }
+            throw new FileNotFoundException("balance.json not found");
+        }
+
+        [Test]
+        public void LeaderArchetypeEngine_ResolvesAllSixArchetypes_AndDualLeaderSynergy()
+        {
+            var pCombo = LeaderArchetypeEngine.ResolveProfile(_db.GetPet("pet_002"));      // UR 锋芒剑姬 -> 极连破霄
+            var pRainbow = LeaderArchetypeEngine.ResolveProfile(_db.GetPet("pet_022"));    // UR 归墟玄鲸 -> 五行追打
+            var pMono = LeaderArchetypeEngine.ResolveProfile(_db.GetPet("pet_008"));       // UR 焚天魔将 -> 纯色花火
+            var pShape = LeaderArchetypeEngine.ResolveProfile(_db.GetPet("pet_006"));      // UR 玄冰龙皇 -> 阵形宗师
+            var pHeart = LeaderArchetypeEngine.ResolveProfile(_db.GetPet("pet_009"));      // R  磐石守卫 -> 心盾铁壁
+            var p7x6 = LeaderArchetypeEngine.ResolveProfile(_db.GetPet("pet_013"));        // UR 雷纹玉蝉 -> 乾坤大盘 7×6
+
+            Assert.AreEqual(LeaderArchetypeKind.ComboFury, pCombo.Kind);
+            Assert.AreEqual(LeaderArchetypeKind.RainbowChase, pRainbow.Kind);
+            Assert.AreEqual(LeaderArchetypeKind.MonoFirework, pMono.Kind);
+            Assert.AreEqual(LeaderArchetypeKind.ShapeMaster, pShape.Kind);
+            Assert.AreEqual(LeaderArchetypeKind.HeartBastion, pHeart.Kind);
+            Assert.AreEqual(LeaderArchetypeKind.GrandBoard7x6, p7x6.Kind);
+            Assert.IsTrue(p7x6.Enables7x6Board);
+            Assert.IsFalse(pCombo.Enables7x6Board);
+
+            // 双队长乘算：主队长 RainbowChase (4色) × 副队长 ShapeMaster (十字)
+            var verdict = LeaderArchetypeEngine.EvaluateTurn(
+                pRainbow, pShape, null,
+                totalCombo: 8, firstElementCount: 4,
+                heartMatched: true, heartCross: false,
+                anySpecialShape: true, hasCrossOrVdp: true,
+                hasBigMatch5Plus: true, hasRowOrVdp: false);
+
+            Assert.IsTrue(verdict.MainTriggered);
+            Assert.IsTrue(verdict.CoTriggered);
+            Assert.Greater(verdict.CombinedLeaderMult, 7.0, "UR 双队长巅峰触发应乘算突破 7×");
+            Assert.Greater(verdict.AutoFollowUpTrueDamage, 0, "多色追打流应产出固定真伤追击");
+            Assert.Greater(verdict.ExtraDamageReduction, 0.0, "阵形宗师副队长应提供额外阵形减伤");
+        }
+
+        [Test]
+        public void BattleController_7x6GrandBoard_URSubElement_AndAutoFuaKillsUndying()
+        {
+            // 队首放 UR 归墟玄鲸(五行追打 + 水/副木)，队尾放 UR 雷纹玉蝉(7×6 乾坤大盘 + 金/副水)
+            var urTeam = new List<string> { "pet_022", "pet_002", "pet_006", "pet_008", "pet_013" };
+            var ctrl = new BattleController("stage_1_5", urTeam, () => 0.99, _ => (30, 4), _db);
+
+            Assert.IsTrue(ctrl.Use7x6Board, "含乾坤大盘队长时棋盘必须扩至 7×6");
+            Assert.AreEqual(7, ctrl.BoardCols);
+            Assert.AreEqual(6, ctrl.BoardRows);
+            Assert.AreEqual("wood", ctrl.Team[0].SubElement, "水系 UR 应拥有木系副属性");
+            Assert.AreEqual("water", ctrl.Team[4].SubElement, "金系 UR 应拥有水系副属性");
+            Assert.Greater(ctrl.EnhancedOrbSpawnRate, LeaderArchetypeEngine.BaseEnhancedOrbDropRate);
+
+            // 消除 4 色触发五行追打 + UR 副属性双打点
+            var groups = new List<MatchGroup>
+            {
+                new MatchGroup { Orb = "water", WaveIndex = 0, EnhancedCount = 2, Cells = new List<BoardCell> { new BoardCell(0, 0), new BoardCell(0, 1), new BoardCell(0, 2) } },
+                new MatchGroup { Orb = "wood", WaveIndex = 0, Cells = new List<BoardCell> { new BoardCell(1, 0), new BoardCell(1, 1), new BoardCell(1, 2) } },
+                new MatchGroup { Orb = "fire", WaveIndex = 0, Cells = new List<BoardCell> { new BoardCell(2, 0), new BoardCell(2, 1), new BoardCell(2, 2) } },
+                new MatchGroup { Orb = "metal", WaveIndex = 0, Cells = new List<BoardCell> { new BoardCell(3, 0), new BoardCell(3, 1), new BoardCell(3, 2) } },
+            };
+
+            ctrl.BeginResolve();
+            var tr = ctrl.ResolveTurn(groups);
+            Assert.Greater(tr.AutoFollowUpTrueDamage, 0, "4 色触发多色追打流应产出固定追打真伤");
+            Assert.IsTrue(tr.Attacks.Exists(a => a.IsSubElement), "UR 灵宠应在消除副属性珠时追加副属性打击事件");
+            Assert.Greater(tr.DisplayTotalMultiplier, 4.0, "总倍率展示应清晰体现连击 × 双队长乘算");
+            Assert.IsTrue(tr.DisplayMultiplierBreakdown.Contains("双队长"), "拆解文案应通俗清晰标明双队长");
+            Assert.IsFalse(tr.DisplayMultiplierBreakdown.Contains("狂澜"), "拆解文案严禁残留晦涩术语");
+
+            // 挂不灭根性：常规攻击打残至 1 血后，固定追打真伤必须直接斩杀！
+            ctrl.Statuses.Add(new StatusInstance { Id = "enemy_undying", Kind = "undying", Owner = "enemy", Value = 0.5, Stack = "ignoreIfPresent" });
+            bool killedByNormal = ctrl.ApplyPetAttack(ctrl.Enemy.Hp + 999999);
+            Assert.IsFalse(killedByNormal);
+            Assert.AreEqual(1, ctrl.Enemy.Hp);
+
+            bool killedByFua = ctrl.ApplyAutoFollowUpTrueDamage(tr.AutoFollowUpTrueDamage);
+            Assert.IsTrue(killedByFua, "五行追打流真伤追击必须直接终结 1 血不灭残血");
+            Assert.AreEqual(0, ctrl.Enemy.Hp);
+        }
+
+        [Test]
+        public void BoardModel_7x6_Enhanced_Poison_Shroud_AndRouletteEcologyWork()
+        {
+            var rng = new Random(12345);
+            var board = new BoardModel(() => rng.NextDouble(), cols: 7, rows: 6, enhancedSpawnRate: 0.35);
+            Assert.AreEqual(7, board.Cols);
+            Assert.AreEqual(6, board.Rows);
+            Assert.AreEqual(0, board.FindMatches(0).Count, "7×6 初始棋盘必须零初始三连");
+
+            // 验证自然掉落率 enhancedSpawnRate=0.35 在 7×6=42 格上实际产出强化+珠
+            int initialEnh = 0;
+            for (int r = 0; r < 6; r++)
+                for (int c = 0; c < 7; c++)
+                    if (board.IsEnhanced(r, c)) initialEnh++;
+            Assert.Greater(initialEnh, 0, "enhancedSpawnRate>0 应在初始 7×6 盘面上自然产出强化+珠");
+
+            // 1. 7 格满横排在 7×6 上判定为 RowFull，精确验证强化+珠计数
+            string[] cycle = { "water", "wood", "earth", "heart" };
+            for (int r = 0; r < 6; r++)
+                for (int c = 0; c < 7; c++)
+                {
+                    board.Set(r, c, cycle[(r * 2 + c) % cycle.Length]);
+                    board.SetEnhanced(r, c, false);
+                }
+            for (int c = 0; c < 7; c++) board.Set(5, c, "fire");
+            board.SetEnhanced(5, 0, true);
+            board.SetEnhanced(5, 1, true);
+            var mRow7 = board.FindMatches(0);
+            Assert.AreEqual(1, mRow7.Count);
+            Assert.AreEqual(MatchShapeKind.RowFull, mRow7[0].Shape);
+            Assert.AreEqual(2, mRow7[0].EnhancedCount, "应精确统计该组消除内含的强化+珠数");
+
+            // 2. 暗黑盖布：触摸交换立即揭露 + 十字破暗全盘驱散
+            board.SetShrouded(0, 0, true);
+            board.SetShrouded(0, 1, true);
+            board.SetShrouded(3, 6, true);
+            Assert.IsTrue(board.IsShrouded(0, 0));
+            board.Swap(0, 0, 0, 1);
+            Assert.IsFalse(board.IsShrouded(0, 0), "交换过的暗黑盖布格应立刻揭露");
+            Assert.IsFalse(board.IsShrouded(0, 1));
+            Assert.IsTrue(board.IsShrouded(3, 6));
+            var unshrouded = board.UnshroudAll();
+            Assert.AreEqual(1, unshrouded.Count);
+            Assert.IsFalse(board.HasShrouded());
+
+            // 3. 轮盘旋转珠：自动按序切色，但跳过正抓起格与封印格
+            board.Set(2, 2, "metal");
+            board.SetRoulette(2, 2, true);
+            board.Set(2, 3, "wood");
+            board.SetRoulette(2, 3, true);
+            board.Seal(2, 3);
+            var changed = board.TickRoulette(excludeR: -1, excludeC: -1);
+            Assert.AreEqual(1, changed.Count, "轮盘切色必须跳过被封印格");
+            Assert.AreEqual("wood", board.Get(2, 2), "metal 轮盘下一步应切为 wood");
+            Assert.AreEqual("wood", board.Get(2, 3), "封印格颜色保持冻结");
+
+            // 排除抓起格 (2,2)
+            var skipped = board.TickRoulette(excludeR: 2, excludeC: 2);
+            Assert.AreEqual(0, skipped.Count, "被玩家抓起的轮盘珠在抓取期间应暂停变色");
+
+            // 4. 毒珠生成与反噬结算
+            var ctrl = new BattleController("stage_1_5", _db.Root.Defaults.Team, () => 0.99, _ => (20, 3), _db);
+            int hpBefore = ctrl.HeroHp;
+            var poisonGroup = new MatchGroup
+            {
+                Orb = "poison",
+                WaveIndex = 0,
+                Cells = new List<BoardCell> { new BoardCell(0, 0), new BoardCell(0, 1), new BoardCell(0, 2), new BoardCell(0, 3) },
+            };
+            ctrl.BeginResolve();
+            var trPoison = ctrl.ResolveTurn(new[] { poisonGroup });
+            Assert.AreEqual(0, trPoison.Attacks.Count, "毒珠不得触发己方宠物攻击");
+            Assert.Greater(trPoison.PoisonSelfDamage, 0, "消除 4 颗毒珠应计算反噬自伤");
+            var pHit = ctrl.ApplyPoisonSelfDamage(trPoison.PoisonSelfDamage);
+            Assert.AreEqual(hpBefore - pHit.damage, ctrl.HeroHp);
+        }
+
+        [Test]
+        public void BattleController_EnhancedOrbsBoostDamage_AndPetRollingAtkMonotonic()
+        {
+            var ctrlPlain = new BattleController("stage_1_5", _db.Root.Defaults.Team, () => 0.99, _ => (20, 3), _db);
+            var ctrlEnh = new BattleController("stage_1_5", _db.Root.Defaults.Team, () => 0.99, _ => (20, 3), _db);
+
+            var plainFire = new MatchGroup { Orb = "fire", WaveIndex = 0, EnhancedCount = 0, Cells = new List<BoardCell> { new BoardCell(0, 0), new BoardCell(0, 1), new BoardCell(0, 2) } };
+            var enhFire = new MatchGroup { Orb = "fire", WaveIndex = 0, EnhancedCount = 3, Cells = new List<BoardCell> { new BoardCell(0, 0), new BoardCell(0, 1), new BoardCell(0, 2) } };
+
+            ctrlPlain.BeginResolve();
+            var rPlain = ctrlPlain.ResolveTurn(new[] { plainFire });
+            ctrlEnh.BeginResolve();
+            var rEnh = ctrlEnh.ResolveTurn(new[] { enhFire });
+
+            Assert.Greater(rEnh.Attacks[0].Damage, (int)(rPlain.Attacks[0].Damage * 1.50), "3 颗强化+珠应带来 +60% 真实爆发增伤");
+
+            // PAD 宠栏实伤滚涨必须随连击递增严格单调上升
+            var g1 = new List<MatchGroup> { plainFire };
+            var g2 = new List<MatchGroup> { plainFire, new MatchGroup { Orb = "water", WaveIndex = 0, Cells = new List<BoardCell> { new BoardCell(1, 0), new BoardCell(1, 1), new BoardCell(1, 2) } } };
+            var g3 = new List<MatchGroup>(g2) { enhFire };
+
+            var (atk1, _) = ctrlPlain.EstimatePetRollingAttack(3, g1, 1); // pet_007 火宠在槽位 3
+            var (atk2, _) = ctrlPlain.EstimatePetRollingAttack(3, g2, 2);
+            var (atk3, _) = ctrlPlain.EstimatePetRollingAttack(3, g3, 3);
+            Assert.Greater(atk1, 0);
+            Assert.Greater(atk2, atk1, "连击增加时宠栏实时攻击力必须跃升");
+            Assert.Greater(atk3, atk2, "再消一组强化火珠时宠栏实时攻击力必须二次暴涨");
+            Assert.AreEqual("12.4万", LeaderArchetypeEngine.FormatPadAttackPower(124000));
+            Assert.AreEqual("68,400", LeaderArchetypeEngine.FormatPadAttackPower(68400));
+        }
+    }
+}

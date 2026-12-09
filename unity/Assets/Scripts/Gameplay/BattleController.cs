@@ -27,6 +27,7 @@ namespace PetTower.Gameplay
         public int Charge;
         public bool IsAssist;
         public bool IsResonated;
+        public string SubElement;
     }
 
     public sealed class EnemyChargeState
@@ -65,6 +66,17 @@ namespace PetTower.Gameplay
         public bool Voided;
         public bool Pierced;
         public MatchShapeKind Shape;
+        public bool IsSubElement;
+        public int EnhancedOrbs;
+    }
+
+    public sealed class LiveMultiplierPreview
+    {
+        public int Combo;
+        public double TotalMultiplier = 1.0;
+        public string Breakdown = "";
+        public DualLeaderTurnVerdict LeaderVerdict;
+        public MatchShapeKind BestShape = MatchShapeKind.Normal;
     }
 
     public sealed class TurnResolution
@@ -79,6 +91,12 @@ namespace PetTower.Gameplay
         public List<MatchShapeKind> TriggeredShapes = new List<MatchShapeKind>();
         public List<GateUnmet> GateUnmet = new List<GateUnmet>();
         public bool AnyGateBroken;
+        public DualLeaderTurnVerdict LeaderVerdict;
+        public double DisplayTotalMultiplier = 1.0;
+        public string DisplayMultiplierBreakdown = "";
+        public int PoisonSelfDamage;
+        public bool CrossUnshroudTriggered;
+        public int AutoFollowUpTrueDamage;
     }
 
     public sealed class EnemyActResult
@@ -191,6 +209,16 @@ namespace PetTower.Gameplay
         public double LeaderComboBonus { get; }
         public double TeamDamageReduction { get; }
         public double TeamHealBonus { get; }
+        public LeaderArchetypeProfile MainLeaderArchetype { get; }
+        public LeaderArchetypeProfile CoLeaderArchetype { get; }
+        public bool Use7x6Board => (MainLeaderArchetype?.Enables7x6Board ?? false) || (CoLeaderArchetype?.Enables7x6Board ?? false);
+        public int BoardCols => Use7x6Board ? 7 : _db.Root.Combat.BoardCols;
+        public int BoardRows => Use7x6Board ? 6 : _db.Root.Combat.BoardRows;
+        public double EnhancedOrbSpawnRate => Math.Min(
+            0.65,
+            LeaderArchetypeEngine.BaseEnhancedOrbDropRate
+            + (MainLeaderArchetype?.EnhancedOrbDropBonus ?? 0.0)
+            + (CoLeaderArchetype?.EnhancedOrbDropBonus ?? 0.0));
 
         public int WaveIndex { get; private set; }
         public int TotalWaves => Stage.Waves.Count;
@@ -279,9 +307,20 @@ namespace PetTower.Gameplay
                     Charge = Formulas.StartChargeFor(chargeMax, RunMods.FloorStartCdReduce, _db),
                     IsAssist = em.IsAssist,
                     IsResonated = em.IsResonated,
+                    SubElement = LeaderArchetypeEngine.SubElementOf(m.Def),
                 });
             }
             _teamAtkTotal = atkSum;
+
+            // 双队长协同解析：槽位 0 为主队长；助战宠（或队尾压阵宠）为副队长
+            MainLeaderArchetype = Team.Count > 0 ? LeaderArchetypeEngine.ResolveProfile(Team[0].Def) : null;
+            TeamPetUnit coUnit = null;
+            for (int i = 1; i < Team.Count; i++)
+            {
+                if (Team[i].IsAssist) { coUnit = Team[i]; break; }
+            }
+            if (coUnit == null && Team.Count >= 2) coUnit = Team[Team.Count - 1];
+            CoLeaderArchetype = coUnit != null ? LeaderArchetypeEngine.ResolveProfile(coUnit.Def) : null;
 
             HeroMaxHp = (int)Math.Floor(Formulas.TeamMaxHp(_memberSpecs, _db) * RunMods.HpMult * SkinMods.CollectionHpMult);
             HeroHp = HeroMaxHp;
@@ -371,14 +410,24 @@ namespace PetTower.Gameplay
                 HighComboSurgeMult = surgeMult,
             };
 
-            // 首消统计（硬闸门与连锋令只认 waveIndex == 0）+ 五大战术形状汇总
+            // 首消统计（硬闸门与连锋令只认 waveIndex == 0）+ 五大战术形状 + 强化/毒/暗黑破除汇总
             var firstElements = new HashSet<string>();
             int firstCombo = 0;
             int heartOrbsTotal = 0;
+            int poisonOrbsTotal = 0;
+            int totalEnhancedOrbs = 0;
+            int totalFullRows = 0;
             bool heartCrossTriggered = false;
+            bool anyCrossTriggered = false;
+            bool anySpecialShape = false;
+            bool hasCrossOrVdp = false;
+            bool hasBigMatch5Plus = false;
+            bool hasRowOrVdp = false;
+            var bestShape = MatchShapeKind.Normal;
+            double bestShapeMult = 1.0;
             var rowBonusByElement = new Dictionary<string, double>(StringComparer.Ordinal);
             var seenShapes = new HashSet<MatchShapeKind>();
-            int boardCols = _db.Root.Combat.BoardCols;
+            int boardCols = BoardCols;
 
             for (int i = 0; i < groups.Count; i++)
             {
@@ -387,36 +436,72 @@ namespace PetTower.Gameplay
                 {
                     BoardModel.ClassifyMatchShape(g, boardCols);
                 }
-                if (g.Shape != MatchShapeKind.Normal && seenShapes.Add(g.Shape))
+                if (g.Shape != MatchShapeKind.Normal)
                 {
-                    res.TriggeredShapes.Add(g.Shape);
+                    anySpecialShape = true;
+                    if (seenShapes.Add(g.Shape)) res.TriggeredShapes.Add(g.Shape);
+                    double sMul = Formulas.MatchShapeDamageMultiplier(g.Shape);
+                    if (sMul > bestShapeMult)
+                    {
+                        bestShapeMult = sMul;
+                        bestShape = g.Shape;
+                    }
                 }
+                if (g.Cells != null && g.Cells.Count >= 5 && g.Orb != "poison") hasBigMatch5Plus = true;
                 if (g.Shape == MatchShapeKind.LShape)
                 {
                     res.LShapeUnsealQuota += Formulas.LShapeExtraUnsealCount;
                 }
-                if (g.FullRowCount > 0 && !string.IsNullOrEmpty(g.Orb) && g.Orb != "heart")
+                if (g.Shape == MatchShapeKind.Cross5)
                 {
+                    anyCrossTriggered = true;
+                    hasCrossOrVdp = true;
+                }
+                if (g.Shape == MatchShapeKind.VdpBox3x3)
+                {
+                    hasCrossOrVdp = true;
+                    hasRowOrVdp = true;
+                }
+                if (g.FullRowCount > 0 && !string.IsNullOrEmpty(g.Orb) && g.Orb != "heart" && g.Orb != "poison")
+                {
+                    hasRowOrVdp = true;
+                    totalFullRows += g.FullRowCount;
                     double addRow = g.FullRowCount * Formulas.RowFullElementBonusPerRow;
                     rowBonusByElement[g.Orb] = rowBonusByElement.TryGetValue(g.Orb, out var curR) ? curR + addRow : addRow;
                 }
+                if (g.EnhancedCount > 0 && g.Orb != "poison") totalEnhancedOrbs += g.EnhancedCount;
+
                 if (g.Orb == "heart")
                 {
                     heartOrbsTotal += g.Cells.Count;
                     if (g.Shape == MatchShapeKind.Cross5) heartCrossTriggered = true;
                 }
+                else if (g.Orb == "poison")
+                {
+                    poisonOrbsTotal += g.Cells.Count;
+                }
 
                 if (g.WaveIndex != 0) continue;
                 firstCombo++;
-                if (g.Orb == "heart" || BannedElements.Contains(g.Orb)) continue;
+                if (g.Orb == "heart" || g.Orb == "poison" || BannedElements.Contains(g.Orb)) continue;
                 if (TeamElementSet.Contains(g.Orb)) firstElements.Add(g.Orb);
             }
+
+            if (anyCrossTriggered) res.CrossUnshroudTriggered = true;
 
             var gates = Statuses.GetGateSnapshot();
             var verdict = Formulas.EvaluateTurnGates(gates, firstElements.Count, firstCombo);
             res.GateUnmet = verdict.Unmet;
             bool hadHardGate = gates.ElementNeed > 0 || gates.ComboNeed > 0;
             bool hardGateSatisfied = hadHardGate && verdict.Unmet.Count == 0;
+
+            // 六大流派双队长规则判定（主队长 × 副队长协同乘算 + 固定追打真伤 + 阵形减伤）
+            var leaderVerdict = LeaderArchetypeEngine.EvaluateTurn(
+                MainLeaderArchetype, CoLeaderArchetype, groups, combo,
+                firstElements.Count, heartOrbsTotal > 0, heartCrossTriggered,
+                anySpecialShape, hasCrossOrVdp, hasBigMatch5Plus, hasRowOrVdp);
+            res.LeaderVerdict = leaderVerdict;
+            res.AutoFollowUpTrueDamage = leaderVerdict.AutoFollowUpTrueDamage;
 
             double dmgBuffMult = Statuses.Get("team", "teamDamageBuff")?.Value ?? 1.0;
             double baseTeamMult = dmgBuffMult * TeamDamageMult * Statuses.TeamAtkDebuffMult();
@@ -448,7 +533,16 @@ namespace PetTower.Gameplay
                 ? RunMods.ComboMasterMult
                 : 1.0;
             double heartFireMult = 1.0 + RunMods.HeartFirePerOrb * heartOrbsTotal;
-            double totalRunMult = runDamageMult * comboMasterMult * heartFireMult * leaderComboMult * surgeMult;
+            double totalRunMult = runDamageMult * comboMasterMult * heartFireMult * leaderComboMult * surgeMult * leaderVerdict.CombinedLeaderMult;
+
+            // 构建给玩家一秒读懂的总倍率数值与通俗拆解文案
+            double comboTotal = Formulas.Round3(comboMul * surgeMult * leaderComboMult);
+            double enhDisplay = totalEnhancedOrbs > 0 ? (1.0 + Math.Min(6, totalEnhancedOrbs) * LeaderArchetypeEngine.EnhancedOrbBonusPerOrb) : 1.0;
+            double rowDisplay = totalFullRows > 0 ? (1.0 + totalFullRows * Formulas.RowFullElementBonusPerRow) : 1.0;
+            res.DisplayTotalMultiplier = Formulas.Round3(comboTotal * leaderVerdict.CombinedLeaderMult * bestShapeMult * rowDisplay * enhDisplay);
+            res.DisplayMultiplierBreakdown = LeaderArchetypeEngine.FormatPlainBreakdown(
+                comboTotal, leaderVerdict, bestShape, bestShapeMult, totalEnhancedOrbs, totalFullRows,
+                gates.ElementNeed, firstElements.Count);
 
             int healOrbs = 0;
             int effDef = EnemyDefEffective();
@@ -463,7 +557,7 @@ namespace PetTower.Gameplay
                     healOrbs += g.Cells.Count;
                     continue;
                 }
-                if (BannedElements.Contains(g.Orb)) continue;
+                if (g.Orb == "poison" || BannedElements.Contains(g.Orb)) continue;
 
                 double elLeaderMult = _leaderTurnMods.ElementMultElement == g.Orb ? _leaderTurnMods.ElementMultValue : 1.0;
                 double bigMatchMult = _leaderTurnMods.BigMatchCount > 0 && g.Cells.Count >= _leaderTurnMods.BigMatchCount
@@ -474,62 +568,82 @@ namespace PetTower.Gameplay
                     * SeasonService.ElementDamageMultiplier(g.Orb, IsTowerSeason, _seasonNowMs);
                 double shapeDmgMult = Formulas.MatchShapeDamageMultiplier(g.Shape);
                 double rowMult = 1.0 + (rowBonusByElement.TryGetValue(g.Orb, out var rBonus) ? rBonus : 0.0);
+                double enhancedMult = 1.0 + g.EnhancedCount * LeaderArchetypeEngine.EnhancedOrbBonusPerOrb;
                 double groupDef = effDef * (1.0 - Formulas.MatchShapeDefIgnorePct(g.Shape));
                 double effectiveEnemyDr = Enemy.DmgReduction * (1.0 - Formulas.MatchShapeEnemyDrIgnorePct(g.Shape));
                 bool thunderPending = verdict.TurnMult > 0
                     && RunMods.ThunderTrueDamagePct > 0.0
                     && g.Cells.Count >= TowerRunModifiers.BigMatchCount;
 
-                for (int pi = 0; pi < Team.Count; pi++)
+                // Pass 0: 主属性正常出击；Pass 1: UR 灵宠副属性双打点（35% 攻击力追加打击）
+                for (int strikePass = 0; strikePass < 2; strikePass++)
                 {
-                    var pet = Team[pi];
-                    if (pet.Def.Element != g.Orb) continue;
-                    double skinCritAdd = (combo >= 3 && SkinMods.HasPerk("inkgold_crit")) ? 0.04 : 0.0;
-                    bool isCrit = guaranteedCrit || firstAttackPending || _rng() < (pet.CritRate + skinCritAdd);
-                    firstAttackPending = false;
-                    int counterRel = Formulas.CounterRelation(g.Orb, Enemy.Def.Element, _db);
-                    double skinCounterMult = (counterRel > 0 && SkinMods.CounterBonusPct > 0.0) ? (1.0 + SkinMods.CounterBonusPct) : 1.0;
-                    double raw = Formulas.CalcDamage(new DamageInput
+                    bool isSubPass = strikePass == 1;
+                    for (int pi = 0; pi < Team.Count; pi++)
                     {
-                        Atk = pet.Atk,
-                        MatchCount = g.Cells.Count,
-                        Combo = combo,
-                        AttackerElement = g.Orb,
-                        DefenderElement = Enemy.Def.Element,
-                        DefenderDef = groupDef,
-                        IsCrit = isCrit,
-                        CritDamage = pet.CritDamage,
-                        BuffMult = baseTeamMult * elBuff * totalRunMult * elLeaderMult * bigMatchMult * skinCounterMult * shapeDmgMult * rowMult,
-                        ComboBonus = LeaderComboBonus,
-                    }, _db)
-                        * ElementTraitDamageMult(pet.Def, Enemy.Def.Element)
-                        * Formulas.KillerMult(pet.Def, Enemy.Def.Element, _db);
+                        var pet = Team[pi];
+                        if (!isSubPass)
+                        {
+                            if (pet.Def.Element != g.Orb) continue;
+                        }
+                        else
+                        {
+                            if (string.IsNullOrEmpty(pet.SubElement) || pet.SubElement != g.Orb) continue;
+                        }
 
-                    int damage = Math.Max(1, (int)Math.Floor(
-                        raw * (1.0 - effectiveEnemyDr) * Statuses.ElementAbsorbMult(g.Orb) * verdict.TurnMult));
-                    if (thunderPending)
-                    {
-                        damage += (int)Math.Floor(_teamAtkTotal * RunMods.ThunderTrueDamagePct);
-                        thunderPending = false;
+                        double skinCritAdd = (combo >= 3 && SkinMods.HasPerk("inkgold_crit")) ? 0.04 : 0.0;
+                        bool isCrit = guaranteedCrit || firstAttackPending || _rng() < (pet.CritRate + skinCritAdd);
+                        firstAttackPending = false;
+                        int counterRel = Formulas.CounterRelation(g.Orb, Enemy.Def.Element, _db);
+                        double skinCounterMult = (counterRel > 0 && SkinMods.CounterBonusPct > 0.0) ? (1.0 + SkinMods.CounterBonusPct) : 1.0;
+                        int atkForPass = isSubPass
+                            ? Math.Max(1, (int)Math.Floor(pet.Atk * LeaderArchetypeEngine.SubElementStrikeRatio))
+                            : pet.Atk;
+
+                        double raw = Formulas.CalcDamage(new DamageInput
+                        {
+                            Atk = atkForPass,
+                            MatchCount = g.Cells.Count,
+                            Combo = combo,
+                            AttackerElement = g.Orb,
+                            DefenderElement = Enemy.Def.Element,
+                            DefenderDef = groupDef,
+                            IsCrit = isCrit,
+                            CritDamage = pet.CritDamage,
+                            BuffMult = baseTeamMult * elBuff * totalRunMult * elLeaderMult * bigMatchMult * skinCounterMult * shapeDmgMult * rowMult * enhancedMult,
+                            ComboBonus = LeaderComboBonus,
+                        }, _db)
+                            * ElementTraitDamageMult(pet.Def, Enemy.Def.Element)
+                            * Formulas.KillerMult(pet.Def, Enemy.Def.Element, _db);
+
+                        int damage = Math.Max(1, (int)Math.Floor(
+                            raw * (1.0 - effectiveEnemyDr) * Statuses.ElementAbsorbMult(g.Orb) * verdict.TurnMult));
+                        if (!isSubPass && thunderPending)
+                        {
+                            damage += (int)Math.Floor(_teamAtkTotal * RunMods.ThunderTrueDamagePct);
+                            thunderPending = false;
+                        }
+                        int effectiveMatchCountForVoid = g.Shape == MatchShapeKind.VdpBox3x3
+                            ? Math.Max(g.Cells.Count, _db.Root.Combat.DamageGates.VoidPierceMatchCount)
+                            : g.Cells.Count;
+                        var voidOutcome = Formulas.ApplyDamageVoid(damage, effectiveMatchCountForVoid, gates.VoidThreshold, _db);
+                        damage = Math.Max(1, voidOutcome.Damage);
+                        if (voidOutcome.Pierced) res.AnyGateBroken = true;
+
+                        res.Attacks.Add(new PetAttackEvent
+                        {
+                            PetIndex = pi,
+                            Element = g.Orb,
+                            Damage = damage,
+                            IsCrit = isCrit,
+                            Counter = counterRel,
+                            Voided = voidOutcome.Voided,
+                            Pierced = voidOutcome.Pierced,
+                            Shape = g.Shape,
+                            IsSubElement = isSubPass,
+                            EnhancedOrbs = g.EnhancedCount,
+                        });
                     }
-                    int effectiveMatchCountForVoid = g.Shape == MatchShapeKind.VdpBox3x3
-                        ? Math.Max(g.Cells.Count, _db.Root.Combat.DamageGates.VoidPierceMatchCount)
-                        : g.Cells.Count;
-                    var voidOutcome = Formulas.ApplyDamageVoid(damage, effectiveMatchCountForVoid, gates.VoidThreshold, _db);
-                    damage = Math.Max(1, voidOutcome.Damage);
-                    if (voidOutcome.Pierced) res.AnyGateBroken = true;
-
-                    res.Attacks.Add(new PetAttackEvent
-                    {
-                        PetIndex = pi,
-                        Element = g.Orb,
-                        Damage = damage,
-                        IsCrit = isCrit,
-                        Counter = counterRel,
-                        Voided = voidOutcome.Voided,
-                        Pierced = voidOutcome.Pierced,
-                        Shape = g.Shape,
-                    });
                 }
             }
 
@@ -554,11 +668,152 @@ namespace PetTower.Gameplay
                 });
             }
 
+            if (leaderVerdict.ExtraDamageReduction > 0.0)
+            {
+                Statuses.Add(new StatusInstance
+                {
+                    Id = "team_leader_guard",
+                    Kind = "leaderGuard",
+                    Owner = "team",
+                    Value = leaderVerdict.ExtraDamageReduction,
+                    TurnsLeft = 1,
+                    Stack = "max",
+                });
+            }
+
+            if (poisonOrbsTotal >= 3)
+            {
+                double pct = LeaderArchetypeEngine.PoisonBaseSelfDmgPct
+                    + Math.Max(0, poisonOrbsTotal - 3) * LeaderArchetypeEngine.PoisonExtraPerOrbPct;
+                double poisonDr = Math.Min(0.5, (heartCrossTriggered ? Formulas.HeartCrossDamageReduction : 0.0) + leaderVerdict.ExtraDamageReduction * 0.5);
+                res.PoisonSelfDamage = Math.Max(1, (int)Math.Floor(HeroMaxHp * pct * (1.0 - poisonDr)));
+            }
+
             if (hardGateSatisfied) res.AnyGateBroken = true;
             _revengeStacks = 0;
             AwardSkillCharge(groups);
             LastCombo = firstCombo;
             return res;
+        }
+
+        /// <summary>实时估算当前盘面/连击下的总倍率与通俗中文拆解（拖珠预演与逐组消除共源）。</summary>
+        public LiveMultiplierPreview EstimateLiveMultiplierPreview(IReadOnlyList<MatchGroup> groups)
+        {
+            var prev = new LiveMultiplierPreview();
+            if (groups == null || groups.Count == 0) return prev;
+
+            int combo = groups.Count;
+            prev.Combo = combo;
+            var firstElements = new HashSet<string>();
+            int firstCombo = 0;
+            int totalEnhanced = 0;
+            int totalFullRows = 0;
+            bool heartMatched = false;
+            bool heartCross = false;
+            bool anyShape = false;
+            bool hasCrossOrVdp = false;
+            bool hasBig5 = false;
+            bool hasRowOrVdp = false;
+            var bestShape = MatchShapeKind.Normal;
+            double bestShapeMult = 1.0;
+
+            for (int i = 0; i < groups.Count; i++)
+            {
+                var g = groups[i];
+                if (g.Shape != MatchShapeKind.Normal)
+                {
+                    anyShape = true;
+                    double sMul = Formulas.MatchShapeDamageMultiplier(g.Shape);
+                    if (sMul > bestShapeMult) { bestShapeMult = sMul; bestShape = g.Shape; }
+                }
+                if (g.Cells != null && g.Cells.Count >= 5 && g.Orb != "poison") hasBig5 = true;
+                if (g.Shape == MatchShapeKind.Cross5 || g.Shape == MatchShapeKind.VdpBox3x3) hasCrossOrVdp = true;
+                if (g.Shape == MatchShapeKind.VdpBox3x3 || g.FullRowCount > 0) hasRowOrVdp = true;
+                if (g.FullRowCount > 0 && g.Orb != "heart" && g.Orb != "poison") totalFullRows += g.FullRowCount;
+                if (g.EnhancedCount > 0 && g.Orb != "poison") totalEnhanced += g.EnhancedCount;
+                if (g.Orb == "heart")
+                {
+                    heartMatched = true;
+                    if (g.Shape == MatchShapeKind.Cross5) heartCross = true;
+                }
+                if (g.WaveIndex == 0)
+                {
+                    firstCombo++;
+                    if (g.Orb != "heart" && g.Orb != "poison" && !BannedElements.Contains(g.Orb) && TeamElementSet.Contains(g.Orb))
+                        firstElements.Add(g.Orb);
+                }
+            }
+
+            var gates = Statuses.GetGateSnapshot();
+            var lv = LeaderArchetypeEngine.EvaluateTurn(
+                MainLeaderArchetype, CoLeaderArchetype, groups, combo,
+                firstElements.Count, heartMatched, heartCross,
+                anyShape, hasCrossOrVdp, hasBig5, hasRowOrVdp);
+
+            double comboMul = Formulas.ComboMultiplier(combo, LeaderComboBonus, _db);
+            double surgeMult = Formulas.HighComboSurgeMultiplier(combo);
+            double leaderStep = _leaderTurnMods.ComboStepThreshold > 0 && firstCombo >= _leaderTurnMods.ComboStepThreshold
+                ? _leaderTurnMods.ComboStepMult : 1.0;
+            double comboTotal = Formulas.Round3(comboMul * surgeMult * leaderStep);
+            double enhDisplay = totalEnhanced > 0 ? (1.0 + Math.Min(6, totalEnhanced) * LeaderArchetypeEngine.EnhancedOrbBonusPerOrb) : 1.0;
+            double rowDisplay = totalFullRows > 0 ? (1.0 + totalFullRows * Formulas.RowFullElementBonusPerRow) : 1.0;
+
+            prev.LeaderVerdict = lv;
+            prev.BestShape = bestShape;
+            prev.TotalMultiplier = Formulas.Round3(comboTotal * lv.CombinedLeaderMult * bestShapeMult * rowDisplay * enhDisplay);
+            prev.Breakdown = LeaderArchetypeEngine.FormatPlainBreakdown(
+                comboTotal, lv, bestShape, bestShapeMult, totalEnhanced, totalFullRows,
+                gates.ElementNeed, firstElements.Count);
+            return prev;
+        }
+
+        /// <summary>PAD 风格宠栏实时滚涨真实攻击力计算（同步计入主属性 + UR 副属性 + 强化珠 + 阵形 + 双队长 + 连击）。</summary>
+        public (int estAtk, double totalMult) EstimatePetRollingAttack(int petIndex, IReadOnlyList<MatchGroup> groupsSoFar, int runningCombo)
+        {
+            if (petIndex < 0 || petIndex >= Team.Count || groupsSoFar == null || groupsSoFar.Count == 0 || runningCombo <= 0)
+                return (0, 0.0);
+
+            var pet = Team[petIndex];
+            double orbFactorSum = 0.0;
+            int rowCountMain = 0;
+            int rowCountSub = 0;
+
+            for (int i = 0; i < groupsSoFar.Count; i++)
+            {
+                var g = groupsSoFar[i];
+                if (g.FullRowCount > 0)
+                {
+                    if (g.Orb == pet.Def.Element) rowCountMain += g.FullRowCount;
+                    if (!string.IsNullOrEmpty(pet.SubElement) && g.Orb == pet.SubElement) rowCountSub += g.FullRowCount;
+                }
+            }
+
+            for (int i = 0; i < groupsSoFar.Count; i++)
+            {
+                var g = groupsSoFar[i];
+                if (g.Orb == "heart" || g.Orb == "poison" || BannedElements.Contains(g.Orb)) continue;
+                bool isMain = g.Orb == pet.Def.Element;
+                bool isSub = !isMain && !string.IsNullOrEmpty(pet.SubElement) && g.Orb == pet.SubElement;
+                if (!isMain && !isSub) continue;
+
+                double orbBase = 1.0 + Math.Max(0, g.Cells.Count - 3) * 0.25;
+                double shapeMul = Formulas.MatchShapeDamageMultiplier(g.Shape);
+                double enhMul = 1.0 + g.EnhancedCount * LeaderArchetypeEngine.EnhancedOrbBonusPerOrb;
+                double rowMul = 1.0 + (isMain ? rowCountMain : rowCountSub) * Formulas.RowFullElementBonusPerRow;
+                double subScale = isSub ? LeaderArchetypeEngine.SubElementStrikeRatio : 1.0;
+                orbFactorSum += orbBase * shapeMul * enhMul * rowMul * subScale;
+            }
+
+            if (orbFactorSum <= 0.0) return (0, 0.0);
+
+            var preview = EstimateLiveMultiplierPreview(groupsSoFar);
+            double comboMul = Formulas.ComboMultiplier(runningCombo, LeaderComboBonus, _db)
+                * Formulas.HighComboSurgeMultiplier(runningCombo);
+            double leaderMult = preview.LeaderVerdict?.CombinedLeaderMult ?? 1.0;
+            double dmgBuffMult = (Statuses.Get("team", "teamDamageBuff")?.Value ?? 1.0) * TeamDamageMult * Statuses.TeamAtkDebuffMult();
+            double totalMult = Formulas.Round3(orbFactorSum * comboMul * leaderMult * dmgBuffMult);
+            int estAtk = Math.Max(1, (int)Math.Round(pet.Atk * totalMult));
+            return (estAtk, totalMult);
         }
 
         /// <summary>估算当前连击下指定宠物槽位的实时滚涨倍率（供消珠阶段 PAD 级宠栏倍率递增展示）。</summary>
@@ -578,6 +833,29 @@ namespace PetTower.Gameplay
             int before = HeroHp;
             HeroHp = Math.Min(HeroMaxHp, HeroHp + Math.Max(0, heal));
             return HeroHp - before;
+        }
+
+        /// <summary>毒珠反噬自伤（穿透护盾直扣血量，触发战损统计）。</summary>
+        public (int damage, bool heroDead) ApplyPoisonSelfDamage(int poisonDmg)
+        {
+            int dmg = Math.Max(0, poisonDmg);
+            if (dmg <= 0) return (0, HeroHp <= 0);
+            HeroHp = Math.Max(0, HeroHp - dmg);
+            TookDamage = true;
+            return (dmg, HeroHp <= 0);
+        }
+
+        /// <summary>多色追打流固定真伤追击（在全队常规攻击后触发，无视防御/减伤并直接终结 1 血不灭根性残血！）。</summary>
+        public bool ApplyAutoFollowUpTrueDamage(int trueDmg)
+        {
+            if (trueDmg <= 0 || Enemy == null || Enemy.Hp <= 0) return Enemy != null && Enemy.Hp <= 0;
+            // 若敌人因本回合刚触发不灭而留 1 血，追打真伤直接斩杀！
+            Enemy.Hp = Math.Max(0, Enemy.Hp - trueDmg);
+            if (Enemy.Hp <= 0 && RunMods.KillHealPct > 0.0)
+            {
+                ApplyHeal((int)Math.Floor(HeroMaxHp * RunMods.KillHealPct));
+            }
+            return Enemy.Hp <= 0;
         }
 
         public bool ApplyPetAttack(int damage)
@@ -612,6 +890,11 @@ namespace PetTower.Gameplay
             if (crossDr > 0.0)
             {
                 reduced = Math.Max(0, (int)Math.Floor(reduced * (1.0 - Math.Min(0.5, crossDr))));
+            }
+            double leaderDr = Statuses.LeaderGuardReduction();
+            if (leaderDr > 0.0)
+            {
+                reduced = Math.Max(0, (int)Math.Floor(reduced * (1.0 - Math.Min(0.45, leaderDr))));
             }
             int absorbed = Statuses.ConsumeShield(reduced);
             int damage = reduced - absorbed;
@@ -1032,8 +1315,9 @@ namespace PetTower.Gameplay
                 for (int gi = 0; gi < groups.Count; gi++)
                 {
                     var g = groups[gi];
+                    if (g.Orb == "poison") continue;
                     if (g.Orb != "heart" && BannedElements.Contains(g.Orb)) continue;
-                    if (g.Orb == pet.Def.Element) same += g.Cells.Count;
+                    if (g.Orb == pet.Def.Element || (!string.IsNullOrEmpty(pet.SubElement) && g.Orb == pet.SubElement)) same += g.Cells.Count;
                     else other += g.Cells.Count;
                 }
                 int gain = Formulas.TurnChargeGain(same, other, _db);

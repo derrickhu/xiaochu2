@@ -101,12 +101,13 @@ namespace PetTower.UI.Battle
             public float ReadyFlashT;
             public Color ElementColor;
 
-            // PAD-grade 消珠实时滚涨倍率胶囊（仅消珠/攻击态显隐，默认关闭零干扰）
+            // PAD 级消珠实时滚涨真实攻击力跳数（仅消珠/攻击态显隐，默认关闭零干扰）
             public GameObject RollingMultGo;
             public RectTransform RollingMultRt;
             public Image RollingMultBg;
             public Text RollingMultTxt;
             public float RollingPunchT;
+            public RectTransform SubElementGemRt;
         }
 
         private readonly BattleController _ctrl;
@@ -281,6 +282,21 @@ namespace PetTower.UI.Battle
                 var cornerOrb = UiKit.CreateSpriteImage("CornerOrb", slotRoot, AssetLoader.OrbImagePath(pet.Def.Element), preserveAspect: true);
                 UiKit.AnchorCenter((RectTransform)cornerOrb.transform, orbX, orbY, orbDiamPx, orbDiamPx);
 
+                // UR 灵宠副属性双打点晶珠徽记（嵌于左下角充能条上方、与右下 LvPill 水平对称，一眼看清 UR 双属性出击！）
+                RectTransform subGemRt = null;
+                if (!string.IsNullOrEmpty(pet.SubElement))
+                {
+                    float subGem750 = 26f;
+                    var subRing = UiKit.CreateImage("SubElementGem", slotRoot, Color.white);
+                    subRing.sprite = UiSprites.Circle(UiTheme.Hex(0x101B24, 0.96f), UiTheme.Hex(0xFFE07A, 0.98f), 2.0f, 40);
+                    subGemRt = UiKit.AnchorCenter((RectTransform)subRing.transform,
+                        -_L.Px(petSize * 0.5f - 18f),
+                        -_L.Px(petSize * 0.5f - ChargeBarH750 - 20f),
+                        _L.Px(subGem750), _L.Px(subGem750));
+                    var subOrb = UiKit.CreateSpriteImage("Orb", subGemRt, AssetLoader.OrbImagePath(pet.SubElement), preserveAspect: true);
+                    UiKit.AnchorCenter((RectTransform)subOrb.transform, 0f, 0f, _L.Px(subGem750 - 5f), _L.Px(subGem750 - 5f));
+                }
+
                 // 框内底部清晰充能条（深底金框高对比，满充亮金）
                 float barW750 = petSize - 14f;
                 float barWpx = _L.Px(barW750);
@@ -381,16 +397,16 @@ namespace PetTower.UI.Battle
                 var arrowRt = UiKit.AnchorCenter((RectTransform)arrowImg.transform, 0f, _L.Px(petSize * 0.5f - petSize * 0.14f), arrowSzPx, arrowSzPx);
                 readyGo.SetActive(false);
 
-                // PAD 级宠栏实时滚涨倍率胶囊（居中覆于头像中腹，数学上与 HeroBar / CornerOrb / LvPill / StarTray 零碰撞！）
+                // PAD 级宠栏实时滚涨真实攻击力跳数胶囊（居中覆于头像中腹，数学上与 HeroBar / CornerOrb / SubGem / LvPill / StarTray 零碰撞！）
                 var rollBg = UiKit.CreatePill("RollingMultPill", slotRoot,
-                    UiTheme.Hex(0x16110A, 0.94f), UiTheme.Hex(0xFFD55A, 0.96f), 2.0f);
+                    UiTheme.Hex(0x16110A, 0.94f), UiTheme.Hex(0xFFD55A, 0.96f), 2.2f);
                 var rollRt = UiKit.AnchorCenter((RectTransform)rollBg.transform,
-                    0f, _L.Px(4f), _L.Px(petSize - 2f), _L.Px(34f));
-                var rollTxt = UiKit.CreateText("Val", rollRt, "", _L.FontPx(21f),
+                    0f, _L.Px(6f), _L.Px(petSize - 2f), _L.Px(34f));
+                var rollTxt = UiKit.CreateText("Val", rollRt, "", _L.FontPx(21.5f),
                     UiTheme.Hex(0xFFF3B8), TextAnchor.MiddleCenter, bold: true);
                 rollTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
                 UiKit.Stretch((RectTransform)rollTxt.transform, 4, 0, 4, 0);
-                UiKit.AddOutline(rollTxt, UiTheme.Hex(0x1A0B02), 1.8f);
+                UiKit.AddOutline(rollTxt, UiTheme.Hex(0x1A0B02), 1.9f);
                 rollBg.gameObject.SetActive(false);
 
                 _slots.Add(new SlotView
@@ -418,6 +434,7 @@ namespace PetTower.UI.Battle
                     RollingMultRt = rollRt,
                     RollingMultBg = rollBg,
                     RollingMultTxt = rollTxt,
+                    SubElementGemRt = subGemRt,
                 });
             }
         }
@@ -446,33 +463,49 @@ namespace PetTower.UI.Battle
             return new Vector2(_slots[petIndex].BaseX750, _slots[petIndex].BaseY750);
         }
 
-        public void SetPetRollingMultiplier(int petIndex, double mult, string shapeHint = null)
+        /// <summary>
+        /// PAD 级宠栏实时滚涨真实攻击力跳数（如「2,480 → 18,900 → 68,400 / 12.4万」），
+        /// 同步按倍率热度切换四档鎏金神威色带 + OutBack 弹跳反馈！
+        /// </summary>
+        public void SetPetRollingAttack(int petIndex, int estAtk, double mult)
         {
-            if (petIndex < 0 || petIndex >= _slots.Count || mult <= 0.01) return;
+            if (petIndex < 0 || petIndex >= _slots.Count || estAtk <= 0) return;
             var sv = _slots[petIndex];
             if (sv.RollingMultGo == null || sv.RollingMultTxt == null) return;
 
-            bool blazing = mult >= 4.0;
-            bool radiant = mult >= 2.2;
-            Color fillCol = blazing ? UiTheme.Hex(0x6E1418, 0.96f)
-                : (radiant ? UiTheme.Hex(0x4E2D0A, 0.96f) : UiTheme.Hex(0x16242E, 0.94f));
-            Color rimCol = blazing ? UiTheme.Hex(0xFF9E5A)
-                : (radiant ? UiTheme.Hex(0xFFE066) : Color.Lerp(sv.ElementColor, Color.white, 0.35f));
-            Color txtCol = blazing ? UiTheme.Hex(0xFFF6C2)
-                : (radiant ? UiTheme.Hex(0xFFE98A) : UiTheme.Hex(0xF5FBFF));
+            bool mythic = mult >= 16.0;
+            bool blazing = mult >= 7.0;
+            bool radiant = mult >= 3.0;
+            Color fillCol = mythic ? UiTheme.Hex(0x3A114E, 0.96f)
+                : (blazing ? UiTheme.Hex(0x6E1418, 0.96f)
+                : (radiant ? UiTheme.Hex(0x4E2D0A, 0.96f) : UiTheme.Hex(0x132630, 0.94f)));
+            Color rimCol = mythic ? UiTheme.Hex(0xF2A6FF)
+                : (blazing ? UiTheme.Hex(0xFF9E5A)
+                : (radiant ? UiTheme.Hex(0xFFE066) : Color.Lerp(sv.ElementColor, Color.white, 0.35f)));
+            Color txtCol = mythic ? UiTheme.Hex(0xFFF4B8)
+                : (blazing ? UiTheme.Hex(0xFFF6C2)
+                : (radiant ? UiTheme.Hex(0xFFE98A) : UiTheme.Hex(0xF5FBFF)));
 
-            sv.RollingMultBg.sprite = UiSprites.Pill(fillCol, rimCol, 2.0f);
+            sv.RollingMultBg.sprite = UiSprites.Pill(fillCol, rimCol, 2.2f);
             sv.RollingMultTxt.color = txtCol;
-            string multText = mult >= 10.0 ? $"×{mult:0.0}" : $"×{mult:0.00}";
-            sv.RollingMultTxt.text = string.IsNullOrEmpty(shapeHint) ? multText : $"{shapeHint} {multText}";
+            sv.RollingMultTxt.text = LeaderArchetypeEngine.FormatPadAttackPower(estAtk);
 
             float textW = sv.RollingMultTxt.preferredWidth + _L.Px(16f);
-            float minW = _L.Px(_L.PetSize * 0.84f);
-            float maxW = _L.Px(_L.PetSize + 6f);
-            sv.RollingMultRt.sizeDelta = new Vector2(Mathf.Clamp(textW, minW, maxW), _L.Px(32f));
+            float minW = _L.Px(_L.PetSize * 0.86f);
+            float maxW = _L.Px(_L.PetSize + 4f);
+            sv.RollingMultRt.sizeDelta = new Vector2(Mathf.Clamp(textW, minW, maxW), _L.Px(34f));
+            float fitScale = textW > maxW && textW > 1f ? Mathf.Clamp((maxW - _L.Px(8f)) / sv.RollingMultTxt.preferredWidth, 0.82f, 1f) : 1f;
+            sv.RollingMultTxt.rectTransform.localScale = Vector3.one * fitScale;
             sv.RollingMultGo.SetActive(true);
             sv.RollingPunchT = 0.22f;
-            sv.RollingMultRt.localScale = Vector3.one * (blazing ? 1.38f : 1.24f);
+            sv.RollingMultRt.localScale = Vector3.one * (blazing ? 1.36f : 1.24f);
+        }
+
+        public void SetPetRollingMultiplier(int petIndex, double mult, string shapeHint = null)
+        {
+            if (petIndex < 0 || petIndex >= _slots.Count || mult <= 0.01) return;
+            int petAtk = petIndex < _ctrl.Team.Count ? _ctrl.Team[petIndex].Atk : 200;
+            SetPetRollingAttack(petIndex, Mathf.Max(1, Mathf.RoundToInt((float)(petAtk * mult))), mult);
         }
 
         public void ClearAllRollingMultipliers()
