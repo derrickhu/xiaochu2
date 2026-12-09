@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -122,6 +123,42 @@ def patch_unity_sdk(unity_root: Path) -> None:
             print("已修补 unity-sdk/sdk.js（errno 透传 + getGameClubData 参数清洗）")
 
 
+def patch_unity_namespace_cache(unity_root: Path) -> None:
+    ns_path = unity_root / "wechat-minigame/minigame/unity-namespace.js"
+    if not ns_path.exists():
+        return
+    src = ns_path.read_text(encoding="utf-8")
+    updated = src
+
+    # 1. 确保 assets_cdn（全量灵宠立绘/头像/敌方图包）命中微信真机 200MB 本地闪存缓存，不再每次冷启动重复联网下载
+    id_pattern = re.compile(r"const\s+cacheableFileIdentifier\s*=\s*\[([^\]]*)\];")
+    m = id_pattern.search(updated)
+    if m and '"assets_cdn"' not in m.group(1) and "'assets_cdn'" not in m.group(1):
+        inner = m.group(1).strip()
+        new_inner = f'{inner}, "assets_cdn"' if inner else '"StreamingAssets", "assets_cdn"'
+        updated = updated[: m.start()] + f"const cacheableFileIdentifier = [{new_inner}];" + updated[m.end() :]
+
+    # 2. 对带稳定内容版本号（如 ?v=290）的 CDN URL 去查询串后再做路径与后缀匹配，防止查询参数干扰缓存判定
+    old_match_block = (
+        "    if (cacheableFileIdentifier.some(identifier => path.includes(identifier)\n"
+        "        && excludeFileIdentifier.every(excludeIdentifier => !path.includes(excludeIdentifier)))) {"
+    )
+    new_match_block = (
+        "    const cleanPath = typeof path === 'string' ? path.split('?')[0] : '';\n"
+        "    if (cacheableFileIdentifier.some(identifier => cleanPath.includes(identifier)\n"
+        "        && excludeFileIdentifier.every(excludeIdentifier => !cleanPath.includes(excludeIdentifier)))) {"
+    )
+    if old_match_block in updated:
+        updated = updated.replace(old_match_block, new_match_block, 1)
+
+    # 3. 清理本机局域网调试 bootConfig，避免真机尝试连内网 player-connection-ip
+    updated = re.sub(r"bootConfig:\s*'player-connection-ip=[^']*'", "bootConfig: ''", updated)
+
+    if updated != src:
+        ns_path.write_text(updated, encoding="utf-8")
+        print("已修补 unity-namespace.js（开启 assets_cdn 真机本地闪存缓存 + 兼容稳定查询串 + 清理调试 bootConfig）")
+
+
 def main() -> int:
     if len(sys.argv) > 1:
         unity_root = Path(sys.argv[1]).resolve()
@@ -130,6 +167,7 @@ def main() -> int:
     drop_data_subpackage(unity_root)
     compose_cover_and_patch_game_js(unity_root)
     patch_unity_sdk(unity_root)
+    patch_unity_namespace_cache(unity_root)
     return 0
 
 

@@ -528,6 +528,9 @@ namespace PetTower.UI
                 ? (db.GetOrBuildEliteStage(baseStage) ?? baseStage)
                 : baseStage;
 
+            // 黄金 1~3 秒前瞻预热：玩家阅读关卡详情的瞬间即以 Normal 级拉取编队底图 + 首波敌方 + 上阵5宠 + 候选池前12宠
+            AssetLoader.PrewarmForStageEntry(activeStage);
+
             UiKit.ClearChildren(_dialogRoot);
             _dialogRoot.gameObject.SetActive(true);
 

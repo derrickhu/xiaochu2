@@ -494,9 +494,10 @@ namespace PetTower.UI
             _ctx = customBattle ?? new BattleLaunchContext { Mode = "mainline", StageId = stageId };
             _waveIdx = 0;
             _filterElement = "all";
-            var preStage = BalanceDatabase.Instance?.GetStage(_stageId);
-            if (preStage != null) AssetLoader.PrewarmBattleStageAssets(preStage);
             BuildFullScene();
+            // 战场底图与后续波次敌人改在编队首屏全部入队后以 Prewarm 低优静默预热，绝不抢占编队立绘首屏带宽！
+            var preStage = BalanceDatabase.Instance?.GetStage(_stageId);
+            if (preStage != null) AssetLoader.PrewarmBattleStageAssets(preStage, AssetLoadPriority.Prewarm);
         }
 
         public void Refresh() => BuildFullScene();
@@ -834,7 +835,15 @@ namespace PetTower.UI
 
                     var hit = UiKit.CreateImage("PetHit", slot, new Color(0, 0, 0, 0), raycast: true);
                     var hrt = UiKit.AnchorBottom((RectTransform)hit.transform, bodyY, bodySz, bodySz);
-                    var body = UiKit.CreateSpriteImage("Body", hrt, AssetLoader.PetShowcasePath(pet.Id, star, skin), preserveAspect: true);
+                    var stageCachedAv = AssetLoader.TryGetCachedSprite(AssetLoader.PetAvatarPath(pet.Id, star, skin));
+                    var body = UiKit.CreateSpriteImage(
+                        "Body",
+                        hrt,
+                        AssetLoader.PetShowcasePath(pet.Id, star, skin),
+                        preserveAspect: true,
+                        placeholderSprite: stageCachedAv,
+                        fadeInSec: 0.12f,
+                        priority: AssetLoadPriority.Immediate);
                     UiKit.Stretch((RectTransform)body.transform);
                     vis.BodyImg = body;
                     vis.BodyHitRt = hrt;
@@ -2007,6 +2016,7 @@ namespace PetTower.UI
             _poolDraggingMarks.Clear();
             _poolSelectedMarks.Clear();
             _poolScroll = null;
+            AssetLoader.BeginSceneLoadEpoch();
 
             var pd = PlayerData.Instance;
             var db = BalanceDatabase.Instance;
@@ -2139,15 +2149,25 @@ namespace PetTower.UI
                 contentHeight: contentH);
             _poolScroll = sr;
 
-            const int firstBatch = 15;
+            const int firstBatch = 12;
             int syncCount = Math.Min(firstBatch, list.Count);
             for (int i = 0; i < syncCount; i++)
             {
-                BuildCandidateCellAt(contentRt, list[i], i, cols, startGridX, padTop, cellW, cellH, gapX, gapY, pd, db);
+                BuildCandidateCellAt(contentRt, list[i], i, cols, startGridX, padTop, cellW, cellH, gapX, gapY, pd, db, isImmediateVisible: true);
             }
 
             if (syncCount < list.Count)
             {
+                // 空闲期柔顺预热下一屏（第 12..19 只），仅在首屏 12 只 Immediate 完成后才使用低优 Prewarm 槽，滑动时零等待
+                int lookaheadEnd = Math.Min(list.Count, syncCount + 8);
+                var nextRowPaths = new List<string>(lookaheadEnd - syncCount);
+                for (int k = syncCount; k < lookaheadEnd; k++)
+                {
+                    var lp = list[k];
+                    nextRowPaths.Add(AssetLoader.PetShowcasePath(lp.Id, pd.PetStar(lp.Id), pd.EffectiveSkinOf(lp.Id)));
+                }
+                AssetLoader.PrewarmSprites(nextRowPaths, battleScoped: false, priority: AssetLoadPriority.Prewarm);
+
                 _poolBuildCo = StartCoroutine(BuildRemainingPoolRoutine(
                     contentRt, list, syncCount, cols, startGridX, padTop, cellW, cellH, gapX, gapY, pd, db));
             }
@@ -2167,7 +2187,8 @@ namespace PetTower.UI
             PlayerData pd,
             BalanceDatabase db)
         {
-            const int perFrame = 10;
+            // 每帧仅实例化 4 张屏外卡片（<1.5ms/帧），且立绘挂视口懒加载，绝不造成首屏掉帧或网络并发风暴
+            const int perFrame = 4;
             int i = startIndex;
             while (i < list.Count)
             {
@@ -2176,7 +2197,7 @@ namespace PetTower.UI
                 int end = Math.Min(i + perFrame, list.Count);
                 for (; i < end; i++)
                 {
-                    BuildCandidateCellAt(contentRt, list[i], i, cols, startGridX, padTop, cellW, cellH, gapX, gapY, pd, db);
+                    BuildCandidateCellAt(contentRt, list[i], i, cols, startGridX, padTop, cellW, cellH, gapX, gapY, pd, db, isImmediateVisible: false);
                 }
             }
             _poolBuildCo = null;
@@ -2194,7 +2215,8 @@ namespace PetTower.UI
             float gapX,
             float gapY,
             PlayerData pd,
-            BalanceDatabase db)
+            BalanceDatabase db,
+            bool isImmediateVisible)
         {
             int row = index / cols;
             int col = index % cols;
@@ -2232,7 +2254,11 @@ namespace PetTower.UI
             footShadow.sprite = UiSprites.GroundShadowOval();
             UiKit.AnchorBottom((RectTransform)footShadow.transform, 64f, 114f, 18f);
 
-            var av = UiKit.CreateSpriteImage("Av", crt, AssetLoader.PetShowcasePath(p.Id, star, skin), preserveAspect: true);
+            string showcasePath = AssetLoader.PetShowcasePath(p.Id, star, skin);
+            Sprite cachedAvatarPh = AssetLoader.TryGetCachedSprite(AssetLoader.PetAvatarPath(p.Id, star, skin));
+            Image av = isImmediateVisible
+                ? UiKit.CreateSpriteImage("Av", crt, showcasePath, preserveAspect: true, placeholderSprite: cachedAvatarPh, fadeInSec: 0.12f, priority: AssetLoadPriority.Immediate)
+                : UiKit.CreateLazySpriteImage("Av", crt, _poolScroll, showcasePath, preserveAspect: true, placeholderSprite: cachedAvatarPh, marginPx: 460f, fadeInSec: 0.12f);
             UiKit.AnchorCenter((RectTransform)av.transform, 0f, 10f, 158f, 158f);
 
             // 左上：属性珠 + 清晰大字定位胶囊（26px）

@@ -694,7 +694,8 @@ namespace PetTower.UI
             bool raycast = false,
             bool sliced = false,
             Sprite placeholderSprite = null,
-            float fadeInSec = 0.18f)
+            float fadeInSec = 0.18f,
+            AssetLoadPriority priority = AssetLoadPriority.Immediate)
         {
             var img = CreateImage(name, parent, Color.white, raycast);
             img.preserveAspect = !sliced && preserveAspect;
@@ -733,9 +734,202 @@ namespace PetTower.UI
                         var fader = img.GetComponent<AsyncSpriteFade>() ?? img.gameObject.AddComponent<AsyncSpriteFade>();
                         fader.BeginFade(img, intended.a, fadeInSec);
                     }
-                });
+                }, battleScoped: false, priority: priority, owner: img);
             }
             return img;
+        }
+
+        /// <summary>
+        /// 视口感知懒加载精灵图（专用于编队池/图鉴/碎片坊市等长滚动列表屏外卡片）：
+        /// - 若资产已在内存/本地缓存，首帧 0ms 同步直出且不挂载任何额外组件；
+        /// - 若尚未加载，仅在滚动接近视口 ±marginPx 范围内时自动触发 Immediate FIFO 加载，彻底消灭长列表首屏并发洪峰；
+        /// - 纯监听 scrollRect.onValueChanged（零 Update 每帧轮询、零 GC），加载触发后自动解绑。
+        /// </summary>
+        public static Image CreateLazySpriteImage(
+            string name,
+            Transform parent,
+            ScrollRect scrollRect,
+            string logicalPath,
+            bool preserveAspect = true,
+            bool raycast = false,
+            Sprite placeholderSprite = null,
+            float marginPx = 460f,
+            float fadeInSec = 0.14f)
+        {
+            var img = CreateImage(name, parent, Color.white, raycast);
+            img.preserveAspect = preserveAspect;
+            var sp = AssetLoader.LoadSpriteSync(logicalPath);
+            if (sp != null)
+            {
+                img.sprite = sp;
+                return img;
+            }
+
+            img.sprite = placeholderSprite ?? UiSprites.TransparentSprite;
+            if (scrollRect == null)
+            {
+                bool usingTransparent = placeholderSprite == null;
+                AssetLoader.LoadSpriteAsync(logicalPath, loaded =>
+                {
+                    if (img == null || loaded == null) return;
+                    Color intended = img.color;
+                    img.sprite = loaded;
+                    img.preserveAspect = preserveAspect;
+                    img.type = Image.Type.Simple;
+                    if (usingTransparent && fadeInSec > 0.01f && intended.a > 0.02f)
+                    {
+                        var fader = img.GetComponent<AsyncSpriteFade>() ?? img.gameObject.AddComponent<AsyncSpriteFade>();
+                        fader.BeginFade(img, intended.a, fadeInSec);
+                    }
+                }, battleScoped: false, priority: AssetLoadPriority.Normal, owner: img);
+                return img;
+            }
+
+            var lazy = img.gameObject.AddComponent<ViewportLazySprite>();
+            lazy.Init(img, scrollRect, logicalPath, preserveAspect, placeholderSprite == null, marginPx, fadeInSec);
+            return img;
+        }
+
+        private sealed class ViewportLazySprite : MonoBehaviour
+        {
+            private static readonly Vector3[] SharedWorldCorners = new Vector3[4];
+
+            private Image _img;
+            private ScrollRect _scrollRect;
+            private string _logicalPath;
+            private bool _preserveAspect;
+            private bool _fadeOnLoad;
+            private float _marginPx;
+            private float _fadeInSec;
+            private bool _requested;
+            private bool _subscribed;
+
+            public void Init(
+                Image img,
+                ScrollRect scrollRect,
+                string logicalPath,
+                bool preserveAspect,
+                bool fadeOnLoad,
+                float marginPx,
+                float fadeInSec)
+            {
+                _img = img;
+                _scrollRect = scrollRect;
+                _logicalPath = logicalPath;
+                _preserveAspect = preserveAspect;
+                _fadeOnLoad = fadeOnLoad;
+                _marginPx = Mathf.Max(64f, marginPx);
+                _fadeInSec = fadeInSec;
+                Subscribe();
+            }
+
+            private void Start()
+            {
+                CheckVisibility();
+            }
+
+            private void OnEnable()
+            {
+                Subscribe();
+                CheckVisibility();
+            }
+
+            private void OnDisable()
+            {
+                Unsubscribe();
+            }
+
+            private void OnDestroy()
+            {
+                Unsubscribe();
+            }
+
+            private void Subscribe()
+            {
+                if (_subscribed || _requested || _scrollRect == null) return;
+                _scrollRect.onValueChanged.AddListener(OnScrollChanged);
+                _subscribed = true;
+            }
+
+            private void Unsubscribe()
+            {
+                if (!_subscribed) return;
+                if (_scrollRect != null) _scrollRect.onValueChanged.RemoveListener(OnScrollChanged);
+                _subscribed = false;
+            }
+
+            private void OnScrollChanged(Vector2 _)
+            {
+                CheckVisibility();
+            }
+
+            private void CheckVisibility()
+            {
+                if (_requested || _img == null || !gameObject.activeInHierarchy) return;
+
+                // 若后台预热已将该图送进内存缓存，直接 0ms 上屏无需再等滚动
+                var cached = AssetLoader.TryGetCachedSprite(_logicalPath);
+                if (cached != null)
+                {
+                    _requested = true;
+                    Unsubscribe();
+                    ApplyLoaded(cached, animateFade: false);
+                    return;
+                }
+
+                if (_scrollRect == null)
+                {
+                    TriggerLoad();
+                    return;
+                }
+
+                var vp = _scrollRect.viewport != null ? _scrollRect.viewport : (RectTransform)_scrollRect.transform;
+                if (vp == null) return;
+                Rect vpRect = vp.rect;
+                if (vpRect.height < 4f) return;
+
+                var rt = _img.rectTransform;
+                rt.GetWorldCorners(SharedWorldCorners);
+                Vector3 bl = vp.InverseTransformPoint(SharedWorldCorners[0]);
+                Vector3 tr = vp.InverseTransformPoint(SharedWorldCorners[2]);
+                float minY = Mathf.Min(bl.y, tr.y);
+                float maxY = Mathf.Max(bl.y, tr.y);
+
+                if (maxY >= vpRect.yMin - _marginPx && minY <= vpRect.yMax + _marginPx)
+                {
+                    TriggerLoad();
+                }
+            }
+
+            private void TriggerLoad()
+            {
+                if (_requested) return;
+                _requested = true;
+                Unsubscribe();
+                AssetLoader.LoadSpriteAsync(
+                    _logicalPath,
+                    loaded =>
+                    {
+                        if (this == null || _img == null || loaded == null) return;
+                        ApplyLoaded(loaded, animateFade: _fadeOnLoad);
+                    },
+                    battleScoped: false,
+                    priority: AssetLoadPriority.Immediate,
+                    owner: _img);
+            }
+
+            private void ApplyLoaded(Sprite loaded, bool animateFade)
+            {
+                Color intended = _img.color;
+                _img.sprite = loaded;
+                _img.preserveAspect = _preserveAspect;
+                _img.type = Image.Type.Simple;
+                if (animateFade && _fadeInSec > 0.01f && intended.a > 0.02f)
+                {
+                    var fader = _img.GetComponent<AsyncSpriteFade>() ?? _img.gameObject.AddComponent<AsyncSpriteFade>();
+                    fader.BeginFade(_img, intended.a, _fadeInSec);
+                }
+            }
         }
 
         /// <summary>
@@ -2085,7 +2279,9 @@ namespace PetTower.UI
             if (parent == null) return;
             for (int i = parent.childCount - 1; i >= 0; i--)
             {
-                UnityEngine.Object.Destroy(parent.GetChild(i).gameObject);
+                var child = parent.GetChild(i).gameObject;
+                child.SetActive(false);
+                UnityEngine.Object.Destroy(child);
             }
         }
 

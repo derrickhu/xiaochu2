@@ -23,7 +23,7 @@ MonoBehaviour:
     DST: /Users/huyi/dk_proj/xiaochu2/unity/wechat-minigame
     StreamCDN: 
     bundleHashLength: 32
-    bundlePathIdentifier: StreamingAssets;
+    bundlePathIdentifier: StreamingAssets;assets_cdn;
     bundleExcludeExtensions: json;
     AssetsUrl: 
     MemorySize: 256

@@ -254,23 +254,24 @@ namespace PetTower.UI
             {
                 GameClubWatcher.EnsureBackgroundHook();
             }
-            AssetLoader.PrewarmHubAssets();
             StartCoroutine(IdlePrewarmBattleAndTeamRoutine());
             StartCoroutine(BackgroundTelemetryAndRankLoop());
         }
 
         /// <summary>
-        /// 首页静默空闲分帧预热：
-        /// 1) 当前出战 5 只灵宠立绘与头像（点编队/详情/开战 0ms 直出）；
+        /// 首页静默空闲分帧预热（严格按玩家下一步最高概率动线排序）：
+        /// 1) 编队底图 + 下一关首波敌方 + 上阵 5 宠 + 候选池前 16 只灵宠立绘（点进编队 0ms 直出，绝不被 10 张首页大底图堵住）；
         /// 2) 4 支自定义 WebGL GLSL 战斗 Shader 1×1 透明预编译（消除首次「开始战斗」500~900ms 着色器同步编译卡顿）；
-        /// 3) 27 张核心战斗特效表分帧加载进静态缓存（每帧 2 张，不掉帧）。
+        /// 3) 27 张核心战斗特效表分帧加载进静态缓存（每帧 2 张，不掉帧）；
+        /// 4) 其余局外高频页底图（图鉴/详情/召唤/商店/秘境/通天塔）每帧 1 张 Resources.LoadAsync 渐进预热。
         /// </summary>
         private IEnumerator IdlePrewarmBattleAndTeamRoutine()
         {
-            yield return new WaitForSecondsRealtime(0.35f);
+            yield return new WaitForSecondsRealtime(0.15f);
             AssetLoader.PrewarmTeamAssets();
             yield return StartCoroutine(BattleMaterials.PrewarmAllRoutine(PortraitViewport.SceneLayer));
             yield return StartCoroutine(FxUberPlayer.PrewarmResourcesRoutine());
+            AssetLoader.PrewarmHubAssets();
         }
 
         private static async System.Threading.Tasks.Task RefreshProfileAndRankOnBootAsync()
@@ -300,8 +301,10 @@ namespace PetTower.UI
                 old.SetActive(false);
                 StartCoroutine(DestroyNextFrameRoutine(old));
             }
-            // 放宽动态贴图 LRU 缓存至 140（覆盖百宠头像 + 常用立绘），避免 首页↔图鉴↔详情↔编队 来回切换反复淘汰重下
-            AssetLoader.TrimSceneDynamicTextures(140);
+            // 推进异步加载代际：立刻剪除旧界面已失活卡片的排队下载，让新界面首屏立绘 0ms 独享全部带宽
+            AssetLoader.BeginSceneLoadEpoch();
+            // markNonReadable=true 后 CPU 纹理占用减半，放宽 LRU 至 180 张，确保 首页↔编队↔图鉴↔商店 来回切换零重载
+            AssetLoader.TrimSceneDynamicTextures(180);
         }
 
         private static IEnumerator DestroyNextFrameRoutine(GameObject oldView)

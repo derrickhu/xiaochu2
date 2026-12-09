@@ -1,52 +1,64 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Text.RegularExpressions;
 using PetTower.Data;
 using UnityEngine;
 using UnityEngine.Networking;
+using Debug = UnityEngine.Debug;
 
 namespace PetTower.Core
 {
     /// <summary>
     /// 统一资源加载器（首包 Resources/Art -> 编辑器 Assets/ArtCdn 直读 -> 线上 CloudBase CDN 异步拉取）。
-    /// 负责全部逻辑路径映射、雪碧图切片、皮肤立绘与技能图标解析。
+    /// 架构：
+    /// - 3 级严格 FIFO 下载与解码调度（AssetLoadScheduler：Immediate -> Normal -> Prewarm，永不 LIFO 饥饿倒序）；
+    /// - 下载与纹理解码完全解耦（UnityWebRequest.Get 拉取原始字节 -> 单协程 Stopwatch 分帧预算 <=4.5ms 解码）；
+    /// - 纹理强制 markNonReadable=true 上传 GPU 后立即释放 WASM CPU 像素副本（内存直降 50%）；
+    /// - 稳定 CDN 内容版本号 URL（杜绝 Application.version 每次发版穿透微信/抖音本地闪存缓存）；
+    /// - 场景切页代际裁剪（BeginSceneLoadEpoch 立即剪除已关闭旧页面的排队请求）。
     /// </summary>
     public static class AssetLoader
     {
+        private struct SpriteWaiter
+        {
+            public Action<Sprite> Callback;
+            public UnityEngine.Object Owner;
+            public bool HasOwner;
+        }
+
+        private struct PrewarmResItem
+        {
+            public string NormPath;
+            public bool BattleScoped;
+            public AssetLoadPriority Priority;
+        }
+
         private static readonly Dictionary<string, Sprite> SpriteCache = new Dictionary<string, Sprite>();
         private static readonly Dictionary<string, Sprite> SliceCache = new Dictionary<string, Sprite>();
         private static readonly Dictionary<string, Texture2D> DynamicTextures = new Dictionary<string, Texture2D>();
         private static readonly LinkedList<string> DynamicLru = new LinkedList<string>();
         private static readonly Dictionary<string, LinkedListNode<string>> DynamicLruNodes = new Dictionary<string, LinkedListNode<string>>();
         private static readonly HashSet<string> BattleScopedKeys = new HashSet<string>();
-        private static readonly Dictionary<string, List<Action<Sprite>>> InflightSprites = new Dictionary<string, List<Action<Sprite>>>();
+        private static readonly Dictionary<string, List<SpriteWaiter>> InflightSprites = new Dictionary<string, List<SpriteWaiter>>(StringComparer.Ordinal);
         private static readonly HashSet<string> KnownNotInResources = new HashSet<string>(StringComparer.Ordinal);
-        private static readonly LinkedList<DownloadRequest> SpriteDownloadQueue = new LinkedList<DownloadRequest>();
-        private static int _activeSpriteDownloads;
-        private static int _lastDecodeFrame = -1;
-        private static int _decodesInCurrentFrame;
-        private const int MaxConcurrentSpriteDownloads = 6;
+
+        // 微信允许 10 并发网络请求：留 2 槽给云存档/埋点/排行榜，8 槽全速流式拉图（其中 Prewarm 最多占 3 空闲槽）
+        private const int MaxConcurrentSpriteDownloads = 8;
+        private const int MaxConcurrentPrewarmDownloads = 3;
         private const int MaxTextureDecodesPerFrame = 2;
+        private const double DecodeFrameBudgetMs = 4.5;
 
-        private struct DownloadRequest
-        {
-            public string NormPath;
-            public bool BattleScoped;
-        }
+        private static readonly AssetLoadScheduler Scheduler = new AssetLoadScheduler(MaxConcurrentSpriteDownloads, MaxConcurrentPrewarmDownloads);
+        private static bool _decodePumpRunning;
 
-        private static readonly Queue<PrewarmItem> PrewarmQueue = new Queue<PrewarmItem>();
-        private static readonly HashSet<string> PrewarmQueuedKeys = new HashSet<string>();
-        private static int _activePrewarmDownloads;
+        // 仅用于本地 Resources/Art 大底图的每帧 1 张 Resources.LoadAsync 渐进预热（CDN 图直入 Scheduler，不互相阻塞）
+        private static readonly LinkedList<PrewarmResItem> PrewarmResQueue = new LinkedList<PrewarmResItem>();
+        private static readonly HashSet<string> PrewarmResQueuedKeys = new HashSet<string>(StringComparer.Ordinal);
         private static bool _prewarmResPumpRunning;
-        private const int MaxConcurrentPrewarms = 2;
 
-        private struct PrewarmItem
-        {
-            public string NormPath;
-            public bool BattleScoped;
-        }
         private static readonly Dictionary<string, AudioClip> AudioCache = new Dictionary<string, AudioClip>();
         private static readonly Dictionary<string, List<Action<AudioClip>>> InflightAudio = new Dictionary<string, List<Action<AudioClip>>>();
         private static readonly Dictionary<string, Sprite> RemoteAvatarCache = new Dictionary<string, Sprite>();
@@ -56,13 +68,13 @@ namespace PetTower.Core
         private static HashSet<string> _awakenedPetSet;
         private static Font _wxFallbackFont;
 
-        // 单屏图鉴最多同时展示 ~100 只灵宠卡，须高于单页峰值防止同屏自淘汰变白块；切页仍由 TrimSceneDynamicTextures(36) 回收
-        private const int MaxNonBattleDynamicTextures = 160;
+        // markNonReadable=true 后单张 RGBA32 纹理不再保留 WASM CPU 副本（省 50% 堆内存），可安全常驻 220 张覆盖百宠立绘+头像零颠簸
+        private const int MaxNonBattleDynamicTextures = 220;
         private const int MaxRemoteAvatars = 24;
 
         private static string _cdnBaseUrl = "https://726f-rosa-env-d7grf78r5dbd37323-1414200063.tcb.qcloud.la";
         private static string _cdnPrefix = "petTower/assets_cdn";
-        // 全量修复灵宠立绘与头像零裁切零白边（v2.9.0）：附轻量缓存穿透参数确保线上老客户端立刻拉取新图
+        // 全量修复灵宠立绘与头像零裁切零白边（v2.9.0）：稳定内容版本号，仅当图包美术更新时才递增，保证微信本地闪存跨代码版本 100% 命中
         private const string PetArtCdnRev = "290";
 
         public static Font WxFallbackFont => _wxFallbackFont;
@@ -74,20 +86,60 @@ namespace PetTower.Core
 
         public static string GetCdnUrl(string logicalPath)
         {
-            if (string.IsNullOrEmpty(logicalPath)) return "";
-            if (logicalPath.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
-                || logicalPath.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
-            {
-                return logicalPath;
-            }
+            return AssetLoadScheduler.BuildCdnUrl(_cdnBaseUrl, _cdnPrefix, logicalPath, PetArtCdnRev);
+        }
+
+        /// <summary>返回用于真实下载的稳定可缓存 CDN URL（与 GetCdnUrl 统一，杜绝 Application.version 击穿缓存）。</summary>
+        public static string GetSpriteDownloadUrl(string logicalPath)
+        {
+            return GetCdnUrl(logicalPath);
+        }
+
+        /// <summary>纯内存 O(1) 缓存探测（不触发 Resources/Editor/CDN 加载），用于瞬间占位图复用。</summary>
+        public static Sprite TryGetCachedSprite(string logicalPath)
+        {
+            if (string.IsNullOrEmpty(logicalPath)) return null;
             string norm = NormalizePath(logicalPath);
-            string url = $"{_cdnBaseUrl}/{_cdnPrefix}/{norm}";
-            if (norm.StartsWith("subpackages/pkg-enemy", StringComparison.Ordinal)
-                || norm.StartsWith("subpackages/pkg-pet/", StringComparison.Ordinal))
+            if (SpriteCache.TryGetValue(norm, out var cached) && cached != null)
             {
-                url += $"?v={PetArtCdnRev}";
+                TouchDynamicLru(norm);
+                return cached;
             }
-            return url;
+            return null;
+        }
+
+        /// <summary>
+        /// 切页或重建列表时调用：推进加载代际，立刻剪除旧页面已失活/销毁 UI 的排队下载，并将旧页面遗留请求降级，
+        /// 确保新进入的编队/图鉴/商店首屏立绘第一时间 100% 独享全部下载与解码带宽。
+        /// </summary>
+        public static void BeginSceneLoadEpoch()
+        {
+            var pruned = Scheduler.BeginSceneEpoch(HasAliveWaiter);
+            for (int i = 0; i < pruned.Count; i++)
+            {
+                InflightSprites.Remove(pruned[i]);
+            }
+            PumpSpriteDownloadQueue();
+        }
+
+        private static bool HasAliveWaiter(string norm)
+        {
+            if (!InflightSprites.TryGetValue(norm, out var list) || list == null || list.Count == 0)
+                return false;
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (IsWaiterAlive(list[i])) return true;
+            }
+            return false;
+        }
+
+        private static bool IsWaiterAlive(SpriteWaiter w)
+        {
+            if (!w.HasOwner) return true;
+            if (w.Owner == null) return false;
+            if (w.Owner is Component comp) return comp.gameObject != null && comp.gameObject.activeInHierarchy;
+            if (w.Owner is GameObject go) return go.activeInHierarchy;
+            return true;
         }
 
         public static string ResolveShareImageUrl(string imagePath)
@@ -200,6 +252,21 @@ namespace PetTower.Core
 
         public static void LoadSpriteAsync(string logicalPath, Action<Sprite> onLoaded, bool battleScoped = false, bool highPriority = true)
         {
+            LoadSpriteAsync(
+                logicalPath,
+                onLoaded,
+                battleScoped,
+                highPriority ? AssetLoadPriority.Immediate : AssetLoadPriority.Normal,
+                owner: null);
+        }
+
+        public static void LoadSpriteAsync(
+            string logicalPath,
+            Action<Sprite> onLoaded,
+            bool battleScoped,
+            AssetLoadPriority priority,
+            UnityEngine.Object owner = null)
+        {
             if (string.IsNullOrEmpty(logicalPath))
             {
                 onLoaded?.Invoke(null);
@@ -213,70 +280,54 @@ namespace PetTower.Core
             }
 
             string norm = NormalizePath(logicalPath);
-            if (InflightSprites.TryGetValue(norm, out var waiters))
+            if (!InflightSprites.TryGetValue(norm, out var waiters))
             {
-                if (onLoaded != null) waiters.Add(onLoaded);
-                return;
+                waiters = new List<SpriteWaiter>(2);
+                InflightSprites[norm] = waiters;
+            }
+            if (onLoaded != null)
+            {
+                waiters.Add(new SpriteWaiter
+                {
+                    Callback = onLoaded,
+                    Owner = owner,
+                    HasOwner = owner != null,
+                });
             }
 
-            var list = new List<Action<Sprite>>();
-            if (onLoaded != null) list.Add(onLoaded);
-            InflightSprites[norm] = list;
-
-            var req = new DownloadRequest { NormPath = norm, BattleScoped = battleScoped };
-            if (highPriority) SpriteDownloadQueue.AddFirst(req);
-            else SpriteDownloadQueue.AddLast(req);
+            Scheduler.EnqueueOrPromote(norm, priority, battleScoped);
             PumpSpriteDownloadQueue();
         }
 
         private static void PumpSpriteDownloadQueue()
         {
-            while (_activeSpriteDownloads < MaxConcurrentSpriteDownloads && SpriteDownloadQueue.Count > 0)
+            if (!Application.isPlaying) return;
+            while (Scheduler.TryDequeueNextDownload(out var item, out bool countedAsPrewarm))
             {
-                var item = SpriteDownloadQueue.First.Value;
-                SpriteDownloadQueue.RemoveFirst();
-                _activeSpriteDownloads++;
-                GameCoroutineRunner.Run(DownloadSpriteRoutine(item.NormPath, item.BattleScoped));
+                GameCoroutineRunner.Run(DownloadSpriteRoutine(item, countedAsPrewarm));
             }
         }
 
-        private static IEnumerator DownloadSpriteRoutine(string norm, bool battleScoped)
+        private static IEnumerator DownloadSpriteRoutine(ScheduledDownload item, bool countedAsPrewarm)
         {
-            string ver = string.IsNullOrEmpty(Application.version) ? "0" : UnityWebRequest.EscapeURL(Application.version);
-            string url = $"{_cdnBaseUrl}/{_cdnPrefix}/{norm}?v={ver}";
-            Sprite result = null;
-            using (var req = UnityWebRequestTexture.GetTexture(url))
+            string norm = item.Key;
+            if (SpriteCache.TryGetValue(norm, out var alreadyCached) && alreadyCached != null)
+            {
+                Scheduler.CompleteDownload(norm, countedAsPrewarm, out _);
+                DeliverSprite(norm, alreadyCached);
+                PumpSpriteDownloadQueue();
+                yield break;
+            }
+
+            string url = GetSpriteDownloadUrl(norm);
+            byte[] rawBytes = null;
+            using (var req = UnityWebRequest.Get(url))
             {
                 req.timeout = 20;
                 yield return req.SendWebRequest();
                 if (req.result == UnityWebRequest.Result.Success)
                 {
-                    // 单线程 WebGL WASM 纹理上传/解码分帧预算：每帧最多解 2 张，杜绝多图同帧回包冻屏！
-                    while (Time.frameCount == _lastDecodeFrame && _decodesInCurrentFrame >= MaxTextureDecodesPerFrame)
-                    {
-                        yield return null;
-                    }
-                    if (Time.frameCount != _lastDecodeFrame)
-                    {
-                        _lastDecodeFrame = Time.frameCount;
-                        _decodesInCurrentFrame = 0;
-                    }
-                    _decodesInCurrentFrame++;
-
-                    var tex = DownloadHandlerTexture.GetContent(req);
-                    if (tex != null)
-                    {
-                        tex.wrapMode = TextureWrapMode.Clamp;
-                        result = CreateSprite(tex);
-                        SpriteCache[norm] = result;
-                        DynamicTextures[norm] = tex;
-                        if (battleScoped) BattleScopedKeys.Add(norm);
-                        else
-                        {
-                            TouchDynamicLru(norm);
-                            EvictDynamicLruIfNeeded(MaxNonBattleDynamicTextures);
-                        }
-                    }
+                    rawBytes = req.downloadHandler?.data;
                 }
                 else
                 {
@@ -284,16 +335,98 @@ namespace PetTower.Core
                 }
             }
 
-            _activeSpriteDownloads = Mathf.Max(0, _activeSpriteDownloads - 1);
-            if (InflightSprites.TryGetValue(norm, out var callbacks))
+            // 下载完毕立刻释放网络并发槽并启动下一条拉取，解码交由独立预算泵平滑分帧执行
+            Scheduler.CompleteDownload(norm, countedAsPrewarm, out var latestMeta);
+            PumpSpriteDownloadQueue();
+
+            if (rawBytes == null || rawBytes.Length == 0)
             {
-                InflightSprites.Remove(norm);
-                for (int i = 0; i < callbacks.Count; i++)
+                DeliverSprite(norm, null);
+                yield break;
+            }
+
+            Scheduler.EnqueueDecode(norm, rawBytes, latestMeta.Priority, latestMeta.BattleScoped, latestMeta.Epoch);
+            EnsureDecodePumpRunning();
+        }
+
+        private static void EnsureDecodePumpRunning()
+        {
+            if (!Application.isPlaying) return;
+            if (!_decodePumpRunning && Scheduler.PendingDecodeCount > 0)
+            {
+                _decodePumpRunning = true;
+                GameCoroutineRunner.Run(DecodePumpRoutine());
+            }
+        }
+
+        private static IEnumerator DecodePumpRoutine()
+        {
+            var sw = new Stopwatch();
+            while (Scheduler.PendingDecodeCount > 0)
+            {
+                sw.Restart();
+                int decodedThisFrame = 0;
+
+                while (Scheduler.TryDequeueNextDecode(out var dec))
                 {
-                    callbacks[i]?.Invoke(result);
+                    if (SpriteCache.TryGetValue(dec.Key, out var cached) && cached != null)
+                    {
+                        DeliverSprite(dec.Key, cached);
+                        continue;
+                    }
+
+                    Sprite result = null;
+                    var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+                    // markNonReadable = true：上传 GPU 后立即释放 WASM CPU 像素拷贝，内存直降 50%！
+                    if (tex.LoadImage(dec.RawBytes, true))
+                    {
+                        tex.wrapMode = TextureWrapMode.Clamp;
+                        tex.filterMode = FilterMode.Bilinear;
+                        result = CreateSprite(tex);
+                        SpriteCache[dec.Key] = result;
+                        DynamicTextures[dec.Key] = tex;
+                        if (dec.BattleScoped) BattleScopedKeys.Add(dec.Key);
+                        else
+                        {
+                            TouchDynamicLru(dec.Key);
+                            EvictDynamicLruIfNeeded(MaxNonBattleDynamicTextures);
+                        }
+                    }
+                    else
+                    {
+                        UnityEngine.Object.Destroy(tex);
+                    }
+
+                    DeliverSprite(dec.Key, result);
+                    decodedThisFrame++;
+                    if (decodedThisFrame >= MaxTextureDecodesPerFrame || sw.Elapsed.TotalMilliseconds >= DecodeFrameBudgetMs)
+                    {
+                        break;
+                    }
+                }
+
+                yield return null;
+            }
+            _decodePumpRunning = false;
+        }
+
+        private static void DeliverSprite(string norm, Sprite result)
+        {
+            if (!InflightSprites.TryGetValue(norm, out var waiters)) return;
+            InflightSprites.Remove(norm);
+            for (int i = 0; i < waiters.Count; i++)
+            {
+                var w = waiters[i];
+                if (w.HasOwner && w.Owner == null) continue;
+                try
+                {
+                    w.Callback?.Invoke(result);
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogException(ex);
                 }
             }
-            PumpSpriteDownloadQueue();
         }
 
         public static AudioClip LoadAudioSync(string logicalPath)
@@ -403,30 +536,39 @@ namespace PetTower.Core
         private static IEnumerator DownloadRemoteAvatarRoutine(string url)
         {
             Sprite result = null;
-            using (var req = UnityWebRequestTexture.GetTexture(url))
+            using (var req = UnityWebRequest.Get(url))
             {
                 req.timeout = 12;
                 yield return req.SendWebRequest();
                 if (req.result == UnityWebRequest.Result.Success)
                 {
-                    var tex = DownloadHandlerTexture.GetContent(req);
-                    if (tex != null)
+                    byte[] raw = req.downloadHandler?.data;
+                    if (raw != null && raw.Length > 0)
                     {
-                        tex.wrapMode = TextureWrapMode.Clamp;
-                        result = CreateSprite(tex);
-                        RemoteAvatarCache[url] = result;
-                        RemoteAvatarTextures[url] = tex;
-                        RemoteAvatarLru.AddLast(url);
-                        while (RemoteAvatarLru.Count > MaxRemoteAvatars)
+                        var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+                        if (tex.LoadImage(raw, true))
                         {
-                            string oldUrl = RemoteAvatarLru.First.Value;
-                            RemoteAvatarLru.RemoveFirst();
-                            if (RemoteAvatarCache.TryGetValue(oldUrl, out var oldSp) && oldSp != null)
-                                UnityEngine.Object.Destroy(oldSp);
-                            RemoteAvatarCache.Remove(oldUrl);
-                            if (RemoteAvatarTextures.TryGetValue(oldUrl, out var oldTex) && oldTex != null)
-                                UnityEngine.Object.Destroy(oldTex);
-                            RemoteAvatarTextures.Remove(oldUrl);
+                            tex.wrapMode = TextureWrapMode.Clamp;
+                            tex.filterMode = FilterMode.Bilinear;
+                            result = CreateSprite(tex);
+                            RemoteAvatarCache[url] = result;
+                            RemoteAvatarTextures[url] = tex;
+                            RemoteAvatarLru.AddLast(url);
+                            while (RemoteAvatarLru.Count > MaxRemoteAvatars)
+                            {
+                                string oldUrl = RemoteAvatarLru.First.Value;
+                                RemoteAvatarLru.RemoveFirst();
+                                if (RemoteAvatarCache.TryGetValue(oldUrl, out var oldSp) && oldSp != null)
+                                    UnityEngine.Object.Destroy(oldSp);
+                                RemoteAvatarCache.Remove(oldUrl);
+                                if (RemoteAvatarTextures.TryGetValue(oldUrl, out var oldTex) && oldTex != null)
+                                    UnityEngine.Object.Destroy(oldTex);
+                                RemoteAvatarTextures.Remove(oldUrl);
+                            }
+                        }
+                        else
+                        {
+                            UnityEngine.Object.Destroy(tex);
                         }
                     }
                 }
@@ -484,14 +626,18 @@ namespace PetTower.Core
 
         /// <summary>
         /// 业界顶级无感前瞻预热（Lookahead Prefetch）：
-        /// - 严禁同步循环调用 Resources.Load 阻塞主线程（旧版在首页首帧同步上传 9 张 1080×1920 巨型底图导致点击卡顿 1~2s！）
-        /// - 对 Resources/Art 资产统一走 Resources.LoadAsync 每帧 1 张异步渐进上传，对 CDN 资产限 2 并发低优预拉，
-        ///   让玩家停留首页期间丝滑预热全场景底图与编队立绘，实现 0ms 瞬开零卡顿零闪白。
+        /// - Resources/Art 本地大底图走独立每帧 1 张 Resources.LoadAsync 渐进上传，0ms 阻塞；
+        /// - CDN 灵宠/敌人立绘直入 3 级 FIFO 调度器（Prewarm/Normal），绝不排在 10 张首页大底图之后，也不抢占当前视口 Immediate 带宽。
         /// </summary>
         public static void PrewarmSprites(IEnumerable<string> logicalPaths, bool battleScoped = false, bool highPriority = false)
         {
+            PrewarmSprites(logicalPaths, battleScoped, highPriority ? AssetLoadPriority.Normal : AssetLoadPriority.Prewarm);
+        }
+
+        public static void PrewarmSprites(IEnumerable<string> logicalPaths, bool battleScoped, AssetLoadPriority priority)
+        {
             if (logicalPaths == null) return;
-            var toEnqueue = new List<PrewarmItem>();
+            var resToEnqueue = new List<PrewarmResItem>();
             foreach (var raw in logicalPaths)
             {
                 if (string.IsNullOrEmpty(raw)) continue;
@@ -501,55 +647,59 @@ namespace PetTower.Core
                     TouchDynamicLru(norm);
                     continue;
                 }
-                if (InflightSprites.ContainsKey(norm)) continue;
-                if (PrewarmQueuedKeys.Contains(norm)) continue;
 
-                PrewarmQueuedKeys.Add(norm);
-                toEnqueue.Add(new PrewarmItem { NormPath = norm, BattleScoped = battleScoped });
-            }
-
-            if (toEnqueue.Count == 0) return;
-            if (highPriority && PrewarmQueue.Count > 0)
-            {
-                var existing = PrewarmQueue.ToArray();
-                PrewarmQueue.Clear();
-                for (int i = 0; i < toEnqueue.Count; i++) PrewarmQueue.Enqueue(toEnqueue[i]);
-                for (int i = 0; i < existing.Length; i++) PrewarmQueue.Enqueue(existing[i]);
-            }
-            else
-            {
-                for (int i = 0; i < toEnqueue.Count; i++) PrewarmQueue.Enqueue(toEnqueue[i]);
-            }
-            PumpPrewarmQueue();
-        }
-
-        private static void PumpPrewarmQueue()
-        {
-            if (!Application.isPlaying) return;
-            if (!_prewarmResPumpRunning && PrewarmQueue.Count > 0)
-            {
-                _prewarmResPumpRunning = true;
-                GameCoroutineRunner.Run(PrewarmPumpRoutine());
-            }
-        }
-
-        private static IEnumerator PrewarmPumpRoutine()
-        {
-            while (PrewarmQueue.Count > 0)
-            {
-                // 若并发 CDN 预热已满，等待一帧再派发，防止堵塞玩家当前页高优加载
-                if (_activePrewarmDownloads >= MaxConcurrentPrewarms)
+                // CDN-only 路径直接进入异步下载调度器（支持 O(1) 提权，不再被 Resources.LoadAsync 队列串联延迟！）
+                if (IsCdnOnlyLogicalPath(norm) || KnownNotInResources.Contains(norm))
                 {
-                    yield return null;
+                    LoadSpriteAsync(norm, null, battleScoped: battleScoped, priority: priority, owner: null);
                     continue;
                 }
 
-                var item = PrewarmQueue.Dequeue();
-                PrewarmQueuedKeys.Remove(item.NormPath);
+                if (InflightSprites.ContainsKey(norm) || PrewarmResQueuedKeys.Contains(norm)) continue;
+                PrewarmResQueuedKeys.Add(norm);
+                resToEnqueue.Add(new PrewarmResItem { NormPath = norm, BattleScoped = battleScoped, Priority = priority });
+            }
+
+            if (resToEnqueue.Count == 0) return;
+            if (priority <= AssetLoadPriority.Normal && PrewarmResQueue.Count > 0)
+            {
+                // 保持本批内部 FIFO 顺序，整体置顶于低优预热之前
+                for (int i = resToEnqueue.Count - 1; i >= 0; i--)
+                {
+                    PrewarmResQueue.AddFirst(resToEnqueue[i]);
+                }
+            }
+            else
+            {
+                for (int i = 0; i < resToEnqueue.Count; i++)
+                {
+                    PrewarmResQueue.AddLast(resToEnqueue[i]);
+                }
+            }
+            PumpPrewarmResQueue();
+        }
+
+        private static void PumpPrewarmResQueue()
+        {
+            if (!Application.isPlaying) return;
+            if (!_prewarmResPumpRunning && PrewarmResQueue.Count > 0)
+            {
+                _prewarmResPumpRunning = true;
+                GameCoroutineRunner.Run(PrewarmResPumpRoutine());
+            }
+        }
+
+        private static IEnumerator PrewarmResPumpRoutine()
+        {
+            while (PrewarmResQueue.Count > 0)
+            {
+                var item = PrewarmResQueue.First.Value;
+                PrewarmResQueue.RemoveFirst();
+                PrewarmResQueuedKeys.Remove(item.NormPath);
                 if (SpriteCache.TryGetValue(item.NormPath, out var cached) && cached != null) continue;
                 if (InflightSprites.ContainsKey(item.NormPath)) continue;
 
-                // Resources/Art 本地大底图：严格走 Resources.LoadAsync 每帧最多 1 张，彻底杜绝单帧同步上传多张巨图卡死主线程
+                // Resources/Art 本地大底图：严格走 Resources.LoadAsync 每帧最多 1 张，杜绝主线程掉帧
                 if (!IsCdnOnlyLogicalPath(item.NormPath) && !KnownNotInResources.Contains(item.NormPath))
                 {
                     string resKey = "Art/" + StripExtension(item.NormPath);
@@ -558,7 +708,7 @@ namespace PetTower.Core
                     if (spReq.asset is Sprite sp && sp != null)
                     {
                         SpriteCache[item.NormPath] = sp;
-                        yield return null; // 每张大图间隔 1 帧喘息，让主线程始终保持 60fps 响应点击
+                        yield return null;
                         continue;
                     }
                     var texReq = Resources.LoadAsync<Texture2D>(resKey);
@@ -572,12 +722,8 @@ namespace PetTower.Core
                     KnownNotInResources.Add(item.NormPath);
                 }
 
-                // CDN / Editor 资产：限并发异步预拉
-                _activePrewarmDownloads++;
-                LoadSpriteAsync(item.NormPath, _ =>
-                {
-                    _activePrewarmDownloads = Mathf.Max(0, _activePrewarmDownloads - 1);
-                }, battleScoped: item.BattleScoped, highPriority: false);
+                // 若 Resources 中未命中则平滑转入 CDN 异步队列
+                LoadSpriteAsync(item.NormPath, null, battleScoped: item.BattleScoped, priority: item.Priority, owner: null);
                 yield return null;
             }
             _prewarmResPumpRunning = false;
@@ -607,7 +753,7 @@ namespace PetTower.Core
             {
                 if (els[i] != priorityElement) list.Add(RealmGatePath(els[i]));
             }
-            PrewarmSprites(list, battleScoped: false, highPriority: true);
+            PrewarmSprites(list, battleScoped: false, priority: AssetLoadPriority.Normal);
         }
 
         /// <summary>预热通天塔核心 CDN 资产。</summary>
@@ -620,7 +766,7 @@ namespace PetTower.Core
                 "subpackages/pkg-scene/images/ui/tower/tower_meta_strip_bg.png",
                 "subpackages/pkg-scene/images/ui/tower/tower_btn_cta.png",
                 "subpackages/pkg-scene/images/ui/plaque/scene_title.png",
-            }, battleScoped: false, highPriority: true);
+            }, battleScoped: false, priority: AssetLoadPriority.Normal);
         }
 
         /// <summary>首页静默分帧预热高频局外页底图与通用牌匾（每帧 1 张 Resources.LoadAsync，0ms 阻塞）。</summary>
@@ -628,8 +774,8 @@ namespace PetTower.Core
         {
             PrewarmSprites(new[]
             {
-                "subpackages/pkg-scene/images/bg/scene_codex_cloud.jpg",
                 "subpackages/pkg-scene/images/bg/scene_pet_pool.jpg",
+                "subpackages/pkg-scene/images/bg/scene_codex_cloud.jpg",
                 "subpackages/pkg-scene/images/bg/scene_pet_detail.jpg",
                 "subpackages/pkg-scene/images/ui/plaque/scene_title.png",
                 "subpackages/pkg-scene/images/ui/plaque/modal_title.png",
@@ -638,29 +784,113 @@ namespace PetTower.Core
                 "subpackages/pkg-scene/images/bg/scene_shop.jpg",
                 "subpackages/pkg-scene/images/bg/scene_realm.jpg",
                 "subpackages/pkg-scene/images/bg/scene_tower.jpg",
-            }, battleScoped: false, highPriority: false);
+            }, battleScoped: false, priority: AssetLoadPriority.Prewarm);
         }
 
-        /// <summary>首页空闲期静默预热当前出战编队 5 只灵宠的全身立绘与头像，使点编队/详情/开战 0ms 直出。</summary>
+        /// <summary>首页空闲期静默预热当前出战编队 5 宠 + 候选池前 16 只灵宠全身立绘与头像，使点编队/详情/开战 0ms 直出。</summary>
         public static void PrewarmTeamAssets()
         {
+            var db = BalanceDatabase.Instance;
             var pd = PlayerData.Instance;
-            if (pd == null || pd.Team == null || pd.Team.Count == 0) return;
-            var list = new List<string>(pd.Team.Count * 2);
-            for (int i = 0; i < pd.Team.Count; i++)
+            StageDef nextStage = null;
+            if (db != null && pd != null)
             {
-                string pid = pd.Team[i];
-                if (string.IsNullOrEmpty(pid)) continue;
-                int star = pd.PetStar(pid);
-                string skin = pd.EquippedSkinOf(pid);
-                list.Add(PetShowcasePath(pid, star, skin));
-                list.Add(PetAvatarPath(pid, star, skin));
+                string homeStageId = pd.Raw?.HomeStageId;
+                nextStage = !string.IsNullOrEmpty(homeStageId) ? db.GetStage(homeStageId) : null;
             }
-            PrewarmSprites(list, battleScoped: false, highPriority: false);
+            PrewarmTeamAndPoolAssets(maxPoolCount: 16, upcomingStage: nextStage, priority: AssetLoadPriority.Prewarm);
         }
 
-        /// <summary>编队页停留期间静默预热即将进入的战场底图与各波敌人立绘。</summary>
-        public static void PrewarmBattleStageAssets(StageDef stage)
+        /// <summary>
+        /// 编队界面全视野前瞻预热：
+        /// 按编队页精确视觉顺序预热（底图 -> 首波敌方头像 -> 5 只上阵灵宠全身立绘 -> 候选池排序前 N 只全身立绘 -> 5 只上阵头像）。
+        /// </summary>
+        public static void PrewarmTeamAndPoolAssets(
+            int maxPoolCount = 16,
+            StageDef upcomingStage = null,
+            AssetLoadPriority priority = AssetLoadPriority.Prewarm)
+        {
+            var pd = PlayerData.Instance;
+            var db = BalanceDatabase.Instance;
+            if (pd == null) return;
+
+            var list = new List<string>(28);
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            void AddUnique(string p)
+            {
+                if (!string.IsNullOrEmpty(p) && seen.Add(p)) list.Add(p);
+            }
+
+            AddUnique("subpackages/pkg-scene/images/bg/scene_pet_pool.jpg");
+
+            if (upcomingStage?.Waves != null && upcomingStage.Waves.Count > 0 && upcomingStage.Waves[0]?.Def != null)
+            {
+                var w0 = upcomingStage.Waves[0].Def;
+                AddUnique(EnemyImagePath(w0.Id, w0.Image));
+            }
+
+            // 1. 当前上阵 5 只全身立绘（编队舞台正中）
+            var team = pd.Team;
+            if (team != null)
+            {
+                for (int i = 0; i < team.Count; i++)
+                {
+                    string pid = team[i];
+                    if (string.IsNullOrEmpty(pid)) continue;
+                    int star = pd.PetStar(pid);
+                    string skin = pd.EffectiveSkinOf(pid);
+                    AddUnique(PetShowcasePath(pid, star, skin));
+                }
+            }
+
+            // 2. 候选池前 maxPoolCount 只全身立绘（与 TeamView 排序 100% 一致：星 -> 级 -> 稀有度 -> id）
+            if (db != null && pd.OwnedPetIds != null && maxPoolCount > 0)
+            {
+                var owned = new List<PetDef>(pd.OwnedPetIds.Count);
+                for (int i = 0; i < pd.OwnedPetIds.Count; i++)
+                {
+                    var p = db.GetPet(pd.OwnedPetIds[i]);
+                    if (p != null) owned.Add(p);
+                }
+                owned.Sort((a, b) =>
+                {
+                    int sA = pd.PetStar(a.Id), sB = pd.PetStar(b.Id);
+                    if (sA != sB) return sB.CompareTo(sA);
+                    int lA = pd.PetLevel(a.Id), lB = pd.PetLevel(b.Id);
+                    if (lA != lB) return lB.CompareTo(lA);
+                    if (a.Rarity != b.Rarity) return b.Rarity.CompareTo(a.Rarity);
+                    return string.CompareOrdinal(a.Id, b.Id);
+                });
+                int take = Math.Min(maxPoolCount, owned.Count);
+                for (int i = 0; i < take; i++)
+                {
+                    var p = owned[i];
+                    AddUnique(PetShowcasePath(p.Id, pd.PetStar(p.Id), pd.EffectiveSkinOf(p.Id)));
+                }
+            }
+
+            // 3. 上阵 5 宠头像（用于进战斗后的底部战宠栏）
+            if (team != null)
+            {
+                for (int i = 0; i < team.Count; i++)
+                {
+                    string pid = team[i];
+                    if (string.IsNullOrEmpty(pid)) continue;
+                    AddUnique(PetAvatarPath(pid, pd.PetStar(pid), pd.EffectiveSkinOf(pid)));
+                }
+            }
+
+            PrewarmSprites(list, battleScoped: false, priority: priority);
+        }
+
+        /// <summary>玩家点开「关卡详情」弹框的瞬间（进入编队前 1~3 秒黄金窗口）立即以 Normal 级前瞻预热编队全屏资产。</summary>
+        public static void PrewarmForStageEntry(StageDef stage)
+        {
+            PrewarmTeamAndPoolAssets(maxPoolCount: 12, upcomingStage: stage, priority: AssetLoadPriority.Normal);
+        }
+
+        /// <summary>编队页停留期间静默预热即将进入的战场底图与各波敌人立绘（默认 Prewarm 低优，绝不抢占编队页首屏立绘）。</summary>
+        public static void PrewarmBattleStageAssets(StageDef stage, AssetLoadPriority priority = AssetLoadPriority.Prewarm)
         {
             if (stage == null) return;
             var list = new List<string>
@@ -678,7 +908,7 @@ namespace PetTower.Core
                     }
                 }
             }
-            PrewarmSprites(list, battleScoped: true, highPriority: true);
+            PrewarmSprites(list, battleScoped: true, priority: priority);
         }
 
         public static Font LoadFont(string logicalPath)

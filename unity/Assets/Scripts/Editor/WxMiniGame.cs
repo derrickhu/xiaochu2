@@ -116,6 +116,7 @@ namespace PetTower.Editor
             Set(so, "ProjectConf.relativeDST", "wechat-minigame");
             Set(so, "ProjectConf.DST", Path.Combine(ProjectRoot, "wechat-minigame"));
             Set(so, "ProjectConf.assetLoadType", 0); // 首包走 CDN，防止超 30MB 代码包上限
+            Set(so, "ProjectConf.bundlePathIdentifier", "StreamingAssets;assets_cdn;"); // 开启微信 200MB 本地闪存自动持久化缓存 assets_cdn 灵宠立绘
             Set(so, "ProjectConf.compressDataPackage", false);
             Set(so, "ProjectConf.Orientation", 0); // Portrait
             Set(so, "ProjectConf.bgImageSrc", "Assets/Resources/Art/images/ui/loading/loading_cover.jpg");

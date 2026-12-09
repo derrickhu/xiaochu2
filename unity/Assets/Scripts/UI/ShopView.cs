@@ -1076,8 +1076,9 @@ namespace PetTower.UI
 
                 for (int k = 0; k < 3 && i + k < sorted.Count; k++)
                 {
-                    BuildRadiantShardCard(rrt, sorted[i + k], k * (cardW + cardGap), cardW, cardH,
-                        sorted[i + k].Element == counterEl, pd, db);
+                    int cardIdx = i + k;
+                    BuildRadiantShardCard(rrt, sr, sorted[cardIdx], k * (cardW + cardGap), cardW, cardH,
+                        sorted[cardIdx].Element == counterEl, cardIdx < 9, pd, db);
                 }
             }
 
@@ -1085,7 +1086,7 @@ namespace PetTower.UI
         }
 
         private void BuildRadiantShardCard(
-            RectTransform row, PetDef pet, float x, float cardW, float cardH, bool isCounter, PlayerData pd, BalanceDatabase db)
+            RectTransform row, ScrollRect scrollRect, PetDef pet, float x, float cardW, float cardH, bool isCounter, bool isImmediateVisible, PlayerData pd, BalanceDatabase db)
         {
             var shop = db.Root.Economy.Shop;
             int cost = shop.ShardPackCost != null && shop.ShardPackCost.TryGetValue(pet.Rarity.ToString(), out int c) ? c : 600;
@@ -1112,9 +1113,13 @@ namespace PetTower.UI
                 UiKit.Stretch((RectTransform)rt.transform);
             }
 
-            // 上半光束区超大灵宠立绘（点立绘查详情）
-            string avatarPath = AssetLoader.PetShowcasePath(pet.Id, owned ? star : 1, pd.EffectiveSkinOf(pet.Id));
-            var av = UiKit.CreateSpriteImage("Avatar", crt, avatarPath, preserveAspect: true, raycast: true);
+            // 上半光束区超大灵宠立绘（前 9 张首屏 Immediate FIFO，屏外视口懒加载）
+            string skin = pd.EffectiveSkinOf(pet.Id);
+            string avatarPath = AssetLoader.PetShowcasePath(pet.Id, owned ? star : 1, skin);
+            Sprite cachedAvatarPh = AssetLoader.TryGetCachedSprite(AssetLoader.PetAvatarPath(pet.Id, owned ? star : 1, skin));
+            Image av = isImmediateVisible
+                ? UiKit.CreateSpriteImage("Avatar", crt, avatarPath, preserveAspect: true, raycast: true, placeholderSprite: cachedAvatarPh, fadeInSec: 0.12f, priority: AssetLoadPriority.Immediate)
+                : UiKit.CreateLazySpriteImage("Avatar", crt, scrollRect, avatarPath, preserveAspect: true, raycast: true, placeholderSprite: cachedAvatarPh, marginPx: 500f, fadeInSec: 0.12f);
             UiKit.AnchorTop((RectTransform)av.transform, 42f, 198f, 198f);
             var capPet = pet;
             var sc = av.gameObject.AddComponent<ScrollSafeClickable>();

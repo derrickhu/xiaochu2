@@ -81,6 +81,7 @@ namespace PetTower.UI
             var root = (RectTransform)transform;
             UiKit.Stretch(root);
             UiKit.ClearChildren(root);
+            AssetLoader.BeginSceneLoadEpoch();
 
             var db = BalanceDatabase.Instance;
             var pd = PlayerData.Instance;
@@ -318,12 +319,12 @@ namespace PetTower.UI
             int nextRecruitPrice = pd.NextRecruitPrice();
             bool affordable = pd.Coins >= nextRecruitPrice;
 
-            // 首帧仅实例化前 12 张（4 行×3 列，已完整铺满 1080×1920 与 1080×2340 整屏，耗时 < 10ms！）
+            // 首帧仅实例化前 12 张（4 行×3 列，已完整铺满 1080×1920 与 1080×2340 整屏，Immediate 严格 FIFO 拉图！）
             const int firstBatch = 12;
             int syncCount = Math.Min(firstBatch, pool.Count);
             for (int i = 0; i < syncCount; i++)
             {
-                BuildGridCardAt(contentRt, pool[i], i, cols, startX, padTop, cardW, cardH, cardGap, pd, nextRecruitId, nextRecruitPrice, affordable);
+                BuildGridCardAt(contentRt, pool[i], i, cols, startX, padTop, cardW, cardH, cardGap, pd, nextRecruitId, nextRecruitPrice, affordable, isImmediateVisible: true);
             }
 
             if (syncCount < pool.Count)
@@ -348,7 +349,8 @@ namespace PetTower.UI
             int nextRecruitPrice,
             bool affordable)
         {
-            const int perFrame = 6;
+            // 每帧 4 张屏外卡 + 视口懒加载，杜绝百宠图鉴一口气触发 100 条 CDN 请求
+            const int perFrame = 4;
             int i = startIndex;
             while (i < pool.Count)
             {
@@ -357,7 +359,7 @@ namespace PetTower.UI
                 int end = Math.Min(i + perFrame, pool.Count);
                 for (; i < end; i++)
                 {
-                    BuildGridCardAt(contentRt, pool[i], i, cols, startX, padTop, cardW, cardH, cardGap, pd, nextRecruitId, nextRecruitPrice, affordable);
+                    BuildGridCardAt(contentRt, pool[i], i, cols, startX, padTop, cardW, cardH, cardGap, pd, nextRecruitId, nextRecruitPrice, affordable, isImmediateVisible: false);
                 }
             }
             _gridBuildCo = null;
@@ -376,20 +378,21 @@ namespace PetTower.UI
             PlayerData pd,
             string nextRecruitId,
             int nextRecruitPrice,
-            bool affordable)
+            bool affordable,
+            bool isImmediateVisible)
         {
             int row = index / cols;
             int col = index % cols;
             float x = startX + col * (cardW + cardGap);
             float y = padTop + row * (cardH + cardGap);
             RectTransform crt = pd.IsOwned(pet.Id)
-                ? BuildOwnedCard(contentRt, pet, cardW, cardH, pd)
-                : BuildLockedCard(contentRt, pet, cardW, cardH, pet.Id == nextRecruitId, nextRecruitPrice, affordable);
+                ? BuildOwnedCard(contentRt, pet, cardW, cardH, pd, isImmediateVisible)
+                : BuildLockedCard(contentRt, pet, cardW, cardH, pet.Id == nextRecruitId, nextRecruitPrice, affordable, isImmediateVisible);
             UiKit.AnchorTopLeft(crt, x, y, cardW, cardH);
         }
 
         /// <summary>1:1 复刻 codexCards.ts buildOwnedCodexCard（零 Stencil Mask 提速 6× Canvas 重建）。</summary>
-        private RectTransform BuildOwnedCard(RectTransform parent, PetDef pet, float cardW, float cardH, PlayerData pd)
+        private RectTransform BuildOwnedCard(RectTransform parent, PetDef pet, float cardW, float cardH, PlayerData pd, bool isImmediateVisible)
         {
             int star = pd.PetStar(pet.Id);
             int lv = pd.PetLevel(pet.Id);
@@ -402,10 +405,14 @@ namespace PetTower.UI
             var orb = UiKit.CreateSpriteImage("Orb", crt, AssetLoader.OrbImagePath(pet.Element), preserveAspect: true);
             UiKit.AnchorTopRight((RectTransform)orb.transform, 20f, 20f, 56f, 56f);
 
-            // 中上全画幅无圆框全身立绘（统一走 PetShowcasePath 零底色方块，自由舒展于宝石光束中）
+            // 中上全画幅无圆框全身立绘（统一走 PetShowcasePath 零底色方块，首屏 12 张 Immediate FIFO，屏外视口懒加载）
             const float avSize = 212f;
             const float avTop = 24f;
-            var av = UiKit.CreateSpriteImage("Av", crt, AssetLoader.PetShowcasePath(pet.Id, star, skin), preserveAspect: true);
+            string showcasePath = AssetLoader.PetShowcasePath(pet.Id, star, skin);
+            Sprite cachedAvatarPh = AssetLoader.TryGetCachedSprite(AssetLoader.PetAvatarPath(pet.Id, star, skin));
+            Image av = isImmediateVisible
+                ? UiKit.CreateSpriteImage("Av", crt, showcasePath, preserveAspect: true, placeholderSprite: cachedAvatarPh, fadeInSec: 0.12f, priority: AssetLoadPriority.Immediate)
+                : UiKit.CreateLazySpriteImage("Av", crt, _scrollRect, showcasePath, preserveAspect: true, placeholderSprite: cachedAvatarPh, marginPx: 480f, fadeInSec: 0.12f);
             UiKit.AnchorTop((RectTransform)av.transform, avTop, avSize, avSize);
 
             // 左上品质角标（variant: codex，紧贴卡框左上角）
@@ -446,7 +453,8 @@ namespace PetTower.UI
             float cardH,
             bool isRecruit,
             int recruitPrice,
-            bool affordable)
+            bool affordable,
+            bool isImmediateVisible)
         {
             var card = UiKit.CreateSpriteImage($"Pet_{pet.Id}", parent, AssetLoader.RarityCardPath(pet.Rarity), preserveAspect: false, raycast: true);
             card.color = new Color(0.56f, 0.60f, 0.66f, 0.96f);
@@ -458,7 +466,10 @@ namespace PetTower.UI
 
             float avSize = isRecruit ? 194f : 210f;
             const float avTop = 24f;
-            var av = UiKit.CreateSpriteImage("Av", crt, AssetLoader.PetShowcasePath(pet.Id, 1, null), preserveAspect: true);
+            string lockedShowcase = AssetLoader.PetShowcasePath(pet.Id, 1, null);
+            Image av = isImmediateVisible
+                ? UiKit.CreateSpriteImage("Av", crt, lockedShowcase, preserveAspect: true, fadeInSec: 0.12f, priority: AssetLoadPriority.Immediate)
+                : UiKit.CreateLazySpriteImage("Av", crt, _scrollRect, lockedShowcase, preserveAspect: true, marginPx: 480f, fadeInSec: 0.12f);
             av.color = new Color(0.06f, 0.08f, 0.12f, 0.88f);
             UiKit.AnchorTop((RectTransform)av.transform, avTop, avSize, avSize);
 
