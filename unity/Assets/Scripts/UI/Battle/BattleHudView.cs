@@ -1039,6 +1039,8 @@ namespace PetTower.UI.Battle
                     bg = UiTheme.Hex(0x4A1812, 0.96f); rim = UiTheme.Hex(0xFFA252, 0.98f); txt = UiTheme.Hex(0xFFE8C4); icon = null; return;
                 case "star":
                     bg = UiTheme.Hex(0x38280A, 0.96f); rim = UiTheme.Hex(0xFFEE82, 0.98f); txt = UiTheme.Hex(0xFFF8CA); icon = _starSparkSp; return;
+                case "mass":
+                    bg = UiTheme.Hex(0x4E1622, 0.96f); rim = UiTheme.Hex(0xFF9458, 0.98f); txt = UiTheme.Hex(0xFFF0C8); icon = _starSparkSp; return;
                 case "fua":
                     bg = UiTheme.Hex(0x36204E, 0.96f); rim = UiTheme.Hex(0xE89EFF, 0.98f); txt = UiTheme.Hex(0xFCE8FF); icon = null; return;
                 default:

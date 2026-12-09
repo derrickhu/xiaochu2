@@ -609,7 +609,9 @@ namespace PetTower.UI
 
         private static IEnumerator AnimateToastRoutine(GameObject go, RectTransform rt, float duration)
         {
-            var cg = go.AddComponent<CanvasGroup>();
+            var cg = go.GetComponent<CanvasGroup>() ?? go.AddComponent<CanvasGroup>();
+            cg.blocksRaycasts = false;
+            cg.interactable = false;
             Vector2 targetPos = rt.anchoredPosition;
             Vector2 startPos = targetPos + new Vector2(0f, -24f);
 

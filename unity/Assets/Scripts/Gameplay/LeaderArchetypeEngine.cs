@@ -44,7 +44,7 @@ namespace PetTower.Gameplay
 
     public readonly struct MultiplierChip
     {
-        public readonly string Kind;  // "combo" | "main" | "co" | "shape" | "star" | "fua" | "gate"
+        public readonly string Kind;  // "combo" | "main" | "co" | "shape" | "star" | "mass" | "fua" | "gate"
         public readonly string Label;
 
         public MultiplierChip(string kind, string label)
@@ -304,7 +304,8 @@ namespace PetTower.Gameplay
             int totalEnhancedOrbs,
             int rowCount,
             int gateElementNeed = 0,
-            int gateElementHave = 0)
+            int gateElementHave = 0,
+            bool hasMassAttack = false)
         {
             var chips = new List<MultiplierChip>(4);
             if (leaderVerdict != null && leaderVerdict.MainLeaderMult > 1.01)
@@ -338,6 +339,18 @@ namespace PetTower.Gameplay
             {
                 int bonusPct = totalEnhancedOrbs * (int)Math.Round(EnhancedOrbBonusPerOrb * 100.0);
                 chips.Add(new MultiplierChip("star", $"灵耀+{bonusPct}%"));
+            }
+            if (hasMassAttack)
+            {
+                if (chips.Count < 4)
+                {
+                    chips.Add(new MultiplierChip("mass", "群体齐射"));
+                }
+                else
+                {
+                    int replaceIdx = chips.FindIndex(c => c.Kind == "combo");
+                    if (replaceIdx >= 0) chips[replaceIdx] = new MultiplierChip("mass", "群体齐射");
+                }
             }
             if (comboTotalMult > 1.01 && chips.Count < 4)
             {

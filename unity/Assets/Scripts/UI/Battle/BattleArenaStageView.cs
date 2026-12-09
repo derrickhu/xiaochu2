@@ -448,10 +448,10 @@ namespace PetTower.UI.Battle
             var elOrb = UiKit.CreateSpriteImage("ElOrb", prt, AssetLoader.OrbImagePath(unit.Def.Element), preserveAspect: true);
             UiKit.AnchorBottomLeft((RectTransform)elOrb.transform, _L.Px(8f), _L.Px(3f), _L.Px(22f), _L.Px(22f));
 
-            var cdTxt = UiKit.CreateText("CdTxt", prt, $"{unit.AttackCountdown}回", _L.FontPx(21f),
-                unit.AttackCountdown <= 1 ? UiTheme.Hex(0xFF8258) : UiTheme.Hex(0xFFEAA0), TextAnchor.MiddleRight, bold: true);
+            var cdTxt = UiKit.CreateText("CdTxt", prt, FormatEnemyMiniCd(unit), _L.FontPx(21f),
+                EnemyMiniCdColor(unit), TextAnchor.MiddleRight, bold: true);
             cdTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
-            UiKit.AnchorBottomRight((RectTransform)cdTxt.transform, _L.Px(8f), _L.Px(1f), _L.Px(90f), _L.Px(26f));
+            UiKit.AnchorBottomRight((RectTransform)cdTxt.transform, _L.Px(8f), _L.Px(1f), _L.Px(96f), _L.Px(26f));
             UiKit.AddOutline(cdTxt, UiTheme.Hex(0x091016), 1.4f);
 
             return new EnemySquadHud
@@ -498,15 +498,17 @@ namespace PetTower.UI.Battle
                         if (hud.HpFillRt != null) hud.HpFillRt.sizeDelta = new Vector2(hud.HpInnerW * ratio, 0f);
                         if (hud.CdText != null)
                         {
-                            hud.CdText.text = $"{u.AttackCountdown}回";
-                            hud.CdText.color = u.AttackCountdown <= 1 ? UiTheme.Hex(0xFF7A52) : UiTheme.Hex(0xFFEAA0);
+                            hud.CdText.text = FormatEnemyMiniCd(u);
+                            hud.CdText.color = EnemyMiniCdColor(u);
                         }
                         bool isLocked = i == tgtIdx;
+                        bool isHealer = u.RoleTag == "愈灵";
                         if (hud.FrameBg != null)
                         {
+                            Color unlockedRim = isHealer ? UiTheme.Hex(0x64E8A8, 0.85f) : UiTheme.Hex(0x88A6AE, 0.72f);
                             hud.FrameBg.sprite = UiSprites.RoundedPanel(
-                                isLocked ? UiTheme.Hex(0x22190D, 0.96f) : UiTheme.Hex(0x0E1B24, 0.90f),
-                                isLocked ? UiTheme.Hex(0xFFE074, 0.98f) : UiTheme.Hex(0x88A6AE, 0.72f), 10, isLocked ? 2.4f : 1.6f);
+                                isLocked ? UiTheme.Hex(0x22190D, 0.96f) : (isHealer ? UiTheme.Hex(0x0D241C, 0.92f) : UiTheme.Hex(0x0E1B24, 0.90f)),
+                                isLocked ? UiTheme.Hex(0xFFE074, 0.98f) : unlockedRim, 10, isLocked ? 2.4f : 1.6f);
                         }
                     }
                 }
@@ -561,6 +563,40 @@ namespace PetTower.UI.Battle
             Color flashCol = Color.Lerp(BattleLayoutMetrics.FxElementColor(element), Color.white, 0.32f);
             rig.TriggerHitRecoil(flashCol, strong ? 0.34f : 0.24f, intensity: strong ? 1.24f : 0.96f, hitStopSec: strong ? 0.036f : 0.016f);
             if (fx != null) _fxUber?.PlayOnBodyHitFeedback(rig.CenterWorld750, element, strong, fx);
+        }
+
+        private static string FormatEnemyMiniCd(EnemyUnit u)
+        {
+            if (u == null) return "";
+            if (u.RoleTag == "愈灵") return $"愈·{u.AttackCountdown}回";
+            if (u.RoleTag == "急袭" && u.AttackCountdown <= 1) return $"急·{u.AttackCountdown}回";
+            return $"{u.AttackCountdown}回";
+        }
+
+        private static Color EnemyMiniCdColor(EnemyUnit u)
+        {
+            if (u == null) return UiTheme.Hex(0xFFEAA0);
+            if (u.RoleTag == "愈灵") return u.AttackCountdown <= 1 ? UiTheme.Hex(0x98FF86) : UiTheme.Hex(0x70F0B8);
+            return u.AttackCountdown <= 1 ? UiTheme.Hex(0xFF7A52) : UiTheme.Hex(0xFFEAA0);
+        }
+
+        public IEnumerator PlayFlankerHealRoutine(int enemyIndex, int healedAmount, BattleFxController fx)
+        {
+            Vector2 casterPos = GetEnemyImpactPos750(enemyIndex);
+            AudioManager.PlayHeal();
+            if (fx != null)
+            {
+                fx.Burst(casterPos.x, casterPos.y, UiTheme.Hex(0x6AF2B4), 14, 240f, 15f, 0.45f, -90f, true);
+                fx.SpawnFloat(healedAmount > 0 ? $"灵愈守护 +{healedAmount}" : "灵愈守护", casterPos.x, casterPos.y - 54f, UiTheme.Hex(0x8CF8B8), 1.18f);
+                for (int i = 0; i < _ctrl.Enemies.Count; i++)
+                {
+                    if (_ctrl.Enemies[i].Hp <= 0 || i == enemyIndex) continue;
+                    Vector2 ep = GetEnemyImpactPos750(i);
+                    fx.Burst(ep.x, ep.y, UiTheme.Hex(0x6AF2B4), 8, 170f, 12f, 0.36f, -80f, true);
+                }
+            }
+            SyncEnemySquadState(punchReticle: false);
+            yield return new WaitForSeconds(0.32f);
         }
 
         public IEnumerator PlayFlankerAttackRoutine(int enemyIndex, string element, Action onStrikePeak, bool hitShield = false)

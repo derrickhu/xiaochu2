@@ -159,7 +159,7 @@ namespace PetTower.UI
                 animateEntrance: false);
             var crt = UiKit.AnchorBottom((RectTransform)card.transform, botMargin, cardW, cardH);
             UiKit.ApplySmartNineSlice(card, cardH, cardW);
-            var cg = card.gameObject.AddComponent<CanvasGroup>();
+            var cg = card.GetComponent<CanvasGroup>() ?? card.gameObject.AddComponent<CanvasGroup>();
             var ent = card.gameObject.AddComponent<DecisionSheetEntrance>();
             ent.Target = crt;
             ent.Group = cg;
@@ -312,7 +312,7 @@ namespace PetTower.UI
 
             // 第三行：优先展示 UR 副属性双打点或时装祝福，否则给出直观双队长规则提示
             string footerText = !string.IsNullOrEmpty(subEl)
-                ? $"UR 副属性【{BalanceDatabase.ElementName(subEl)}】· 消{BalanceDatabase.ElementName(subEl)}珠追加 35% 双打点"
+                ? $"UR 副属性【{BalanceDatabase.ElementName(subEl)}】· 35%双打点 · 5连速充"
                 : "主队长(中路) × 副队长(右翼/助战) 倍率乘算叠加";
             Color footerCol = !string.IsNullOrEmpty(subEl) ? UiTheme.Hex(0xFFE08C) : UiTheme.Hex(0x9CBAC2);
             if (!string.IsNullOrEmpty(skinId))

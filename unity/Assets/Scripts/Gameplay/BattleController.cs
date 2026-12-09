@@ -76,8 +76,10 @@ namespace PetTower.Gameplay
     {
         public int EnemyIndex;
         public string Element;
+        public string ActionKind = "attack"; // "attack" | "squadHeal"
         public int Damage;
         public int Absorbed;
+        public int HealedAmount;
         public bool HeroDead;
     }
 
@@ -104,6 +106,7 @@ namespace PetTower.Gameplay
         public List<MultiplierChip> Chips = new List<MultiplierChip>();
         public DualLeaderTurnVerdict LeaderVerdict;
         public MatchShapeKind BestShape = MatchShapeKind.Normal;
+        public bool HasMassAttack;
     }
 
     public sealed class TurnResolution
@@ -499,6 +502,7 @@ namespace PetTower.Gameplay
             bool anySpecialShape = false;
             bool hasCrossOrVdp = false;
             bool hasBigMatch5Plus = false;
+            bool hasAttackMass = false;
             bool hasRowOrVdp = false;
             var bestShape = MatchShapeKind.Normal;
             double bestShapeMult = 1.0;
@@ -525,6 +529,12 @@ namespace PetTower.Gameplay
                     }
                 }
                 if (g.Cells != null && g.Cells.Count >= 5 && g.Orb != "poison") hasBigMatch5Plus = true;
+                if (g.Orb != "heart" && g.Orb != "poison" && !BannedElements.Contains(g.Orb)
+                    && ((g.Cells != null && g.Cells.Count >= 5) || g.Shape == MatchShapeKind.RowFull
+                        || g.Shape == MatchShapeKind.Cross5 || g.Shape == MatchShapeKind.VdpBox3x3))
+                {
+                    hasAttackMass = true;
+                }
                 if (g.Shape == MatchShapeKind.LShape)
                 {
                     res.LShapeUnsealQuota += Formulas.LShapeExtraUnsealCount;
@@ -623,7 +633,8 @@ namespace PetTower.Gameplay
             res.DisplayChips = LeaderArchetypeEngine.BuildMultiplierChips(
                 comboTotal, leaderVerdict, MainLeaderArchetype, CoLeaderArchetype,
                 bestShape, bestShapeMult, totalEnhancedOrbs, totalFullRows,
-                gates.ElementNeed, firstElements.Count);
+                gates.ElementNeed, firstElements.Count,
+                hasMassAttack: IsMultiEnemyWave && hasAttackMass);
 
             int healOrbs = 0;
             int effDef = EnemyDefEffective();
@@ -800,6 +811,7 @@ namespace PetTower.Gameplay
             bool anyShape = false;
             bool hasCrossOrVdp = false;
             bool hasBig5 = false;
+            bool hasAttackMass = false;
             bool hasRowOrVdp = false;
             var bestShape = MatchShapeKind.Normal;
             double bestShapeMult = 1.0;
@@ -814,6 +826,12 @@ namespace PetTower.Gameplay
                     if (sMul > bestShapeMult) { bestShapeMult = sMul; bestShape = g.Shape; }
                 }
                 if (g.Cells != null && g.Cells.Count >= 5 && g.Orb != "poison") hasBig5 = true;
+                if (g.Orb != "heart" && g.Orb != "poison" && !BannedElements.Contains(g.Orb)
+                    && ((g.Cells != null && g.Cells.Count >= 5) || g.Shape == MatchShapeKind.RowFull
+                        || g.Shape == MatchShapeKind.Cross5 || g.Shape == MatchShapeKind.VdpBox3x3))
+                {
+                    hasAttackMass = true;
+                }
                 if (g.Shape == MatchShapeKind.Cross5 || g.Shape == MatchShapeKind.VdpBox3x3) hasCrossOrVdp = true;
                 if (g.Shape == MatchShapeKind.VdpBox3x3 || g.FullRowCount > 0) hasRowOrVdp = true;
                 if (g.FullRowCount > 0 && g.Orb != "heart" && g.Orb != "poison") totalFullRows += g.FullRowCount;
@@ -845,8 +863,10 @@ namespace PetTower.Gameplay
             double enhDisplay = totalEnhanced > 0 ? (1.0 + Math.Min(6, totalEnhanced) * LeaderArchetypeEngine.EnhancedOrbBonusPerOrb) : 1.0;
             double rowDisplay = totalFullRows > 0 ? (1.0 + totalFullRows * Formulas.RowFullElementBonusPerRow) : 1.0;
 
+            bool showMassChip = IsMultiEnemyWave && hasAttackMass;
             prev.LeaderVerdict = lv;
             prev.BestShape = bestShape;
+            prev.HasMassAttack = showMassChip;
             prev.TotalMultiplier = Formulas.Round3(comboTotal * lv.CombinedLeaderMult * bestShapeMult * rowDisplay * enhDisplay);
             prev.Breakdown = LeaderArchetypeEngine.FormatPlainBreakdown(
                 comboTotal, lv, bestShape, bestShapeMult, totalEnhanced, totalFullRows,
@@ -854,7 +874,8 @@ namespace PetTower.Gameplay
             prev.Chips = LeaderArchetypeEngine.BuildMultiplierChips(
                 comboTotal, lv, MainLeaderArchetype, CoLeaderArchetype,
                 bestShape, bestShapeMult, totalEnhanced, totalFullRows,
-                gates.ElementNeed, firstElements.Count);
+                gates.ElementNeed, firstElements.Count,
+                hasMassAttack: showMassChip);
             return prev;
         }
 
@@ -1121,7 +1142,7 @@ namespace PetTower.Gameplay
             var res = RunEnemyTurnAction();
             if (stunnedBefore && res.Action == "idle") res.StunnedSkip = true;
 
-            // 多目标波次：其余存活护卫/急袭小怪同步递减倒计时，归零时依次协同突袭！
+            // 多目标波次：其余存活护卫/急袭/愈灵小怪同步递减倒计时，归零时依次协同突袭或群体治疗！
             if (Enemies.Count > 1 && !res.HeroDead && HeroHp > 0 && !stunnedBefore)
             {
                 for (int i = 0; i < Enemies.Count; i++)
@@ -1132,13 +1153,28 @@ namespace PetTower.Gameplay
                     if (unit.AttackCountdown <= 0)
                     {
                         unit.AttackCountdown = Math.Max(2, unit.AttackInterval);
+                        if (res.SquadStrikes == null) res.SquadStrikes = new List<SquadEnemyStrike>();
+
+                        if (unit.RoleTag == "愈灵")
+                        {
+                            int totalHealed = HealAliveEnemySquad(0.12);
+                            res.SquadStrikes.Add(new SquadEnemyStrike
+                            {
+                                EnemyIndex = i,
+                                Element = "wood",
+                                ActionKind = "squadHeal",
+                                HealedAmount = totalHealed,
+                            });
+                            continue;
+                        }
+
                         int rawFlank = Math.Max(1, (int)Math.Floor(unit.Atk * 0.52));
                         var hit = ApplyEnemyDamage(rawFlank);
-                        if (res.SquadStrikes == null) res.SquadStrikes = new List<SquadEnemyStrike>();
                         res.SquadStrikes.Add(new SquadEnemyStrike
                         {
                             EnemyIndex = i,
                             Element = unit.Def.Element,
+                            ActionKind = "attack",
                             Damage = hit.damage,
                             Absorbed = hit.absorbed,
                             HeroDead = hit.heroDead,
@@ -1345,11 +1381,31 @@ namespace PetTower.Gameplay
             if (Enemy != null) Enemy.Hp = 0;
         }
 
+        private int HealAliveEnemySquad(double pctOfMaxHp)
+        {
+            int total = 0;
+            for (int i = 0; i < Enemies.Count; i++)
+            {
+                var u = Enemies[i];
+                if (u.Hp <= 0) continue;
+                int amt = Math.Max(1, (int)Math.Floor(u.MaxHp * pctOfMaxHp));
+                int before = u.Hp;
+                u.Hp = Math.Min(u.MaxHp, u.Hp + amt);
+                total += u.Hp - before;
+            }
+            return total;
+        }
+
         private EnemyActResult StrikeBasic()
         {
             Enemy.AttackCountdown--;
             if (Enemy.AttackCountdown > 0) return new EnemyActResult();
             Enemy.AttackCountdown = Enemy.AttackInterval;
+            if (Enemy.RoleTag == "愈灵" && AliveEnemyCount > 1)
+            {
+                int totalHealed = HealAliveEnemySquad(0.12);
+                return new EnemyActResult { Action = "heal", SkillName = "灵愈守护", Healed = totalHealed };
+            }
             var hit = ApplyEnemyDamage(Enemy.Atk);
             return new EnemyActResult { Action = "attack", Damage = hit.damage, Absorbed = hit.absorbed, HeroDead = hit.heroDead };
         }
@@ -1516,6 +1572,11 @@ namespace PetTower.Gameplay
                 // 灵耀增伤珠协同充能加速：同色灵耀珠额外 +3 充能、异色 +1 充能，让 UR 短冷循环更丝滑！
                 if (enhSame > 0) gain += enhSame * 3;
                 if (enhOther > 0) gain += enhOther;
+                // UR 极连速充共鸣：单回合达 5+ 连额外 +2 充能、8+ 连额外 +4 充能，打造顶级 PAD 级每 2~3 回合快转技能体验
+                if (pet.Def.Rarity >= 4 && groups.Count >= 5)
+                {
+                    gain += groups.Count >= 8 ? 4 : 2;
+                }
                 if (hasWood4Plus && pet.Def.Element == "wood" && SkinMods.IsPetPerkActive(pet.Def.Id, "moon_charge"))
                     gain += 1;
                 pet.Charge = Math.Min(pet.ChargeMax, pet.Charge + gain);
@@ -1560,7 +1621,8 @@ namespace PetTower.Gameplay
 
                 int flankHp = Math.Max(30, (int)Math.Floor(totalWaveHp * 0.25));
                 Enemies.Add(MakeFlankerUnit(fastDef, slotIndex: 1, roleTag: "急袭", hp: flankHp, baseAtk: primary.BaseAtk, baseDef: primary.DefVal, initialCd: 1, interval: 2));
-                Enemies.Add(MakeFlankerUnit(guardDef, slotIndex: 2, roleTag: "护卫", hp: flankHp, baseAtk: primary.BaseAtk, baseDef: primary.DefVal, initialCd: 3, interval: 3));
+                string slot2Role = (Stage.EffectiveChapter >= 3 || IsTowerSeason) ? "愈灵" : "护卫";
+                Enemies.Add(MakeFlankerUnit(guardDef, slotIndex: 2, roleTag: slot2Role, hp: flankHp, baseAtk: primary.BaseAtk, baseDef: primary.DefVal, initialCd: 3, interval: 3));
             }
             else
             {

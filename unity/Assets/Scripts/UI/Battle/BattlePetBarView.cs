@@ -958,7 +958,9 @@ namespace PetTower.UI.Battle
 
             string statusStr = ready
                 ? "◆ 充能完成 · 上滑或点此释放 ◆"
-                : $"充能 {pct}% · 消【{BalanceDatabase.ElementName(pet.Def.Element)}】珠加速";
+                : (pet.Def.Rarity >= 4
+                    ? $"充能 {pct}% · 消【{BalanceDatabase.ElementName(pet.Def.Element)}】/5连速充"
+                    : $"充能 {pct}% · 消【{BalanceDatabase.ElementName(pet.Def.Element)}】珠加速");
             var statusBtn = UiKit.CreateButton(
                 "StatusPill",
                 stack,

@@ -655,7 +655,19 @@ namespace PetTower.UI
                         if (!PlayerData.Instance.IsTutorialDone("starOrbHint") && _guideLayer != null)
                         {
                             PlayerData.Instance.MarkTutorialDone("starOrbHint");
-                            GuideOverlays.ShowAutoFadeCoachBubble(_guideLayer, "环绕金焰圣印的【灵耀珠】消除后每颗额外 +20% 伤害并加速充能！");
+                            try
+                            {
+                                float coachBottom = Mathf.Max(220f, (_L.LogicH - _L.HeroBarY + 26f) * _L.Scale);
+                                GuideOverlays.ShowAutoFadeCoachBubble(
+                                    _guideLayer,
+                                    "环绕金焰圣印的【灵耀珠】消除后每颗额外 +20% 伤害并加速充能！",
+                                    bottomOffset: coachBottom,
+                                    durationSec: 3.6f);
+                            }
+                            catch (Exception ex)
+                            {
+                                Debug.LogWarning($"[BattleView] starOrbHint bubble skipped: {ex.Message}");
+                            }
                         }
                     }
 
@@ -753,7 +765,15 @@ namespace PetTower.UI
                         ["topic"] = cl.topic,
                         ["kind"] = cl.kind,
                     });
-                    GuideOverlays.ShowAutoFadeCoachBubble(_guideLayer, cl.text);
+                    try
+                    {
+                        float coachBottom = Mathf.Max(220f, (_L.LogicH - _L.HeroBarY + 26f) * _L.Scale);
+                        GuideOverlays.ShowAutoFadeCoachBubble(_guideLayer, cl.text, bottomOffset: coachBottom, durationSec: 3.6f);
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.LogWarning($"[BattleView] coach bubble skipped: {ex.Message}");
+                    }
                 }
             }
 
@@ -1210,12 +1230,26 @@ namespace PetTower.UI
                 }
             }
 
-            // 多目标波次：侧翼存活敌怪同步倒计时突袭演出
+            // 多目标波次：侧翼存活敌怪同步倒计时突袭 / 愈灵群疗演出
             if (act.SquadStrikes != null && act.SquadStrikes.Count > 0 && _ctrl.HeroHp > 0)
             {
                 for (int si = 0; si < act.SquadStrikes.Count; si++)
                 {
                     var st = act.SquadStrikes[si];
+                    if (st.ActionKind == "squadHeal")
+                    {
+                        if (_arenaStage != null)
+                        {
+                            yield return _arenaStage.PlayFlankerHealRoutine(st.EnemyIndex, st.HealedAmount, _fx);
+                        }
+                        else
+                        {
+                            _fx.SpawnFloat(st.HealedAmount > 0 ? $"灵愈守护 +{st.HealedAmount}" : "灵愈守护", _L.EnemyCenterX, _L.EnemyCenterY - 50f, UiTheme.Hex(0x8CF8B8), 1.15f);
+                            yield return new WaitForSeconds(0.28f / AnimSpeed);
+                        }
+                        _hud.RefreshEnemyHp();
+                        continue;
+                    }
                     if (st.Damage <= 0 && st.Absorbed <= 0) continue;
                     if (_arenaStage != null)
                     {

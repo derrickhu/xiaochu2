@@ -248,11 +248,34 @@ namespace PetTower.UI
         public static void ShowAutoFadeCoachBubble(RectTransform parent, string text, float bottomOffset = 220f, float durationSec = 4.2f)
         {
             if (parent == null || string.IsNullOrEmpty(text)) return;
+
+            // 单槽防叠：清除同层尚未淡出的旧自动教学气泡，避免叠框遮挡视野
+            for (int i = parent.childCount - 1; i >= 0; i--)
+            {
+                var child = parent.GetChild(i);
+                if (child != null && child.GetComponent<GuideAutoFade>() != null)
+                {
+                    UnityEngine.Object.Destroy(child.gameObject);
+                }
+            }
+
             var bubble = CreateLingGuideBubble(parent, text, maxWidth: 640f, portraitSize: 124f, textSize: 30);
             UiKit.AnchorBottom(bubble, bottomOffset, bubble.sizeDelta.x, bubble.sizeDelta.y);
-            var cg = bubble.gameObject.AddComponent<CanvasGroup>();
+
+            // 根因防线：CreateLingGuideBubble 内部 TooltipPopEntrance.Awake() 已挂载 CanvasGroup（[DisallowMultipleComponent]），
+            // 必须复用已有 CanvasGroup 而绝不可再次裸调 AddComponent<CanvasGroup>()（返回 null 会导致 NRE 截断战斗协程卡死棋盘！）
+            var cg = bubble.GetComponent<CanvasGroup>() ?? bubble.gameObject.AddComponent<CanvasGroup>();
             cg.blocksRaycasts = false;
-            var fader = bubble.gameObject.AddComponent<GuideAutoFade>();
+            cg.interactable = false;
+
+            // 纵深防御：关闭所有子 Graphic 的 raycastTarget，确保纯提示气泡在任何情况下 100% 穿透触控、绝不拦截转珠手势
+            var graphics = bubble.GetComponentsInChildren<Graphic>(true);
+            for (int i = 0; i < graphics.Length; i++)
+            {
+                if (graphics[i] != null) graphics[i].raycastTarget = false;
+            }
+
+            var fader = bubble.GetComponent<GuideAutoFade>() ?? bubble.gameObject.AddComponent<GuideAutoFade>();
             fader.Duration = durationSec;
         }
 
@@ -833,13 +856,16 @@ namespace PetTower.UI
         public float Duration = 4.2f;
         private float _t;
         private CanvasGroup _cg;
-        private void Start() => _cg = GetComponent<CanvasGroup>();
+        private void Start() => _cg = GetComponent<CanvasGroup>() ?? gameObject.AddComponent<CanvasGroup>();
         private void Update()
         {
             _t += Time.unscaledDeltaTime;
             if (_t >= Duration) { Destroy(gameObject); return; }
+            if (_cg == null) _cg = GetComponent<CanvasGroup>();
             if (_t > Duration - 0.45f && _cg != null)
             {
+                var pop = GetComponent<TooltipPopEntrance>();
+                if (pop != null && pop.enabled) pop.enabled = false;
                 _cg.alpha = Mathf.Clamp01((Duration - _t) / 0.45f);
             }
         }

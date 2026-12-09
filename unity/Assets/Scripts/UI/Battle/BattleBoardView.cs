@@ -75,6 +75,7 @@ namespace PetTower.UI.Battle
         private RectTransform[,] _previewRingRts;
         private bool[,] _previewMatched;
         private bool[,] _previewSpecial;
+        private bool[,] _previewMass;
         private Coroutine[,] _slideTweens;
         private float _rouletteTickAccum;
         private float _rouletteSpinDeg;
@@ -229,6 +230,7 @@ namespace PetTower.UI.Battle
             _previewRingRts = new RectTransform[rows, cols];
             _previewMatched = new bool[rows, cols];
             _previewSpecial = new bool[rows, cols];
+            _previewMass = new bool[rows, cols];
             _slideTweens = new Coroutine[rows, cols];
 
             var sealSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/battle_orb_seal.png");
@@ -745,6 +747,7 @@ namespace PetTower.UI.Battle
                 {
                     _previewMatched[r, c] = false;
                     _previewSpecial[r, c] = false;
+                    _previewMass[r, c] = false;
                 }
             }
 
@@ -753,18 +756,22 @@ namespace PetTower.UI.Battle
             {
                 var g = preview[i];
                 bool isSpecial = g.Shape != MatchShapeKind.Normal;
+                bool isMass = g.Orb != "heart" && g.Orb != "poison"
+                    && (g.Cells.Count >= 5 || g.Shape == MatchShapeKind.RowFull
+                        || g.Shape == MatchShapeKind.Cross5 || g.Shape == MatchShapeKind.VdpBox3x3);
                 Color ringCol = isSpecial
                     ? (g.Shape == MatchShapeKind.VdpBox3x3 ? UiTheme.Hex(0xFF80FF, 0.96f)
                         : (g.Shape == MatchShapeKind.Cross5 ? UiTheme.Hex(0xFFE866, 0.96f)
                         : UiTheme.Hex(0x7CF4FF, 0.94f)))
-                    : BattleLayoutMetrics.FxElementColor(g.Orb);
-                ringCol.a = isSpecial ? 0.96f : 0.78f;
+                    : (isMass ? UiTheme.Hex(0xFFE566, 0.96f) : BattleLayoutMetrics.FxElementColor(g.Orb));
+                ringCol.a = (isSpecial || isMass) ? 0.96f : 0.78f;
 
                 for (int k = 0; k < g.Cells.Count; k++)
                 {
                     var cell = g.Cells[k];
                     _previewMatched[cell.R, cell.C] = true;
                     _previewSpecial[cell.R, cell.C] = isSpecial;
+                    _previewMass[cell.R, cell.C] = isMass;
                     if (_previewRingImgs[cell.R, cell.C] != null)
                     {
                         _previewRingImgs[cell.R, cell.C].color = ringCol;
@@ -795,6 +802,7 @@ namespace PetTower.UI.Battle
             float wave = 0.5f + 0.5f * Mathf.Sin(_previewPulseT * 11f);
             float normRingSc = 0.98f + 0.08f * wave;
             float specRingSc = 1.02f + 0.12f * wave;
+            float massRingSc = 1.05f + 0.15f * wave;
             float orbLift = 1.03f + 0.03f * wave;
             int rows = _board.Rows;
             int cols = _board.Cols;
@@ -804,10 +812,12 @@ namespace PetTower.UI.Battle
                 {
                     if (!_previewMatched[r, c]) continue;
                     bool sp = _previewSpecial[r, c];
-                    _previewRingRts[r, c].localScale = Vector3.one * (sp ? specRingSc : normRingSc);
+                    bool ms = _previewMass != null && _previewMass[r, c];
+                    float ringSc = ms ? massRingSc : (sp ? specRingSc : normRingSc);
+                    _previewRingRts[r, c].localScale = Vector3.one * ringSc;
                     if (!(r == _dragR && c == _dragC))
                     {
-                        _orbRts[r, c].localScale = Vector3.one * (sp ? orbLift + 0.02f : orbLift);
+                        _orbRts[r, c].localScale = Vector3.one * (ms ? orbLift + 0.04f : (sp ? orbLift + 0.02f : orbLift));
                     }
                 }
             }
@@ -824,6 +834,7 @@ namespace PetTower.UI.Battle
                 {
                     _previewMatched[r, c] = false;
                     _previewSpecial[r, c] = false;
+                    if (_previewMass != null) _previewMass[r, c] = false;
                     if (_previewRingImgs[r, c] != null) _previewRingImgs[r, c].gameObject.SetActive(false);
                     if (_orbRts[r, c] != null) _orbRts[r, c].localScale = Vector3.one;
                 }
