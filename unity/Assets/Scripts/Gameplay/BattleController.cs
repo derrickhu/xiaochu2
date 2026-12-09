@@ -133,16 +133,33 @@ namespace PetTower.Gameplay
             HeroHp = Math.Max(1, Math.Min(HeroMaxHp, hp));
         }
 
+        public int RevivesUsedInBattle { get; private set; }
+
         public void ReviveHeroHalf()
         {
+            RevivesUsedInBattle++;
+            Statuses.CleanseTeamDebuffs();
             HeroHp = Math.Max(1, (int)Math.Floor(HeroMaxHp * 0.5));
             State = BattleState.PlayerTurn;
         }
 
         public void ReviveHeroFull()
         {
+            RevivesUsedInBattle++;
+            Statuses.CleanseTeamDebuffs();
             HeroHp = HeroMaxHp;
             State = BattleState.PlayerTurn;
+        }
+
+        /// <summary>
+        /// 按每日复活配额（默认 3 次）执行单次战地复活：
+        /// 不设单场 1 次布尔锁，允许同场硬仗连续消耗全部每日复活机会并同步净化队伍减益。
+        /// </summary>
+        public bool TryAdReviveHalf(Func<bool> consumeDailyQuota)
+        {
+            if (consumeDailyQuota == null || !consumeDailyQuota()) return false;
+            ReviveHeroHalf();
+            return true;
         }
 
         public void ApplyCarriedSkillCharges(Dictionary<string, int> carried)

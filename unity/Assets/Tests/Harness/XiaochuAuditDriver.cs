@@ -357,15 +357,42 @@ namespace PetTower.TestHarness
                     SettleFrames = 14,
                     ExtraWaitSec = 0.55f,
                 },
-                // 5h. Style A 战斗失利结算页（战局复盘 + 成长快捷栏 + 复活 CTA）
+                // 5h. Style A 战斗失利结算页（3/3 满配额：战局复盘 + 成长快捷栏 + 3珠原地复活旗舰卡）
                 new AuditScenario
                 {
                     Id = "battle_defeat",
-                    Label = "战斗失利结算页（Style A 虽败犹荣）",
+                    Label = "战斗失利结算页（3/3 原地复活）",
                     EnterRoutine = ShowBattleDefeatAuditRoutine,
-                    ExitRoutine = CloseBattleSettlementAuditRoutine,
                     SettleFrames = 10,
-                    ExtraWaitSec = 0.30f,
+                    ExtraWaitSec = 0.25f,
+                },
+                // 5h2. Style A 战斗失利结算页（同场第 2 次战败：余 2/3，验证不锁单场 1 次 + 已续命角标）
+                new AuditScenario
+                {
+                    Id = "battle_defeat_revive_mid",
+                    Label = "战斗失利结算页（同场续命后余 2/3）",
+                    EnterRoutine = ShowBattleDefeatMidAuditRoutine,
+                    SettleFrames = 8,
+                    ExtraWaitSec = 0.20f,
+                },
+                // 5h3. Style A 战斗失利结算页（同场最后 1 次机会：余 1/3 紧迫金焰态）
+                new AuditScenario
+                {
+                    Id = "battle_defeat_revive_last",
+                    Label = "战斗失利结算页（最后 1/3 机会态）",
+                    EnterRoutine = ShowBattleDefeatLastAuditRoutine,
+                    SettleFrames = 8,
+                    ExtraWaitSec = 0.20f,
+                },
+                // 5h4. Style A 战斗失利结算页（3/3 全部用完：0/3 紧凑收口态，零留白断层）
+                new AuditScenario
+                {
+                    Id = "battle_defeat_revive_empty",
+                    Label = "战斗失利结算页（今日 0/3 用尽态）",
+                    EnterRoutine = ShowBattleDefeatEmptyAuditRoutine,
+                    ExitRoutine = CloseBattleSettlementAuditRoutine,
+                    SettleFrames = 8,
+                    ExtraWaitSec = 0.20f,
                 },
                 // 6. 战斗内敌情详情弹窗（真实点击 EnemyHitZone 打开）
                 new AuditScenario
@@ -1093,7 +1120,28 @@ namespace PetTower.TestHarness
                 for (int i = 0; i < 6; i++) yield return null;
                 bv = UnityEngine.Object.FindObjectOfType<BattleView>();
             }
-            bv?.TriggerDefeatOverlayForAudit();
+            bv?.TriggerDefeatOverlayForAudit(auditReviveRemaining: 3, auditRevivesUsedInBattle: 0);
+            yield return null;
+        }
+
+        private IEnumerator ShowBattleDefeatMidAuditRoutine()
+        {
+            var bv = UnityEngine.Object.FindObjectOfType<BattleView>();
+            bv?.TriggerDefeatOverlayForAudit(auditReviveRemaining: 2, auditRevivesUsedInBattle: 1);
+            yield return null;
+        }
+
+        private IEnumerator ShowBattleDefeatLastAuditRoutine()
+        {
+            var bv = UnityEngine.Object.FindObjectOfType<BattleView>();
+            bv?.TriggerDefeatOverlayForAudit(auditReviveRemaining: 1, auditRevivesUsedInBattle: 2);
+            yield return null;
+        }
+
+        private IEnumerator ShowBattleDefeatEmptyAuditRoutine()
+        {
+            var bv = UnityEngine.Object.FindObjectOfType<BattleView>();
+            bv?.TriggerDefeatOverlayForAudit(auditReviveRemaining: 0, auditRevivesUsedInBattle: 3);
             yield return null;
         }
 

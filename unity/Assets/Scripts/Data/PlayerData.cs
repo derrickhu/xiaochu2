@@ -1166,6 +1166,13 @@ namespace PetTower.Data
             return _data.Daily.AdUsage.TryGetValue(placementId, out int n) ? n : 0;
         }
 
+        public int AdDailyLimit(string placementId)
+        {
+            var map = BalanceDatabase.Instance.Root.AdPlacements;
+            if (map == null || !map.TryGetValue(placementId, out var def)) return 99;
+            return Math.Max(0, def.DailyLimit);
+        }
+
         public int AdRemainingToday(string placementId)
         {
             var map = BalanceDatabase.Instance.Root.AdPlacements;
@@ -1173,6 +1180,10 @@ namespace PetTower.Data
             if (def.GatedElsewhere) return def.DailyLimit;
             return Math.Max(0, def.DailyLimit - AdUsedToday(placementId));
         }
+
+        public int BattleReviveDailyLimit => AdDailyLimit("battle_revive");
+        public int BattleReviveRemainingToday => AdRemainingToday("battle_revive");
+        public bool CanBattleRevive => BattleReviveRemainingToday > 0;
 
         public bool ConsumeAdUsage(string placementId)
         {
