@@ -1090,31 +1090,43 @@ namespace PetTower.UI
             _fx.Flash(elColor, 0.25f, 0.38f);
             yield return _fx.ShowSkillBannerRoutine(bannerTitle, elColor);
 
-            // 1. 直伤 / 全队齐射 / 多段 / 重力
+            // 1. 直伤 / 全队齐射 / 精确 N 段连击 / 双段重力+元素爆发 / 纯重力（由 SkillVfxChoreography 统一编排保证 1:1 对齐）
             if (res.TotalDamage > 0)
             {
-                int enemyHits = 0;
-                for (int i = 0; i < res.DamageEvents.Count; i++)
-                    if (res.DamageEvents[i].Target == "enemy") enemyHits++;
-                string dmgEl = res.DamageEvents.Count > 0 && !string.IsNullOrEmpty(res.DamageEvents[0].Element)
-                    ? res.DamageEvents[0].Element : pet.Def.Element;
-                bool isTeamVolley = (pet.Skill.Vfx != null && pet.Skill.Vfx.Contains("teamVolley"))
-                    || (pet.Skill.Effects != null && pet.Skill.Effects.Exists(ef => ef.Source == "teamAtk"));
-                int counter = isTeamVolley ? 0 : Formulas.CounterRelation(dmgEl, _ctrl.Enemy.Def.Element);
-                bool isGravity = pet.Skill.Vfx != null && pet.Skill.Vfx.Contains("gravity");
+                var vfxPlan = SkillVfxChoreography.Resolve(pet.Skill, res, pet.Def.Element);
+                string dmgEl = vfxPlan.PrimaryElement;
+                int counter = vfxPlan.Mode == SkillVfxPlaybackMode.TeamVolley ? 0 : Formulas.CounterRelation(dmgEl, _ctrl.Enemy.Def.Element);
 
-                if (isGravity)
+                if (vfxPlan.Mode == SkillVfxPlaybackMode.PureGravity)
                 {
-                    _fx.Flash(UiTheme.Hex(0x2D1B4E), 0.30f, 0.50f);
-                    _fx.ShakeHeavy();
-                    PlatformService.VibrateShort("heavy");
-                    yield return _hud.PlayEnemyGravityCrushRoutine(_fx);
-                    AudioManager.PlayAttack();
-                    AudioManager.PlaySkillImpact(heavy: true);
-                    _hud.PlayEnemyHit(_fx, dmgEl, res.TotalDamage, forceStrong: true);
-                    _fx.SpawnEnemyHitDamage(_L.EnemyCenterX, _L.EnemyCenterY, dmgEl, res.TotalDamage, false, 0, 0, 1, skill: true);
+                    if (_arenaStage != null && _arenaStage.FxUber != null)
+                    {
+                        yield return _arenaStage.FxUber.PlayGravityCrushOrbRoutine(
+                            _arenaStage.GetEnemyImpactPos750(),
+                            _fx,
+                            onGravitySquash: () => StartCoroutine(_arenaStage.PlayEnemySquashRoutine()),
+                            onImpact: () =>
+                            {
+                                PlatformService.VibrateShort("heavy");
+                                AudioManager.PlayAttack();
+                                AudioManager.PlaySkillImpact(heavy: true);
+                                _hud.PlayEnemyHit(_fx, dmgEl, res.TotalDamage, forceStrong: true);
+                                _fx.SpawnEnemyHitDamage(_L.EnemyCenterX, _L.EnemyCenterY, dmgEl, res.TotalDamage, false, 0, 0, 1, skill: true);
+                            });
+                    }
+                    else
+                    {
+                        _fx.Flash(UiTheme.Hex(0x2D1B4E), 0.30f, 0.50f);
+                        _fx.ShakeHeavy();
+                        PlatformService.VibrateShort("heavy");
+                        yield return _hud.PlayEnemyGravityCrushRoutine(_fx);
+                        AudioManager.PlayAttack();
+                        AudioManager.PlaySkillImpact(heavy: true);
+                        _hud.PlayEnemyHit(_fx, dmgEl, res.TotalDamage, forceStrong: true);
+                        _fx.SpawnEnemyHitDamage(_L.EnemyCenterX, _L.EnemyCenterY, dmgEl, res.TotalDamage, false, 0, 0, 1, skill: true);
+                    }
                 }
-                else if (isTeamVolley)
+                else if (vfxPlan.Mode == SkillVfxPlaybackMode.TeamVolley)
                 {
                     // 全队齐射：左方全部活态灵宠同步施展各自专属招牌打击（金刃+翠箭+冰矛+火球+地刺齐爆！）
                     int pending = 0;
@@ -1147,52 +1159,71 @@ namespace PetTower.UI
                     _fx.SpawnEnemyHitDamage(_L.EnemyCenterX, _L.EnemyCenterY, dmgEl, res.TotalDamage, false, 0, 0, 1, skill: true);
                     yield return _hud.PlaySkillImpactRoutine(_fx, heavy);
                 }
-                else if (enemyHits > 1)
+                else if (vfxPlan.Mode == SkillVfxPlaybackMode.MultiHit || vfxPlan.Mode == SkillVfxPlaybackMode.GravityThenElement)
                 {
+                    // 精确 N 段同步演出（3/4/5 段连击 + 2 段重力/元素大招）：每次攻击特效命中当帧实时触发受击、递升音效与飘字！
+                    bool isDualGravity = vfxPlan.Mode == SkillVfxPlaybackMode.GravityThenElement;
                     if (_arenaStage != null)
                     {
-                        bool hitLanded = false;
-                        yield return _arenaStage.PlayPetUltimateSkillRoutine(petIndex, dmgEl, _fx, () =>
+                        yield return _arenaStage.PlayPetSkillPlanRoutine(petIndex, vfxPlan, _fx, step =>
                         {
-                            hitLanded = true;
+                            var ev = res.DamageEvents[step.DamageEventIndex];
+                            string stepEl = !string.IsNullOrEmpty(ev.Element) ? ev.Element : dmgEl;
+                            int stepCounter = step.ApplyCounterOnFloat ? Formulas.CounterRelation(stepEl, _ctrl.Enemy.Def.Element) : 0;
+                            if (step.Motif == SkillStrikeVisualMotif.GravityCrush)
+                            {
+                                AudioManager.PlayAttack();
+                                AudioManager.PlaySkillImpact(heavy: true);
+                            }
+                            else
+                            {
+                                AudioManager.PlaySkillMultiHit(step.StrikeIndex, step.TotalStrikes);
+                                if (step.IsFinalFinisher) AudioManager.PlaySkillImpact(heavy: true);
+                            }
+                            PlatformService.VibrateShort(step.IsFinalFinisher || step.Motif == SkillStrikeVisualMotif.GravityCrush ? "heavy" : "light");
+                            _hud.PlayEnemyHit(_fx, stepEl, ev.Amount, forceStrong: step.IsFinalFinisher || isDualGravity);
+                            _fx.SpawnEnemyHitDamage(
+                                _L.EnemyCenterX, _L.EnemyCenterY, stepEl, ev.Amount,
+                                false, stepCounter, step.StrikeIndex, step.TotalStrikes,
+                                minor: !step.IsFinalFinisher && !isDualGravity,
+                                skill: true);
+                            if (step.IsFinalFinisher) _hud.RefreshEnemyHp();
                         });
-                        if (!hitLanded) yield return null;
-                        int idx = 0;
-                        for (int i = 0; i < res.DamageEvents.Count; i++)
-                        {
-                            var ev = res.DamageEvents[i];
-                            if (ev.Target != "enemy") continue;
-                            bool last = idx == enemyHits - 1;
-                            AudioManager.PlaySkillMultiHit(idx, enemyHits);
-                            PlatformService.VibrateShort(last ? "heavy" : "light");
-                            _hud.PlayEnemyHit(_fx, ev.Element ?? dmgEl, ev.Amount, forceStrong: last);
-                            _fx.SpawnEnemyHitDamage(_L.EnemyCenterX, _L.EnemyCenterY, ev.Element ?? dmgEl, ev.Amount,
-                                false, counter, idx, enemyHits, minor: !last, skill: true);
-                            idx++;
-                            if (!last) yield return new WaitForSeconds(0.08f);
-                        }
                         yield return _hud.PlaySkillImpactRoutine(_fx, res.TotalDamage >= _ctrl.Enemy.MaxHp * 0.25f);
                     }
                     else
                     {
                         Vector2 slotPos = _petBar.SlotPos750(petIndex);
                         Vector2 launchPos = new Vector2(slotPos.x, slotPos.y - 60f);
-                        int idx = 0;
-                        for (int i = 0; i < res.DamageEvents.Count; i++)
+                        for (int s = 0; s < vfxPlan.Steps.Count; s++)
                         {
-                            var ev = res.DamageEvents[i];
-                            if (ev.Target != "enemy") continue;
-                            bool last = idx == enemyHits - 1;
-                            yield return _fx.FireElementBladeVolleyRoutine(
-                                launchPos.x, launchPos.y, _L.EnemyCenterX, _L.EnemyCenterY,
-                                ev.Element ?? dmgEl, lane: petIndex, weight: "skill", crit: false);
-                            AudioManager.PlaySkillMultiHit(idx, enemyHits);
-                            PlatformService.VibrateShort(last ? "heavy" : "light");
-                            _hud.PlayEnemyHit(_fx, ev.Element ?? dmgEl, ev.Amount, forceStrong: last);
-                            _fx.SpawnEnemyHitDamage(_L.EnemyCenterX, _L.EnemyCenterY, ev.Element ?? dmgEl, ev.Amount,
-                                false, counter, idx, enemyHits, minor: !last, skill: true);
-                            if (last) yield return _hud.PlaySkillImpactRoutine(_fx, res.TotalDamage >= _ctrl.Enemy.MaxHp * 0.25f);
-                            idx++;
+                            var step = vfxPlan.Steps[s];
+                            var ev = res.DamageEvents[step.DamageEventIndex];
+                            string stepEl = !string.IsNullOrEmpty(ev.Element) ? ev.Element : dmgEl;
+                            int stepCounter = step.ApplyCounterOnFloat ? Formulas.CounterRelation(stepEl, _ctrl.Enemy.Def.Element) : 0;
+                            if (step.Motif == SkillStrikeVisualMotif.GravityCrush)
+                            {
+                                _fx.Flash(UiTheme.Hex(0x2D1B4E), 0.26f, 0.44f);
+                                _fx.ShakeHeavy();
+                                yield return _hud.PlayEnemyGravityCrushRoutine(_fx);
+                                AudioManager.PlayAttack();
+                                AudioManager.PlaySkillImpact(heavy: true);
+                            }
+                            else
+                            {
+                                yield return _fx.FireElementBladeVolleyRoutine(
+                                    launchPos.x, launchPos.y, _L.EnemyCenterX, _L.EnemyCenterY,
+                                    stepEl, lane: petIndex, weight: "skill", crit: false);
+                                AudioManager.PlaySkillMultiHit(step.StrikeIndex, step.TotalStrikes);
+                            }
+                            PlatformService.VibrateShort(step.IsFinalFinisher || step.Motif == SkillStrikeVisualMotif.GravityCrush ? "heavy" : "light");
+                            _hud.PlayEnemyHit(_fx, stepEl, ev.Amount, forceStrong: step.IsFinalFinisher || isDualGravity);
+                            _fx.SpawnEnemyHitDamage(
+                                _L.EnemyCenterX, _L.EnemyCenterY, stepEl, ev.Amount,
+                                false, stepCounter, step.StrikeIndex, step.TotalStrikes,
+                                minor: !step.IsFinalFinisher && !isDualGravity,
+                                skill: true);
+                            if (step.IsFinalFinisher) yield return _hud.PlaySkillImpactRoutine(_fx, res.TotalDamage >= _ctrl.Enemy.MaxHp * 0.25f);
                         }
                     }
                 }

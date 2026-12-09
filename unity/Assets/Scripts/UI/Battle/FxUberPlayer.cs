@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using PetTower.Core;
+using PetTower.Gameplay;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -241,6 +242,346 @@ namespace PetTower.UI.Battle
                 default:
                     yield return PlayEarthUltimateRoutine(casterPos750, targetCenter750, targetGround750, fx, onImpact, onHitPulse);
                     break;
+            }
+        }
+
+        // ══════════════════════════════════════════════════════════════
+        //  2b. 精确 N 段同步多段大招 & 双段重力+元素爆发（100% 与文案段数 1:1 对齐！）
+        // ══════════════════════════════════════════════════════════════
+
+        public IEnumerator PlaySynchronizedSkillPlanRoutine(
+            SkillVfxPlan plan,
+            Vector2 casterPos750,
+            Vector2 casterGround750,
+            Vector2 targetCenter750,
+            Vector2 targetGround750,
+            BattleFxController fx,
+            Action<int> onStrikeLaunch,
+            Action<SkillVfxStrikeStep> onStrikeLanded,
+            Action onGravitySquash = null)
+        {
+            if (plan == null || plan.Steps == null || plan.Steps.Count == 0) yield break;
+
+            PlayTalismanCircle(casterGround750, plan.PrimaryElement, diameter750: 215f, duration: 1.05f);
+
+            // 双段重力+元素爆发：严格串行播放 Stage 1（重力坍缩压伤）→ 顿拍 → Stage 2（火陨星/水巨涡爆发）
+            if (plan.Mode == SkillVfxPlaybackMode.GravityThenElement)
+            {
+                for (int s = 0; s < plan.Steps.Count; s++)
+                {
+                    var step = plan.Steps[s];
+                    onStrikeLaunch?.Invoke(s);
+                    yield return PlaySingleSynchronizedStepRoutine(
+                        step, casterPos750, targetCenter750, targetGround750, fx,
+                        () => onStrikeLanded?.Invoke(step),
+                        onGravitySquash);
+                    if (!step.IsFinalFinisher && step.StaggerAfterLaunchSec > 0f)
+                    {
+                        yield return new WaitForSeconds(step.StaggerAfterLaunchSec);
+                    }
+                }
+                yield return new WaitForSeconds(0.14f);
+                yield break;
+            }
+
+            // 精确 N 段多段连击（3/4/5 段）：每段严格发射 1 枚独立手绘攻击特效，在精确命中当帧同步触发爆发+受击+飘字！
+            int total = plan.Steps.Count;
+            int landed = 0;
+            for (int s = 0; s < total; s++)
+            {
+                var step = plan.Steps[s];
+                onStrikeLaunch?.Invoke(s);
+                _host.StartCoroutine(PlaySingleSynchronizedStepRoutine(
+                    step, casterPos750, targetCenter750, targetGround750, fx,
+                    () =>
+                    {
+                        landed++;
+                        onStrikeLanded?.Invoke(step);
+                    },
+                    onGravitySquash));
+                if (!step.IsFinalFinisher && step.StaggerAfterLaunchSec > 0f)
+                {
+                    yield return new WaitForSeconds(step.StaggerAfterLaunchSec);
+                }
+            }
+
+            float guard = 0f;
+            float maxWait = total * 0.55f + 1.45f;
+            while (landed < total && guard < maxWait)
+            {
+                guard += Time.deltaTime;
+                yield return null;
+            }
+            yield return new WaitForSeconds(0.16f);
+        }
+
+        public IEnumerator PlayGravityCrushOrbRoutine(Vector2 targetCenter750, BattleFxController fx, Action onGravitySquash, Action onImpact)
+        {
+            if (_layerRt == null)
+            {
+                onGravitySquash?.Invoke();
+                onImpact?.Invoke();
+                yield break;
+            }
+
+            fx?.Flash(UiTheme.Hex(0x2D1B4E), 0.26f, 0.44f);
+            fx?.ShakeMedium();
+
+            Sprite sp = _waterRing != null ? _waterRing : (_metalRing != null ? _metalRing : _fireVortex);
+            if (sp != null)
+            {
+                var img = UiKit.CreateImage("GravityCrushOrb", _layerRt, UiTheme.Hex(0xC28CFF, 0.96f));
+                img.sprite = sp;
+                img.preserveAspect = true;
+                var rt = (RectTransform)img.transform;
+                _L.SetCenter(rt, targetCenter750.x, targetCenter750.y, 336f, 336f);
+
+                float t = 0f;
+                const float dur = 0.34f;
+                bool impactFired = false;
+                while (t < dur && rt != null)
+                {
+                    t += Time.deltaTime;
+                    float u = Mathf.Clamp01(t / dur);
+                    float sc = u < 0.72f
+                        ? Mathf.Lerp(1.22f, 0.42f, BattleEasings.InQuad(u / 0.72f))
+                        : Mathf.Lerp(0.42f, 1.38f, BattleEasings.OutBack((u - 0.72f) / 0.28f));
+                    rt.localScale = Vector3.one * sc;
+                    rt.localEulerAngles = new Vector3(0f, 0f, u * 210f);
+                    img.color = new Color(0.76f, 0.56f, 1.0f, u > 0.75f ? Mathf.Lerp(1f, 0f, (u - 0.75f) / 0.25f) : 0.96f);
+
+                    if (!impactFired && u >= 0.72f)
+                    {
+                        impactFired = true;
+                        onGravitySquash?.Invoke();
+                        fx?.Burst(targetCenter750.x, targetCenter750.y - 24f, UiTheme.Hex(0xA674FF), 18, 360f, 16f, 0.48f, gravity: 460f);
+                        PlayOnBodyHitFeedback(targetCenter750, "water", true, fx);
+                        fx?.ShakeHeavy();
+                        onImpact?.Invoke();
+                    }
+                    yield return null;
+                }
+                if (rt != null) UnityEngine.Object.Destroy(rt.gameObject);
+                if (!impactFired)
+                {
+                    onGravitySquash?.Invoke();
+                    onImpact?.Invoke();
+                }
+            }
+            else
+            {
+                onGravitySquash?.Invoke();
+                fx?.Burst(targetCenter750.x, targetCenter750.y - 30f, UiTheme.Hex(0x9575CD), 16, 300f, 15f, 0.45f, gravity: 500f);
+                yield return new WaitForSeconds(0.24f);
+                onImpact?.Invoke();
+            }
+        }
+
+        private IEnumerator PlaySingleSynchronizedStepRoutine(
+            SkillVfxStrikeStep step,
+            Vector2 casterPos750,
+            Vector2 targetCenter750,
+            Vector2 targetGround750,
+            BattleFxController fx,
+            Action onLanded,
+            Action onGravitySquash)
+        {
+            int s = step.StrikeIndex;
+            int total = Math.Max(1, step.TotalStrikes);
+            bool last = step.IsFinalFinisher;
+
+            // 沿敌躯中心对称微偏移（±22px），既 100% 命中敌躯不脱靶，又让每段爆发位置分明不糊成一团
+            float spreadX = total <= 1 ? 0f : (((s % 2 == 0) ? -1f : 1f) * (last ? 0f : 16f));
+            float spreadY = total <= 1 ? 0f : (last ? -4f : (s % 3 - 1) * 14f);
+            Vector2 aim = targetCenter750 + new Vector2(spreadX, spreadY);
+
+            switch (step.Motif)
+            {
+                case SkillStrikeVisualMotif.GravityCrush:
+                {
+                    yield return PlayGravityCrushOrbRoutine(targetCenter750, fx, onGravitySquash, onLanded);
+                    break;
+                }
+                case SkillStrikeVisualMotif.FireSkyfallMeteor:
+                {
+                    Vector2 sky = new Vector2(targetCenter750.x - 215f, 22f);
+                    yield return FlyAaaProjectileRoutine(
+                        _fireOrb, sky, targetCenter750, arcHeight750: 0f, dur: step.FlightSec,
+                        w750: 288f, h750: 144f, trailColor: UiTheme.Hex(0xFF8C24), fx: fx,
+                        rotateToVel: true, keepUprightBiasDeg: 0f, spawnGhosts: true);
+                    PlayOnBodyHitFeedback(targetCenter750, "fire", true, fx);
+                    _host.StartCoroutine(PlayAaaImpactRoutine(_fireBurst, targetCenter750, 395f, 0.64f, spinDeg: 24f, punchScale: 1.42f));
+                    _host.StartCoroutine(PlayAaaImpactRoutine(_fireVortex, targetCenter750 + new Vector2(0f, 18f), 325f, 0.72f, spinDeg: 108f, punchScale: 1.30f));
+                    PlayElementImpactSheet(targetCenter750, "fire", size750: 350f, heavy: true);
+                    fx?.Flash(UiTheme.Hex(0xFF9436), 0.28f, 0.42f);
+                    fx?.ShakeHeavy();
+                    onLanded?.Invoke();
+                    break;
+                }
+                case SkillStrikeVisualMotif.WaterMaelstromBeam:
+                {
+                    Vector2 mouth = casterPos750 + new Vector2(38f, -10f);
+                    _host.StartCoroutine(PlayAaaImpactRoutine(_waterRing, mouth, 195f, 0.62f, spinDeg: 95f, punchScale: 1.18f));
+                    _host.StartCoroutine(PlayAaaBeamStreamRoutine(_waterBeam, mouth, targetCenter750, height750: 204f, dur: 0.56f));
+                    fx?.Flash(UiTheme.Hex(0x7AE8FF), 0.26f, 0.38f);
+                    yield return new WaitForSeconds(0.22f);
+                    PlayOnBodyHitFeedback(targetCenter750, "water", true, fx);
+                    _host.StartCoroutine(PlayAaaImpactRoutine(_waterBurst, targetCenter750, 395f, 0.66f, spinDeg: 36f, punchScale: 1.40f));
+                    _host.StartCoroutine(PlayAaaImpactRoutine(_waterRing, targetCenter750, 345f, 0.68f, spinDeg: -75f, punchScale: 1.32f));
+                    PlayElementImpactSheet(targetCenter750, "water", size750: 340f, heavy: true);
+                    fx?.ShakeHeavy();
+                    onLanded?.Invoke();
+                    yield return new WaitForSeconds(0.18f);
+                    break;
+                }
+                case SkillStrikeVisualMotif.MetalSwordSlash:
+                case SkillStrikeVisualMotif.MetalFeatherDart:
+                {
+                    bool isSword = step.Motif == SkillStrikeVisualMotif.MetalSwordSlash;
+                    float arc = (s % 2 == 0) ? (last ? -14f : -34f) : (last ? 12f : 28f);
+                    Vector2 origin = casterPos750 + new Vector2(30f, (s % 2 == 0 ? -10f : 8f));
+                    float w = last ? (isSword ? 315f : 280f) : (isSword ? 255f : 230f);
+                    float h = last ? (isSword ? 242f : 204f) : (isSword ? 196f : 168f);
+                    yield return FlyAaaProjectileRoutine(
+                        _metalSlash, origin, aim, arcHeight750: arc, dur: step.FlightSec,
+                        w750: w, h750: h, trailColor: UiTheme.Hex(0xFFEE88), fx: fx,
+                        rotateToVel: true, keepUprightBiasDeg: 0f, spawnGhosts: true);
+                    PlayOnBodyHitFeedback(aim, "metal", last, fx);
+                    _host.StartCoroutine(PlayAaaImpactRoutine(_metalXBurst, aim, last ? 375f : 275f, last ? 0.58f : 0.44f, spinDeg: (s % 2 == 0 ? 22f : -22f), punchScale: last ? 1.40f : 1.26f));
+                    if (last)
+                    {
+                        _host.StartCoroutine(PlayAaaImpactRoutine(_metalRing, targetCenter750, 330f, 0.58f, spinDeg: -85f, punchScale: 1.30f));
+                        PlayElementImpactSheet(targetCenter750, "metal", size750: 300f, heavy: true);
+                        fx?.Flash(UiTheme.Hex(0xFFF2AA), 0.24f, 0.36f);
+                        fx?.ShakeHeavy();
+                    }
+                    onLanded?.Invoke();
+                    break;
+                }
+                case SkillStrikeVisualMotif.WoodArrowVolley:
+                {
+                    float[] arcs = { -26f, 0f, 22f, -18f, 16f };
+                    float arc = arcs[s % arcs.Length];
+                    Vector2 origin = casterPos750 + new Vector2(32f, (s - (total - 1) * 0.5f) * 10f);
+                    yield return FlyAaaProjectileRoutine(
+                        _woodArrow, origin, aim, arcHeight750: arc, dur: step.FlightSec,
+                        w750: last ? 256f : 216f, h750: last ? 88f : 74f,
+                        trailColor: UiTheme.Hex(0x6EFF9E), fx: fx,
+                        rotateToVel: true, keepUprightBiasDeg: 0f, spawnGhosts: true);
+                    PlayOnBodyHitFeedback(aim, "wood", last, fx);
+                    _host.StartCoroutine(PlayAaaImpactRoutine(last ? _woodBurst : _woodSlash, aim, last ? 360f : 250f, last ? 0.62f : 0.44f, spinDeg: last ? 52f : -26f, punchScale: last ? 1.38f : 1.24f));
+                    if (last)
+                    {
+                        _host.StartCoroutine(PlayAaaImpactRoutine(_woodLotus, targetGround750 + new Vector2(0f, -18f), 285f, 0.72f, spinDeg: 28f, punchScale: 1.22f));
+                        fx?.Flash(UiTheme.Hex(0x88FFB4), 0.22f, 0.32f);
+                        fx?.ShakeHeavy();
+                    }
+                    onLanded?.Invoke();
+                    break;
+                }
+                case SkillStrikeVisualMotif.WaterIceArrow:
+                case SkillStrikeVisualMotif.WaterIceFang:
+                {
+                    bool isArrow = step.Motif == SkillStrikeVisualMotif.WaterIceArrow;
+                    float[] arrowArcs = { -42f, -20f, 4f, 24f, -12f };
+                    float[] fangArcs = { -26f, 26f, -8f };
+                    float arc = isArrow ? arrowArcs[s % arrowArcs.Length] : fangArcs[s % fangArcs.Length];
+                    Vector2 origin = isArrow
+                        ? casterPos750 + new Vector2(34f, -24f + (s % 3) * 16f)
+                        : casterPos750 + new Vector2(36f, (s % 2 == 0 ? -14f : 14f));
+                    yield return FlyAaaProjectileRoutine(
+                        _waterSpear, origin, aim, arcHeight750: arc, dur: step.FlightSec,
+                        w750: last ? 278f : 224f, h750: last ? 96f : 78f,
+                        trailColor: UiTheme.Hex(0x6EE4FF), fx: fx,
+                        rotateToVel: true, keepUprightBiasDeg: 0f, spawnGhosts: true);
+                    PlayOnBodyHitFeedback(aim, "water", last, fx);
+                    _host.StartCoroutine(PlayAaaImpactRoutine(last ? _waterBurst : _waterRing, aim, last ? 380f : 245f, last ? 0.62f : 0.46f, spinDeg: (s % 2 == 0 ? 34f : -48f), punchScale: last ? 1.38f : 1.25f));
+                    if (last || (isArrow && s == total / 2))
+                    {
+                        PlayElementImpactSheet(aim, "water", size750: last ? 330f : 235f, heavy: last);
+                    }
+                    if (last)
+                    {
+                        fx?.Flash(UiTheme.Hex(0x7AE8FF), 0.24f, 0.36f);
+                        fx?.ShakeHeavy();
+                    }
+                    onLanded?.Invoke();
+                    break;
+                }
+                case SkillStrikeVisualMotif.FireFlameClaw:
+                {
+                    float[] arcs = { -34f, 30f, -12f };
+                    Vector2 origin = casterPos750 + new Vector2(32f, (s % 2 == 0 ? -12f : 10f));
+                    yield return FlyAaaProjectileRoutine(
+                        _fireSlash, origin, aim, arcHeight750: arcs[s % arcs.Length], dur: step.FlightSec,
+                        w750: last ? 296f : 246f, h750: last ? 236f : 196f,
+                        trailColor: UiTheme.Hex(0xFF7B24), fx: fx,
+                        rotateToVel: true, keepUprightBiasDeg: 0f, spawnGhosts: true);
+                    PlayOnBodyHitFeedback(aim, "fire", last, fx);
+                    _host.StartCoroutine(PlayAaaImpactRoutine(_fireBurst, aim, last ? 380f : 285f, last ? 0.60f : 0.46f, spinDeg: s * 22f, punchScale: last ? 1.40f : 1.26f));
+                    if (last)
+                    {
+                        _host.StartCoroutine(PlayAaaImpactRoutine(_fireVortex, targetCenter750 + new Vector2(0f, 16f), 305f, 0.68f, spinDeg: 96f, punchScale: 1.28f));
+                        PlayElementImpactSheet(targetCenter750, "fire", size750: 335f, heavy: true);
+                        fx?.Flash(UiTheme.Hex(0xFF9436), 0.24f, 0.38f);
+                        fx?.ShakeHeavy();
+                    }
+                    onLanded?.Invoke();
+                    break;
+                }
+                case SkillStrikeVisualMotif.EarthRockSpire:
+                {
+                    float[] xOffs = { -36f, 36f, 0f, -22f, 22f };
+                    float xo = last ? 0f : xOffs[s % xOffs.Length];
+                    Vector2 gPt = new Vector2(targetGround750.x + xo, targetGround750.y + (last ? 0f : (s % 2 == 0 ? -4f : 6f)));
+                    Vector2 hPt = new Vector2(targetCenter750.x + xo * 0.55f, targetCenter750.y);
+                    if (s == 0) _host.StartCoroutine(PlayAaaGroundSealRoutine(_earthCrack, targetGround750, 340f, 0.96f));
+                    _host.StartCoroutine(PlayAaaSpireEruptRoutine(_earthSpire, gPt, last ? 328f : 242f, last ? 0.68f : 0.56f));
+                    yield return new WaitForSeconds(0.11f);
+                    PlayOnBodyHitFeedback(hPt, "earth", last, fx);
+                    _host.StartCoroutine(PlayAaaImpactRoutine(_earthBurst, hPt, last ? 380f : 268f, last ? 0.64f : 0.46f, spinDeg: 0f, punchScale: last ? 1.40f : 1.26f));
+                    fx?.Burst(hPt.x, hPt.y, UiTheme.Hex(0xFFD66A), count: last ? 18 : 11, speed: 420f, size: 15f, life: 0.44f, gravity: 500f);
+                    if (last)
+                    {
+                        fx?.Flash(UiTheme.Hex(0xFFD67A), 0.24f, 0.36f);
+                        fx?.ShakeHeavy();
+                    }
+                    onLanded?.Invoke();
+                    break;
+                }
+                case SkillStrikeVisualMotif.EarthStoneBlade:
+                {
+                    float[] arcs = { -24f, 20f, -8f };
+                    Vector2 origin = new Vector2(casterPos750.x + 34f, targetGround750.y - 42f + (s % 2 == 0 ? -12f : 10f));
+                    Vector2 hitBody = new Vector2(aim.x, Mathf.Lerp(aim.y, targetGround750.y, 0.25f));
+                    if (s == 0) _host.StartCoroutine(PlayAaaGroundSealRoutine(_earthCrack, targetGround750, 330f, 0.96f));
+                    yield return FlyAaaProjectileRoutine(
+                        _earthWave, origin, hitBody, arcHeight750: arcs[s % arcs.Length], dur: step.FlightSec,
+                        w750: last ? 286f : 232f, h750: last ? 236f : 192f,
+                        trailColor: UiTheme.Hex(0xFFD468), fx: fx,
+                        rotateToVel: false, keepUprightBiasDeg: 0f, spawnGhosts: true);
+                    PlayOnBodyHitFeedback(aim, "earth", last, fx);
+                    _host.StartCoroutine(PlayAaaImpactRoutine(_earthBurst, aim, last ? 385f : 275f, last ? 0.62f : 0.46f, spinDeg: 0f, punchScale: last ? 1.40f : 1.26f));
+                    fx?.Burst(aim.x, aim.y, UiTheme.Hex(0xFFD66A), count: last ? 16 : 10, speed: 400f, size: 15f, life: 0.42f, gravity: 480f);
+                    if (last)
+                    {
+                        fx?.Flash(UiTheme.Hex(0xFFD67A), 0.24f, 0.36f);
+                        fx?.ShakeHeavy();
+                    }
+                    onLanded?.Invoke();
+                    break;
+                }
+                default:
+                {
+                    yield return FlyAaaProjectileRoutine(
+                        _metalSlash, casterPos750 + new Vector2(30f, 0f), aim, arcHeight750: -12f, dur: step.FlightSec,
+                        w750: last ? 280f : 230f, h750: last ? 210f : 175f,
+                        trailColor: BattleLayoutMetrics.FxElementColor(step.Element), fx: fx,
+                        rotateToVel: true, keepUprightBiasDeg: 0f, spawnGhosts: true);
+                    PlayOnBodyHitFeedback(aim, step.Element, last, fx);
+                    onLanded?.Invoke();
+                    break;
+                }
             }
         }
 

@@ -861,29 +861,52 @@ namespace PetTower.UI.Battle
         {
             if (damage <= 0) return;
             float S2 = BattleLayoutMetrics.LogicW / 375f;
-            int cols = Mathf.Min(3, Mathf.Max(1, hitCount));
-            int col = orderIdx % cols;
-            int row = orderIdx / cols;
             // 右侧敌人区（EnemyCenterX=618）多列伤害略向战场中轴收拢，避免扎堆挤压右屏边
             float centerBias = enemyX750 > BattleLayoutMetrics.LogicW * 0.68f ? -30f : 0f;
-            float colStep = (cols >= 3 ? 38f : 44f) * S2;
-            float x750 = enemyX750 + centerBias + (col - (cols - 1) * 0.5f) * colStep;
-            float y750 = enemyY750 - 24f * S2 - row * 38f * S2;
+            float x750;
+            float y750;
+            if (skill && hitCount > 1)
+            {
+                if (hitCount == 2)
+                {
+                    // 双段重力+元素爆发：上下错列彻底分离，5位数重力伤与二段元素伤零叠字！
+                    x750 = enemyX750 + centerBias + (orderIdx == 0 ? -52f : 20f);
+                    y750 = enemyY750 + (orderIdx == 0 ? -74f : 18f);
+                }
+                else
+                {
+                    // 3/4/5 段多段连击：左右交错阶梯上扬，每一段数字独立清晰零重叠！
+                    float xZig = (orderIdx % 2 == 0) ? -62f : 48f;
+                    if (orderIdx == hitCount - 1) xZig = -6f;
+                    x750 = enemyX750 + centerBias + xZig;
+                    y750 = enemyY750 + 20f - orderIdx * (hitCount >= 5 ? 36f : 42f);
+                }
+            }
+            else
+            {
+                int cols = Mathf.Min(3, Mathf.Max(1, hitCount));
+                int col = orderIdx % cols;
+                int row = orderIdx / cols;
+                float colStep = (cols >= 3 ? 38f : 44f) * S2;
+                x750 = enemyX750 + centerBias + (col - (cols - 1) * 0.5f) * colStep;
+                y750 = enemyY750 - 24f * S2 - row * 38f * S2;
+            }
 
             var (elFill, elStroke) = BattleLayoutMetrics.DamageFloatColorForElement(element);
             bool bigCrit = isCrit && !minor;
             float comboSurge = minor ? 1f : Mathf.Lerp(1f, 1.24f, Mathf.Clamp01((combo - 2) / 8f));
             Color fill = bigCrit ? UiTheme.Hex(0xFFFDF0) : elFill;
             Color stroke = elStroke;
-            float font750 = (minor ? 14f : (bigCrit ? 36f : 27f)) * S2 * (minor ? 1f : 1.14f) * comboSurge;
-            float baseScale = (skill ? (minor ? 1.04f : 1.28f) : 1.10f) * comboSurge;
+            float font750 = (minor ? (skill ? 19f : 14f) : (bigCrit ? 36f : 27f)) * S2 * (minor ? 1f : 1.14f) * comboSurge;
+            float baseScale = (skill ? (minor ? 1.12f : 1.28f) : 1.10f) * comboSurge;
             var motion = minor ? MotionMinor : (bigCrit || combo >= 6 ? MotionEnemyHitCrit : MotionEnemyHitMain);
-            float delayFrames = minor ? orderIdx * 3f : Mathf.Max(0, orderIdx) * 2.5f;
+            // 多段主动技能已按真实特效命中帧交错触发，零额外帧延迟确保视觉爆发与伤害飘字严丝合缝！
+            float delayFrames = (skill && hitCount > 1) ? 0f : (minor ? orderIdx * 3f : Mathf.Max(0, orderIdx) * 2.5f);
 
             string numStr = damage.ToString("N0");
             string style = bigCrit ? "crit" : ElementDmgStyle(element);
             if (bigCrit) numStr += "!";
-            float digitH750 = (minor ? 34f : (bigCrit ? 90f : 66f)) * Mathf.Lerp(1f, 1.14f, Mathf.Clamp01((combo - 3) / 7f));
+            float digitH750 = (minor ? (skill ? 46f : 34f) : (bigCrit ? 90f : 66f)) * Mathf.Lerp(1f, 1.14f, Mathf.Clamp01((combo - 3) / 7f));
             float rowW750 = PushSculptedNumber(style, numStr, x750, y750, digitH750, baseScale, motion, delayFrames, bigCrit || combo >= 6, persist: false,
                 out Vector2 placedNumPos, out float placedScale);
             if (rowW750 <= 0f)

@@ -463,6 +463,84 @@ namespace PetTower.UI.Battle
             if (!impactCalled) onImpact?.Invoke();
         }
 
+        /// <summary>
+        /// 按 SkillVfxPlan 执行精确 N 段同步多段大招或双段重力+元素爆发：
+        /// 每段独立发射对应手绘攻击特效并在命中当帧同步触发 onStrikeLanded（受击后仰 + 音效 + 飘字），零脱节、零次数错配！
+        /// </summary>
+        public IEnumerator PlayPetSkillPlanRoutine(
+            int petIndex,
+            SkillVfxPlan plan,
+            BattleFxController fx,
+            Action<SkillVfxStrikeStep> onStrikeLanded)
+        {
+            if (plan == null || plan.Steps == null || plan.Steps.Count == 0) yield break;
+
+            if (petIndex < 0 || petIndex >= _petRigs.Count || _petRigs[petIndex] == null || _fxUber == null)
+            {
+                for (int i = 0; i < plan.Steps.Count; i++)
+                {
+                    onStrikeLanded?.Invoke(plan.Steps[i]);
+                    if (!plan.Steps[i].IsFinalFinisher) yield return new WaitForSeconds(0.14f);
+                }
+                yield break;
+            }
+
+            var rig = _petRigs[petIndex];
+            Vector2 targetCenter = GetEnemyImpactPos750();
+            Vector2 targetGround = GetEnemyGroundPos750();
+            bool vfxDone = false;
+            var firedMask = new bool[plan.Steps.Count];
+
+            _fxUber.PlayCastChargeHalo(rig.CenterWorld750, rig.Archetype, plan.PrimaryElement);
+
+            _host.StartCoroutine(rig.PlayAttackRoutine(targetCenter, heavy: true, () =>
+            {
+                _host.StartCoroutine(RunTracked(
+                    _fxUber.PlaySynchronizedSkillPlanRoutine(
+                        plan,
+                        rig.CenterWorld750,
+                        rig.BasePos750,
+                        GetEnemyImpactPos750(),
+                        GetEnemyGroundPos750(),
+                        fx,
+                        onStrikeLaunch: strikeIdx =>
+                        {
+                            if (strikeIdx > 0) rig.TriggerChargeHop();
+                        },
+                        onStrikeLanded: step =>
+                        {
+                            if (step.StrikeIndex >= 0 && step.StrikeIndex < firedMask.Length && !firedMask[step.StrikeIndex])
+                            {
+                                firedMask[step.StrikeIndex] = true;
+                                onStrikeLanded?.Invoke(step);
+                            }
+                        },
+                        onGravitySquash: () =>
+                        {
+                            _host.StartCoroutine(PlayEnemySquashRoutine());
+                        }),
+                    () => vfxDone = true));
+            }));
+
+            float guard = 0f;
+            float maxWait = plan.Steps.Count * 0.72f + 2.20f;
+            while (!vfxDone && guard < maxWait)
+            {
+                guard += Time.deltaTime;
+                yield return null;
+            }
+
+            // 兜底保证每一段伤害回调必然执行（防极端切后台丢帧）
+            for (int i = 0; i < plan.Steps.Count; i++)
+            {
+                if (!firedMask[i])
+                {
+                    firedMask[i] = true;
+                    onStrikeLanded?.Invoke(plan.Steps[i]);
+                }
+            }
+        }
+
         private static IEnumerator RunTracked(IEnumerator inner, Action onComplete)
         {
             yield return inner;
