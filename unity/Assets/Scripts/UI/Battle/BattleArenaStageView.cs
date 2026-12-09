@@ -36,7 +36,8 @@ namespace PetTower.UI.Battle
             public RectTransform HpFillRt;
             public float HpInnerW;
             public Text CdText;
-            public Image FrameBg;
+            public Image FocusGlowImg;
+            public Image HpTrackBg;
             public GameObject TapBtnGo;
         }
 
@@ -58,9 +59,6 @@ namespace PetTower.UI.Battle
         private readonly List<PetRigView> _enemyRigs = new List<PetRigView>();
         private readonly List<EnemySquadHud> _enemyMiniHuds = new List<EnemySquadHud>();
         private PetRigView _enemyRig;
-        private RectTransform _targetReticleRt;
-        private Image _targetReticleImg;
-        private float _reticlePunchT;
         private readonly List<AmbientPetal> _petals = new List<AmbientPetal>();
 
         public Action<int> OnSelectEnemyTarget;
@@ -143,15 +141,10 @@ namespace PetTower.UI.Battle
             for (int i = 0; i < _enemyMiniHuds.Count; i++)
             {
                 if (_enemyMiniHuds[i]?.RootGo != null) UnityEngine.Object.Destroy(_enemyMiniHuds[i].RootGo);
+                if (_enemyMiniHuds[i]?.FocusGlowImg != null) UnityEngine.Object.Destroy(_enemyMiniHuds[i].FocusGlowImg.gameObject);
                 if (_enemyMiniHuds[i]?.TapBtnGo != null) UnityEngine.Object.Destroy(_enemyMiniHuds[i].TapBtnGo);
             }
             _enemyMiniHuds.Clear();
-            if (_targetReticleRt != null)
-            {
-                UnityEngine.Object.Destroy(_targetReticleRt.gameObject);
-                _targetReticleRt = null;
-                _targetReticleImg = null;
-            }
         }
 
         public void Update(float dt)
@@ -162,18 +155,15 @@ namespace PetTower.UI.Battle
             _statusStage?.Update(dt);
             UpdateAmbientPetals(dt);
 
-            if (_targetReticleRt != null && _targetReticleRt.gameObject.activeSelf)
+            // 多目标锁敌脚底温润金光轻柔呼吸（彻底移除怪头大圆圈！）
+            for (int i = 0; i < _enemyMiniHuds.Count; i++)
             {
-                float rot = (_stageTime * 28f) % 360f;
-                _targetReticleRt.localEulerAngles = new Vector3(0f, 0f, -rot);
-                float basePulse = 0.96f + 0.06f * (0.5f + 0.5f * Mathf.Sin(_stageTime * 4.2f));
-                if (_reticlePunchT > 0f)
+                var glow = _enemyMiniHuds[i]?.FocusGlowImg;
+                if (glow != null && glow.gameObject.activeSelf)
                 {
-                    _reticlePunchT = Mathf.Max(0f, _reticlePunchT - dt);
-                    float u = 1f - _reticlePunchT / 0.24f;
-                    basePulse *= Mathf.LerpUnclamped(1.32f, 1f, BattleEasings.OutBack(u));
+                    float a = 0.24f + 0.12f * (0.5f + 0.5f * Mathf.Sin(_stageTime * 3.4f));
+                    glow.color = new Color(1f, 0.86f, 0.48f, a);
                 }
-                _targetReticleRt.localScale = Vector3.one * basePulse;
             }
         }
 
@@ -393,20 +383,7 @@ namespace PetTower.UI.Battle
                 }
             }
 
-            // 挂载 AI 精绘旋转鎏金锁敌准星（仅多目标波次显现）
-            if (_squadHudLayerRt != null)
-            {
-                var retSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/fx_target_reticle.png");
-                if (retSp != null)
-                {
-                    _targetReticleImg = UiKit.CreateImage("TargetLockReticle", _squadHudLayerRt, new Color(1f, 0.96f, 0.80f, 0.96f));
-                    _targetReticleImg.sprite = retSp;
-                    _targetReticleImg.preserveAspect = true;
-                    _targetReticleRt = (RectTransform)_targetReticleImg.transform;
-                    _targetReticleRt.SetAsFirstSibling();
-                }
-            }
-
+            // 彻底废弃叠加在怪物头顶/身上的旋转圆圈锁敌贴图！改用脚底柔和扁平暖金地面微光区分主攻目标，怪物立绘 100% 纯净无遮挡。
             SortActorsByDepth();
             SyncEnemySquadState(punchReticle: false);
         }
@@ -423,19 +400,27 @@ namespace PetTower.UI.Battle
             int captured = idx;
             tapBtn.onClick.AddListener(() => OnSelectEnemyTarget?.Invoke(captured));
 
-            // 2. 紧凑脚底迷你血条 + 倒计时胶囊（134×42，严格零碰撞相邻敌怪与底栏，字号 >= 30px@1080p）
-            float plaqueY = Mathf.Clamp(ground750.y + 10f, _zoneTop750 + 42f, _zoneBottom750 - 24f);
-            float plaqueX = Mathf.Clamp(ground750.x, 456f, BattleLayoutMetrics.LogicW - 72f);
-            var plaqueImg = UiKit.CreateRoundedPanel($"EnemyMiniHud_{idx}", _squadHudLayerRt,
-                UiTheme.Hex(0x0E1B24, 0.92f), UiTheme.Hex(0xD8B468, 0.88f), 10, 1.8f);
-            var prt = (RectTransform)plaqueImg.transform;
-            _L.SetCenter(prt, plaqueX, plaqueY, 134f, 42f);
+            // 2. 脚底柔和扁平锁定地光（紧贴地面投影，绝不浮在怪头挡脸，仅当前锁定目标亮起）
+            Image focusGlow = null;
+            if (_groundRingsLayerRt != null)
+            {
+                focusGlow = UiKit.CreateImage($"EnemyFocusGlow_{idx}", _groundRingsLayerRt, new Color(1f, 0.86f, 0.48f, 0.30f));
+                focusGlow.sprite = UiSprites.SoftGoldHalo();
+                _L.SetCenter((RectTransform)focusGlow.transform, ground750.x, ground750.y + 2f, enemyH750 * 0.84f, enemyH750 * 0.16f);
+                focusGlow.gameObject.SetActive(false);
+            }
 
-            // 顶排：细红血条
-            float hpW750 = 118f;
+            // 3. 极简无底盒脚底纤细血丝 + 紧凑倒计时（彻底去除笨重 134×42 黑方盒，严格留出右边距防裁切！）
+            float plaqueY = Mathf.Clamp(ground750.y + 10f, _zoneTop750 + 36f, _zoneBottom750 - 16f);
+            float plaqueX = Mathf.Clamp(ground750.x, 458f, BattleLayoutMetrics.LogicW - 96f);
+            var prt = UiKit.CreateRect($"EnemyMiniHud_{idx}", _squadHudLayerRt);
+            _L.SetCenter(prt, plaqueX, plaqueY, 152f, 26f);
+
+            // 左：纤细晶红血丝条（70×10）
+            float hpW750 = 70f;
             float hpWpx = _L.Px(hpW750);
-            var hpBg = UiKit.CreateRoundedPanel("HpBg", prt, UiTheme.Hex(0x281014, 0.95f), UiTheme.Hex(0x70423A, 0.70f), 4, 1f);
-            var hpBgRt = UiKit.AnchorTop((RectTransform)hpBg.transform, _L.Px(5f), hpWpx, _L.Px(9f));
+            var hpBg = UiKit.CreateRoundedPanel("HpBg", prt, UiTheme.Hex(0x160C0E, 0.86f), UiTheme.Hex(0x8A6A46, 0.78f), 4, 1.2f);
+            var hpBgRt = UiKit.AnchorCenter((RectTransform)hpBg.transform, -_L.Px(34f), 0f, hpWpx, _L.Px(10f));
             var hpFill = UiKit.CreateImage("HpFill", hpBgRt, UiTheme.Hex(0xE84C42));
             var hpFillRt = (RectTransform)hpFill.transform;
             hpFillRt.anchorMin = new Vector2(0f, 0f);
@@ -444,29 +429,27 @@ namespace PetTower.UI.Battle
             hpFillRt.anchoredPosition = Vector2.zero;
             hpFillRt.sizeDelta = new Vector2(hpWpx, 0f);
 
-            // 底排：左小属性珠 + 右倒计时大字（1回急袭橙红预警！）
-            var elOrb = UiKit.CreateSpriteImage("ElOrb", prt, AssetLoader.OrbImagePath(unit.Def.Element), preserveAspect: true);
-            UiKit.AnchorBottomLeft((RectTransform)elOrb.transform, _L.Px(8f), _L.Px(3f), _L.Px(22f), _L.Px(22f));
-
+            // 右：无底盒描边大字倒计时（左对齐紧贴血丝右侧，宽 72px，永不超出 750 视口右边！）
             var cdTxt = UiKit.CreateText("CdTxt", prt, FormatEnemyMiniCd(unit), _L.FontPx(21f),
-                EnemyMiniCdColor(unit), TextAnchor.MiddleRight, bold: true);
+                EnemyMiniCdColor(unit), TextAnchor.MiddleLeft, bold: true);
             cdTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
-            UiKit.AnchorBottomRight((RectTransform)cdTxt.transform, _L.Px(8f), _L.Px(1f), _L.Px(96f), _L.Px(26f));
-            UiKit.AddOutline(cdTxt, UiTheme.Hex(0x091016), 1.4f);
+            UiKit.AnchorCenter((RectTransform)cdTxt.transform, _L.Px(40f), 0f, _L.Px(72f), _L.Px(26f));
+            UiKit.AddOutline(cdTxt, UiTheme.Hex(0x091016), 1.6f);
 
             return new EnemySquadHud
             {
-                RootGo = plaqueImg.gameObject,
+                RootGo = prt.gameObject,
                 PlaqueRt = prt,
                 HpFillRt = hpFillRt,
                 HpInnerW = hpWpx,
                 CdText = cdTxt,
-                FrameBg = plaqueImg,
+                FocusGlowImg = focusGlow,
+                HpTrackBg = hpBg,
                 TapBtnGo = tapImg.gameObject,
             };
         }
 
-        /// <summary>同步多目标阵列全部敌怪的血量条、倒计时预警、阵亡淡出以及旋转锁敌准星位置！</summary>
+        /// <summary>同步多目标阵列全部敌怪的纤细血条、倒计时预警、阵亡淡出以及脚底柔和金光锁定提示！</summary>
         public void SyncEnemySquadState(bool punchReticle = true)
         {
             var enemies = _ctrl.Enemies;
@@ -492,6 +475,8 @@ namespace PetTower.UI.Battle
                     var hud = _enemyMiniHuds[i];
                     if (hud.RootGo != null) hud.RootGo.SetActive(alive);
                     if (hud.TapBtnGo != null) hud.TapBtnGo.SetActive(alive);
+                    bool isLocked = alive && i == tgtIdx && enemies.Count > 1;
+                    if (hud.FocusGlowImg != null) hud.FocusGlowImg.gameObject.SetActive(isLocked);
                     if (alive)
                     {
                         float ratio = u.MaxHp > 0 ? Mathf.Clamp01((float)u.Hp / u.MaxHp) : 0f;
@@ -501,28 +486,15 @@ namespace PetTower.UI.Battle
                             hud.CdText.text = FormatEnemyMiniCd(u);
                             hud.CdText.color = EnemyMiniCdColor(u);
                         }
-                        bool isLocked = i == tgtIdx;
-                        bool isHealer = u.RoleTag == "愈灵";
-                        if (hud.FrameBg != null)
+                        if (hud.HpTrackBg != null)
                         {
-                            Color unlockedRim = isHealer ? UiTheme.Hex(0x64E8A8, 0.85f) : UiTheme.Hex(0x88A6AE, 0.72f);
-                            hud.FrameBg.sprite = UiSprites.RoundedPanel(
-                                isLocked ? UiTheme.Hex(0x22190D, 0.96f) : (isHealer ? UiTheme.Hex(0x0D241C, 0.92f) : UiTheme.Hex(0x0E1B24, 0.90f)),
-                                isLocked ? UiTheme.Hex(0xFFE074, 0.98f) : unlockedRim, 10, isLocked ? 2.4f : 1.6f);
+                            bool isHealer = u.RoleTag == "愈灵";
+                            Color rim = isLocked ? UiTheme.Hex(0xFFE47A, 0.98f)
+                                : (isHealer ? UiTheme.Hex(0x64E8A8, 0.85f) : UiTheme.Hex(0x8A6A46, 0.72f));
+                            hud.HpTrackBg.sprite = UiSprites.RoundedPanel(
+                                UiTheme.Hex(0x160C0E, 0.88f), rim, 4, isLocked ? 1.8f : 1.1f);
                         }
                     }
-                }
-            }
-
-            if (_targetReticleRt != null)
-            {
-                bool showReticle = enemies.Count > 1 && tgtIdx < enemies.Count && enemies[tgtIdx].Hp > 0 && _enemyRig != null;
-                _targetReticleRt.gameObject.SetActive(showReticle);
-                if (showReticle)
-                {
-                    Vector2 c = _enemyRig.CenterWorld750;
-                    _L.SetCenter(_targetReticleRt, c.x, c.y, 128f, 128f);
-                    if (punchReticle) _reticlePunchT = 0.24f;
                 }
             }
         }

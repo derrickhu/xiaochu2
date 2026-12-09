@@ -234,11 +234,11 @@ namespace PetTower.UI.Battle
                 out _enemyHpHealWaveRt, out _enemyHpHealWaveImg, out _, out _,
                 out _enemyHpSheenRt, out _enemyPhaseTickRoot, out _enemyHpText, out _enemyHpInnerW);
 
-            // 3. 整合在敌方血条右端头的紧凑倒计时胶囊（加厚饱满、26px 清晰易读）
+            // 3. 整合在敌方血条右端头的精简倒计时标签（融入血条端头，告别笨重外凸胶囊盒）
             _enemyCdBadgeRt = UiKit.CreateRect("EnemyCdBadge", parent);
-            _L.SetCenter(_enemyCdBadgeRt, _L.EnemyCdX, _L.EnemyCdY, 108f, 38f);
+            _L.SetCenter(_enemyCdBadgeRt, _L.EnemyCdX, _L.EnemyCdY, 96f, 32f);
             var cdPill = UiKit.CreatePill("Frame", _enemyCdBadgeRt,
-                UiTheme.Hex(0x3A2412, 0.96f), UiTheme.Hex(0xF0C86C, 0.96f), 2.0f);
+                UiTheme.Hex(0x22140C, 0.78f), UiTheme.Hex(0xE4BE6A, 0.72f), 1.4f);
             UiKit.Stretch((RectTransform)cdPill.transform);
             _enemyCdText = UiKit.CreateText("CdText", _enemyCdBadgeRt, "", _L.FontPx(21f),
                 UiTheme.Hex(0xFFE9A8), TextAnchor.MiddleCenter, bold: true);
@@ -246,9 +246,9 @@ namespace PetTower.UI.Battle
             UiKit.Stretch((RectTransform)_enemyCdText.transform, _L.Px(4f), 0f, _L.Px(4f), 0f);
             UiKit.AddOutline(_enemyCdText, UiTheme.Hex(0x1E1208), 1.6f);
 
-            // 4. 敌方血条右下方（怪物正上方）横排清晰「弱点 + 抵抗」双胶囊（≥26px 大字，非阻塞穿透直达下方 EnemyHitZone 查详情）
+            // 4. 精简属性徽标：彻底清除悬浮在怪物头顶的笨重「弱点/抵抗」程序化双胶囊盒，仅在血条左端内嵌一枚洁净属性珠！
             _enemyElementRowRt = UiKit.CreateRect("EnemyElementRow", parent);
-            _L.SetCenter(_enemyElementRowRt, _L.EnemyTagX, _L.EnemyTagY, 272f, 44f);
+            _L.SetCenter(_enemyElementRowRt, _enemyHpBarLeft750 + 24f, _L.EnemyHpBarY + ebh * 0.5f, 30f, 30f);
 
             // 5. 透明点怪看详情热区（单怪波次覆右半场；多目标波次自动缩至顶部敌方血条以释放下方每只怪的点击锁敌！）
             var hitImg = UiKit.CreateImage("EnemyHitZone", parent, new Color(0, 0, 0, 0), raycast: true);
@@ -492,12 +492,12 @@ namespace PetTower.UI.Battle
             UiKit.AddOutline(_stageTitleText, UiTheme.Hex(0x0D181E), 1.6f);
             _L.SetCenter((RectTransform)_stageTitleText.transform, BattleLayoutMetrics.LogicW * 0.5f - 82f, _L.HeaderY, 316f, 44f);
 
-            // 2. 三星回合微胶囊直接内嵌于顶栏右侧（零垂挂第二行！）
+            // 2. 三星回合清爽内嵌于顶栏右侧（去除嵌套绿框双层盒，与顶栏浑然一体！）
             _starTurnChipRt = UiKit.CreateRect("StarTurnChip", parent);
             _L.SetCenter(_starTurnChipRt, BattleLayoutMetrics.LogicW * 0.5f + 162f, _L.HeaderY, 168f, 34f);
 
-            _starTurnPillImg = UiKit.CreatePill("PillBg", _starTurnChipRt,
-                UiTheme.Hex(0x1C4A32, 0.92f), UiTheme.Hex(0x8EE4A4, 0.90f), 1.8f, false, UiTheme.Hex(0xA8F0B8, 0.30f));
+            _starTurnPillImg = UiKit.CreateImage("PillBg", _starTurnChipRt, new Color(0f, 0f, 0f, 0f));
+            _starTurnPillImg.sprite = UiSprites.TransparentSprite;
             UiKit.Stretch((RectTransform)_starTurnPillImg.transform);
 
             _starTurnStarsRt = UiKit.CreateRect("Stars", _starTurnChipRt);
@@ -1124,7 +1124,8 @@ namespace PetTower.UI.Battle
                 textCol = UiTheme.Hex(0xFFECE8); mutedCol = UiTheme.Hex(0xFFE6E0);
             }
 
-            _starTurnPillImg.sprite = UiSprites.Pill(bg, rim, 2.4f, inner);
+            // 保持顶栏清透一体化，不再在青玉顶栏内硬套一层程序化亮绿矩形盒
+            _starTurnPillImg.color = new Color(0f, 0f, 0f, 0f);
             _starTurnPrefix.color = mutedCol;
             _starTurnValue.color = textCol;
             _starTurnValue.text = $"{turn}/{star3}";
@@ -1168,10 +1169,10 @@ namespace PetTower.UI.Battle
             string tier = BattleLayoutMetrics.EnemyTierOf(def);
             string tag = tier == "boss" ? "首领·" : (tier == "miniBoss" ? "守关·" : (tier == "elite" ? "精英·" : ""));
             _enemyNameText.text = $"{tag}{def.Name}".Replace('・', '·');
-            float leftEdge = _L.EnemyHpCenterX - _L.EnemyHpBarWidthVal * 0.5f + 36f;
-            _L.SetCenter((RectTransform)_enemyNameText.transform, leftEdge + 96f, _L.EnemyNameY, 192f, BattleLayoutMetrics.EnemyNamePlaqueH);
+            float leftEdge = _L.EnemyHpCenterX - _L.EnemyHpBarWidthVal * 0.5f + 44f;
+            _L.SetCenter((RectTransform)_enemyNameText.transform, leftEdge + 88f, _L.EnemyNameY, 176f, BattleLayoutMetrics.EnemyNamePlaqueH);
             float tw = _enemyNameText.preferredWidth / _L.Scale;
-            float sc = tw > 184f ? 184f / tw : 1f;
+            float sc = tw > 168f ? 168f / tw : 1f;
             _enemyNameText.rectTransform.localScale = Vector3.one * sc;
 
             _L.EnemyStatusIconX = _L.EnemyHpCenterX - _L.EnemyHpBarWidthVal * 0.5f + 16f;
@@ -1285,10 +1286,10 @@ namespace PetTower.UI.Battle
         {
             if (_arenaStage != null)
             {
-                // 弱点+抵抗横排双胶囊贴合敌方血条右下方、怪物正上方；倒计时胶囊紧贴敌方血条右端头
-                _L.EnemyTagX = 602f;
-                _L.EnemyTagY = _L.EnemyAreaTop + 20f;
-                _L.EnemyCdX = _L.EnemyHpCenterX + _L.EnemyHpBarWidthVal * 0.5f - 54f;
+                // 怪物属性微珠内嵌于敌方血条左端，倒计时内嵌右端——怪物头顶上方 100% 清爽无任何悬浮程序化盒！
+                _L.EnemyTagX = _enemyHpBarLeft750 + 24f;
+                _L.EnemyTagY = _L.EnemyHpBarY + _L.EnemyHpBarHeightVal * 0.5f;
+                _L.EnemyCdX = _L.EnemyHpCenterX + _L.EnemyHpBarWidthVal * 0.5f - 52f;
                 _L.EnemyCdY = _L.EnemyHpBarY + _L.EnemyHpBarHeightVal * 0.5f;
             }
             else
@@ -1297,8 +1298,8 @@ namespace PetTower.UI.Battle
                 _L.EnemyTagY = y;
                 _L.EnemyCdY = y;
             }
-            if (_enemyElementRowRt != null) _L.SetCenter(_enemyElementRowRt, _L.EnemyTagX, _L.EnemyTagY, 248f, 38f);
-            if (_enemyCdBadgeRt != null) _L.SetCenter(_enemyCdBadgeRt, _L.EnemyCdX, _L.EnemyCdY, 98f, 34f);
+            if (_enemyElementRowRt != null) _L.SetCenter(_enemyElementRowRt, _L.EnemyTagX, _L.EnemyTagY, 28f, 28f);
+            if (_enemyCdBadgeRt != null) _L.SetCenter(_enemyCdBadgeRt, _L.EnemyCdX, _L.EnemyCdY, 96f, 32f);
             if (_stunHaloRt != null) _L.SetCenter(_stunHaloRt, _L.EnemyCenterX, _L.EnemyCenterY - _enemyBaseSpriteH * 0.44f, 150f, 40f);
         }
 
@@ -1329,78 +1330,11 @@ namespace PetTower.UI.Battle
         {
             if (_enemyElementRowRt == null) return;
             UiKit.ClearChildren(_enemyElementRowRt);
-            var db = BalanceDatabase.Instance;
-            string weak = db.CounterElementOf(element);
-            string resist = db.ResistedElementOf(element);
-            bool weakBanned = _ctrl.BannedElements != null && _ctrl.BannedElements.Contains(weak);
-
-            // 左「弱点」、右「抵抗」横排双胶囊紧落怪物上方，字号达标 ≥22px、带珠托高光（土/火等深色珠也一目了然）
-            var weakTag = CreateElementTag(_enemyElementRowRt, weakBanned ? "弱封" : "弱点", weak, isWeak: true, isBanned: weakBanned);
-            var resistTag = CreateElementTag(_enemyElementRowRt, "抵抗", resist, isWeak: false, isBanned: false);
-            float gap = _L.Px(8f);
-            float wWeak = weakTag.sizeDelta.x;
-            float wResist = resistTag.sizeDelta.x;
-            float totalW = wWeak + gap + wResist;
-            float rowW = Mathf.Max(_L.Px(240f), totalW + _L.Px(6f));
-            float rowH = Mathf.Max(weakTag.sizeDelta.y, resistTag.sizeDelta.y) + _L.Px(4f);
-            _enemyElementRowRt.sizeDelta = new Vector2(rowW, rowH);
-            UiKit.AnchorCenter(weakTag, -totalW * 0.5f + wWeak * 0.5f, 0f, wWeak, weakTag.sizeDelta.y);
-            UiKit.AnchorCenter(resistTag, totalW * 0.5f - wResist * 0.5f, 0f, wResist, resistTag.sizeDelta.y);
-        }
-
-        private RectTransform CreateElementTag(Transform parent, string label, string element, bool isWeak, bool isBanned)
-        {
+            // 仅在敌方血条左端内嵌一枚精巧属性珠，彻底清除怪物头顶上方多余的悬浮「弱点/抵抗」程序化双盒（点怪或点血条即可查看详尽克制与技能）
             float orbSz = _L.Px(26f);
-            float padX = _L.Px(11f);
-            float padY = _L.Px(4f);
-            float gap = _L.Px(5f);
-
-            Color bgCol = isBanned
-                ? UiTheme.Hex(0x36181C, 0.95f)
-                : (isWeak ? UiTheme.Hex(0x132C24, 0.95f) : UiTheme.Hex(0x261B2B, 0.94f));
-            Color rimCol = isBanned
-                ? UiTheme.Hex(0xF08272, 0.96f)
-                : (isWeak ? UiTheme.Hex(0xF5CE68, 0.96f) : UiTheme.Hex(0xC99890, 0.92f));
-            Color txtCol = isBanned
-                ? UiTheme.Hex(0xFFD6CE, 0.98f)
-                : (isWeak ? UiTheme.Hex(0xFFF0AE, 0.98f) : UiTheme.Hex(0xF5E0DC, 0.96f));
-
-            var tag = UiKit.CreatePill("ElTag_" + (isWeak ? "Weak_" : "Resist_") + element, parent,
-                bgCol, rimCol, 2.0f);
-            var rt = (RectTransform)tag.transform;
-
-            var txt = UiKit.CreateText("Txt", rt, label, _L.FontPx(21f),
-                txtCol, TextAnchor.MiddleLeft, bold: true);
-            txt.horizontalOverflow = HorizontalWrapMode.Overflow;
-            UiKit.AddOutline(txt, UiTheme.Hex(0x0B1216), 1.5f);
-            float tw = txt.preferredWidth;
-            float th = Mathf.Max(txt.preferredHeight, orbSz) + padY * 2f;
-            float w = padX + tw + gap + orbSz + padX;
-            rt.sizeDelta = new Vector2(w, th);
-
-            var trt = (RectTransform)txt.transform;
-            trt.anchorMin = trt.anchorMax = new Vector2(0f, 0.5f);
-            trt.pivot = new Vector2(0f, 0.5f);
-            trt.anchoredPosition = new Vector2(padX, 0f);
-            trt.sizeDelta = new Vector2(tw + 4f, th);
-
-            // 柔和亮底圆托：确保土/火等深色属性珠在深青/深梅底胶囊中依然高对比清透
-            var orbBacking = UiKit.CreateImage("OrbBacking", rt, Color.white);
-            orbBacking.sprite = UiSprites.Circle(new Color(1f, 0.97f, 0.88f, 0.24f), new Color(1f, 0.95f, 0.82f, 0.45f), 1.2f, 48);
-            var obrt = (RectTransform)orbBacking.transform;
-            obrt.anchorMin = obrt.anchorMax = new Vector2(0f, 0.5f);
-            obrt.pivot = new Vector2(0.5f, 0.5f);
-            obrt.anchoredPosition = new Vector2(padX + tw + gap + orbSz * 0.5f, 0f);
-            obrt.sizeDelta = new Vector2(orbSz + _L.Px(3f), orbSz + _L.Px(3f));
-
-            var orb = UiKit.CreateSpriteImage("Orb", rt, AssetLoader.OrbImagePath(element), preserveAspect: true);
-            var ort = (RectTransform)orb.transform;
-            ort.anchorMin = ort.anchorMax = new Vector2(0f, 0.5f);
-            ort.pivot = new Vector2(0.5f, 0.5f);
-            ort.anchoredPosition = new Vector2(padX + tw + gap + orbSz * 0.5f, 0f);
-            ort.sizeDelta = new Vector2(orbSz, orbSz);
-
-            return rt;
+            _enemyElementRowRt.sizeDelta = new Vector2(orbSz, orbSz);
+            var orb = UiKit.CreateSpriteImage("EnemyElOrb", _enemyElementRowRt, AssetLoader.OrbImagePath(element), preserveAspect: true);
+            UiKit.AnchorCenter((RectTransform)orb.transform, 0f, 0f, orbSz, orbSz);
         }
 
         public void RefreshEnemyHp(bool snap = false)

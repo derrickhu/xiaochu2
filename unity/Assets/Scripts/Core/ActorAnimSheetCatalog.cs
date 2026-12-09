@@ -48,16 +48,17 @@ namespace PetTower.Core
         public const int FrameHit = 5;
 
         // 人工全量 105 张图目检验证的原图原生朝左集合（战斗内放左侧编队时必须水平翻转朝右面对怪物！）
+        // 注：pet_044/055/056/058/070/071/084/086/099/100 已重绘为统一厚涂仙侠且原生朝右，不再水平翻转。
         private static readonly HashSet<string> NativeLeftFacingIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             "pet_001", "pet_002", "pet_003", "pet_004", "pet_005", "pet_006", "pet_007", "pet_008",
             "pet_011", "pet_012", "pet_013", "pet_014", "pet_015", "pet_016", "pet_017", "pet_018",
             "pet_019", "pet_021", "pet_022", "pet_024", "pet_025", "pet_026", "pet_027", "pet_028",
             "pet_030", "pet_031", "pet_034", "pet_035", "pet_037", "pet_040", "pet_041", "pet_042",
-            "pet_043", "pet_044", "pet_045", "pet_047", "pet_048", "pet_050", "pet_051", "pet_053",
-            "pet_054", "pet_058", "pet_059", "pet_060", "pet_061", "pet_070", "pet_071", "pet_072",
-            "pet_074", "pet_076", "pet_077", "pet_078", "pet_079", "pet_081", "pet_082", "pet_084",
-            "pet_085", "pet_089", "pet_090", "pet_091", "pet_093", "pet_094", "pet_097", "pet_099",
+            "pet_043", "pet_045", "pet_047", "pet_048", "pet_050", "pet_051", "pet_053",
+            "pet_054", "pet_059", "pet_060", "pet_061", "pet_072",
+            "pet_074", "pet_076", "pet_077", "pet_078", "pet_079", "pet_081", "pet_082",
+            "pet_085", "pet_089", "pet_090", "pet_091", "pet_093", "pet_094", "pet_097",
             "skin_pet_001_charge", "skin_pet_003_moonvine", "skin_pet_005_dawn", "skin_pet_007_opera",
         };
 

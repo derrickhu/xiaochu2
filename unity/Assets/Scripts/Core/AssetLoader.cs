@@ -75,8 +75,8 @@ namespace PetTower.Core
 
         private static string _cdnBaseUrl = "https://726f-rosa-env-d7grf78r5dbd37323-1414200063.tcb.qcloud.la";
         private static string _cdnPrefix = "petTower/assets_cdn";
-        // 全面重做 16 怪物 6 帧动作表 + 36 核心/UR/Boss 灵宠与皮肤 6 帧动作表（v2.26.0）：升级内容版本号立即穿透老端强缓存
-        private const string PetArtCdnRev = "300";
+        // 60fps Live2D 级解剖学蒙皮动画 + 封灵妖蟾/赤炎蝠王 1024px 朝左重绘（v2.31.0）：升级内容版本号立即穿透老端强缓存
+        private const string PetArtCdnRev = "301";
 
         public static Font WxFallbackFont => _wxFallbackFont;
 
@@ -917,7 +917,7 @@ namespace PetTower.Core
                 }
             }
 
-            // 3. 上阵 5 宠头像与 6 帧战斗动作表（用于进战斗瞬间 0ms 播 AAA 帧动画！）
+            // 3. 上阵 5 宠头像与高清战斗立绘（供 60fps Live2D 蒙皮网格 0ms 秒出，零额外动作表下载开销！）
             if (team != null)
             {
                 for (int i = 0; i < team.Count; i++)
@@ -926,10 +926,11 @@ namespace PetTower.Core
                     if (string.IsNullOrEmpty(pid)) continue;
                     string skin = pd.EffectiveSkinOf(pid);
                     AddUnique(PetAvatarPath(pid, pd.PetStar(pid), skin));
-                    if (ActorAnimSheetCatalog.TryResolvePetSheet(pid, skin, out var sheetMeta))
-                    {
-                        AddUnique(ActorAnimSheetCatalog.GetSheetLogicalPath(sheetMeta.Key));
-                    }
+                    var skDef = !string.IsNullOrEmpty(skin) ? BalanceDatabase.Instance?.GetSkin(skin) : null;
+                    if (skDef != null && !string.IsNullOrEmpty(skDef.BodyPath))
+                        AddUnique(skDef.BodyPath);
+                    else
+                        AddUnique(PetShowcasePath(pid, 1, null));
                 }
             }
 
@@ -958,10 +959,6 @@ namespace PetTower.Core
                     if (w?.Def != null)
                     {
                         list.Add(EnemyImagePath(w.Def.Id, w.Def.Image));
-                        if (ActorAnimSheetCatalog.TryResolveEnemySheet(w.Def.Id, w.Def.Image, out var enemySheet))
-                        {
-                            list.Add(ActorAnimSheetCatalog.GetSheetLogicalPath(enemySheet.Key));
-                        }
                     }
                 }
             }

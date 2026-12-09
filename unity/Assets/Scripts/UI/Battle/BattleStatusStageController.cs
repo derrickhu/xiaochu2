@@ -325,56 +325,47 @@ namespace PetTower.UI.Battle
             _teamShieldGroundRt = (RectTransform)_teamShieldGroundImg.transform;
             _teamShieldGroundRt.gameObject.SetActive(false);
 
-            // L1 背后凹面内壳（SanctuaryMode=1，位于 5 宠之后建立轻盈纵深）
+            // L1 背后凹面内壳（静默时极轻薄透明 0.08，释放/挡刀瞬间再璀璨亮起，绝不把仙侠庭院劈成两半！）
             _teamShieldBackImg = UiKit.CreateImage("TeamShieldBackShell", _backLayerRt, Color.white);
             _teamShieldBackImg.sprite = whiteSp;
             _teamShieldBackMat = BattleMaterials.CreateVolumetricShieldMaterialInstance();
             if (_teamShieldBackMat != null)
             {
                 ConfigureShieldMaterial(_teamShieldBackMat, isFront: false, isSanctuary: true,
-                    UiTheme.Hex(0x18A8E0), UiTheme.Hex(0x98F8FF), UiTheme.Hex(0x0A354E), fresnelPow: 2.3f, hexScale: 6.2f);
+                    UiTheme.Hex(0x18A8E0), UiTheme.Hex(0x98F8FF), UiTheme.Hex(0x0A354E), fresnelPow: 2.6f, hexScale: 6.2f);
+                _teamShieldBackMat.SetFloat(PropAlphaScale, 0.04f);
                 _teamShieldBackImg.material = _teamShieldBackMat;
             }
             else
             {
-                _teamShieldBackImg.sprite = BattleMaterials.ThinRingSprite();
-                _teamShieldBackImg.color = new Color(0.28f, 0.82f, 1f, 0.22f);
+                _teamShieldBackImg.sprite = UiSprites.SoftGoldHalo();
+                _teamShieldBackImg.color = new Color(0.28f, 0.82f, 1f, 0.06f);
             }
             _teamShieldBackRt = (RectTransform)_teamShieldBackImg.transform;
             _teamShieldBackRt.gameObject.SetActive(false);
 
-            // L2 前方球面菲涅尔主弧壁（SanctuaryMode=1，内部 5 宠极净通透 <= 0.015，右侧迎敌曲壁晶格锐亮！）
+            // L2 前方球面菲涅尔主弧壁（常态极淡清透 0.08 零遮挡仙侠舞台，施盾/格挡瞬间动态燃亮至 0.94 爆开六角涟漪！）
             _teamShieldFrontImg = UiKit.CreateImage("TeamShieldFrontDome", _frontLayerRt, Color.white);
             _teamShieldFrontImg.sprite = whiteSp;
             _teamShieldFrontMat = BattleMaterials.CreateVolumetricShieldMaterialInstance();
             if (_teamShieldFrontMat != null)
             {
                 ConfigureShieldMaterial(_teamShieldFrontMat, isFront: true, isSanctuary: true,
-                    UiTheme.Hex(0x20B6F0), UiTheme.Hex(0xBAFEFF), UiTheme.Hex(0x0A3852), fresnelPow: 3.45f, hexScale: 7.2f);
+                    UiTheme.Hex(0x20B6F0), UiTheme.Hex(0xBAFEFF), UiTheme.Hex(0x0A3852), fresnelPow: 3.85f, hexScale: 7.2f);
+                _teamShieldFrontMat.SetFloat(PropAlphaScale, 0.08f);
                 _teamShieldFrontImg.material = _teamShieldFrontMat;
             }
             else
             {
-                _teamShieldFrontImg.sprite = BattleMaterials.ThinRingSprite();
-                _teamShieldFrontImg.color = new Color(0.55f, 0.94f, 1f, 0.72f);
+                _teamShieldFrontImg.sprite = UiSprites.SoftGoldHalo();
+                _teamShieldFrontImg.color = new Color(0.55f, 0.94f, 1f, 0.08f);
             }
             _teamShieldFrontRt = (RectTransform)_teamShieldFrontImg.transform;
             _teamShieldFrontRt.gameObject.SetActive(false);
 
-            // L3 3 枚沿右侧弧面护壁上下巡游的玄冰灵晶（紧随迎敌壁，永不挡灵宠面孔！）
+            // 清除原先飘在战场中线的 3 枚蓝色悬浮散点，保持仙侠庭院通透干净！
             _shieldRunes.Clear();
             _shieldRuneImgs.Clear();
-            for (int i = 0; i < 3; i++)
-            {
-                var rImg = UiKit.CreateImage($"TeamShieldRune_{i}", _frontLayerRt, Color.white);
-                rImg.sprite = _spShieldShard != null ? _spShieldShard : UiSprites.Circle(UiTheme.Hex(0x7CE8FF), Color.white, 2f, 32);
-                rImg.preserveAspect = true;
-                var rt = (RectTransform)rImg.transform;
-                _L.SetCenter(rt, _sanctuaryRightWallX750 - 18f, _teamCenter750.y, 24f, 32f);
-                rt.gameObject.SetActive(false);
-                _shieldRunes.Add(rt);
-                _shieldRuneImgs.Add(rImg);
-            }
         }
 
         private static void ConfigureShieldMaterial(
@@ -404,9 +395,9 @@ namespace PetTower.UI.Battle
             if (BattleMaterials.Additive != null) _teamAtkFloorGlowImg.material = BattleMaterials.Additive;
             _teamAtkFloorGlowImg.gameObject.SetActive(false);
 
-            // 单宠封技脚底紫光法环
-            var sealRing = UiKit.CreateImage("TeamSealFloorRing", _groundLayerRt, new Color(0.76f, 0.36f, 1f, 0.72f));
-            sealRing.sprite = BattleMaterials.ThinRingSprite();
+            // 单宠封技脚底柔和紫光晕（去除硬线框圆环）
+            var sealRing = UiKit.CreateImage("TeamSealFloorRing", _groundLayerRt, new Color(0.76f, 0.36f, 1f, 0.42f));
+            sealRing.sprite = UiSprites.SoftGoldHalo();
             if (BattleMaterials.Additive != null) sealRing.material = BattleMaterials.Additive;
             _teamSealRingRt = (RectTransform)sealRing.transform;
             _teamSealRingRt.gameObject.SetActive(false);
@@ -720,12 +711,9 @@ namespace PetTower.UI.Battle
             }
             _enemyDefBreakFrontRt.gameObject.SetActive(false);
 
-            // C. 眩晕：优雅 3D 鎏金星光晕环（细金透视轨道 + 3 枚 Additive 四芒星芒绕头公转，彻底告别粗糙黑边蚊香贴纸！）
+            // C. 眩晕：纯 Additive 柔亮四芒星光环绕（彻底去掉怪物头顶的程序化细线椭圆圈！）
             _enemyStunRootRt = UiKit.CreateRect("EnemyStunHalo", _enemyFrontStatusRootRt);
-            var ringImg = UiKit.CreateImage("StunOrbitTrack", _enemyStunRootRt, new Color(1f, 0.86f, 0.36f, 0.66f));
-            ringImg.sprite = BattleMaterials.ThinRingSprite();
-            if (BattleMaterials.Additive != null) ringImg.material = BattleMaterials.Additive;
-            _enemyStunRingRt = UiKit.AnchorCenter((RectTransform)ringImg.transform, 0f, 0f, _L.Px(140f), _L.Px(34f));
+            _enemyStunRingRt = null;
 
             _enemyStunStars.Clear();
             _enemyStunStarImgs.Clear();
@@ -1278,8 +1266,19 @@ namespace PetTower.UI.Battle
                 }
             }
 
-            if (_teamShieldFrontMat != null) _teamShieldFrontMat.SetFloat(PropLowFlicker, _teamShieldLowFlicker);
-            if (_teamShieldBackMat != null) _teamShieldBackMat.SetFloat(PropLowFlicker, _teamShieldLowFlicker);
+            float activeFlare = 0f;
+            if (_teamShieldCastT >= 0f) activeFlare = Mathf.Max(activeFlare, 1f - Mathf.Clamp01(_teamShieldCastT / 0.26f));
+            if (_teamShieldHitT >= 0f) activeFlare = Mathf.Max(activeFlare, 1f - Mathf.Clamp01(_teamShieldHitT / 0.44f));
+            if (_teamShieldFrontMat != null)
+            {
+                _teamShieldFrontMat.SetFloat(PropLowFlicker, _teamShieldLowFlicker);
+                _teamShieldFrontMat.SetFloat(PropAlphaScale, Mathf.Lerp(0.08f, 0.94f, activeFlare));
+            }
+            if (_teamShieldBackMat != null)
+            {
+                _teamShieldBackMat.SetFloat(PropLowFlicker, _teamShieldLowFlicker);
+                _teamShieldBackMat.SetFloat(PropAlphaScale, Mathf.Lerp(0.04f, 0.50f, activeFlare));
+            }
 
             // L3 3 枚玄冰灵晶沿右侧迎敌弧面光壁优雅上下巡游（永不横穿遮挡 5 宠面孔！）
             float halfSpanY = _teamDomeH750 * 0.34f;

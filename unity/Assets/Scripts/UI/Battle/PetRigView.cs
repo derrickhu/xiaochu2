@@ -68,14 +68,11 @@ namespace PetTower.UI.Battle
         private RectTransform _headRt;
         private Vector2 _torsoBaseOffsetPx;
 
-        // Universal SpriteBend & 6-Frame AAA Action Sprite Sheet mode
-        private Image _fallbackImg;
-        private RectTransform _fallbackRt;
-        private float _fallbackFlipX = 1f;
-        private bool _hasAnimSheet;
-        private ActorAnimMeta _sheetMeta;
-        private Sprite[] _sheetFrames;
-        private int _activeFrameIdx = -1;
+        // Universal 60fps Live2D-Grade Skinned Mesh Animator (zero 3-frame slideshow stutter!)
+        private LivingMeshGraphic _livingMesh;
+        private RectTransform _livingRt;
+        private LivingRigProfile _livingProfile;
+        private float _livingFlipX = 1f;
         private float _multiStrikeSnapLeft;
         private string _actorElement = "wood";
         private ActorAttackMotionStyle _attackMotionStyle = ActorAttackMotionStyle.RangedSurge;
@@ -169,89 +166,42 @@ namespace PetTower.UI.Battle
             _height750 = height750;
             CreateShell(parent, $"PetRig_{petId}", x750, groundY750);
 
-            var petDef = BalanceDatabase.Instance?.GetPet(petId);
-            bool defaultMelee = petDef != null && (string.Equals(petDef.Role, "tank", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(petDef.Element, "metal", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(petDef.Element, "earth", StringComparison.OrdinalIgnoreCase));
-            _attackMotionStyle = defaultMelee ? ActorAttackMotionStyle.MeleeDash : ActorAttackMotionStyle.RangedSurge;
+            // 全图鉴 100 灵宠 + 5 皮肤统一采用 60fps Live2D 级 20×20 解剖学蒙皮网格（零 3 帧幻灯片卡顿 · 翅膀/披风/尾羽丝滑律动 · 100% 朝右迎敌！）
+            var profile = LivingRigCatalog.ResolvePet(petId, skinId);
+            _attackMotionStyle = profile.MotionStyle;
 
-            // 1. 最高优先级：AAA 6 帧完整战斗动作表（待机 3 帧呼吸 + 蓄力起手 + 爆发攻击 + 受击后仰，100% 朝右面对怪物！）
-            if (ActorAnimSheetCatalog.TryResolvePetSheet(petId, skinId, out var sheetMeta))
-            {
-                _attackMotionStyle = sheetMeta.MotionStyle;
-                string placeholderPath = ResolvePetPlaceholderPath(petId, skinId, out bool placeholderNativeRight);
-                BuildAnimSheetSprite(sheetMeta, wantFacingRight: true, placeholderPath, placeholderNativeRight, battleScoped: false);
-                return;
-            }
-
-            // 2. 限定皮肤单图（自动对齐朝右，严禁背对怪物！）
-            var skinDef = !string.IsNullOrEmpty(skinId) ? BalanceDatabase.Instance.GetSkin(skinId) : null;
-            if (skinDef != null && !string.IsNullOrEmpty(skinDef.BodyPath))
-            {
-                bool skinNativeRight = ActorAnimSheetCatalog.IsSingleSpriteNativeFacingRight(skinId);
-                BuildFallbackSprite(skinDef.BodyPath, wantFacingRight: true, nativeFacingRight: skinNativeRight, element,
-                    fallbackAltPath: skinDef.PortraitPath, battleScoped: false);
-                return;
-            }
-
-            // 3. 多部件骨骼回退（若未配 6 帧表）
-            if (PetRigCatalog.TryGetPetRig(petId, out var spec))
-            {
-                BuildMultiPart(spec);
-                return;
-            }
-
-            // 4. 通用全图鉴自动朝向精灵（严格根据 100 宠原图朝向表水平镜像，确保 100% 脸朝右迎战怪物！）
-            string path = AssetLoader.PetShowcasePath(petId, 1, null);
-            bool petNativeRight = ActorAnimSheetCatalog.IsSingleSpriteNativeFacingRight(petId);
-            BuildFallbackSprite(path, wantFacingRight: true, nativeFacingRight: petNativeRight, element,
-                fallbackAltPath: AssetLoader.PetAvatarPath(petId, 1, null), battleScoped: false);
-        }
-
-        private static string ResolvePetPlaceholderPath(string petId, string skinId, out bool nativeFacingRight)
-        {
             var skinDef = !string.IsNullOrEmpty(skinId) ? BalanceDatabase.Instance?.GetSkin(skinId) : null;
+            string primaryPath;
+            string altPath;
             if (skinDef != null && !string.IsNullOrEmpty(skinDef.BodyPath))
             {
-                nativeFacingRight = ActorAnimSheetCatalog.IsSingleSpriteNativeFacingRight(skinId);
-                return skinDef.BodyPath;
+                primaryPath = skinDef.BodyPath;
+                altPath = skinDef.PortraitPath;
             }
-            nativeFacingRight = ActorAnimSheetCatalog.IsSingleSpriteNativeFacingRight(petId);
-            return AssetLoader.PetShowcasePath(petId, 1, null);
+            else
+            {
+                primaryPath = AssetLoader.PetShowcasePath(petId, 1, null);
+                altPath = AssetLoader.PetAvatarPath(petId, 1, null);
+            }
+            BuildLivingMeshSprite(primaryPath, profile, wantFacingRight: true, fallbackAltPath: altPath, battleScoped: false);
         }
 
         public void BuildEnemy(Transform parent, string enemyId, string explicitImage, bool isBoss, string element, float x750, float groundY750, float height750)
         {
             _facingRight = false;
             _actorElement = string.IsNullOrEmpty(element) ? "wood" : element;
-            _attackMotionStyle = ActorAttackMotionStyle.BossSlam;
             _baseX750 = x750;
             _baseY750 = groundY750;
             _height750 = height750;
             CreateShell(parent, $"EnemyRig_{enemyId}", x750, groundY750);
 
-            // 1. 最高优先级：全新 16 套重做 AAA 6 帧怪物动作表 & 14 套章节 Boss 灵宠 6 帧动作表（100% 朝左迎战！）
-            if (ActorAnimSheetCatalog.TryResolveEnemySheet(enemyId, explicitImage, out var enemySheet))
-            {
-                _attackMotionStyle = enemySheet.MotionStyle == ActorAttackMotionStyle.RangedSurge
-                    ? ActorAttackMotionStyle.RangedSurge
-                    : ActorAttackMotionStyle.BossSlam;
-                string placeholderPath = AssetLoader.EnemyImagePath(enemyId, explicitImage);
-                bool phRight = ActorAnimSheetCatalog.IsSingleSpriteNativeFacingRight(enemyId);
-                BuildAnimSheetSprite(enemySheet, wantFacingRight: false, placeholderPath, phRight, battleScoped: true);
-                return;
-            }
-
-            if (PetRigCatalog.TryGetEnemyRig(enemyId, isBoss, out var spec))
-            {
-                BuildMultiPart(spec);
-            }
-            else
-            {
-                string path = AssetLoader.EnemyImagePath(enemyId, explicitImage);
-                bool nativeRight = ActorAnimSheetCatalog.IsSingleSpriteNativeFacingRight(enemyId);
-                BuildFallbackSprite(path, wantFacingRight: false, nativeFacingRight: nativeRight, element);
-            }
+            // 全 16 怪物 + 14 章节 Boss 灵宠统一采用 60fps Live2D 级蒙皮网格（零 boss_main 劫持 · 100% 朝左面对玩家 · 毒蟾鸣囊/蝠王扇翅/软泥果冻丝滑律动！）
+            var profile = LivingRigCatalog.ResolveEnemy(enemyId, explicitImage);
+            _attackMotionStyle = profile.MotionStyle == ActorAttackMotionStyle.RangedSurge
+                ? ActorAttackMotionStyle.RangedSurge
+                : ActorAttackMotionStyle.BossSlam;
+            string path = AssetLoader.EnemyImagePath(enemyId, explicitImage);
+            BuildLivingMeshSprite(path, profile, wantFacingRight: false, fallbackAltPath: null, battleScoped: true);
         }
 
         public void SetGroundPosition(float x750, float groundY750, float height750)
@@ -286,12 +236,9 @@ namespace PetTower.UI.Battle
             _worldBuf.Clear();
             _eyelidImgs.Clear();
             _headRt = null;
-            _fallbackImg = null;
-            _fallbackRt = null;
-            _hasAnimSheet = false;
-            _sheetFrames = null;
-            _activeFrameIdx = -1;
-            _fallbackFlipX = 1f;
+            _livingMesh = null;
+            _livingRt = null;
+            _livingFlipX = 1f;
             _multiStrikeSnapLeft = 0f;
 
             _containerRt = UiKit.CreateRect(name, parent);
@@ -452,173 +399,111 @@ namespace PetTower.UI.Battle
             _inAction = actionU > 0f && actionU < 1f;
             _actionU = Mathf.Clamp01(actionU);
             if (_isMultiPart && _spec != null) ApplyMultiPartPose(_time);
-            else if (_fallbackRt != null) ApplyFallbackMotion(_time);
+            else if (_livingMesh != null) ApplyLivingMeshMotion(_time);
         }
 
-        private void BuildAnimSheetSprite(
-            ActorAnimMeta meta,
-            bool wantFacingRight,
-            string placeholderPath,
-            bool placeholderNativeRight,
-            bool battleScoped)
-        {
-            _spec = null;
-            _isMultiPart = false;
-            _sheetMeta = meta;
-            _hasAnimSheet = false;
-            _sheetFrames = null;
-            _activeFrameIdx = -1;
-
-            _fallbackImg = UiKit.CreateImage("AnimSheetSprite", _rigRootRt, Color.white);
-            _fallbackImg.sprite = UiSprites.TransparentSprite;
-            _fallbackImg.preserveAspect = true;
-            if (_actorMat != null) _fallbackImg.material = _actorMat;
-            _fallbackRt = (RectTransform)_fallbackImg.transform;
-            _fallbackRt.anchorMin = _fallbackRt.anchorMax = new Vector2(0.5f, 0.5f);
-            _fallbackRt.pivot = new Vector2(0.5f, 0.06f);
-            _fallbackRt.anchoredPosition = Vector2.zero;
-
-            string sheetPath = ActorAnimSheetCatalog.GetSheetLogicalPath(meta.Key);
-            float sheetFlipX = ActorAnimSheetCatalog.ComputeHorizontalFlip(meta.NativeFacingRight, wantFacingRight);
-
-            var syncSheet = AssetLoader.LoadSpriteSync(sheetPath, battleScoped: battleScoped);
-            if (syncSheet != null)
-            {
-                var slices = AssetLoader.SliceAnimSheet6(syncSheet, sheetPath);
-                if (slices != null && slices.Length == ActorAnimSheetCatalog.FrameCount && slices[0] != null)
-                {
-                    _sheetFrames = slices;
-                    _hasAnimSheet = true;
-                    _fallbackFlipX = sheetFlipX;
-                    _activeFrameIdx = ActorAnimSheetCatalog.FrameIdle0;
-                    ApplyFallbackSprite(slices[0], fadeIn: false);
-                    ApplyFallbackMotion(_time);
-                    return;
-                }
-            }
-
-            // 若 6 帧动作表正在 CDN 异步下载：立即以已缓存单图（同样按朝向表精准翻正！）0ms 占位，图集到达后无感切换 6 帧动画
-            _fallbackFlipX = ActorAnimSheetCatalog.ComputeHorizontalFlip(placeholderNativeRight, wantFacingRight);
-            Sprite ph = !string.IsNullOrEmpty(placeholderPath) ? AssetLoader.LoadSpriteSync(placeholderPath, battleScoped: battleScoped) : null;
-            if (ph != null)
-            {
-                ApplyFallbackSprite(ph, fadeIn: false);
-            }
-            else
-            {
-                _fallbackRt.sizeDelta = new Vector2(_L.Px(_height750), _L.Px(_height750));
-            }
-            ApplyFallbackMotion(_time);
-
-            AssetLoader.LoadSpriteAsync(sheetPath, loaded =>
-            {
-                if (_fallbackImg == null) return;
-                if (loaded != null)
-                {
-                    var slices = AssetLoader.SliceAnimSheet6(loaded, sheetPath);
-                    if (slices != null && slices.Length == ActorAnimSheetCatalog.FrameCount && slices[0] != null)
-                    {
-                        _sheetFrames = slices;
-                        _hasAnimSheet = true;
-                        _fallbackFlipX = sheetFlipX;
-                        _activeFrameIdx = ActorAnimSheetCatalog.FrameIdle0;
-                        ApplyFallbackSprite(slices[0], fadeIn: ph == null);
-                        ApplyFallbackMotion(_time);
-                        return;
-                    }
-                }
-                // 极罕见 6 帧图集缺失兜底：加载单图并保持 100% 正确朝向
-                if (ph == null && !string.IsNullOrEmpty(placeholderPath))
-                {
-                    AssetLoader.LoadSpriteAsync(placeholderPath, altSp =>
-                    {
-                        if (altSp != null && _fallbackImg != null && !_hasAnimSheet)
-                        {
-                            ApplyFallbackSprite(altSp, fadeIn: true);
-                            ApplyFallbackMotion(_time);
-                        }
-                    }, battleScoped: battleScoped, priority: AssetLoadPriority.Immediate, owner: _fallbackImg);
-                }
-            }, battleScoped: battleScoped, priority: AssetLoadPriority.Immediate, owner: _fallbackImg);
-        }
-
-        private void BuildFallbackSprite(
+        private void BuildLivingMeshSprite(
             string logicalPath,
+            LivingRigProfile profile,
             bool wantFacingRight,
-            bool nativeFacingRight,
-            string element,
             string fallbackAltPath = null,
             bool battleScoped = true)
         {
             _spec = null;
             _isMultiPart = false;
-            _hasAnimSheet = false;
-            _sheetFrames = null;
-            _activeFrameIdx = -1;
-            _fallbackFlipX = ActorAnimSheetCatalog.ComputeHorizontalFlip(nativeFacingRight, wantFacingRight);
+            _livingProfile = profile;
+            _livingFlipX = ActorAnimSheetCatalog.ComputeHorizontalFlip(profile.NativeFacingRight, wantFacingRight);
 
-            // 初始使用 TransparentSprite 占位，绝不在贴图未到达前显示裸白块（根治 MISSING_SPRITE 白块）
-            _fallbackImg = UiKit.CreateImage("FallbackSprite", _rigRootRt, Color.white);
-            _fallbackImg.sprite = UiSprites.TransparentSprite;
-            _fallbackImg.preserveAspect = true;
-            if (_actorMat != null) _fallbackImg.material = _actorMat;
-            _fallbackRt = (RectTransform)_fallbackImg.transform;
-            _fallbackRt.anchorMin = _fallbackRt.anchorMax = new Vector2(0.5f, 0.5f);
-            _fallbackRt.pivot = new Vector2(0.5f, 0.06f);
-            _fallbackRt.anchoredPosition = Vector2.zero;
+            var go = new GameObject("LivingMeshActor", typeof(RectTransform), typeof(LivingMeshGraphic));
+            go.transform.SetParent(_rigRootRt, false);
+            _livingMesh = go.GetComponent<LivingMeshGraphic>();
+            _livingMesh.raycastTarget = false;
+            _livingMesh.color = Color.white;
+            if (_actorMat != null) _livingMesh.material = _actorMat;
+
+            _livingRt = (RectTransform)go.transform;
+            _livingRt.anchorMin = _livingRt.anchorMax = new Vector2(0.5f, 0.5f);
+            // Pivot strictly on the measured foot bottom VMin so every character's feet rest dead-on groundY750!
+            _livingRt.pivot = new Vector2(0.5f, Mathf.Clamp(profile.VMin, 0.02f, 0.35f));
+            _livingRt.anchoredPosition = Vector2.zero;
+            _livingRt.localScale = Vector3.one;
+            _livingRt.localEulerAngles = Vector3.zero;
 
             var sp = AssetLoader.LoadSpriteSync(logicalPath, battleScoped: battleScoped);
             if (sp == null && !string.IsNullOrEmpty(fallbackAltPath))
                 sp = AssetLoader.LoadSpriteSync(fallbackAltPath, battleScoped: battleScoped);
+
             if (sp != null)
             {
-                ApplyFallbackSprite(sp, fadeIn: false);
-                ApplyFallbackMotion(_time);
+                ApplyLivingMeshSprite(sp, fadeIn: false);
+                ApplyLivingMeshMotion(_time);
             }
             else
             {
-                _fallbackRt.sizeDelta = new Vector2(_L.Px(_height750), _L.Px(_height750));
-                ApplyFallbackMotion(_time);
+                _livingMesh.Configure(UiSprites.TransparentSprite, profile, wantFacingRight, _livingFlipX, _phase);
+                _livingRt.sizeDelta = new Vector2(_L.Px(_height750), _L.Px(_height750));
                 AssetLoader.LoadSpriteAsync(logicalPath, loaded =>
                 {
-                    if (loaded != null && _fallbackImg != null)
+                    if (loaded != null && _livingMesh != null)
                     {
-                        ApplyFallbackSprite(loaded, fadeIn: true);
-                        ApplyFallbackMotion(_time);
+                        ApplyLivingMeshSprite(loaded, fadeIn: true);
+                        ApplyLivingMeshMotion(_time);
                     }
-                    else if (!string.IsNullOrEmpty(fallbackAltPath) && _fallbackImg != null)
+                    else if (!string.IsNullOrEmpty(fallbackAltPath) && _livingMesh != null)
                     {
                         AssetLoader.LoadSpriteAsync(fallbackAltPath, altSp =>
                         {
-                            if (altSp != null && _fallbackImg != null)
+                            if (altSp != null && _livingMesh != null)
                             {
-                                ApplyFallbackSprite(altSp, fadeIn: true);
-                                ApplyFallbackMotion(_time);
+                                ApplyLivingMeshSprite(altSp, fadeIn: true);
+                                ApplyLivingMeshMotion(_time);
                             }
-                        }, battleScoped: battleScoped, priority: AssetLoadPriority.Immediate, owner: _fallbackImg);
+                        }, battleScoped: battleScoped, priority: AssetLoadPriority.Immediate, owner: _livingMesh);
                     }
-                }, battleScoped: battleScoped, priority: AssetLoadPriority.Immediate, owner: _fallbackImg);
+                }, battleScoped: battleScoped, priority: AssetLoadPriority.Immediate, owner: _livingMesh);
             }
         }
 
-        private void ApplyFallbackSprite(Sprite sp, bool fadeIn = false)
+        private void ApplyLivingMeshSprite(Sprite sp, bool fadeIn = false)
         {
-            if (_fallbackImg == null || _fallbackRt == null) return;
-            _fallbackImg.sprite = sp;
-            _fallbackImg.color = Color.white;
-            if (fadeIn)
+            if (_livingMesh == null || _livingRt == null || sp == null) return;
+            _livingMesh.Configure(sp, _livingProfile, _facingRight, _livingFlipX, _phase);
+            if (fadeIn && _host != null)
             {
-                var fader = _fallbackImg.GetComponent<UiKit.AsyncSpriteFade>() ?? _fallbackImg.gameObject.AddComponent<UiKit.AsyncSpriteFade>();
-                fader.BeginFade(_fallbackImg, 1f, 0.16f);
+                _host.StartCoroutine(FadeGraphicInRoutine(_livingMesh, 0.16f));
             }
+            else
+            {
+                _livingMesh.color = Color.white;
+            }
+
+            // Normalize height by visible alpha span (VMax - VMin) so wide-winged creatures (e.g. Fire Bat King) stay imposing!
+            float visV = Mathf.Clamp(_livingProfile.VMax - _livingProfile.VMin, 0.44f, 1.0f);
+            float visU = Mathf.Clamp(_livingProfile.UMax - _livingProfile.UMin, 0.34f, 1.0f);
+            float heightBoost = Mathf.Clamp(0.90f / visV, 0.96f, 1.48f);
+            float hPx = _L.Px(_height750) * heightBoost;
             float aspect = sp.rect.height > 1f ? sp.rect.width / sp.rect.height : 1f;
-            float hPx = _L.Px(_height750);
-            float wPx = Mathf.Clamp(hPx * aspect, hPx * 0.55f, hPx * 1.45f);
-            _fallbackRt.sizeDelta = new Vector2(wPx, hPx);
+            float wPx = Mathf.Clamp(hPx * aspect, hPx * 0.55f, hPx * 1.65f);
+            _livingRt.sizeDelta = new Vector2(wPx, hPx);
             if (_shadowRt != null)
             {
-                _shadowRt.sizeDelta = new Vector2(Mathf.Clamp(wPx * 0.68f, _L.Px(86f), _L.Px(236f)), _L.Px(_height750 * 0.145f));
+                float visWpx = wPx * visU;
+                _shadowRt.sizeDelta = new Vector2(Mathf.Clamp(visWpx * 0.72f, _L.Px(84f), _L.Px(244f)), _L.Px(_height750 * 0.140f));
             }
+        }
+
+        private static IEnumerator FadeGraphicInRoutine(Graphic g, float dur)
+        {
+            if (g == null) yield break;
+            float t = 0f;
+            while (t < dur && g != null)
+            {
+                t += Time.deltaTime;
+                float u = Mathf.Clamp01(t / dur);
+                g.color = new Color(1f, 1f, 1f, u);
+                yield return null;
+            }
+            if (g != null) g.color = Color.white;
         }
 
         private void ApplySizeMetrics()
@@ -631,11 +516,11 @@ namespace PetTower.UI.Battle
                     _parts[i].Rt.sizeDelta = _parts[i].Spec.SizePx * _rigScaleUnity;
                 }
             }
-            else if (_fallbackImg != null && _fallbackImg.sprite != null)
+            else if (_livingMesh != null && _livingMesh.Sprite != null)
             {
-                ApplyFallbackSprite(_fallbackImg.sprite);
+                ApplyLivingMeshSprite(_livingMesh.Sprite, fadeIn: false);
             }
-            if (_shadowRt != null)
+            if (_shadowRt != null && _isMultiPart)
             {
                 _shadowRt.sizeDelta = new Vector2(_L.Px(_height750 * 0.66f), _L.Px(_height750 * 0.145f));
             }
@@ -697,9 +582,9 @@ namespace PetTower.UI.Battle
             {
                 ApplyMultiPartPose(_time);
             }
-            else if (_fallbackRt != null)
+            else if (_livingMesh != null)
             {
-                ApplyFallbackMotion(_time);
+                ApplyLivingMeshMotion(_time);
             }
         }
 
@@ -717,125 +602,19 @@ namespace PetTower.UI.Battle
             }
         }
 
-        private void ApplyFallbackMotion(float t)
+        private void ApplyLivingMeshMotion(float t)
         {
-            float sign = _facingRight ? 1f : -1f;
+            if (_livingMesh == null) return;
+            float snapNorm = Mathf.Clamp01(_multiStrikeSnapLeft / 0.18f);
+            _livingMesh.SetPoseState(t, _inAction, _actionU, _hitU, _hitIntensity, snapNorm, _stunAmt, _burnAmt, _rageAmt);
 
-            // 1. 6 帧 AAA 动画帧切换器：受击帧 > 多段连击峰值帧 > 攻击蓄力/爆发/收招帧 > 4 拍 Ping-Pong 呼吸待机帧
-            if (_hasAnimSheet && _sheetFrames != null && _fallbackImg != null)
+            if (_shadowRt != null && _livingProfile.Floating)
             {
-                int targetIdx;
-                if (_hitU > 0f && _hitU < 0.80f)
-                {
-                    targetIdx = ActorAnimSheetCatalog.FrameHit;
-                }
-                else if (_multiStrikeSnapLeft > 0f)
-                {
-                    targetIdx = ActorAnimSheetCatalog.FrameStrike;
-                }
-                else if (_inAction)
-                {
-                    targetIdx = ActorAnimSheetCatalog.EvaluateAttackFrameIndex(_actionU);
-                }
-                else
-                {
-                    targetIdx = ActorAnimSheetCatalog.EvaluateIdleFrameIndex(t, _phase, _sheetMeta.IdleFps);
-                }
-                if (targetIdx != _activeFrameIdx && targetIdx >= 0 && targetIdx < _sheetFrames.Length && _sheetFrames[targetIdx] != null)
-                {
-                    _activeFrameIdx = targetIdx;
-                    _fallbackImg.sprite = _sheetFrames[targetIdx];
-                }
-            }
-
-            // 2. 60fps 细腻次级呼吸/浮空与真实体积挤压（6 帧手绘动作表自带大幅姿态，微调倾斜避免过度像纸片倾倒）
-            float rotWeight = _hasAnimSheet ? 0.42f : 1.0f;
-            float breath = Mathf.Sin(t * 3.3f + _phase);
-            float sx = 1f + breath * (_hasAnimSheet ? 0.014f : 0.022f);
-            float sy = 1f - breath * (_hasAnimSheet ? 0.015f : 0.024f);
-            float rot = breath * 2.2f * sign * rotWeight;
-            float dx = 0f;
-            float dy = (_hasAnimSheet && _sheetMeta.Floating) ? (6f + Mathf.Sin(t * 3.8f + _phase) * 7.5f) : 0f;
-
-            // 持续状态的真实物理姿态响应：眩晕失衡微晃、灼烧热颤、狂暴蓄势鼓胀
-            if (_stunAmt > 0.05f && !_inAction)
-            {
-                float daze = Mathf.Sin(t * 2.6f + _phase);
-                rot = Mathf.Lerp(rot, daze * 7.8f, _stunAmt);
-                dx += daze * 5.2f * _stunAmt;
-                dy -= 4.5f * _stunAmt;
-                sx *= Mathf.Lerp(1f, 1.03f, _stunAmt);
-                sy *= Mathf.Lerp(1f, 0.96f, _stunAmt);
-            }
-            if (_burnAmt > 0.05f && !_inAction)
-            {
-                dx += Mathf.Sin(t * 38f + _phase) * 1.5f * _burnAmt;
-            }
-            if (_rageAmt > 0.05f && !_inAction)
-            {
-                float rBeat = 1f + 0.032f * Mathf.Abs(Mathf.Sin(t * 6.5f)) * _rageAmt;
-                sx *= rBeat;
-                sy *= rBeat;
-            }
-
-            if (_inAction && _actionU > 0f)
-            {
-                if (_actionU < 0.30f)
-                {
-                    float k = EaseInOutCubic(_actionU / 0.30f);
-                    dx = -14f * sign * k;
-                    rot = 11f * sign * k * rotWeight;
-                    sx = Mathf.Lerp(1f, _hasAnimSheet ? 1.05f : 0.92f, k);
-                    sy = Mathf.Lerp(1f, _hasAnimSheet ? 0.94f : 1.08f, k);
-                }
-                else if (_actionU < 0.48f)
-                {
-                    float k = EaseOutQuint((_actionU - 0.30f) / 0.18f);
-                    dx = Mathf.Lerp(-14f, 24f, k) * sign;
-                    rot = Mathf.Lerp(11f, -12f, k) * sign * rotWeight;
-                    sx = Mathf.Lerp(_hasAnimSheet ? 1.05f : 0.92f, 1.09f, k);
-                    sy = Mathf.Lerp(_hasAnimSheet ? 0.94f : 1.08f, 0.93f, k);
-                }
-                else
-                {
-                    float k = EaseInOutCubic((_actionU - 0.48f) / 0.52f);
-                    dx = Mathf.Lerp(24f, 0f, k) * sign;
-                    rot = Mathf.Lerp(-12f, 0f, k) * sign * rotWeight;
-                    sx = Mathf.Lerp(1.09f, 1f, k);
-                    sy = Mathf.Lerp(0.93f, 1f, k);
-                }
-            }
-            if (_multiStrikeSnapLeft > 0f && !_inAction)
-            {
-                float ms = Mathf.Clamp01(_multiStrikeSnapLeft / 0.18f);
-                dx += 14f * sign * ms;
-                sx *= Mathf.Lerp(1f, 1.07f, ms);
-                sy *= Mathf.Lerp(1f, 0.95f, ms);
-            }
-            if (_hitU > 0f)
-            {
-                // Sharp snap-back curve (fast knockback in first 25%, elastic settle back) + micro shiver
-                float hk = _hitU < 0.25f
-                    ? EaseOutQuint(_hitU / 0.25f)
-                    : Mathf.Pow(1f - (_hitU - 0.25f) / 0.75f, 1.35f);
-                float shiver = Mathf.Sin(_hitU * 44f) * 5.5f * (1f - _hitU) * _hitIntensity;
-                dx += (-34f * sign * hk * _hitIntensity) + shiver;
-                dy += 9f * hk * _hitIntensity;
-                rot += 18f * sign * hk * _hitIntensity * (_hasAnimSheet ? 0.55f : 1f);
-                sx *= Mathf.Lerp(1f, 0.84f, hk * Mathf.Clamp01(_hitIntensity));
-                sy *= Mathf.Lerp(1f, 1.16f, hk * Mathf.Clamp01(_hitIntensity));
-            }
-
-            if (_shadowRt != null && _hasAnimSheet && _sheetMeta.Floating)
-            {
-                float sFact = Mathf.Clamp(1f - dy * 0.012f, 0.68f, 1.02f);
+                float freq = _livingProfile.CycleFreq > 0.5f ? _livingProfile.CycleFreq : 4.2f;
+                float lift = Mathf.Sin(t * freq + _phase - 0.48f);
+                float sFact = Mathf.Clamp(0.92f - lift * 0.11f, 0.72f, 1.04f);
                 _shadowRt.localScale = new Vector3(sFact, sFact, 1f);
             }
-
-            _fallbackRt.anchoredPosition = new Vector2(_L.Px(dx), _L.Px(dy));
-            _fallbackRt.localEulerAngles = new Vector3(0f, 0f, rot);
-            // 严格施加水平朝向符号 _fallbackFlipX（+1/-1），确保 100% 灵宠朝右打怪、怪物朝左迎战！
-            _fallbackRt.localScale = new Vector3(_fallbackFlipX * sx, sy, 1f);
         }
 
         private void ApplyMultiPartPose(float t)
@@ -971,7 +750,7 @@ namespace PetTower.UI.Battle
         /// <summary>在高速冲锋/爆发斩击路径上生成半透明属性流光残影（零材质分配，0.22s 自动消散）。</summary>
         private void SpawnDashAfterimage(Color tint, float startAlpha = 0.50f, float duration = 0.22f)
         {
-            if (_host == null || _containerRt == null || _containerRt.parent == null || _fallbackImg == null || _fallbackImg.sprite == null)
+            if (_host == null || _containerRt == null || _containerRt.parent == null || _livingMesh == null || _livingMesh.Sprite == null || _livingRt == null)
                 return;
             var ghostGo = new GameObject("DashGhost", typeof(RectTransform), typeof(Image));
             ghostGo.transform.SetParent(_containerRt.parent, false);
@@ -979,7 +758,7 @@ namespace PetTower.UI.Battle
             ghostGo.transform.SetSiblingIndex(Mathf.Max(0, selfIdx));
 
             var gImg = ghostGo.GetComponent<Image>();
-            gImg.sprite = _fallbackImg.sprite;
+            gImg.sprite = _livingMesh.Sprite;
             gImg.preserveAspect = true;
             gImg.raycastTarget = false;
             Color col = Color.Lerp(tint, Color.white, 0.35f);
@@ -988,13 +767,13 @@ namespace PetTower.UI.Battle
             if (BattleMaterials.Additive != null) gImg.material = BattleMaterials.Additive;
 
             var gRt = (RectTransform)ghostGo.transform;
-            gRt.anchorMin = _fallbackRt.anchorMin;
-            gRt.anchorMax = _fallbackRt.anchorMax;
-            gRt.pivot = _fallbackRt.pivot;
-            gRt.sizeDelta = _fallbackRt.sizeDelta;
-            gRt.position = _fallbackRt.position;
-            gRt.localRotation = _fallbackRt.localRotation;
-            gRt.localScale = _fallbackRt.localScale;
+            gRt.anchorMin = _livingRt.anchorMin;
+            gRt.anchorMax = _livingRt.anchorMax;
+            gRt.pivot = _livingRt.pivot;
+            gRt.sizeDelta = _livingRt.sizeDelta;
+            gRt.position = _livingRt.position;
+            gRt.localRotation = Quaternion.identity;
+            gRt.localScale = new Vector3(_livingFlipX, 1f, 1f);
 
             _host.StartCoroutine(FadeGhostRoutine(gImg, gRt, startAlpha, duration));
         }
