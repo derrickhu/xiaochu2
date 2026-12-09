@@ -57,10 +57,10 @@ namespace PetTower.UI.Battle
         public const float SwapHysteresisFrac = 0.16f;
 
         // ── 原版 UI.anim 节拍常量（秒，1:1 对齐 src/balance/ui.ts） ──
-        public const float AnimOrbClear = 0.32f;
-        public const float AnimOrbFall = 0.34f;
-        public const float AnimOrbSwapLogicLock = 2f / 60f;
-        public const float AnimOrbSwapVisual = 4f / 60f;
+        public const float AnimOrbClear = 0.28f;
+        public const float AnimOrbFall = 0.30f;
+        public const float AnimOrbSwapLogicLock = 1f / 60f;
+        public const float AnimOrbSwapVisual = 3.5f / 60f;
         public const float AnimComboPop = 0.24f;
         public const float AnimPetDash = 0.34f;
         public const float AnimPetReturn = 0.34f;
@@ -79,10 +79,10 @@ namespace PetTower.UI.Battle
         public const float AnimSkillBuffHold = 0.65f;
         public const float AnimChargeWarn = 0.45f;
         public const float AnimWaveEnter = 0.35f;
-        public const float AnimAttackGap = 0.52f;
-        public const float AnimPetAttackStagger = 0.62f;
-        public const float AnimTurnTotalLeadIn = 0.30f;
-        public const float AnimEnemyTurnLeadIn = 0.48f;
+        public const float AnimAttackGap = 0.28f;
+        public const float AnimPetAttackStagger = 0.19f;
+        public const float AnimTurnTotalLeadIn = 0.16f;
+        public const float AnimEnemyTurnLeadIn = 0.30f;
         public const float AnimEnemyAttackTelegraph = 0.72f;
         public const float AnimDefeatHitHold = 1.20f;
         public const float AnimVictoryFloatHold = 1.40f;

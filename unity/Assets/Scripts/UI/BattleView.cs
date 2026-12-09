@@ -76,6 +76,11 @@ namespace PetTower.UI
         private bool _defeatCommitted;
         private bool _firstTouchLogged;
         private int _maxCombo;
+        private bool _fastMode;
+        private Image _speedBtnBg;
+        private Text _speedBtnLabel;
+        private const string BattleFastStorageKey = "xc2_battle_fast_v1";
+        private float AnimSpeed => _fastMode ? 1.65f : 1f;
 
         public void Init(IAppRouter router, BattleLaunchContext ctx)
         {
@@ -258,7 +263,8 @@ namespace PetTower.UI
             UiKit.Stretch((RectTransform)backIc.transform, 2, 2, 2, 2);
 
             // 抖音/快手局内轻量化录屏状态胶囊（位于顶栏右侧与返回键对称，不遮挡关卡匾与胶囊按钮）
-            if (PlatformService.IsRecorderSupported())
+            bool hasRecorder = PlatformService.IsRecorderSupported();
+            if (hasRecorder)
             {
                 var recBtn = UiKit.CreateButton("DouyinRecPill", _shakeRoot, "● 录屏",
                     UiTheme.Hex(0x7A1E2A, 0.92f), UiTheme.Hex(0xFFF5E6), _L.FontPx(21f), () =>
@@ -281,6 +287,38 @@ namespace PetTower.UI
                 _recPillBg = recBtn.GetComponent<Image>();
                 _recPillLabel = recBtn.GetComponentInChildren<Text>();
             }
+
+            // 战斗演出倍速切换胶囊（1× / 2×：仅加速消珠/出招/敌方非交互演出，绝不压缩玩家 12 秒拖珠时限）
+            _fastMode = PlatformService.Host != null && PlatformService.Host.GetStorageSync(BattleFastStorageKey) == "1";
+            var speedBtn = UiKit.CreateButton("BattleSpeedBtn", _shakeRoot, _fastMode ? "2×速" : "1×速",
+                _fastMode ? UiTheme.Hex(0x8C4A12, 0.95f) : UiTheme.Hex(0x14262E, 0.90f),
+                _fastMode ? UiTheme.Hex(0xFFF5C2) : UiTheme.Hex(0xDCEEE8), _L.FontPx(21f), () =>
+                {
+                    if (_resultOpen) return;
+                    _fastMode = !_fastMode;
+                    PlatformService.Host?.SetStorageSync(BattleFastStorageKey, _fastMode ? "1" : "0");
+                    AudioManager.PlayUiClick();
+                    RefreshSpeedButton();
+                }, cornerRadius: 22);
+            var speedRt = (RectTransform)speedBtn.transform;
+            if (hasRecorder)
+            {
+                // 抖音端右上已放录屏胶囊，倍速胶囊落于左侧空中走廊并与弱点/抵抗胶囊齐平（x=[254..350]，严格避开 EnemyHitZone x>=360）
+                _L.SetCenter(speedRt, 302f, _L.SpriteZoneTop + 26f, 96f, 48f);
+            }
+            else
+            {
+                // 微信/通用端与左上返回键完全对称，避让微信胶囊（HeaderY 已下移至胶囊下方）
+                _L.SetCenter(speedRt, BattleLayoutMetrics.LogicW - 54f, _L.HeaderY, 96f, 48f);
+            }
+            _speedBtnBg = speedBtn.GetComponent<Image>();
+            _speedBtnLabel = speedBtn.GetComponentInChildren<Text>();
+            if (_speedBtnLabel != null)
+            {
+                _speedBtnLabel.horizontalOverflow = HorizontalWrapMode.Overflow;
+                _speedBtnLabel.verticalOverflow = VerticalWrapMode.Overflow;
+            }
+            RefreshSpeedButton();
 
             // GM 局内跳波按钮（仅 Editor / 微信 DevTools 生效，落于战区左上方不撞加宽敌方血条）
             if (PlatformService.IsGmAllowed)
@@ -333,6 +371,14 @@ namespace PetTower.UI
                     }
                 },
                 onDragEnd: HandleBoardDragEnd);
+            _boardView.AnimSpeedGetter = () => AnimSpeed;
+            _boardView.OnLivePreviewChanged = previewGroups => _hud?.UpdateLiveDragPreview(previewGroups);
+            _boardView.OnDiagonalCut = (fromW, toW, orb) =>
+            {
+                Vector2 mid = (fromW + toW) * 0.5f;
+                _fx?.Burst(mid.x, mid.y, BattleLayoutMetrics.FxElementColor(orb),
+                    count: 6, speed: 190f, size: 11f, life: 0.24f, gravity: 60f, additive: true);
+            };
             _boardView.Build(_shakeRoot);
 
             // 6. 转珠倒计时条（叠在棋盘框顶边之上，拖珠时才显示）
@@ -344,6 +390,7 @@ namespace PetTower.UI
 
             // 8. 顶栏关卡匾 + 下挂三星回合胶囊 + 敌人名匾
             _hud.BuildStageHeader(_shakeRoot);
+            if (_speedBtnBg != null) _speedBtnBg.transform.SetAsLastSibling();
 
             // 9. 特效层 / 飘字层 / 全屏闪光层（在珠盘与名匾之上，保证属性刃/总伤/闪屏干净利落）
             _fx = new BattleFxController(_L, this);
@@ -390,8 +437,11 @@ namespace PetTower.UI
             _ctrl.BeginResolve();
             _hud.RefreshStageHeader();
 
-            // ── Phase 1: 逐波、逐组消除（Combo 递进节拍 + 里程碑停顿 + 粒子 + 震屏） ──
+            // ── Phase 1: 逐波、逐组消除（Combo 递进节拍 + 五大战术形状印章 + 宠栏倍率实时滚涨 + L字隔空破封） ──
             var allGroups = new List<MatchGroup>();
+            var elementMatchCounts = new Dictionary<string, int>(StringComparer.Ordinal);
+            var elementShapeFactors = new Dictionary<string, double>(StringComparer.Ordinal);
+            var elementTopShapeLabel = new Dictionary<string, string>(StringComparer.Ordinal);
             int runningCombo = 0;
             int waveIdx = 0;
 
@@ -418,7 +468,7 @@ namespace PetTower.UI
                     int cellCnt = group.Cells.Count;
                     if (!isMs && isActiveOrb)
                     {
-                        StartCoroutine(DelayedEliminateRoutine(0.055f, cellCnt));
+                        StartCoroutine(DelayedEliminateRoutine(0.055f / AnimSpeed, cellCnt));
                     }
                     PlatformService.VibrateShort("light");
 
@@ -456,23 +506,83 @@ namespace PetTower.UI
                             size: 13f * Mathf.Min(1.35f, cBoost),
                             life: 0.36f, gravity: 240f, additive: true);
                     }
+                    Vector2 avgCenter = group.Cells.Count > 0 ? groupCenter / group.Cells.Count : new Vector2(BattleLayoutMetrics.LogicW * 0.5f, _L.BoardY + _L.BoardH * 0.5f);
                     if (group.Cells.Count > 0 && _arenaStage != null)
                     {
                         _arenaStage.OnBoardGroupCleared(
-                            groupCenter / group.Cells.Count,
+                            avgCenter,
                             group.Orb,
                             group.Orb == "heart" ? (Vector2?)_hud.GetHeroHpFillEdge750() : null);
+                    }
+
+                    // ── 五大战术形状即时印章 + L 字隔空解封反馈 ──
+                    if (group.Shape != MatchShapeKind.Normal)
+                    {
+                        string shapeLbl = Formulas.MatchShapeShortLabel(group.Shape, group.Orb);
+                        Color shapeCol = group.Shape == MatchShapeKind.VdpBox3x3 ? UiTheme.Hex(0xFF9EFF)
+                            : (group.Shape == MatchShapeKind.Cross5 ? UiTheme.Hex(0xFFE566)
+                            : (group.Shape == MatchShapeKind.LShape ? UiTheme.Hex(0x7CF4FF) : UiTheme.Hex(0xFFD56A)));
+                        string stampText = group.Shape == MatchShapeKind.Cross5 && group.Orb == "heart"
+                            ? "十字铁壁 -35%!"
+                            : (group.Shape == MatchShapeKind.RowFull ? $"{shapeLbl} +{group.FullRowCount * 25}%!"
+                            : (group.Shape == MatchShapeKind.LShape ? "L字破封!"
+                            : $"{shapeLbl} ×{Formulas.MatchShapeDamageMultiplier(group.Shape):0.00}!"));
+                        _fx.SpawnFloat(stampText, BattleLayoutMetrics.LogicW * 0.5f, _L.EnemyCenterY - 12f, shapeCol, 1.32f);
+                        _fx.Burst(avgCenter.x, avgCenter.y, shapeCol, 14, 300f, 15f, 0.42f, gravity: 80f, additive: true);
+                        _fx.ShakeLight();
+
+                        if (group.Shape == MatchShapeKind.LShape && _board.HasLocked())
+                        {
+                            var unsealed = _board.UnsealRandom(Formulas.LShapeExtraUnsealCount);
+                            if (unsealed.Count > 0)
+                            {
+                                _boardView.RefreshOrbStates();
+                                for (int u = 0; u < unsealed.Count; u++)
+                                {
+                                    Vector2 up = _boardView.WorldPos750Of(unsealed[u]);
+                                    _fx.Burst(up.x, up.y, UiTheme.Hex(0x7CF4FF), 10, 260f, 13f, 0.36f, gravity: 40f, additive: true);
+                                }
+                                _fx.SpawnStatusAnnounceFloat($"L字破封！隔空解除 {unsealed.Count} 颗封印珠", _L.StatusAnnounceX, _L.StatusAnnounceY, UiTheme.Hex(0x7CF4FF));
+                            }
+                        }
+                    }
+
+                    // ── PAD 级宠栏倍率实时滚涨（每消一组，匹配宠物槽瞬间翻滚跳涨！） ──
+                    if (group.Orb != "heart" && _ctrl.TeamElementSet.Contains(group.Orb))
+                    {
+                        int cnt = elementMatchCounts.TryGetValue(group.Orb, out var oldCnt) ? oldCnt + 1 : 1;
+                        elementMatchCounts[group.Orb] = cnt;
+                        double groupFactor = Formulas.MatchCountMultiplier(group.Cells.Count)
+                            * Formulas.MatchShapeDamageMultiplier(group.Shape)
+                            * (1.0 + group.FullRowCount * Formulas.RowFullElementBonusPerRow);
+                        double accFactor = elementShapeFactors.TryGetValue(group.Orb, out var prevF)
+                            ? prevF + groupFactor * 0.45
+                            : groupFactor;
+                        elementShapeFactors[group.Orb] = accFactor;
+                        if (group.Shape != MatchShapeKind.Normal)
+                        {
+                            elementTopShapeLabel[group.Orb] = Formulas.MatchShapeShortLabel(group.Shape, group.Orb);
+                        }
+                    }
+                    for (int pi = 0; pi < _ctrl.Team.Count; pi++)
+                    {
+                        string pEl = _ctrl.Team[pi].Def.Element;
+                        if (!elementMatchCounts.TryGetValue(pEl, out int elCnt) || elCnt <= 0) continue;
+                        double accF = elementShapeFactors.TryGetValue(pEl, out var fVal) ? fVal : 1.0;
+                        double rollMult = _ctrl.EstimatePetRollingMultiplier(pi, runningCombo, elCnt, accF);
+                        elementTopShapeLabel.TryGetValue(pEl, out string sTag);
+                        _petBar.SetPetRollingMultiplier(pi, rollMult, sTag);
                     }
 
                     // 播该组弹大→缩隐动画（与节拍并行）
                     StartCoroutine(_boardView.PlayClearGroupRoutine(group.Cells));
 
-                    float beat = BattleLayoutMetrics.ComboBeat(runningCombo) + BattleLayoutMetrics.ComboMilestoneHold(runningCombo);
+                    float beat = (BattleLayoutMetrics.ComboBeat(runningCombo) + BattleLayoutMetrics.ComboMilestoneHold(runningCombo)) / AnimSpeed;
                     yield return new WaitForSeconds(beat);
                 }
 
                 // 等最后一组缩隐收尾再重力回弹下落
-                yield return new WaitForSeconds(BattleLayoutMetrics.AnimOrbClear * 0.35f);
+                yield return new WaitForSeconds((BattleLayoutMetrics.AnimOrbClear * 0.35f) / AnimSpeed);
                 _board.ClearCells(waveClearedCells);
                 var moves = _board.Collapse();
                 yield return _boardView.PlayFallRoutine(moves);
@@ -549,6 +659,12 @@ namespace PetTower.UI
                 yield return new WaitForSeconds(0.45f);
             }
 
+            if (res.HeartCrossTriggered)
+            {
+                _hud.RefreshStatusIcons();
+                _fx.SpawnStatusAnnounceFloat("十字铁壁！本回合减伤 35%", _L.StatusAnnounceX, _L.StatusAnnounceY, UiTheme.Hex(0x6EE7B7));
+            }
+
             if (res.Heal > 0)
             {
                 int actualHeal = _ctrl.ApplyHeal(res.Heal);
@@ -556,7 +672,7 @@ namespace PetTower.UI
                 {
                     AudioManager.PlayHeal();
                     _hud.PlayHeroHealFx(actualHeal, _fx);
-                    yield return new WaitForSeconds(BattleLayoutMetrics.AnimAttackGap);
+                    yield return new WaitForSeconds(BattleLayoutMetrics.AnimAttackGap / AnimSpeed);
                 }
             }
 
@@ -599,17 +715,18 @@ namespace PetTower.UI
                 if (willLikelyKill) break;
                 if (i < res.Attacks.Count - 1)
                 {
-                    yield return new WaitForSeconds(BattleLayoutMetrics.AnimPetAttackStagger);
+                    yield return new WaitForSeconds(BattleLayoutMetrics.AnimPetAttackStagger / AnimSpeed);
                 }
             }
 
-            // 等待全部在途属性刃命中敌人（v5 流畅攻速：5 宠间隔 0.62s + 单发 ~0.95s 需留足 6.0s 安全上限）
+            // 等待全部在途属性刃命中敌人（疾风波浪齐射：5 宠间隔 0.19s）
             float waitGuard = 0f;
             while (activeVolleys > 0 && waitGuard < 6.0f)
             {
                 waitGuard += Time.deltaTime;
                 yield return null;
             }
+            _petBar.ClearAllRollingMultipliers();
 
             var petSummaries = BuildTurnPetSummaries(appliedAttacks);
 
@@ -640,7 +757,7 @@ namespace PetTower.UI
             // 非击杀：展示回合总伤害 + 槽位累计（不阻塞后续）
             if (appliedDamage > 0 && appliedAttacks.Count > 0)
             {
-                yield return new WaitForSeconds(BattleLayoutMetrics.AnimTurnTotalLeadIn);
+                yield return new WaitForSeconds(BattleLayoutMetrics.AnimTurnTotalLeadIn / AnimSpeed);
                 _fx.ShowTurnTotalDamage(appliedDamage, res.Combo, appliedAttacks.Count,
                     _L.EnemyCenterX, _L.EnemyCenterY, _ctrl.Enemy.MaxHp, petSummaries);
             }
@@ -728,7 +845,7 @@ namespace PetTower.UI
 
         private IEnumerator EnemyPhaseRoutine()
         {
-            yield return new WaitForSeconds(BattleLayoutMetrics.AnimEnemyTurnLeadIn);
+            yield return new WaitForSeconds(BattleLayoutMetrics.AnimEnemyTurnLeadIn / AnimSpeed);
 
             var act = _ctrl.EnemyAct();
             _hud.RefreshEnemyCd();
@@ -2684,6 +2801,17 @@ namespace PetTower.UI
             _recPillBg.color = st.Recording ? UiTheme.Hex(0x9E2434, 0.94f) : UiTheme.Hex(0x183440, 0.90f);
         }
 
+        private void RefreshSpeedButton()
+        {
+            if (_speedBtnBg == null || _speedBtnLabel == null) return;
+            _speedBtnLabel.text = _fastMode ? "2×速" : "1×速";
+            _speedBtnLabel.color = _fastMode ? UiTheme.Hex(0xFFF5C2) : UiTheme.Hex(0xDCEEE8);
+            _speedBtnBg.sprite = UiSprites.Pill(
+                _fastMode ? UiTheme.Hex(0x8C4A12, 0.95f) : UiTheme.Hex(0x14262E, 0.90f),
+                _fastMode ? UiTheme.Hex(0xFFD55A, 0.96f) : UiTheme.Hex(0xDFBC74, 0.88f), 2.0f);
+            _speedBtnBg.color = Color.white;
+        }
+
         private void AddDouyinVideoShareChip(RectTransform headerRt, bool victory)
         {
             if (headerRt == null) return;
@@ -2782,6 +2910,46 @@ namespace PetTower.UI
             int healAmt = Mathf.Max(120, Mathf.RoundToInt(_ctrl.HeroMaxHp * 0.32f));
             _ctrl.ApplyHeal(healAmt);
             _hud.PlayHeroHealFx(healAmt, _fx);
+        }
+
+        /// <summary>Milestone 1 顶级转珠机制实机巡检态：实时消珠/形状预判胶囊 + 宠栏倍率滚涨 + 十字铁壁 + 2× 极速按钮。</summary>
+        public void PrepareAuditPadMasteryShowcase()
+        {
+            if (_ctrl == null || _hud == null || _petBar == null) return;
+            _fx?.ClearAllFloats();
+            _fastMode = true;
+            RefreshSpeedButton();
+
+            _ctrl.Statuses.Add(new StatusInstance
+            {
+                Id = "audit_cross_guard",
+                Kind = "crossGuard",
+                Owner = "team",
+                Value = Formulas.HeartCrossDamageReduction,
+                TurnsLeft = 1,
+                Stack = "replace",
+            });
+            _hud.RefreshStatusIcons();
+
+            var samplePreview = new List<MatchGroup>
+            {
+                new MatchGroup { Orb = "fire", Shape = MatchShapeKind.Cross5, Cells = new List<BoardCell> { new BoardCell(1, 2), new BoardCell(0, 2), new BoardCell(2, 2), new BoardCell(1, 1), new BoardCell(1, 3) } },
+                new MatchGroup { Orb = "water", Shape = MatchShapeKind.Tpa4, Cells = new List<BoardCell> { new BoardCell(3, 0), new BoardCell(3, 1), new BoardCell(3, 2), new BoardCell(3, 3) } },
+                new MatchGroup { Orb = "wood", Shape = MatchShapeKind.Normal, Cells = new List<BoardCell> { new BoardCell(4, 0), new BoardCell(4, 1), new BoardCell(4, 2) } },
+                new MatchGroup { Orb = "metal", Shape = MatchShapeKind.Normal, Cells = new List<BoardCell> { new BoardCell(0, 4), new BoardCell(1, 4), new BoardCell(2, 4) } },
+                new MatchGroup { Orb = "earth", Shape = MatchShapeKind.Normal, Cells = new List<BoardCell> { new BoardCell(2, 0), new BoardCell(2, 1), new BoardCell(2, 2) } },
+                new MatchGroup { Orb = "heart", Shape = MatchShapeKind.Cross5, Cells = new List<BoardCell> { new BoardCell(3, 4), new BoardCell(2, 4), new BoardCell(4, 4), new BoardCell(3, 3), new BoardCell(3, 5) } },
+            };
+            _hud.SetDragBar(true, 0.72f);
+            _hud.UpdateLiveDragPreview(samplePreview);
+
+            for (int i = 0; i < _ctrl.Team.Count; i++)
+            {
+                double m = i == 0 ? 4.85 : (i == 1 ? 3.12 : (i == 2 ? 2.45 : (i == 3 ? 6.20 : 1.92)));
+                string tag = i == 3 ? "十字" : (i == 0 ? "破甲" : null);
+                _petBar.SetPetRollingMultiplier(i, m, tag);
+            }
+            _fx?.SpawnFloat("十字爆发 ×1.65!", BattleLayoutMetrics.LogicW * 0.5f, _L.EnemyCenterY - 12f, UiTheme.Hex(0xFFE566), 1.28f);
         }
     }
 }

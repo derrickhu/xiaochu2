@@ -113,6 +113,7 @@ namespace PetTower.Gameplay
         }
 
         public double HeartHealMult() => Get("team", "healBlock")?.Value ?? 1.0;
+        public double CrossGuardReduction() => Get("team", "crossGuard")?.Value ?? 0.0;
 
         public int? SealedPetIndex()
         {

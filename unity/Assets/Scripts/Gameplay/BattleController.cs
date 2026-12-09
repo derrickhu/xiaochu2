@@ -64,14 +64,19 @@ namespace PetTower.Gameplay
         public int Counter; // 1 | 0 | -1
         public bool Voided;
         public bool Pierced;
+        public MatchShapeKind Shape;
     }
 
     public sealed class TurnResolution
     {
         public int Combo;
         public double ComboMul;
+        public double HighComboSurgeMult = 1.0;
         public List<PetAttackEvent> Attacks = new List<PetAttackEvent>();
         public int Heal;
+        public bool HeartCrossTriggered;
+        public int LShapeUnsealQuota;
+        public List<MatchShapeKind> TriggeredShapes = new List<MatchShapeKind>();
         public List<GateUnmet> GateUnmet = new List<GateUnmet>();
         public bool AnyGateBroken;
     }
@@ -358,14 +363,49 @@ namespace PetTower.Gameplay
             State = BattleState.PetAttack;
             int combo = groups.Count;
             double comboMul = Formulas.ComboMultiplier(combo, LeaderComboBonus, _db);
-            var res = new TurnResolution { Combo = combo, ComboMul = comboMul };
+            double surgeMult = Formulas.HighComboSurgeMultiplier(combo);
+            var res = new TurnResolution
+            {
+                Combo = combo,
+                ComboMul = comboMul,
+                HighComboSurgeMult = surgeMult,
+            };
 
-            // 首消统计（硬闸门与连锋令只认 waveIndex == 0）
+            // 首消统计（硬闸门与连锋令只认 waveIndex == 0）+ 五大战术形状汇总
             var firstElements = new HashSet<string>();
             int firstCombo = 0;
+            int heartOrbsTotal = 0;
+            bool heartCrossTriggered = false;
+            var rowBonusByElement = new Dictionary<string, double>(StringComparer.Ordinal);
+            var seenShapes = new HashSet<MatchShapeKind>();
+            int boardCols = _db.Root.Combat.BoardCols;
+
             for (int i = 0; i < groups.Count; i++)
             {
                 var g = groups[i];
+                if (g.Shape == MatchShapeKind.Normal && g.Cells != null && g.Cells.Count >= 4)
+                {
+                    BoardModel.ClassifyMatchShape(g, boardCols);
+                }
+                if (g.Shape != MatchShapeKind.Normal && seenShapes.Add(g.Shape))
+                {
+                    res.TriggeredShapes.Add(g.Shape);
+                }
+                if (g.Shape == MatchShapeKind.LShape)
+                {
+                    res.LShapeUnsealQuota += Formulas.LShapeExtraUnsealCount;
+                }
+                if (g.FullRowCount > 0 && !string.IsNullOrEmpty(g.Orb) && g.Orb != "heart")
+                {
+                    double addRow = g.FullRowCount * Formulas.RowFullElementBonusPerRow;
+                    rowBonusByElement[g.Orb] = rowBonusByElement.TryGetValue(g.Orb, out var curR) ? curR + addRow : addRow;
+                }
+                if (g.Orb == "heart")
+                {
+                    heartOrbsTotal += g.Cells.Count;
+                    if (g.Shape == MatchShapeKind.Cross5) heartCrossTriggered = true;
+                }
+
                 if (g.WaveIndex != 0) continue;
                 firstCombo++;
                 if (g.Orb == "heart" || BannedElements.Contains(g.Orb)) continue;
@@ -377,13 +417,6 @@ namespace PetTower.Gameplay
             res.GateUnmet = verdict.Unmet;
             bool hadHardGate = gates.ElementNeed > 0 || gates.ComboNeed > 0;
             bool hardGateSatisfied = hadHardGate && verdict.Unmet.Count == 0;
-
-            // 心火：先数本回合心珠总数
-            int heartOrbsTotal = 0;
-            for (int i = 0; i < groups.Count; i++)
-            {
-                if (groups[i].Orb == "heart") heartOrbsTotal += groups[i].Cells.Count;
-            }
 
             double dmgBuffMult = Statuses.Get("team", "teamDamageBuff")?.Value ?? 1.0;
             double baseTeamMult = dmgBuffMult * TeamDamageMult * Statuses.TeamAtkDebuffMult();
@@ -415,7 +448,7 @@ namespace PetTower.Gameplay
                 ? RunMods.ComboMasterMult
                 : 1.0;
             double heartFireMult = 1.0 + RunMods.HeartFirePerOrb * heartOrbsTotal;
-            double totalRunMult = runDamageMult * comboMasterMult * heartFireMult * leaderComboMult;
+            double totalRunMult = runDamageMult * comboMasterMult * heartFireMult * leaderComboMult * surgeMult;
 
             int healOrbs = 0;
             int effDef = EnemyDefEffective();
@@ -439,6 +472,10 @@ namespace PetTower.Gameplay
                 double elBuff = Statuses.ElementBuffMult(g.Orb)
                     * RunMods.ElementMultOf(g.Orb)
                     * SeasonService.ElementDamageMultiplier(g.Orb, IsTowerSeason, _seasonNowMs);
+                double shapeDmgMult = Formulas.MatchShapeDamageMultiplier(g.Shape);
+                double rowMult = 1.0 + (rowBonusByElement.TryGetValue(g.Orb, out var rBonus) ? rBonus : 0.0);
+                double groupDef = effDef * (1.0 - Formulas.MatchShapeDefIgnorePct(g.Shape));
+                double effectiveEnemyDr = Enemy.DmgReduction * (1.0 - Formulas.MatchShapeEnemyDrIgnorePct(g.Shape));
                 bool thunderPending = verdict.TurnMult > 0
                     && RunMods.ThunderTrueDamagePct > 0.0
                     && g.Cells.Count >= TowerRunModifiers.BigMatchCount;
@@ -459,23 +496,26 @@ namespace PetTower.Gameplay
                         Combo = combo,
                         AttackerElement = g.Orb,
                         DefenderElement = Enemy.Def.Element,
-                        DefenderDef = effDef,
+                        DefenderDef = groupDef,
                         IsCrit = isCrit,
                         CritDamage = pet.CritDamage,
-                        BuffMult = baseTeamMult * elBuff * totalRunMult * elLeaderMult * bigMatchMult * skinCounterMult,
+                        BuffMult = baseTeamMult * elBuff * totalRunMult * elLeaderMult * bigMatchMult * skinCounterMult * shapeDmgMult * rowMult,
                         ComboBonus = LeaderComboBonus,
                     }, _db)
                         * ElementTraitDamageMult(pet.Def, Enemy.Def.Element)
                         * Formulas.KillerMult(pet.Def, Enemy.Def.Element, _db);
 
                     int damage = Math.Max(1, (int)Math.Floor(
-                        raw * (1.0 - Enemy.DmgReduction) * Statuses.ElementAbsorbMult(g.Orb) * verdict.TurnMult));
+                        raw * (1.0 - effectiveEnemyDr) * Statuses.ElementAbsorbMult(g.Orb) * verdict.TurnMult));
                     if (thunderPending)
                     {
                         damage += (int)Math.Floor(_teamAtkTotal * RunMods.ThunderTrueDamagePct);
                         thunderPending = false;
                     }
-                    var voidOutcome = Formulas.ApplyDamageVoid(damage, g.Cells.Count, gates.VoidThreshold, _db);
+                    int effectiveMatchCountForVoid = g.Shape == MatchShapeKind.VdpBox3x3
+                        ? Math.Max(g.Cells.Count, _db.Root.Combat.DamageGates.VoidPierceMatchCount)
+                        : g.Cells.Count;
+                    var voidOutcome = Formulas.ApplyDamageVoid(damage, effectiveMatchCountForVoid, gates.VoidThreshold, _db);
                     damage = Math.Max(1, voidOutcome.Damage);
                     if (voidOutcome.Pierced) res.AnyGateBroken = true;
 
@@ -488,21 +528,49 @@ namespace PetTower.Gameplay
                         Counter = counterRel,
                         Voided = voidOutcome.Voided,
                         Pierced = voidOutcome.Pierced,
+                        Shape = g.Shape,
                     });
                 }
             }
 
             double skinHeartMult = SkinMods.HasPerk("jade_heal") ? 1.06 : 1.0;
+            double crossHealMult = heartCrossTriggered ? Formulas.HeartCrossHealMultiplier : 1.0;
             int heartHeal = (healOrbs > 0 && !NoHeartHeal)
-                ? (int)Math.Floor(Formulas.CalcHeal(TeamRcvTotal, healOrbs, combo, TeamHealBonus, _db) * Statuses.HeartHealMult() * skinHeartMult)
+                ? (int)Math.Floor(Formulas.CalcHeal(TeamRcvTotal, healOrbs, combo, TeamHealBonus, _db) * Statuses.HeartHealMult() * skinHeartMult * crossHealMult)
                 : 0;
             res.Heal = heartHeal + PassiveRegenPerTurn;
+
+            if (heartCrossTriggered)
+            {
+                res.HeartCrossTriggered = true;
+                Statuses.Add(new StatusInstance
+                {
+                    Id = "team_cross_guard",
+                    Kind = "crossGuard",
+                    Owner = "team",
+                    Value = Formulas.HeartCrossDamageReduction,
+                    TurnsLeft = 1,
+                    Stack = "max",
+                });
+            }
 
             if (hardGateSatisfied) res.AnyGateBroken = true;
             _revengeStacks = 0;
             AwardSkillCharge(groups);
             LastCombo = firstCombo;
             return res;
+        }
+
+        /// <summary>估算当前连击下指定宠物槽位的实时滚涨倍率（供消珠阶段 PAD 级宠栏倍率递增展示）。</summary>
+        public double EstimatePetRollingMultiplier(int petIndex, int runningCombo, int matchedGroupsForElement, double accumulatedShapeFactor)
+        {
+            if (petIndex < 0 || petIndex >= Team.Count || runningCombo <= 0 || matchedGroupsForElement <= 0) return 0.0;
+            double comboMul = Formulas.ComboMultiplier(runningCombo, LeaderComboBonus, _db)
+                * Formulas.HighComboSurgeMultiplier(runningCombo);
+            double leaderStep = _leaderTurnMods.ComboStepThreshold > 0 && runningCombo >= _leaderTurnMods.ComboStepThreshold
+                ? _leaderTurnMods.ComboStepMult : 1.0;
+            double mult = comboMul * leaderStep * Math.Max(1.0, accumulatedShapeFactor);
+            return Formulas.Round3(mult);
         }
 
         public int ApplyHeal(int heal)
@@ -540,6 +608,11 @@ namespace PetTower.Gameplay
             double waveSkinRed = (_waveFirstHitPending && SkinMods.HasPerk("temple_guard")) ? 0.06 : 0.0;
             _waveFirstHitPending = false;
             int reduced = Formulas.ApplyDamageReduction(raw, TeamDamageReduction + waveSkinRed, _db);
+            double crossDr = Statuses.CrossGuardReduction();
+            if (crossDr > 0.0)
+            {
+                reduced = Math.Max(0, (int)Math.Floor(reduced * (1.0 - Math.Min(0.5, crossDr))));
+            }
             int absorbed = Statuses.ConsumeShield(reduced);
             int damage = reduced - absorbed;
             HeroHp = Math.Max(0, HeroHp - damage);

@@ -100,7 +100,7 @@ namespace PetTower.UI.Battle
         private readonly Dictionary<string, RectTransform> _statusIconMap = new Dictionary<string, RectTransform>();
         private List<GateUnmet> _shortfall = new List<GateUnmet>();
 
-        // Drag timer bar
+        // Drag timer bar & live match/shape preview pill
         private RectTransform _dragBarRootRt;
         private Image _dragTrackImg;
         private RectTransform _dragFillRt;
@@ -110,6 +110,9 @@ namespace PetTower.UI.Battle
         private RectTransform _dragSheenRt;
         private RectTransform _dragClockRt;
         private float _dragBarInnerW;
+        private RectTransform _livePreviewRt;
+        private Image _livePreviewBg;
+        private Text _livePreviewText;
 
         // HP animation state (shown fast, white delayed)
         private float _enemyShown = 1f;
@@ -389,6 +392,18 @@ namespace PetTower.UI.Battle
             _dragClockRt.sizeDelta = new Vector2(csz, csz);
 
             _dragBarRootRt.gameObject.SetActive(false);
+
+            // 拖动中实时消珠/形状/闸门预判胶囊（悬于战区中轴净空走廊、队伍状态条上方，仅拖珠成型时显现，零遮挡血条/星排/双方灵宠）
+            _livePreviewBg = UiKit.CreatePill("LiveMatchPreviewPill", parent,
+                UiTheme.Hex(0x10222A, 0.95f), UiTheme.Hex(0xFFD55A, 0.96f), 2.2f);
+            _livePreviewRt = (RectTransform)_livePreviewBg.transform;
+            _L.SetCenter(_livePreviewRt, BattleLayoutMetrics.LogicW * 0.5f, _L.HeroBarY - 58f, 360f, 40f);
+            _livePreviewText = UiKit.CreateText("Txt", _livePreviewRt, "", _L.FontPx(21f),
+                UiTheme.Hex(0xFFF6D4), TextAnchor.MiddleCenter, bold: true);
+            _livePreviewText.horizontalOverflow = HorizontalWrapMode.Overflow;
+            UiKit.Stretch((RectTransform)_livePreviewText.transform, 14, 0, 14, 0);
+            UiKit.AddOutline(_livePreviewText, UiTheme.Hex(0x0A1418), 1.6f);
+            _livePreviewRt.gameObject.SetActive(false);
         }
 
         public void BuildStageHeader(Transform parent)
@@ -725,6 +740,67 @@ namespace PetTower.UI.Battle
                 _dragBrightRt.sizeDelta = new Vector2(brightW, _dragBrightRt.sizeDelta.y);
                 _dragSheenRt.sizeDelta = new Vector2(Mathf.Max(0f, fillW - 6f), _dragSheenRt.sizeDelta.y);
             }
+        }
+
+        public void UpdateLiveDragPreview(IReadOnlyList<MatchGroup> groups)
+        {
+            if (_livePreviewRt == null || _livePreviewText == null) return;
+            if (groups == null || groups.Count == 0)
+            {
+                _livePreviewRt.gameObject.SetActive(false);
+                return;
+            }
+
+            int combo = groups.Count;
+            string topShapeTag = null;
+            int topPriority = 0;
+            var matchedEls = new HashSet<string>();
+
+            for (int i = 0; i < groups.Count; i++)
+            {
+                var g = groups[i];
+                if (g.Orb != "heart" && _ctrl.TeamElementSet.Contains(g.Orb)) matchedEls.Add(g.Orb);
+                int prio = g.Shape == MatchShapeKind.VdpBox3x3 ? 5
+                    : (g.Shape == MatchShapeKind.Cross5 ? 4
+                    : (g.Shape == MatchShapeKind.LShape ? 3
+                    : (g.Shape == MatchShapeKind.RowFull ? 2
+                    : (g.Shape == MatchShapeKind.Tpa4 ? 1 : 0))));
+                if (prio > topPriority)
+                {
+                    topPriority = prio;
+                    topShapeTag = Formulas.MatchShapeShortLabel(g.Shape, g.Orb);
+                }
+            }
+
+            string msg = $"预估 {combo} 连";
+            if (combo >= 6) msg += $" (狂澜×{Formulas.HighComboSurgeMultiplier(combo):0.00})";
+            if (!string.IsNullOrEmpty(topShapeTag)) msg += $" · {topShapeTag}!";
+
+            var gates = _ctrl.Statuses.GetGateSnapshot();
+            bool gateReady = false;
+            if (gates.ElementNeed > 0)
+            {
+                gateReady = matchedEls.Count >= gates.ElementNeed;
+                msg += gateReady ? $" · 五行 {matchedEls.Count}/{gates.ElementNeed} ✓" : $" · 五行 {matchedEls.Count}/{gates.ElementNeed}";
+            }
+            else if (gates.ComboNeed > 0)
+            {
+                gateReady = combo >= gates.ComboNeed;
+                msg += gateReady ? $" · 连锁 {combo}/{gates.ComboNeed} ✓" : $" · 连锁 {combo}/{gates.ComboNeed}";
+            }
+
+            Color rim = topPriority >= 4 || gateReady || combo >= 7
+                ? UiTheme.Hex(0xFFE066)
+                : UiTheme.Hex(0x7CF4FF);
+            Color fill = topPriority >= 4 || combo >= 7
+                ? UiTheme.Hex(0x3B1D0A, 0.96f)
+                : UiTheme.Hex(0x10222A, 0.95f);
+            _livePreviewBg.sprite = UiSprites.Pill(fill, rim, 2.2f);
+            _livePreviewText.text = msg;
+
+            float wPx = Mathf.Clamp(_livePreviewText.preferredWidth + _L.Px(34f), _L.Px(190f), _L.Px(680f));
+            _livePreviewRt.sizeDelta = new Vector2(wPx, _L.Px(38f));
+            _livePreviewRt.gameObject.SetActive(true);
         }
 
         // ════════════ 数据刷新 ════════════
@@ -1397,6 +1473,7 @@ namespace PetTower.UI.Battle
             switch (s.Kind)
             {
                 case "teamDamageBuff": glyph = "伤"; label = $"伤害×{s.Value:0.##}"; col = UiTheme.Hex(0xFFD76A); return true;
+                case "crossGuard": glyph = "盾"; label = "十字铁壁"; col = UiTheme.Hex(0x6EE7B7); return true;
                 case "guaranteedCrit": glyph = "暴"; label = "必暴击"; col = UiTheme.Hex(0xFFE14D); return true;
                 case "elementDamageBuff": glyph = "强"; label = $"{BalanceDatabase.ElementName(s.Element)}×{s.Value:0.##}"; col = UiTheme.Hex(0x8FD4FF); return true;
                 case "extraDragTime": glyph = "时"; label = $"时限+{s.Value:0.#}秒"; col = UiTheme.Hex(0x6FD86A); return true;

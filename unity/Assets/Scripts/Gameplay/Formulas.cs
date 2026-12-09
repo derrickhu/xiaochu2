@@ -185,6 +185,70 @@ namespace PetTower.Gameplay
             return table.TryGetValue(matchCount.ToString(), out var v) ? v : 1.0;
         }
 
+        // ═══════════ Milestone 1 顶级转珠机制：高连狂澜 + 五大战术形状 ═══════════
+
+        public const double HeartCrossHealMultiplier = 1.35;
+        public const double HeartCrossDamageReduction = 0.35;
+        public const double RowFullElementBonusPerRow = 0.25;
+        public const int LShapeExtraUnsealCount = 3;
+
+        /// <summary>
+        /// 高连狂澜倍增（1~5 连保持 1.00× 兼容前期基线；6 连起按 PAD 级高技巧阶梯放大）。
+        /// </summary>
+        public static double HighComboSurgeMultiplier(int combo)
+        {
+            if (combo <= 5) return 1.0;
+            switch (combo)
+            {
+                case 6: return 1.12;
+                case 7: return 1.28;
+                case 8: return 1.48;
+                case 9: return 1.72;
+                case 10: return 2.00;
+                default: return Round4(2.00 + (combo - 10) * 0.25);
+            }
+        }
+
+        public static double MatchShapeDamageMultiplier(MatchShapeKind shape)
+        {
+            switch (shape)
+            {
+                case MatchShapeKind.Tpa4: return 1.30;
+                case MatchShapeKind.LShape: return 1.40;
+                case MatchShapeKind.Cross5: return 1.65;
+                case MatchShapeKind.VdpBox3x3: return 2.10;
+                default: return 1.0;
+            }
+        }
+
+        public static double MatchShapeDefIgnorePct(MatchShapeKind shape)
+        {
+            switch (shape)
+            {
+                case MatchShapeKind.Tpa4: return 0.40;
+                case MatchShapeKind.VdpBox3x3: return 0.50;
+                default: return 0.0;
+            }
+        }
+
+        public static double MatchShapeEnemyDrIgnorePct(MatchShapeKind shape)
+        {
+            return shape == MatchShapeKind.VdpBox3x3 ? 0.50 : 0.0;
+        }
+
+        public static string MatchShapeShortLabel(MatchShapeKind shape, string orb = null)
+        {
+            switch (shape)
+            {
+                case MatchShapeKind.Tpa4: return "4连破甲";
+                case MatchShapeKind.LShape: return "L字破封";
+                case MatchShapeKind.Cross5: return orb == "heart" ? "十字铁壁" : "十字爆发";
+                case MatchShapeKind.VdpBox3x3: return "九宫贯通";
+                case MatchShapeKind.RowFull: return "横排齐鸣";
+                default: return "";
+            }
+        }
+
         public static double ElementMultiplier(string attacker, string defender, BalanceDatabase db = null)
         {
             db = db ?? BalanceDatabase.Instance;

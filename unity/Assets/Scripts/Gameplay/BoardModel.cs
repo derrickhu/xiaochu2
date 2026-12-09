@@ -20,11 +20,28 @@ namespace PetTower.Gameplay
         public override int GetHashCode() => (R << 8) ^ C;
     }
 
+    public enum MatchShapeKind
+    {
+        Normal = 0,
+        /// <summary>4 连直线（双体破甲：伤害 ×1.30 + 无视 40% 防御）。</summary>
+        Tpa4 = 1,
+        /// <summary>5 颗 3×3 拐角 L 字（破封圣印：伤害 ×1.40 + 隔空解除全盘最多 3 颗封印珠）。</summary>
+        LShape = 2,
+        /// <summary>5 颗正十字 +（攻击珠 ×1.65 核爆；心珠 ×1.35 回复 + 1 回合 35% 十字铁壁减伤）。</summary>
+        Cross5 = 3,
+        /// <summary>包含 3×3 实心九宫格（伤害 ×2.10 + 100% 强制无视无效盾 + 穿透 50% 敌方减伤与防御）。</summary>
+        VdpBox3x3 = 4,
+        /// <summary>包含完整 6 颗横向整排（本回合该属性全队每满 1 排额外 +25% 增伤）。</summary>
+        RowFull = 5,
+    }
+
     public sealed class MatchGroup
     {
         public string Orb;
         public List<BoardCell> Cells = new List<BoardCell>();
         public int WaveIndex;
+        public MatchShapeKind Shape = MatchShapeKind.Normal;
+        public int FullRowCount;
     }
 
     public sealed class FallMove
@@ -272,10 +289,163 @@ namespace PetTower.Gameplay
                             }
                         }
                     }
+                    ClassifyMatchShape(group, Cols);
                     groups.Add(group);
                 }
             }
             return groups;
+        }
+
+        /// <summary>
+        /// 识别消除连通组的五大顶级转珠战术形状（优先级：九宫 3×3 > 十字 + > 5 珠 L 字 > 横排整行 > 4 连破甲）。
+        /// </summary>
+        public static void ClassifyMatchShape(MatchGroup group, int boardCols = 6)
+        {
+            if (group == null || group.Cells == null || group.Cells.Count < 4)
+            {
+                if (group != null)
+                {
+                    group.Shape = MatchShapeKind.Normal;
+                    group.FullRowCount = 0;
+                }
+                return;
+            }
+
+            var cells = group.Cells;
+            int n = cells.Count;
+            int minR = int.MaxValue, maxR = int.MinValue;
+            int minC = int.MaxValue, maxC = int.MinValue;
+            var set = new HashSet<int>();
+            var rowCounts = new Dictionary<int, int>();
+
+            for (int i = 0; i < n; i++)
+            {
+                int r = cells[i].R;
+                int c = cells[i].C;
+                if (r < minR) minR = r;
+                if (r > maxR) maxR = r;
+                if (c < minC) minC = c;
+                if (c > maxC) maxC = c;
+                int key = (r << 8) ^ c;
+                if (set.Add(key))
+                {
+                    rowCounts[r] = rowCounts.TryGetValue(r, out int rc) ? rc + 1 : 1;
+                }
+            }
+
+            int fullRows = 0;
+            if (boardCols >= 5)
+            {
+                foreach (var kv in rowCounts)
+                {
+                    if (kv.Value >= boardCols) fullRows++;
+                }
+            }
+            group.FullRowCount = fullRows;
+
+            // 1. 3×3 九宫贯通（包含完整 3×3 实心块，≥9 颗）
+            if (n >= 9 && (maxR - minR) >= 2 && (maxC - minC) >= 2)
+            {
+                for (int r0 = minR; r0 <= maxR - 2; r0++)
+                {
+                    for (int c0 = minC; c0 <= maxC - 2; c0++)
+                    {
+                        bool solid = true;
+                        for (int dr = 0; dr < 3 && solid; dr++)
+                        {
+                            for (int dc = 0; dc < 3; dc++)
+                            {
+                                if (!set.Contains(((r0 + dr) << 8) ^ (c0 + dc)))
+                                {
+                                    solid = false;
+                                    break;
+                                }
+                            }
+                        }
+                        if (solid)
+                        {
+                            group.Shape = MatchShapeKind.VdpBox3x3;
+                            return;
+                        }
+                    }
+                }
+            }
+
+            // 2. 精准 5 珠十字（+）与精准 5 珠拐角 L 字
+            if (n == 5 && (maxR - minR) == 2 && (maxC - minC) == 2)
+            {
+                int cr = minR + 1;
+                int cc = minC + 1;
+                if (set.Contains((cr << 8) ^ cc)
+                    && set.Contains(((cr - 1) << 8) ^ cc)
+                    && set.Contains(((cr + 1) << 8) ^ cc)
+                    && set.Contains((cr << 8) ^ (cc - 1))
+                    && set.Contains((cr << 8) ^ (cc + 1)))
+                {
+                    group.Shape = MatchShapeKind.Cross5;
+                    return;
+                }
+
+                // L 字：3×3 框内恰好 1 条满 3 格边（底或顶）+ 1 条满 3 格边（左或右）交于四角顶点
+                int[] cornerRows = { minR, maxR };
+                int[] cornerCols = { minC, maxC };
+                for (int ri = 0; ri < 2; ri++)
+                {
+                    int vr = cornerRows[ri];
+                    bool fullH = set.Contains((vr << 8) ^ minC)
+                        && set.Contains((vr << 8) ^ (minC + 1))
+                        && set.Contains((vr << 8) ^ maxC);
+                    if (!fullH) continue;
+                    for (int ci = 0; ci < 2; ci++)
+                    {
+                        int vc = cornerCols[ci];
+                        bool fullV = set.Contains((minR << 8) ^ vc)
+                            && set.Contains(((minR + 1) << 8) ^ vc)
+                            && set.Contains((maxR << 8) ^ vc);
+                        if (fullV)
+                        {
+                            group.Shape = MatchShapeKind.LShape;
+                            return;
+                        }
+                    }
+                }
+            }
+
+            // 3. 横排齐鸣（整行 6 颗同色）
+            if (fullRows > 0)
+            {
+                group.Shape = MatchShapeKind.RowFull;
+                return;
+            }
+
+            // 4. 4 连破甲（恰好 4 颗单行或单列直线）
+            if (n == 4 && (minR == maxR || minC == maxC))
+            {
+                group.Shape = MatchShapeKind.Tpa4;
+                return;
+            }
+
+            group.Shape = MatchShapeKind.Normal;
+        }
+
+        /// <summary>隔空随机解除全盘最多 count 颗封印珠（L 字破封专属效果）。</summary>
+        public List<BoardCell> UnsealRandom(int count)
+        {
+            var picked = new List<BoardCell>();
+            if (count <= 0) return picked;
+            var locked = LockedCells();
+            int n = Math.Min(count, locked.Count);
+            for (int i = 0; i < n; i++)
+            {
+                int j = i + (int)Math.Floor(_rng() * (locked.Count - i));
+                if (j >= locked.Count) j = locked.Count - 1;
+                var tmp = locked[i];
+                locked[i] = locked[j];
+                locked[j] = tmp;
+                _locked[locked[i].R, locked[i].C] = false;
+                picked.Add(locked[i]);
+            }
+            return picked;
         }
 
         public void ClearCells(IList<BoardCell> cells)

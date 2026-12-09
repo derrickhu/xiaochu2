@@ -348,6 +348,16 @@ namespace PetTower.TestHarness
                     SettleFrames = 4,
                     ExtraWaitSec = 0.10f,
                 },
+                // 5f4. L3 交互态：Milestone 1 顶级转珠机制实拍（实时预判胶囊 + 宠栏倍率滚涨 + 十字铁壁 + 2× 极速钮）
+                new AuditScenario
+                {
+                    Id = "battle_pad_mastery",
+                    Label = "战斗实战态（实时预判+宠栏倍率滚涨+十字铁壁+2×倍速）",
+                    IsGameplayStage = true,
+                    EnterRoutine = PrepareBattlePadMasteryRoutine,
+                    SettleFrames = 4,
+                    ExtraWaitSec = 0.12f,
+                },
                 // 5g. Style A 战斗胜利结算页（三星礼赞 + 战利品陈列 + 双倍视频 CTA）
                 new AuditScenario
                 {
@@ -934,6 +944,14 @@ namespace PetTower.TestHarness
             var bv = UnityEngine.Object.FindObjectOfType<BattleView>();
             if (bv == null) yield break;
             bv.PrepareAuditHealBarShowcase();
+            yield return null;
+        }
+
+        private IEnumerator PrepareBattlePadMasteryRoutine()
+        {
+            var bv = UnityEngine.Object.FindObjectOfType<BattleView>();
+            if (bv == null) yield break;
+            bv.PrepareAuditPadMasteryShowcase();
             yield return null;
         }
 
