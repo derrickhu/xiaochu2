@@ -10,6 +10,7 @@ namespace PetTower.UI.Battle
 {
     public struct TurnPetDamageSummary
     {
+        public int SlotIndex;
         public float SlotX750;
         public float SlotY750;
         public string Element;
@@ -74,8 +75,12 @@ namespace PetTower.UI.Battle
             public RectTransform Rt;
             public float BaseX750;
             public float BaseY750;
+            public float ArcDx750;
             public float HalfW750;
             public float HalfH750;
+            public float SettleHalfW750;
+            public float SettleHalfH750;
+            public float SettleOffsetY750;
             public float BaseScale;
             public DmgMotionPreset Motion;
             public float DelayFrames;
@@ -83,8 +88,14 @@ namespace PetTower.UI.Battle
             public bool IsCrit;
             public bool PersistUntilDone;
             public bool IsTurnTotal;
+            public FloatLane Lane;
+            public int SlotIndex;
+            public int PairId;
             public Color BaseColor;
         }
+
+        private const int MaxConcurrentTransientFloats = 12;
+        private int _nextPairId = 1;
 
         private void ComputeMotionExcursions750(DmgMotionPreset motion, bool isCrit, out float maxMotionScale, out float maxRise750, out float maxDrop750, out float maxShakeX750)
         {
@@ -933,11 +944,11 @@ namespace PetTower.UI.Battle
                 if (isHero)
                 {
                     float numX = Mathf.Clamp(hi - 12f, 150f, BattleLayoutMetrics.LogicW - 150f);
-                    SpawnHeroHealFloat(healedAmount, numX, barCenterY750 - 30f);
+                    SpawnHeroHealFloat(healedAmount, numX, _L.HeroBarY - 62f);
                 }
                 else
                 {
-                    SpawnFloat($"+{healedAmount}", midX, barCenterY750 + 30f, UiTheme.Hex(0x7CFFAD), 1.18f);
+                    SpawnFloat($"+{healedAmount}", midX, barCenterY750 + 30f, UiTheme.Hex(0x7CFFAD), 1.06f);
                 }
             }
         }
@@ -1352,7 +1363,7 @@ namespace PetTower.UI.Battle
                     gravity: -160f, additive: true, angleRad: -Mathf.PI * 0.5f, spread: 1.1f, drag: 0.93f);
                 if (i < 3)
                 {
-                    SpawnFloat("+20%", op.x, op.y - 24f, UiTheme.Hex(0xFFF39C), 0.92f);
+                    SpawnOrbMicroFloat("+20%", op.x, op.y - 24f, UiTheme.Hex(0xFFF39C), 0.92f);
                 }
 
                 // Stage B1: 每颗灵耀珠各发射 1 枚金焰彗星沿弧线向上飞入对应灵宠槽位！
@@ -1657,67 +1668,54 @@ namespace PetTower.UI.Battle
             if (rt != null) UnityEngine.Object.Destroy(rt.gameObject);
         }
 
-        // ════════════ 帧驱动伤害飘字（1:1 对齐 damageFloatStyle.ts + BattleFx.ts） ════════════
+        // ════════════ 帧驱动伤害飘字（Tier-0 满屏喷泉扇面 + 2D 防重叠调度 + 宠物槽专属雕刻微匾） ════════════
 
         public void SpawnEnemyHitDamage(
             float enemyX750, float enemyY750, string element, int damage,
-            bool isCrit, int counter, int orderIdx, int hitCount, bool minor = false, bool skill = false, int combo = 1)
+            bool isCrit, int counter, int orderIdx, int hitCount,
+            bool minor = false, bool skill = false, int combo = 1, bool isMultiEnemy = false)
         {
             if (damage <= 0) return;
-            float S2 = BattleLayoutMetrics.LogicW / 375f;
-            // 右侧敌人区（EnemyCenterX=618）多列伤害略向战场中轴收拢，避免扎堆挤压右屏边
-            float centerBias = enemyX750 > BattleLayoutMetrics.LogicW * 0.68f ? -30f : 0f;
-            float x750;
-            float y750;
-            if (skill && hitCount > 1)
-            {
-                if (hitCount == 2)
-                {
-                    // 双段重力+元素爆发：上下错列彻底分离，5位数重力伤与二段元素伤零叠字！
-                    x750 = enemyX750 + centerBias + (orderIdx == 0 ? -52f : 20f);
-                    y750 = enemyY750 + (orderIdx == 0 ? -74f : 18f);
-                }
-                else
-                {
-                    // 3/4/5 段多段连击：左右交错阶梯上扬，每一段数字独立清晰零重叠！
-                    float xZig = (orderIdx % 2 == 0) ? -62f : 48f;
-                    if (orderIdx == hitCount - 1) xZig = -6f;
-                    x750 = enemyX750 + centerBias + xZig;
-                    y750 = enemyY750 + 20f - orderIdx * (hitCount >= 5 ? 36f : 42f);
-                }
-            }
-            else
-            {
-                int cols = Mathf.Min(3, Mathf.Max(1, hitCount));
-                int col = orderIdx % cols;
-                int row = orderIdx / cols;
-                float colStep = (cols >= 3 ? 38f : 44f) * S2;
-                x750 = enemyX750 + centerBias + (col - (cols - 1) * 0.5f) * colStep;
-                y750 = enemyY750 - 24f * S2 - row * 38f * S2;
-            }
+            EnforceTransientConcurrencyCap();
+
+            CombatFloatLayoutSolver.ComputeEnemyHitDesiredSlot(
+                enemyX750, enemyY750, orderIdx, hitCount, skill, isMultiEnemy,
+                out float desiredX, out float desiredY, out float arcDx750);
 
             var (elFill, elStroke) = BattleLayoutMetrics.DamageFloatColorForElement(element);
             bool bigCrit = isCrit && !minor;
-            float comboSurge = minor ? 1f : Mathf.Lerp(1f, 1.24f, Mathf.Clamp01((combo - 2) / 8f));
+            float comboSurge = minor ? 1f : Mathf.Lerp(1f, 1.06f, Mathf.Clamp01((combo - 3) / 8f));
             Color fill = bigCrit ? UiTheme.Hex(0xFFFDF0) : elFill;
             Color stroke = elStroke;
-            float font750 = (minor ? (skill ? 19f : 14f) : (bigCrit ? 36f : 27f)) * S2 * (minor ? 1f : 1.14f) * comboSurge;
-            float baseScale = (skill ? (minor ? 1.12f : 1.28f) : 1.10f) * comboSurge;
+            float font750 = (minor ? (skill ? 23f : 21f) : (bigCrit ? 30f : 25f)) * comboSurge;
+            float baseScale = (skill ? (minor ? 0.96f : 1.04f) : 0.98f) * comboSurge;
             var motion = minor ? MotionMinor : (bigCrit || combo >= 6 ? MotionEnemyHitCrit : MotionEnemyHitMain);
-            // 多段主动技能已按真实特效命中帧交错触发，零额外帧延迟确保视觉爆发与伤害飘字严丝合缝！
-            float delayFrames = (skill && hitCount > 1) ? 0f : (minor ? orderIdx * 3f : Mathf.Max(0, orderIdx) * 2.5f);
+            // 多段主动技能已按真实特效命中帧交错触发；多宠齐射略错拍让视觉层层绽放
+            float delayFrames = (skill && hitCount > 1) ? 0f : (minor ? orderIdx * 2.5f : Mathf.Max(0, orderIdx) * 2.0f);
 
             string numStr = damage.ToString("N0");
             string style = bigCrit ? "crit" : ElementDmgStyle(element);
             if (bigCrit) numStr += "!";
-            float digitH750 = (minor ? (skill ? 46f : 34f) : (bigCrit ? 90f : 66f)) * Mathf.Lerp(1f, 1.14f, Mathf.Clamp01((combo - 3) / 7f));
-            float rowW750 = PushSculptedNumber(style, numStr, x750, y750, digitH750, baseScale, motion, delayFrames, bigCrit || combo >= 6, persist: false,
-                out Vector2 placedNumPos, out float placedScale);
+            float digitH750 = (minor ? (skill ? 35f : 30f) : (bigCrit ? 50f : 40f)) * Mathf.Lerp(1f, 1.05f, Mathf.Clamp01((combo - 3) / 7f));
+
+            bool hasBadge = !minor && (counter == 1 || bigCrit);
+            float badgeH = bigCrit ? 24f : 21f;
+            float topReserve = hasBadge ? (badgeH * baseScale * 1.05f + 8f) : 0f;
+            int pairId = hasBadge ? _nextPairId++ : 0;
+
+            float rowW750 = PushSculptedNumber(
+                style, numStr, desiredX, desiredY, digitH750, baseScale, motion, delayFrames,
+                bigCrit || combo >= 6, persist: false,
+                out Vector2 placedNumPos, out float placedScale,
+                isTurnTotal: false, lane: FloatLane.EnemyHit, arcDx750: arcDx750,
+                pairId: pairId, extraTopReserve750: topReserve);
             if (rowW750 <= 0f)
             {
-                var txt = PushFloat(numStr, x750, y750, font750, fill, stroke,
-                    counter == 1 && !minor ? 3.5f : 2.8f, baseScale, motion, delayFrames, bigCrit || combo >= 6, persist: false,
-                    out placedNumPos, out placedScale);
+                var txt = PushFloat(numStr, desiredX, desiredY, font750, fill, stroke,
+                    counter == 1 && !minor ? 3.2f : 2.6f, baseScale, motion, delayFrames,
+                    bigCrit || combo >= 6, persist: false, out placedNumPos, out placedScale,
+                    isTurnTotal: false, lane: FloatLane.EnemyHit, withBackingRibbon: false,
+                    arcDx750: arcDx750, pairId: pairId);
                 rowW750 = txt != null ? (txt.preferredWidth / Mathf.Max(0.1f, _L.Scale)) : 104f;
             }
 
@@ -1726,14 +1724,15 @@ namespace PetTower.UI.Battle
                 SpawnUpperStageDamageBurst(placedNumPos, bigCrit ? UiTheme.Hex(0xFFD84A) : elFill, bigCrit || combo >= 7);
             }
 
-            if (!minor && (counter == 1 || bigCrit))
+            if (hasBadge)
             {
                 string badgeName = (bigCrit && counter == 1) ? "badge_crit_counter" : (counter == 1 ? "badge_counter" : "badge_crit");
-                float badgeH = bigCrit ? 44f : 38f;
-                // 暴击/克制徽章优雅冠顶于伤害数字正上方微偏右，并独立过四边屏幕夹紧，绝不甩出右边界
-                float badgeX = placedNumPos.x + Mathf.Min(rowW750 * placedScale * 0.22f, 44f);
-                float badgeY = placedNumPos.y - digitH750 * placedScale * 0.56f - badgeH * 0.26f;
-                PushSculptedBadge(badgeName, badgeX, badgeY, badgeH, placedScale, motion, delayFrames, false, persist: false);
+                float badgeX = placedNumPos.x + Mathf.Min(rowW750 * placedScale * 0.14f, 24f);
+                float badgeY = placedNumPos.y - digitH750 * placedScale * 0.54f - badgeH * placedScale * 0.42f;
+                PushSculptedBadge(
+                    badgeName, badgeX, badgeY, badgeH, placedScale, motion, delayFrames,
+                    false, persist: false, isTurnTotal: false,
+                    lane: FloatLane.EnemyHit, arcDx750: arcDx750, pairId: pairId, resolveOverlap: false);
             }
             if (bigCrit || combo >= 7) ShakeLight();
         }
@@ -1750,37 +1749,45 @@ namespace PetTower.UI.Battle
             else if (total >= enemyMaxHp * 0.18f || combo >= 6 || hitCount >= 4) tier = 2;
             else if (hitCount >= 2 || combo >= 3 || total >= enemyMaxHp * 0.08f) tier = 1;
 
-            float[] sizeMuls = { 1.08f, 1.24f, 1.40f, 1.56f };
-            float[] tierPops = { 1.08f, 1.18f, 1.28f, 1.38f };
+            float[] sizeMuls = { 0.96f, 1.06f, 1.15f, 1.24f };
+            float[] tierPops = { 1.00f, 1.05f, 1.10f, 1.16f };
             Color[] fills = { UiTheme.Hex(0xFFE878), UiTheme.Hex(0xFFC44D), UiTheme.Hex(0xFF7A45), UiTheme.Hex(0xFFF6D6) };
             Color[] strokes = { UiTheme.Hex(0x4A2606), UiTheme.Hex(0x521F06), UiTheme.Hex(0x4D0A10), UiTheme.Hex(0x8C1036) };
 
-            float S2 = BattleLayoutMetrics.LogicW / 375f;
             float baseScale = tierPops[tier];
-            float numH750 = 76f * sizeMuls[tier];
+            float numH750 = 64f * sizeMuls[tier];
 
             if (tier == 3) ShakeHeavy();
             else if (tier == 2) ShakeMedium();
             else if (tier == 1) ShakeLight();
 
+            // 居中落位开阔中上战区（不再被挤压在 X=618 右边缘）
+            float centerX = Mathf.Clamp(x750, 355f, 415f);
+            float centerY = Mathf.Clamp(y750 - 24f, _L.EnemyAreaTop + 108f, _L.HeroBarY - 120f);
+            int totalPairId = _nextPairId++;
+
             Vector2 placedTotalPos;
             float placedTotalScale;
-            if (PushSculptedNumber(tier >= 2 ? "crit" : "total", total.ToString("N0"), x750, y750, numH750, baseScale, MotionTurnTotal, 0f, tier >= 1, persist: true,
-                    out placedTotalPos, out placedTotalScale, isTurnTotal: true) <= 0f)
+            if (PushSculptedNumber(tier >= 2 ? "crit" : "total", total.ToString("N0"), centerX, centerY, numH750, baseScale,
+                    MotionTurnTotal, 0f, tier >= 1, persist: true, out placedTotalPos, out placedTotalScale,
+                    isTurnTotal: true, lane: FloatLane.TurnTotal, arcDx750: 0f, pairId: totalPairId, extraTopReserve750: 54f) <= 0f)
             {
-                PushFloat(total.ToString("N0"), x750, y750, 36f * S2 * sizeMuls[tier], fills[tier], strokes[tier], 3.8f,
-                    baseScale, MotionTurnTotal, 0f, tier >= 1, persist: true, out placedTotalPos, out placedTotalScale, isTurnTotal: true);
+                PushFloat(total.ToString("N0"), centerX, centerY, 42f * sizeMuls[tier], fills[tier], strokes[tier], 3.4f,
+                    baseScale, MotionTurnTotal, 0f, tier >= 1, persist: true, out placedTotalPos, out placedTotalScale,
+                    isTurnTotal: true, lane: FloatLane.TurnTotal, withBackingRibbon: false, pairId: totalPairId);
             }
 
             // 上板区总伤害爆发星芒 + 双层冲击环 + 飞溅金屑（连击越高越炸裂！）
             SpawnTurnTotalExplosion(placedTotalPos, tier);
 
-            float tightY = placedTotalPos.y - (numH750 * placedTotalScale * 0.48f + 24f);
-            float captionY = Mathf.Max(_L.HeaderY + BattleLayoutMetrics.StageBannerH * 0.5f + 22f, tightY);
-            if (!PushSculptedBadge("badge_total", placedTotalPos.x, captionY, 46f * Mathf.Lerp(1f, 1.22f, tier / 3f), placedTotalScale, MotionTurnTotal, 0f, false, persist: true, isTurnTotal: true))
+            float tightY = placedTotalPos.y - (numH750 * placedTotalScale * 0.52f + 24f);
+            float captionY = Mathf.Max(_L.EnemyAreaTop + 26f, tightY);
+            if (!PushSculptedBadge("badge_total", placedTotalPos.x, captionY, 38f * Mathf.Lerp(1f, 1.15f, tier / 3f), placedTotalScale,
+                    MotionTurnTotal, 0f, false, persist: true, isTurnTotal: true, lane: FloatLane.TurnTotal, pairId: totalPairId, resolveOverlap: false))
             {
-                PushFloat("总伤害", placedTotalPos.x, captionY, 17f * S2, UiTheme.Hex(0xFFF2C8), strokes[tier], 2.5f,
-                    placedTotalScale, MotionTurnTotal, 0f, false, persist: true, out _, out _, isTurnTotal: true);
+                PushFloat("总伤害", placedTotalPos.x, captionY, 24f, UiTheme.Hex(0xFFF2C8), strokes[tier], 2.5f,
+                    placedTotalScale, MotionTurnTotal, 0f, false, persist: true, out _, out _,
+                    isTurnTotal: true, lane: FloatLane.TurnTotal, withBackingRibbon: false, pairId: totalPairId);
             }
 
             if (petSummaries != null)
@@ -1789,14 +1796,7 @@ namespace PetTower.UI.Battle
                 {
                     var p = petSummaries[i];
                     if (p.Damage <= 0) continue;
-                    string pStyle = p.IsCrit ? "crit" : ElementDmgStyle(p.Element);
-                    if (PushSculptedNumber(pStyle, p.Damage.ToString("N0"), p.SlotX750, p.SlotY750 - 14f, p.IsCrit ? 54f : 46f, 1.06f, MotionTurnTotal, 0f, p.IsCrit, persist: true, out _, out _, isTurnTotal: true) <= 0f)
-                    {
-                        var (pf, ps) = BattleLayoutMetrics.DamageFloatColorForElement(p.Element);
-                        PushFloat(p.Damage.ToString("N0"), p.SlotX750, p.SlotY750 - 12f,
-                            (p.IsCrit ? 28f : 24f) * S2, p.IsCrit ? UiTheme.Hex(0xFFFDF0) : pf, ps, 2.6f,
-                            1.10f, MotionTurnTotal, 0f, p.IsCrit, persist: true, out _, out _, isTurnTotal: true);
-                    }
+                    PushPetSlotDamagePlaque(p, delayFrames: i * 3.0f);
                 }
             }
         }
@@ -1869,61 +1869,355 @@ namespace PetTower.UI.Battle
         public void ShowPetSlotDamageRecap(TurnPetDamageSummary p)
         {
             if (p.Damage <= 0) return;
-            string pStyle = p.IsCrit ? "crit" : ElementDmgStyle(p.Element);
-            if (PushSculptedNumber(pStyle, p.Damage.ToString("N0"), p.SlotX750, p.SlotY750 - 12f, 42f, 1.04f, MotionTurnTotal, 0f, p.IsCrit, persist: true, out _, out _, isTurnTotal: true) > 0f)
-                return;
-            float S2 = BattleLayoutMetrics.LogicW / 375f;
-            var (pf, ps) = BattleLayoutMetrics.DamageFloatColorForElement(p.Element);
-            PushFloat(p.Damage.ToString("N0"), p.SlotX750, p.SlotY750 - 10f,
-                22f * S2, pf, ps, 2.4f, 1.08f, MotionTurnTotal, 0f, p.IsCrit, persist: true, out _, out _, isTurnTotal: true);
+            PushPetSlotDamagePlaque(p, delayFrames: 0f);
         }
 
         public void SpawnHeroHitFloat(string text, float x750, float y750, bool shield, bool heavy = false)
         {
             var motion = shield ? MotionHeroShield : (heavy ? MotionHeroHitHeavy : MotionHeroHit);
-            float baseScale = shield ? 1.05f : (heavy ? 1.24f : 1.10f);
+            float baseScale = shield ? 1.00f : (heavy ? 1.12f : 1.02f);
+            float safeY = Mathf.Min(y750, _L.HeroBarY - 62f);
             if (!shield && !string.IsNullOrEmpty(text) && text.StartsWith("-") && text.Length <= 10)
             {
                 bool allNum = true;
                 for (int k = 1; k < text.Length; k++)
                     if (!char.IsDigit(text[k]) && text[k] != ',') { allNum = false; break; }
-                if (allNum && PushSculptedNumber("enemy", text, x750, y750, heavy ? 58f : 48f, baseScale, motion, 0f, heavy, persist: true, out _, out _) > 0f)
+                if (allNum && PushSculptedNumber("enemy", text, x750, safeY, heavy ? 50f : 42f, baseScale, motion, 0f, heavy, persist: true,
+                        out _, out _, isTurnTotal: false, lane: FloatLane.HeroFeedback) > 0f)
                     return;
             }
-            float font750 = shield ? 26f : (heavy ? 34f : 30f);
-            Color fill = shield ? UiTheme.Hex(0x8FD4FF) : UiTheme.Hex(0xFF5252);
-            PushFloat(text, x750, y750, font750, fill, UiTheme.Hex(0x101820), heavy ? 2.8f : 2.4f,
-                baseScale, motion, 0f, heavy, persist: true, out _, out _);
+            float font750 = shield ? 23f : (heavy ? 28f : 25f);
+            Color fill = shield ? UiTheme.Hex(0x8FD4FF) : UiTheme.Hex(0xFF6B6B);
+            PushFloat(text, x750, safeY, font750, fill, UiTheme.Hex(0x0B151D), heavy ? 2.6f : 2.2f,
+                baseScale, motion, 0f, heavy, persist: true, out _, out _,
+                isTurnTotal: false, lane: FloatLane.HeroFeedback, withBackingRibbon: true);
         }
 
         public void SpawnHeroHealFloat(int amount, float x750, float y750)
         {
             if (amount <= 0) return;
-            if (PushSculptedNumber("heal", $"+{amount:N0}", x750, y750, 48f, 1.08f, MotionHeroHeal, 0f, false, persist: true, out _, out _) > 0f)
+            float safeY = Mathf.Min(y750, _L.HeroBarY - 62f);
+            if (PushSculptedNumber("heal", $"+{amount:N0}", x750, safeY, 36f, 1.00f, MotionHeroHeal, 0f, false, persist: true,
+                    out _, out _, isTurnTotal: false, lane: FloatLane.HeroFeedback) > 0f)
                 return;
-            PushFloat($"+{amount}", x750, y750, 30f, UiTheme.Hex(0x6FD86A), UiTheme.Hex(0x0A2A1E), 2.4f,
-                1.12f, MotionHeroHeal, 0f, false, persist: true, out _, out _);
+            PushFloat($"+{amount:N0}", x750, safeY, 24f, UiTheme.Hex(0x6FD86A), UiTheme.Hex(0x0A2A1E), 2.4f,
+                1.00f, MotionHeroHeal, 0f, false, persist: true, out _, out _,
+                isTurnTotal: false, lane: FloatLane.HeroFeedback, withBackingRibbon: true);
         }
 
         public void SpawnHeroDotFloat(int amount, float x750, float y750)
         {
             if (amount <= 0) return;
-            PushFloat($"毒 -{amount}", x750, y750, 24f, UiTheme.Hex(0xC06CF0), UiTheme.Hex(0x2A1040), 2.0f,
-                0.95f, MotionHeroDot, 0f, false, persist: true, out _, out _);
+            float safeY = Mathf.Min(y750, _L.HeroBarY - 62f);
+            PushFloat($"毒 -{amount}", x750, safeY, 22f, UiTheme.Hex(0xD492FF), UiTheme.Hex(0x200A34), 2.0f,
+                0.96f, MotionHeroDot, 0f, false, persist: true, out _, out _,
+                isTurnTotal: false, lane: FloatLane.HeroFeedback, withBackingRibbon: true);
         }
 
         public void SpawnStatusAnnounceFloat(string text, float x750, float y750, Color color)
         {
             if (string.IsNullOrEmpty(text)) return;
-            PushFloat(text, x750, y750, 28f, color, UiTheme.Hex(0x101010), 2.4f,
-                1.08f, MotionStatusAnnounce, 0f, false, persist: true, out _, out _);
+            PushFloat(text, x750, y750, 23f, color, UiTheme.Hex(0x0B141A), 2.2f,
+                1.00f, MotionStatusAnnounce, 0f, false, persist: true, out _, out _,
+                isTurnTotal: false, lane: FloatLane.Callout, withBackingRibbon: true);
         }
 
         public void SpawnFloat(string text, float x750, float y750, Color color, float scale = 1f)
         {
             if (string.IsNullOrEmpty(text)) return;
-            PushFloat(text, x750, y750, 32f, color, Color.black, 2.2f,
-                scale, MotionHeroHeal, 0f, false, persist: false, out _, out _);
+            bool hasCjk = ContainsCjk(text);
+            float clampedScale = Mathf.Clamp(scale, 0.88f, 1.10f);
+            FloatLane lane = (y750 >= _L.HeroBarY - 76f && y750 < _L.BoardY) ? FloatLane.HeroFeedback : FloatLane.Callout;
+            PushFloat(text, x750, y750, hasCjk ? 22f : 22f, color, UiTheme.Hex(0x0A141A), 2.1f,
+                clampedScale, MotionCallout, 0f, false, persist: false, out _, out _,
+                isTurnTotal: false, lane: lane, withBackingRibbon: hasCjk);
+        }
+
+        private void SpawnOrbMicroFloat(string text, float x750, float y750, Color color, float scale = 0.92f)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+            PushFloat(text, x750, y750, 22f, color, UiTheme.Hex(0x1A1004), 2.0f,
+                scale, MotionHeroHeal, 0f, false, persist: false, out _, out _,
+                isTurnTotal: false, lane: FloatLane.OrbMicro, withBackingRibbon: false);
+        }
+
+        private static bool ContainsCjk(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return false;
+            for (int i = 0; i < s.Length; i++)
+                if (s[i] >= 0x4E00 && s[i] <= 0x9FFF) return true;
+            return false;
+        }
+
+        private static float EstimateSettledOffsetY750(DmgMotionPreset m)
+        {
+            float s2 = BattleLayoutMetrics.LogicW / 375f;
+            float peakUp = m.RiseDist * s2;
+            float settleUp = (m.ReturnFrames > 0f ? (m.ReboundFrames > 0f ? m.ReboundTo : m.ReturnTo) : m.RiseDist) * s2;
+            // 取峰值上升与稳态悬停的包络中点，确保峰值帧与稳态帧双双零擦边
+            return -0.5f * (peakUp + settleUp);
+        }
+
+        private static float EstimateEnvelopeExtraHalfH750(DmgMotionPreset m)
+        {
+            float s2 = BattleLayoutMetrics.LogicW / 375f;
+            float peakUp = m.RiseDist * s2;
+            float settleUp = (m.ReturnFrames > 0f ? (m.ReboundFrames > 0f ? m.ReboundTo : m.ReturnTo) : m.RiseDist) * s2;
+            return Mathf.Abs(peakUp - settleUp) * 0.5f;
+        }
+
+        private void EnforceTransientConcurrencyCap()
+        {
+            int activeTransient = 0;
+            for (int i = 0; i < _floats.Count; i++)
+            {
+                var f = _floats[i];
+                if (!f.PersistUntilDone && f.Lane == FloatLane.EnemyHit) activeTransient++;
+            }
+            if (activeTransient < MaxConcurrentTransientFloats) return;
+
+            // 高频满屏连射时温和加速最早的非暴击数字淡出，保持屏幕爽感饱满而不糊屏
+            int toFade = activeTransient - MaxConcurrentTransientFloats + 2;
+            for (int i = 0; i < _floats.Count && toFade > 0; i++)
+            {
+                var f = _floats[i];
+                if (f.PersistUntilDone || f.Lane != FloatLane.EnemyHit) continue;
+                if (f.T < f.Motion.FadeStart)
+                {
+                    f.T = f.Motion.FadeStart;
+                    toFade--;
+                }
+            }
+        }
+
+        private void GetLaneBounds750(FloatLane lane, out float minX, out float maxX, out float minY, out float maxY)
+        {
+            minX = 16f;
+            maxX = BattleLayoutMetrics.LogicW - 16f;
+            switch (lane)
+            {
+                case FloatLane.HeroFeedback:
+                    // 专属己方反馈走廊：稳居血条与状态胶囊正上方，与中上敌伤喷泉分区互不侵入
+                    minY = Mathf.Max(_L.EnemyAreaTop + 140f, _L.HeroBarY - 118f);
+                    maxY = _L.HeroBarY - 46f;
+                    break;
+                case FloatLane.OrbMicro:
+                    minY = _L.BoardY + 12f;
+                    maxY = _L.LogicH - 18f;
+                    break;
+                case FloatLane.PetSlotRecap:
+                    minY = _L.HeroBarY + _L.HeroHpBarHeightVal + 4f;
+                    maxY = _L.BoardY - 12f;
+                    break;
+                case FloatLane.TurnTotal:
+                    minY = _L.EnemyAreaTop + 56f;
+                    maxY = _L.HeroBarY - 80f;
+                    break;
+                case FloatLane.Callout:
+                    // 战术公告可用范围略宽至右下方空腔，自动避开左下状态胶囊与所有伤害数字
+                    minY = _L.EnemyAreaTop + 16f;
+                    maxY = _L.HeroBarY - 62f;
+                    break;
+                default: // EnemyHit：中上战区开阔天幕，底部为己方回血/盾挡留足干净走廊
+                    minY = _L.EnemyAreaTop + 16f;
+                    maxY = _L.HeroBarY - 82f;
+                    break;
+            }
+            if (maxY < minY + 36f) maxY = minY + 36f;
+        }
+
+        private List<FloatRect> CollectActiveFloatRects(FloatLane incomingLane, int ignorePairId = 0)
+        {
+            var list = new List<FloatRect>(_floats.Count + 2);
+            for (int i = 0; i < _floats.Count; i++)
+            {
+                var f = _floats[i];
+                if (f.Rt == null) continue;
+                if (ignorePairId > 0 && f.PairId == ignorePairId) continue;
+                // 已经进入后半段淡隐的飘字不再占用空间
+                float fadeLen = Mathf.Max(1f, f.Motion.LifeFrames - f.Motion.FadeStart);
+                if (f.T > f.Motion.FadeStart + fadeLen * 0.45f) continue;
+
+                bool sameDomain = (incomingLane == FloatLane.PetSlotRecap)
+                    ? (f.Lane == FloatLane.PetSlotRecap)
+                    : (f.Lane != FloatLane.PetSlotRecap);
+                if (!sameDomain) continue;
+
+                float restX = f.BaseX750 + f.ArcDx750 * 0.72f;
+                float restY = f.BaseY750 + f.SettleOffsetY750;
+                float envExtraH = EstimateEnvelopeExtraHalfH750(f.Motion);
+                list.Add(new FloatRect(restX, restY, f.SettleHalfW750, f.SettleHalfH750 + envExtraH, f.Lane, f.SlotIndex, f.PairId));
+            }
+
+            // 为己方血条上沿左侧「十字铁壁/增伤」状态胶囊预留禁区，彻底杜绝回血飘字压盖状态胶囊
+            if (incomingLane == FloatLane.HeroFeedback || incomingLane == FloatLane.Callout)
+            {
+                list.Add(new FloatRect(160f, _L.HeroBarY - 22f, 148f, 22f, FloatLane.Callout, -1, 0));
+            }
+            return list;
+        }
+
+        /// <summary>
+        /// 宠物头像区专属「雕刻数字微匾」：
+        /// - 单槽同位自动顶替，绝不双重叠压；
+        /// - 宽度数学锁死在单槽步距以内（峰值帧依然零串槽），严格避让英雄血条与右下角 Lv 胶囊；
+        /// - 半透明墨玉雕金底托 + 元素辉光，在任意宠物立绘上保持 ≥12:1 极致锐利可读性。
+        /// </summary>
+        private void PushPetSlotDamagePlaque(TurnPetDamageSummary p, float delayFrames = 0f)
+        {
+            if (_floatLayerRt == null || p.Damage <= 0) return;
+
+            int slotKey = p.SlotIndex >= 0 ? p.SlotIndex : Mathf.RoundToInt(p.SlotX750 / 100f);
+            for (int i = _floats.Count - 1; i >= 0; i--)
+            {
+                if (_floats[i].Lane == FloatLane.PetSlotRecap && _floats[i].SlotIndex == slotKey)
+                {
+                    if (_floats[i].Rt != null) UnityEngine.Object.Destroy(_floats[i].Rt.gameObject);
+                    _floats.RemoveAt(i);
+                }
+            }
+
+            string formatted = CombatFloatLayoutSolver.FormatPetSlotDamage(p.Damage, out bool useSculpted);
+            if (string.IsNullOrEmpty(formatted)) return;
+
+            var (elFill, elStroke) = BattleLayoutMetrics.DamageFloatColorForElement(p.Element);
+            string pStyle = p.IsCrit ? "crit" : ElementDmgStyle(p.Element);
+
+            List<Sprite> sprites = null;
+            List<float> widths = null;
+            float baseDigitH = p.IsCrit ? 32f : 29f;
+            const float overlapRatio = 0.11f;
+            float rawW = 0f;
+            float rawH = baseDigitH;
+
+            if (useSculpted)
+            {
+                sprites = new List<Sprite>(formatted.Length);
+                widths = new List<float>(formatted.Length);
+                bool allLoaded = true;
+                for (int i = 0; i < formatted.Length; i++)
+                {
+                    char ch = formatted[i];
+                    string tag = (ch >= '0' && ch <= '9') ? ch.ToString() : null;
+                    var sp = tag != null ? LoadSculptedSprite($"dmg_{pStyle}_{tag}") : null;
+                    if (sp == null) { allLoaded = false; break; }
+                    float aspect = sp.rect.height > 1f ? sp.rect.width / sp.rect.height : 0.68f;
+                    float gw = baseDigitH * aspect;
+                    sprites.Add(sp);
+                    widths.Add(gw);
+                    rawW += (i == 0) ? gw : gw * (1f - overlapRatio);
+                }
+                if (!allLoaded)
+                {
+                    useSculpted = false;
+                    sprites = null;
+                }
+            }
+
+            Text fallbackProbe = null;
+            if (!useSculpted)
+            {
+                fallbackProbe = UiKit.CreateText("Probe", _floatLayerRt, formatted, _L.FontPx(22f),
+                    p.IsCrit ? UiTheme.Hex(0xFFF6C2) : elFill, TextAnchor.MiddleCenter, useTitleFont: true, bold: false);
+                fallbackProbe.horizontalOverflow = HorizontalWrapMode.Overflow;
+                rawW = Mathf.Max(46f, fallbackProbe.preferredWidth / Mathf.Max(0.1f, _L.Scale) + 6f);
+                rawH = 28f;
+            }
+
+            float critStarW = p.IsCrit ? 15f : 0f;
+            float totalRawContentW = rawW + critStarW;
+
+            var motion = MotionPetSlotRecap;
+            float s2 = BattleLayoutMetrics.LogicW / 375f;
+            var layout = CombatFloatLayoutSolver.ComputePetSlotRecapLayout(
+                p.SlotX750, p.SlotY750, _L.PetSize,
+                _L.HeroBarY + _L.HeroHpBarHeightVal,
+                totalRawContentW, rawH, motion.PeakScale, motion.RiseDist * s2);
+
+            var rootRt = UiKit.CreateRect($"PetSlotDmg_{slotKey}", _floatLayerRt);
+            var cg = rootRt.gameObject.AddComponent<CanvasGroup>();
+            _L.SetCenter(rootRt, layout.AnchorX750, layout.AnchorY750, layout.PlaqueW750, layout.PlaqueH750);
+
+            // 精致墨玉鎏金微底托 + 细元素光边 + 柔和内晕，彻底压住花哨立绘背景干扰
+            Color bgCol = p.IsCrit ? UiTheme.Hex(0x1D1107, 0.90f) : UiTheme.Hex(0x09161E, 0.88f);
+            Color rimCol = p.IsCrit ? UiTheme.Hex(0xFFD65A, 0.98f) : Color.Lerp(elFill, Color.white, 0.24f);
+            var plaqueBg = UiKit.CreatePill("PlaqueBg", rootRt, bgCol, rimCol, 1.8f);
+            UiKit.Stretch((RectTransform)plaqueBg.transform);
+            UiKit.AddShadow(plaqueBg, new Color(0f, 0f, 0f, 0.58f), 0f, -2.5f);
+
+            var innerGlow = UiKit.CreateImage("InnerGlow", rootRt, new Color(rimCol.r, rimCol.g, rimCol.b, p.IsCrit ? 0.24f : 0.16f));
+            innerGlow.sprite = UiSprites.SoftGoldHalo();
+            UiKit.Stretch((RectTransform)innerGlow.transform, 2f, 2f, 2f, 2f);
+
+            float scaledContentW = totalRawContentW * layout.ContentScale;
+            float leftEdge = -scaledContentW * 0.5f;
+
+            if (p.IsCrit)
+            {
+                float starSz = 16f * layout.ContentScale;
+                var starSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/combo/combo_star_flare.png");
+                var starImg = UiKit.CreateImage("CritStar", rootRt, UiTheme.Hex(0xFFE578));
+                starImg.sprite = starSp != null ? starSp : UiSprites.SoftGoldHalo();
+                starImg.preserveAspect = true;
+                UiKit.AnchorCenter((RectTransform)starImg.transform, _L.Px(leftEdge + starSz * 0.45f), _L.Px(1f), _L.Px(starSz * 1.25f), _L.Px(starSz * 1.25f));
+                leftEdge += critStarW * layout.ContentScale;
+            }
+
+            if (useSculpted && sprites != null)
+            {
+                float digitH = baseDigitH * layout.ContentScale;
+                float cursorX = leftEdge;
+                for (int i = 0; i < sprites.Count; i++)
+                {
+                    float gw = widths[i] * layout.ContentScale;
+                    float cx750 = cursorX + gw * 0.5f;
+                    var img = UiKit.CreateImage($"D_{i}", rootRt, Color.white);
+                    img.sprite = sprites[i];
+                    img.preserveAspect = true;
+                    UiKit.AnchorCenter((RectTransform)img.transform, _L.Px(cx750), 0f, _L.Px(gw), _L.Px(digitH));
+                    cursorX += gw * (1f - overlapRatio);
+                }
+            }
+            else if (fallbackProbe != null)
+            {
+                fallbackProbe.name = "CompactVal";
+                fallbackProbe.transform.SetParent(rootRt, false);
+                UiKit.AddOutline(fallbackProbe, p.IsCrit ? UiTheme.Hex(0x3D1204) : elStroke, 2.0f);
+                UiKit.AddShadow(fallbackProbe, new Color(0f, 0f, 0f, 0.55f), 0f, -1.8f);
+                var trt = (RectTransform)fallbackProbe.transform;
+                float textCenterX = leftEdge + rawW * layout.ContentScale * 0.5f;
+                UiKit.AnchorCenter(trt, _L.Px(textCenterX), 0f, _L.Px(rawW), _L.Px(30f));
+                trt.localScale = Vector3.one * layout.ContentScale;
+            }
+
+            rootRt.localScale = Vector3.one * motion.StartScale;
+            cg.alpha = delayFrames > 0f ? 0f : 1f;
+
+            _floats.Add(new DmgFloatItem
+            {
+                Txt = null,
+                Cg = cg,
+                Rt = rootRt,
+                BaseX750 = layout.AnchorX750,
+                BaseY750 = layout.AnchorY750,
+                ArcDx750 = 0f,
+                HalfW750 = layout.PlaqueW750 * 0.5f,
+                HalfH750 = layout.PlaqueH750 * 0.5f,
+                SettleHalfW750 = layout.PlaqueW750 * 0.5f * motion.SettleScale,
+                SettleHalfH750 = layout.PlaqueH750 * 0.5f * motion.SettleScale,
+                SettleOffsetY750 = EstimateSettledOffsetY750(motion),
+                BaseScale = 1f,
+                Motion = motion,
+                DelayFrames = delayFrames,
+                T = 0f,
+                IsCrit = false,
+                PersistUntilDone = true,
+                IsTurnTotal = true,
+                Lane = FloatLane.PetSlotRecap,
+                SlotIndex = slotKey,
+                PairId = 0,
+                BaseColor = Color.white,
+            });
         }
 
         /// <summary>清空当前场上全部飘字（供实机美学巡检切镜头防前镜残留字叠影）。</summary>
@@ -1948,11 +2242,13 @@ namespace PetTower.UI.Battle
             }
         }
 
-        /// <summary>生成剑锋鎏金雕刻精灵数字行（四边严格夹紧进屏内，返回逻辑宽度 750）。</summary>
+        /// <summary>生成剑锋鎏金雕刻精灵数字行（四边夹紧 + 全局 2D 防重叠落点求解，返回逻辑宽度 750）。</summary>
         private float PushSculptedNumber(
             string style, string numStr, float x750, float y750, float height750,
             float baseScale, DmgMotionPreset motion, float delayFrames,
-            bool isCrit, bool persist, out Vector2 placedPos750, out float placedBaseScale, bool isTurnTotal = false)
+            bool isCrit, bool persist, out Vector2 placedPos750, out float placedBaseScale,
+            bool isTurnTotal = false, FloatLane lane = FloatLane.EnemyHit, float arcDx750 = 0f,
+            int pairId = 0, float extraTopReserve750 = 0f)
         {
             placedPos750 = new Vector2(x750, y750);
             placedBaseScale = baseScale;
@@ -1960,7 +2256,6 @@ namespace PetTower.UI.Battle
             var sprites = new List<Sprite>(numStr.Length);
             var widths = new List<float>(numStr.Length);
             float totalW750 = 0f;
-            // 紧凑清晰字距（新雕刻字已去 plump 粗胀与多余白内衬，0.12 重叠恰抵消外光晕留白，数字紧实不粘连）
             const float overlapRatio = 0.12f;
 
             for (int i = 0; i < numStr.Length; i++)
@@ -1985,9 +2280,39 @@ namespace PetTower.UI.Battle
 
             float boxW750 = Mathf.Max(40f, totalW750);
             ComputeMotionExcursions750(motion, isCrit, out float maxMotionSc, out float maxRise, out float maxDrop, out float maxShakeX);
+
+            // 先经全局 2D 防重叠求解器寻位（把震动/水平弧线外扩量直接计入左右边界，防止后置 Clamp 把解好的字推回邻居身上）
+            float settleScale = baseScale * motion.SettleScale;
+            float settleHalfW = boxW750 * 0.5f * settleScale * 1.06f;
+            float settleHalfH = height750 * 0.5f * settleScale + extraTopReserve750 * 0.5f;
+            float settleOffsetY = EstimateSettledOffsetY750(motion);
+            GetLaneBounds750(lane, out float minX, out float maxX, out float minY, out float maxY);
+            float safeMarginX = maxShakeX + Mathf.Abs(arcDx750) * 0.45f;
+            var activeRects = CollectActiveFloatRects(lane, ignorePairId: pairId);
+
+            CombatFloatLayoutSolver.ResolvePlacement(
+                x750 + arcDx750 * 0.65f,
+                y750 + settleOffsetY - extraTopReserve750 * 0.35f,
+                settleHalfW,
+                settleHalfH,
+                lane,
+                minX + safeMarginX,
+                maxX - safeMarginX,
+                minY + extraTopReserve750 * 0.5f,
+                maxY,
+                activeRects,
+                out float solvedRestX,
+                out float solvedRestY,
+                padX: 12f,
+                padY: 10f,
+                ignorePairId: pairId);
+
+            float spawnX = solvedRestX - arcDx750 * 0.65f;
+            float spawnY = solvedRestY - settleOffsetY + extraTopReserve750 * 0.35f;
+
             var (clampedPos, safeScale) = BattleLayoutMetrics.ClampFloatBounds750(
-                x750, y750, boxW750, height750, baseScale, maxMotionSc,
-                maxRise, maxDrop, maxShakeX, _L.TopSafe750, _L.LogicH);
+                spawnX, spawnY, boxW750, height750, baseScale, maxMotionSc,
+                maxRise, maxDrop, maxShakeX + Mathf.Abs(arcDx750), _L.TopSafe750, _L.LogicH);
             placedPos750 = clampedPos;
             placedBaseScale = safeScale;
 
@@ -2010,6 +2335,7 @@ namespace PetTower.UI.Battle
             rootRt.localScale = Vector3.one * (safeScale * motion.StartScale);
             cg.alpha = delayFrames > 0f ? 0f : 1f;
 
+            float finalSettle = safeScale * motion.SettleScale;
             _floats.Add(new DmgFloatItem
             {
                 Txt = null,
@@ -2017,8 +2343,12 @@ namespace PetTower.UI.Battle
                 Rt = rootRt,
                 BaseX750 = clampedPos.x,
                 BaseY750 = clampedPos.y,
+                ArcDx750 = arcDx750,
                 HalfW750 = boxW750 * 0.5f,
                 HalfH750 = height750 * 0.5f,
+                SettleHalfW750 = boxW750 * 0.5f * finalSettle * 1.06f,
+                SettleHalfH750 = height750 * 0.5f * finalSettle + extraTopReserve750 * 0.30f,
+                SettleOffsetY750 = settleOffsetY,
                 BaseScale = safeScale,
                 Motion = motion,
                 DelayFrames = delayFrames,
@@ -2026,6 +2356,9 @@ namespace PetTower.UI.Battle
                 IsCrit = isCrit,
                 PersistUntilDone = persist,
                 IsTurnTotal = isTurnTotal,
+                Lane = lane,
+                SlotIndex = -1,
+                PairId = pairId,
                 BaseColor = Color.white,
             });
             return totalW750;
@@ -2034,7 +2367,8 @@ namespace PetTower.UI.Battle
         private bool PushSculptedBadge(
             string badgeName, float x750, float y750, float height750,
             float baseScale, DmgMotionPreset motion, float delayFrames,
-            bool isCrit, bool persist, bool isTurnTotal = false)
+            bool isCrit, bool persist, bool isTurnTotal = false,
+            FloatLane lane = FloatLane.EnemyHit, float arcDx750 = 0f, int pairId = 0, bool resolveOverlap = true)
         {
             if (_floatLayerRt == null) return false;
             var sp = LoadSculptedSprite(badgeName);
@@ -2042,10 +2376,27 @@ namespace PetTower.UI.Battle
             float aspect = sp.rect.height > 1f ? sp.rect.width / sp.rect.height : 1.5f;
             float w750 = height750 * aspect;
 
+            float spawnX = x750;
+            float spawnY = y750;
+            float settleOffsetY = EstimateSettledOffsetY750(motion);
+            if (resolveOverlap)
+            {
+                float settleSc = baseScale * motion.SettleScale;
+                GetLaneBounds750(lane, out float minX, out float maxX, out float minY, out float maxY);
+                var activeRects = CollectActiveFloatRects(lane, ignorePairId: pairId);
+                CombatFloatLayoutSolver.ResolvePlacement(
+                    x750 + arcDx750 * 0.65f, y750 + settleOffsetY,
+                    w750 * 0.5f * settleSc, height750 * 0.5f * settleSc,
+                    lane, minX, maxX, minY, maxY, activeRects,
+                    out float rx, out float ry, padX: 8f, padY: 6f, ignorePairId: pairId);
+                spawnX = rx - arcDx750 * 0.65f;
+                spawnY = ry - settleOffsetY;
+            }
+
             ComputeMotionExcursions750(motion, isCrit, out float maxMotionSc, out float maxRise, out float maxDrop, out float maxShakeX);
             var (clampedPos, safeScale) = BattleLayoutMetrics.ClampFloatBounds750(
-                x750, y750, w750, height750, baseScale, maxMotionSc,
-                maxRise, maxDrop, maxShakeX, _L.TopSafe750, _L.LogicH);
+                spawnX, spawnY, w750, height750, baseScale, maxMotionSc,
+                maxRise, maxDrop, maxShakeX + Mathf.Abs(arcDx750), _L.TopSafe750, _L.LogicH);
 
             var img = UiKit.CreateImage($"Badge_{badgeName}", _floatLayerRt, Color.white);
             img.sprite = sp;
@@ -2056,6 +2407,7 @@ namespace PetTower.UI.Battle
             rt.localScale = Vector3.one * (safeScale * motion.StartScale);
             cg.alpha = delayFrames > 0f ? 0f : 1f;
 
+            float finalSettle = safeScale * motion.SettleScale;
             _floats.Add(new DmgFloatItem
             {
                 Txt = null,
@@ -2063,8 +2415,12 @@ namespace PetTower.UI.Battle
                 Rt = rt,
                 BaseX750 = clampedPos.x,
                 BaseY750 = clampedPos.y,
+                ArcDx750 = arcDx750,
                 HalfW750 = w750 * 0.5f,
                 HalfH750 = height750 * 0.5f,
+                SettleHalfW750 = w750 * 0.5f * finalSettle,
+                SettleHalfH750 = height750 * 0.5f * finalSettle,
+                SettleOffsetY750 = settleOffsetY,
                 BaseScale = safeScale,
                 Motion = motion,
                 DelayFrames = delayFrames,
@@ -2072,6 +2428,9 @@ namespace PetTower.UI.Battle
                 IsCrit = isCrit,
                 PersistUntilDone = persist,
                 IsTurnTotal = isTurnTotal,
+                Lane = lane,
+                SlotIndex = -1,
+                PairId = pairId,
                 BaseColor = Color.white,
             });
             return true;
@@ -2080,43 +2439,112 @@ namespace PetTower.UI.Battle
         private Text PushFloat(
             string content, float x750, float y750, float font750, Color fill, Color stroke,
             float outlinePx, float baseScale, DmgMotionPreset motion, float delayFrames,
-            bool isCrit, bool persist, out Vector2 placedPos750, out float placedBaseScale, bool isTurnTotal = false)
+            bool isCrit, bool persist, out Vector2 placedPos750, out float placedBaseScale,
+            bool isTurnTotal = false, FloatLane lane = FloatLane.Callout, bool withBackingRibbon = false,
+            float arcDx750 = 0f, int pairId = 0)
         {
             placedPos750 = new Vector2(x750, y750);
             placedBaseScale = baseScale;
             if (_floatLayerRt == null) return null;
-            // 状态/招式飘字升级为思源宋特粗（TitleFont）+ 厚墨青外描边，彻底告别瘦细文楷
-            var txt = UiKit.CreateText("DmgFloat", _floatLayerRt, content, _L.FontPx(font750),
+
+            float safeFont750 = Mathf.Max(21f, font750);
+            var txt = UiKit.CreateText("DmgFloat", _floatLayerRt, content, _L.FontPx(safeFont750),
                 fill, TextAnchor.MiddleCenter, useTitleFont: true, bold: false);
             txt.horizontalOverflow = HorizontalWrapMode.Overflow;
             UiKit.AddOutline(txt, stroke, outlinePx);
-            UiKit.AddShadow(txt, new Color(0f, 0f, 0f, 0.55f), 0f, -2.5f);
-            var rt = (RectTransform)txt.transform;
+            UiKit.AddShadow(txt, new Color(0f, 0f, 0f, 0.58f), 0f, -2.2f);
 
-            float textW750 = Mathf.Max(40f, txt.preferredWidth / Mathf.Max(0.1f, _L.Scale) + 12f);
-            float textH750 = Mathf.Max(font750 * 1.25f, txt.preferredHeight / Mathf.Max(0.1f, _L.Scale));
+            float textW750 = Mathf.Max(48f, txt.preferredWidth / Mathf.Max(0.1f, _L.Scale) + 10f);
+            float textH750 = Mathf.Max(safeFont750 * 1.24f, txt.preferredHeight / Mathf.Max(0.1f, _L.Scale) + 2f);
+            float boxW750 = withBackingRibbon ? Mathf.Min(BattleLayoutMetrics.LogicW - 36f, textW750 + 22f) : (textW750 + 6f);
+            float boxH750 = withBackingRibbon ? Mathf.Max(35f, textH750 + 8f) : (textH750 + 4f);
+
+            float settleScale = baseScale * motion.SettleScale;
+            float settleOffsetY = EstimateSettledOffsetY750(motion);
+            GetLaneBounds750(lane, out float minX, out float maxX, out float minY, out float maxY);
+            var activeRects = CollectActiveFloatRects(lane, ignorePairId: pairId);
+
+            CombatFloatLayoutSolver.ResolvePlacement(
+                x750 + arcDx750 * 0.65f,
+                y750 + settleOffsetY,
+                boxW750 * 0.5f * settleScale,
+                boxH750 * 0.5f * settleScale,
+                lane,
+                minX,
+                maxX,
+                minY,
+                maxY,
+                activeRects,
+                out float solvedRestX,
+                out float solvedRestY,
+                padX: 12f,
+                padY: 10f,
+                ignorePairId: pairId);
+
+            float spawnX = solvedRestX - arcDx750 * 0.65f;
+            float spawnY = solvedRestY - settleOffsetY;
+
             ComputeMotionExcursions750(motion, isCrit, out float maxMotionSc, out float maxRise, out float maxDrop, out float maxShakeX);
             var (clampedPos, safeScale) = BattleLayoutMetrics.ClampFloatBounds750(
-                x750, y750, textW750, textH750, baseScale, maxMotionSc,
-                maxRise, maxDrop, maxShakeX, _L.TopSafe750, _L.LogicH);
+                spawnX, spawnY, boxW750, boxH750, baseScale, maxMotionSc,
+                maxRise, maxDrop, maxShakeX + Mathf.Abs(arcDx750), _L.TopSafe750, _L.LogicH);
             placedPos750 = clampedPos;
             placedBaseScale = safeScale;
 
-            _L.SetCenter(rt, clampedPos.x, clampedPos.y, Mathf.Max(620f, textW750), Mathf.Max(120f, textH750));
-            rt.localScale = Vector3.one * (safeScale * motion.StartScale);
-            if (delayFrames > 0f)
+            RectTransform rt;
+            CanvasGroup cg = null;
+            Text itemTxt = txt;
+
+            if (withBackingRibbon)
             {
-                var c = txt.color; c.a = 0f; txt.color = c;
+                // 精致半透明墨玉雕边战术浮标底带（彻底解决浅绿地砖白/黄字糊在一起的廉价感）
+                rt = UiKit.CreateRect("DmgCalloutRibbon", _floatLayerRt);
+                cg = rt.gameObject.AddComponent<CanvasGroup>();
+                _L.SetCenter(rt, clampedPos.x, clampedPos.y, boxW750, boxH750);
+
+                Color rimCol = new Color(fill.r, fill.g, fill.b, 0.82f);
+                var pillBg = UiKit.CreatePill("RibbonBg", rt, UiTheme.Hex(0x07141C, 0.86f), rimCol, 1.8f);
+                UiKit.Stretch((RectTransform)pillBg.transform);
+                UiKit.AddShadow(pillBg, new Color(0f, 0f, 0f, 0.52f), 0f, -2.5f);
+
+                txt.name = "Label";
+                txt.transform.SetParent(rt, false);
+                var trt = (RectTransform)txt.transform;
+                UiKit.AnchorCenter(trt, 0f, 0f, _L.Px(textW750), _L.Px(textH750));
+                if (textW750 > boxW750 - 20f && textW750 > 1f)
+                {
+                    float fit = Mathf.Clamp((boxW750 - 20f) / textW750, 0.78f, 1f);
+                    trt.localScale = Vector3.one * fit;
+                }
+                cg.alpha = delayFrames > 0f ? 0f : 1f;
+                itemTxt = null;
             }
+            else
+            {
+                rt = (RectTransform)txt.transform;
+                _L.SetCenter(rt, clampedPos.x, clampedPos.y, boxW750, boxH750);
+                if (delayFrames > 0f)
+                {
+                    var c = txt.color; c.a = 0f; txt.color = c;
+                }
+            }
+
+            rt.localScale = Vector3.one * (safeScale * motion.StartScale);
+            float finalSettle = safeScale * motion.SettleScale;
+
             _floats.Add(new DmgFloatItem
             {
-                Txt = txt,
-                Cg = null,
+                Txt = itemTxt,
+                Cg = cg,
                 Rt = rt,
                 BaseX750 = clampedPos.x,
                 BaseY750 = clampedPos.y,
-                HalfW750 = textW750 * 0.5f,
-                HalfH750 = textH750 * 0.5f,
+                ArcDx750 = arcDx750,
+                HalfW750 = boxW750 * 0.5f,
+                HalfH750 = boxH750 * 0.5f,
+                SettleHalfW750 = boxW750 * 0.5f * finalSettle,
+                SettleHalfH750 = boxH750 * 0.5f * finalSettle,
+                SettleOffsetY750 = settleOffsetY,
                 BaseScale = safeScale,
                 Motion = motion,
                 DelayFrames = delayFrames,
@@ -2124,6 +2552,9 @@ namespace PetTower.UI.Battle
                 IsCrit = isCrit,
                 PersistUntilDone = persist,
                 IsTurnTotal = isTurnTotal,
+                Lane = lane,
+                SlotIndex = -1,
+                PairId = pairId,
                 BaseColor = fill,
             });
             return txt;
@@ -2169,7 +2600,8 @@ namespace PetTower.UI.Battle
                 float returnTo = m.ReturnTo * S2;
                 float reboundTo = (m.ReboundFrames > 0f ? m.ReboundTo : m.ReturnTo) * S2;
 
-                float yOff = startYOff - BattleEasings.OutCubic(Mathf.Min(1f, t / riseF)) * riseDist;
+                float riseU = BattleEasings.OutCubic(Mathf.Min(1f, t / riseF));
+                float yOff = startYOff - riseU * riseDist;
                 if (m.ReturnFrames > 0f && t > riseF)
                 {
                     if (m.ReboundFrames > 0f && t > riseF + m.ReturnFrames)
@@ -2194,6 +2626,11 @@ namespace PetTower.UI.Battle
                     yOff = -reboundTo - BattleEasings.OutCubic(dp) * m.DriftDist * S2;
                 }
 
+                // 外扩喷泉弧线水平位移，让连续爆发的伤害数字自然优雅散开
+                float arcOffX = Mathf.Abs(f.ArcDx750) > 0.01f
+                    ? f.ArcDx750 * BattleEasings.OutCubic(Mathf.Min(1f, t / Mathf.Max(12f, riseF + m.ReturnFrames)))
+                    : 0f;
+
                 float shakeX750 = 0f;
                 if (f.IsCrit && m.ShakeDur > 0f && t <= m.ShakeDur)
                     shakeX750 += Mathf.Sin(t * 3.5f) * m.ShakeAmp * S2 * (1f - t / m.ShakeDur);
@@ -2203,11 +2640,11 @@ namespace PetTower.UI.Battle
                 float curScale = f.BaseScale * motionScale;
                 float curHalfW = f.HalfW750 * curScale;
                 float curHalfH = f.HalfH750 * curScale;
-                float minX = Mathf.Min(BattleLayoutMetrics.LogicW * 0.5f, curHalfW + 14f);
-                float maxX = Mathf.Max(BattleLayoutMetrics.LogicW * 0.5f, BattleLayoutMetrics.LogicW - curHalfW - 14f);
-                float minY = _L.TopSafe750 + curHalfH + 14f;
-                float maxY = Mathf.Max(minY, _L.LogicH - curHalfH - 14f);
-                float liveX = Mathf.Clamp(f.BaseX750 + shakeX750, minX, maxX);
+                float minX = Mathf.Min(BattleLayoutMetrics.LogicW * 0.5f, curHalfW + 12f);
+                float maxX = Mathf.Max(BattleLayoutMetrics.LogicW * 0.5f, BattleLayoutMetrics.LogicW - curHalfW - 12f);
+                float minY = _L.TopSafe750 + curHalfH + 12f;
+                float maxY = Mathf.Max(minY, _L.LogicH - curHalfH - 12f);
+                float liveX = Mathf.Clamp(f.BaseX750 + arcOffX + shakeX750, minX, maxX);
                 float liveY = Mathf.Clamp(f.BaseY750 + yOff, minY, maxY);
                 f.Rt.anchoredPosition = _L.Pos(liveX, liveY);
 
@@ -2228,66 +2665,78 @@ namespace PetTower.UI.Battle
             }
         }
 
-        // ── v2.8.0 Q萌超爆裂 DMG_MOTION 运动曲线表（60fps 帧数） ──
+        // ── Tier-0 精致脆爽 DMG_MOTION 运动曲线表（60fps 帧数：紧凑弹性包络，峰值帧与稳态帧双双零叠字） ──
         private static readonly DmgMotionPreset MotionEnemyHitMain = new DmgMotionPreset
         {
-            StartScale = 0.45f, PeakScale = 1.62f, SettleScale = 1.12f, PopFrames = 5, SettleFrames = 16,
-            StartYOffset = 8, RiseFrames = 13, RiseDist = 48, ReturnFrames = 11, ReturnTo = -6,
-            ReboundFrames = 9, ReboundTo = 3, HoldFrames = 16, DriftFrames = 10, DriftDist = 4, LifeFrames = 52, FadeStart = 40,
+            StartScale = 0.54f, PeakScale = 1.24f, SettleScale = 1.00f, PopFrames = 5, SettleFrames = 13,
+            StartYOffset = 5, RiseFrames = 10, RiseDist = 13, ReturnFrames = 8, ReturnTo = 8,
+            ReboundFrames = 7, ReboundTo = 10, HoldFrames = 22, DriftFrames = 12, DriftDist = 5, LifeFrames = 56, FadeStart = 42,
         };
         private static readonly DmgMotionPreset MotionEnemyHitCrit = new DmgMotionPreset
         {
-            StartScale = 0.42f, PeakScale = 1.94f, SettleScale = 1.20f, PopFrames = 5, SettleFrames = 18,
-            StartYOffset = 10, RiseFrames = 14, RiseDist = 58, ReturnFrames = 11, ReturnTo = -8,
-            ReboundFrames = 10, ReboundTo = 4, HoldFrames = 18, DriftFrames = 11, DriftDist = 5, LifeFrames = 58, FadeStart = 44,
-            ShakeDur = 16, ShakeAmp = 6.5f, JitterFrames = 20, JitterAmp = 4.6f,
+            StartScale = 0.50f, PeakScale = 1.32f, SettleScale = 1.03f, PopFrames = 5, SettleFrames = 15,
+            StartYOffset = 6, RiseFrames = 11, RiseDist = 15, ReturnFrames = 8, ReturnTo = 9,
+            ReboundFrames = 7, ReboundTo = 11, HoldFrames = 24, DriftFrames = 12, DriftDist = 5, LifeFrames = 62, FadeStart = 46,
+            ShakeDur = 11, ShakeAmp = 2.6f, JitterFrames = 12, JitterAmp = 1.6f,
         };
         private static readonly DmgMotionPreset MotionMinor = new DmgMotionPreset
         {
-            StartScale = 0.80f, PeakScale = 1.16f, SettleScale = 1.02f, PopFrames = 4, SettleFrames = 8,
-            RiseFrames = 5, RiseDist = 10, ReturnFrames = 7, ReturnTo = 1, HoldFrames = 18, LifeFrames = 42, FadeStart = 32,
+            StartScale = 0.78f, PeakScale = 1.14f, SettleScale = 0.98f, PopFrames = 4, SettleFrames = 8,
+            RiseFrames = 6, RiseDist = 10, ReturnFrames = 6, ReturnTo = 4, HoldFrames = 18, LifeFrames = 42, FadeStart = 32,
         };
         private static readonly DmgMotionPreset MotionTurnTotal = new DmgMotionPreset
         {
-            StartScale = 0.40f, PeakScale = 1.88f, SettleScale = 1.18f, PopFrames = 6, SettleFrames = 17,
-            StartYOffset = 12, RiseFrames = 12, RiseDist = 52, ReturnFrames = 11, ReturnTo = -7,
-            ReboundFrames = 10, ReboundTo = 3.5f, HoldFrames = 82, DriftFrames = 14, DriftDist = 4, LifeFrames = 180, FadeStart = 148,
-            ShakeDur = 16, ShakeAmp = 5.4f, JitterFrames = 20, JitterAmp = 3.6f,
+            StartScale = 0.48f, PeakScale = 1.38f, SettleScale = 1.04f, PopFrames = 6, SettleFrames = 16,
+            StartYOffset = 8, RiseFrames = 12, RiseDist = 22, ReturnFrames = 10, ReturnTo = 6,
+            ReboundFrames = 8, ReboundTo = 10, HoldFrames = 78, DriftFrames = 14, DriftDist = 4, LifeFrames = 152, FadeStart = 124,
+            ShakeDur = 12, ShakeAmp = 3.0f, JitterFrames = 14, JitterAmp = 1.8f,
+        };
+        private static readonly DmgMotionPreset MotionPetSlotRecap = new DmgMotionPreset
+        {
+            StartScale = 0.58f, PeakScale = 1.14f, SettleScale = 1.00f, PopFrames = 5, SettleFrames = 13,
+            StartYOffset = 4, RiseFrames = 10, RiseDist = 5, ReturnFrames = 8, ReturnTo = 2,
+            ReboundFrames = 6, ReboundTo = 3, HoldFrames = 76, DriftFrames = 12, DriftDist = 2, LifeFrames = 136, FadeStart = 108,
+        };
+        private static readonly DmgMotionPreset MotionCallout = new DmgMotionPreset
+        {
+            StartScale = 0.74f, PeakScale = 1.12f, SettleScale = 1.00f, PopFrames = 5, SettleFrames = 12,
+            StartYOffset = 6, RiseFrames = 10, RiseDist = 12, ReturnFrames = 0, ReturnTo = 0,
+            HoldFrames = 54, DriftFrames = 14, DriftDist = 4, LifeFrames = 96, FadeStart = 72,
         };
         private static readonly DmgMotionPreset MotionHeroHit = new DmgMotionPreset
         {
-            StartScale = 0.66f, PeakScale = 1.38f, SettleScale = 1.10f, PopFrames = 5, SettleFrames = 14,
-            StartYOffset = 12, RiseFrames = 10, RiseDist = 38, ReturnFrames = 9, ReturnTo = -5,
-            ReboundFrames = 8, ReboundTo = 2, HoldFrames = 54, DriftFrames = 12, DriftDist = 3, LifeFrames = 108, FadeStart = 84,
+            StartScale = 0.66f, PeakScale = 1.24f, SettleScale = 1.02f, PopFrames = 5, SettleFrames = 13,
+            StartYOffset = 8, RiseFrames = 10, RiseDist = 16, ReturnFrames = 8, ReturnTo = 4,
+            ReboundFrames = 6, ReboundTo = 6, HoldFrames = 52, DriftFrames = 12, DriftDist = 3, LifeFrames = 104, FadeStart = 80,
         };
         private static readonly DmgMotionPreset MotionHeroHitHeavy = new DmgMotionPreset
         {
-            StartScale = 0.70f, PeakScale = 1.52f, SettleScale = 1.14f, PopFrames = 5, SettleFrames = 16,
-            StartYOffset = 14, RiseFrames = 11, RiseDist = 44, ReturnFrames = 10, ReturnTo = -6,
-            ReboundFrames = 9, ReboundTo = 3, HoldFrames = 60, DriftFrames = 14, DriftDist = 4, LifeFrames = 120, FadeStart = 96,
-            ShakeDur = 10, ShakeAmp = 3.5f,
+            StartScale = 0.68f, PeakScale = 1.32f, SettleScale = 1.06f, PopFrames = 5, SettleFrames = 15,
+            StartYOffset = 10, RiseFrames = 11, RiseDist = 18, ReturnFrames = 9, ReturnTo = 6,
+            ReboundFrames = 7, ReboundTo = 8, HoldFrames = 56, DriftFrames = 14, DriftDist = 4, LifeFrames = 114, FadeStart = 90,
+            ShakeDur = 10, ShakeAmp = 2.8f,
         };
         private static readonly DmgMotionPreset MotionHeroShield = new DmgMotionPreset
         {
-            StartScale = 0.68f, PeakScale = 1.22f, SettleScale = 1.04f, PopFrames = 4, SettleFrames = 12,
-            StartYOffset = 10, RiseFrames = 9, RiseDist = 32, ReturnFrames = 8, ReturnTo = -4,
-            ReboundFrames = 7, ReboundTo = 2, HoldFrames = 42, DriftFrames = 10, DriftDist = 2, LifeFrames = 90, FadeStart = 70,
+            StartScale = 0.72f, PeakScale = 1.14f, SettleScale = 1.00f, PopFrames = 4, SettleFrames = 11,
+            StartYOffset = 6, RiseFrames = 9, RiseDist = 12, ReturnFrames = 7, ReturnTo = 4,
+            ReboundFrames = 6, ReboundTo = 6, HoldFrames = 44, DriftFrames = 10, DriftDist = 2, LifeFrames = 90, FadeStart = 68,
         };
         private static readonly DmgMotionPreset MotionHeroHeal = new DmgMotionPreset
         {
-            StartScale = 0.68f, PeakScale = 1.32f, SettleScale = 1.08f, PopFrames = 5, SettleFrames = 14,
-            StartYOffset = 10, RiseFrames = 10, RiseDist = 36, ReturnFrames = 9, ReturnTo = -4,
-            ReboundFrames = 8, ReboundTo = 2, HoldFrames = 48, DriftFrames = 12, DriftDist = 3, LifeFrames = 102, FadeStart = 78,
+            StartScale = 0.70f, PeakScale = 1.20f, SettleScale = 1.02f, PopFrames = 5, SettleFrames = 13,
+            StartYOffset = 6, RiseFrames = 10, RiseDist = 14, ReturnFrames = 8, ReturnTo = 4,
+            ReboundFrames = 6, ReboundTo = 6, HoldFrames = 46, DriftFrames = 12, DriftDist = 3, LifeFrames = 96, FadeStart = 74,
         };
         private static readonly DmgMotionPreset MotionHeroDot = new DmgMotionPreset
         {
-            StartScale = 0.72f, PeakScale = 1.12f, SettleScale = 1.0f, PopFrames = 4, SettleFrames = 10,
-            StartYOffset = 6, RiseFrames = 12, RiseDist = 36, HoldFrames = 56, DriftFrames = 12, DriftDist = 2, LifeFrames = 110, FadeStart = 86,
+            StartScale = 0.74f, PeakScale = 1.10f, SettleScale = 1.00f, PopFrames = 4, SettleFrames = 10,
+            StartYOffset = 4, RiseFrames = 10, RiseDist = 14, HoldFrames = 52, DriftFrames = 12, DriftDist = 2, LifeFrames = 102, FadeStart = 80,
         };
         private static readonly DmgMotionPreset MotionStatusAnnounce = new DmgMotionPreset
         {
-            StartScale = 0.70f, PeakScale = 1.20f, SettleScale = 1.06f, PopFrames = 5, SettleFrames = 12,
-            StartYOffset = 8, RiseFrames = 10, RiseDist = 28, HoldFrames = 72, DriftFrames = 14, DriftDist = 2, LifeFrames = 130, FadeStart = 100,
+            StartScale = 0.76f, PeakScale = 1.12f, SettleScale = 1.00f, PopFrames = 5, SettleFrames = 12,
+            StartYOffset = 6, RiseFrames = 10, RiseDist = 12, HoldFrames = 68, DriftFrames = 14, DriftDist = 3, LifeFrames = 118, FadeStart = 92,
         };
     }
 }

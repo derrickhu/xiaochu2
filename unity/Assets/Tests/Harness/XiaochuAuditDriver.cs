@@ -434,6 +434,28 @@ namespace PetTower.TestHarness
                     SettleFrames = 4,
                     ExtraWaitSec = 0.12f,
                 },
+                // 5f6b. L3 交互态：5 宠头像区伤害汇总 + 回合总伤害压测（专检头像区飘字零堆叠、清晰可读）
+                new AuditScenario
+                {
+                    Id = "battle_float_pet_recap",
+                    Label = "战斗飘字压测（5宠头像区伤害汇总 + 回合总伤害）",
+                    IsGameplayStage = true,
+                    EnterRoutine = PrepareBattleFloatPetRecapRoutine,
+                    ExitRoutine = ClearBattlePadShowcaseRoutine,
+                    SettleFrames = 14,
+                    ExtraWaitSec = 0.36f,
+                },
+                // 5f6c. L3 交互态：满屏连击多段伤害 + 暴击徽章 + 多状态公告 + 己方回血盾挡压测
+                new AuditScenario
+                {
+                    Id = "battle_float_barrage",
+                    Label = "战斗飘字压测（满屏连击爆发+多状态+回血盾挡）",
+                    IsGameplayStage = true,
+                    EnterRoutine = PrepareBattleFloatBarrageRoutine,
+                    ExitRoutine = ClearBattlePadShowcaseRoutine,
+                    SettleFrames = 12,
+                    ExtraWaitSec = 0.28f,
+                },
                 // 5f7. L3 交互态：Milestone 3A 同屏 3 怪多目标战术波次 + 独立迷你血条/CD + 旋转鎏金锁敌准星实拍
                 new AuditScenario
                 {
@@ -1164,6 +1186,22 @@ namespace PetTower.TestHarness
             var bv = UnityEngine.Object.FindObjectOfType<BattleView>();
             if (bv == null) yield break;
             bv.PrepareAuditUrCutinShowcase();
+            yield return null;
+        }
+
+        private IEnumerator PrepareBattleFloatPetRecapRoutine()
+        {
+            var bv = UnityEngine.Object.FindObjectOfType<BattleView>();
+            if (bv == null) yield break;
+            bv.PrepareAuditFloatPetRecapShowcase();
+            yield return null;
+        }
+
+        private IEnumerator PrepareBattleFloatBarrageRoutine()
+        {
+            var bv = UnityEngine.Object.FindObjectOfType<BattleView>();
+            if (bv == null) yield break;
+            bv.PrepareAuditFloatBarrageShowcase();
             yield return null;
         }
 

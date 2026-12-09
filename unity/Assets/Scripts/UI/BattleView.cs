@@ -969,7 +969,7 @@ namespace PetTower.UI
                                 if (h.EnemyIndex == targetBefore) continue;
                                 Vector2 ep = _arenaStage.GetEnemyImpactPos750(h.EnemyIndex);
                                 _arenaStage.TriggerEnemyHitAt(h.EnemyIndex, atk.Element, atk.IsCrit, _fx);
-                                _fx.SpawnEnemyHitDamage(ep.x, ep.y, atk.Element, h.Damage, atk.IsCrit, atk.Counter, orderIdx, hitCount, combo: res.Combo);
+                                _fx.SpawnEnemyHitDamage(ep.x, ep.y, atk.Element, h.Damage, atk.IsCrit, atk.Counter, orderIdx, hitCount, combo: res.Combo, isMultiEnemy: true);
                             }
                         }
                         if (_ctrl.IsMultiEnemyWave)
@@ -1057,7 +1057,7 @@ namespace PetTower.UI
             {
                 yield return new WaitForSeconds(BattleLayoutMetrics.AnimTurnTotalLeadIn / AnimSpeed);
                 _fx.ShowTurnTotalDamage(appliedDamage, res.Combo, appliedAttacks.Count,
-                    _L.EnemyCenterX, _L.EnemyCenterY, _ctrl.Enemy.MaxHp, petSummaries);
+                    BattleLayoutMetrics.LogicW * 0.52f, _L.EnemyCenterY - 16f, _ctrl.Enemy.MaxHp, petSummaries);
             }
 
             // ── Phase 3: 敌人行动回合（1:1 复刻 BattleScene.ts _enemyPhase） ──
@@ -1087,7 +1087,7 @@ namespace PetTower.UI
                     Vector2 hitPt = _arenaStage.GetEnemyImpactPos750();
                     _hud.PlayEnemyHit(_fx, atk.Element, atk.Damage, atk.IsCrit);
                     _hud.RefreshEnemyHp();
-                    _fx.SpawnEnemyHitDamage(hitPt.x, hitPt.y, atk.Element, atk.Damage, atk.IsCrit, atk.Counter, orderIdx, hitCount, combo: combo);
+                    _fx.SpawnEnemyHitDamage(hitPt.x, hitPt.y, atk.Element, atk.Damage, atk.IsCrit, atk.Counter, orderIdx, hitCount, combo: combo, isMultiEnemy: _ctrl.IsMultiEnemyWave);
                 }, petRole: petRole, isSubElement: atk.IsSubElement);
             }
             else
@@ -1133,6 +1133,7 @@ namespace PetTower.UI
                 Vector2 pos = _petBar.SlotPos750(kv.Key);
                 list.Add(new TurnPetDamageSummary
                 {
+                    SlotIndex = kv.Key,
                     SlotX750 = pos.x,
                     SlotY750 = pos.y,
                     Element = kv.Value.el,
@@ -1492,7 +1493,7 @@ namespace PetTower.UI
             {
                 yield return new WaitForSeconds(BattleLayoutMetrics.AnimTurnTotalLeadIn);
                 _fx.ShowTurnTotalDamage(totalDmg, combo, Mathf.Max(1, hitCount),
-                    _L.EnemyCenterX, _L.EnemyCenterY, _ctrl.Enemy.MaxHp, summaries);
+                    BattleLayoutMetrics.LogicW * 0.52f, _L.EnemyCenterY - 16f, _ctrl.Enemy.MaxHp, summaries);
                 yield return new WaitForSeconds(0.95f);
             }
 
@@ -1890,7 +1891,7 @@ namespace PetTower.UI
                 Vector2 sp = _petBar.SlotPos750(petIndex);
                 var recap = res.TotalDamage > 0 ? new List<TurnPetDamageSummary>
                 {
-                    new TurnPetDamageSummary { SlotX750 = sp.x, SlotY750 = sp.y, Element = pet.Def.Element, Damage = res.TotalDamage },
+                    new TurnPetDamageSummary { SlotIndex = petIndex, SlotX750 = sp.x, SlotY750 = sp.y, Element = pet.Def.Element, Damage = res.TotalDamage },
                 } : null;
                 yield return HandleEnemyDefeatedRoutine(res.TotalDamage, 0, 1, recap);
                 yield break;
@@ -1900,7 +1901,7 @@ namespace PetTower.UI
             {
                 yield return new WaitForSeconds(BattleLayoutMetrics.AnimTurnTotalLeadIn);
                 Vector2 sp = _petBar.SlotPos750(petIndex);
-                _fx.ShowPetSlotDamageRecap(new TurnPetDamageSummary { SlotX750 = sp.x, SlotY750 = sp.y, Element = pet.Def.Element, Damage = res.TotalDamage });
+                _fx.ShowPetSlotDamageRecap(new TurnPetDamageSummary { SlotIndex = petIndex, SlotX750 = sp.x, SlotY750 = sp.y, Element = pet.Def.Element, Damage = res.TotalDamage });
             }
             else if (didBuffFlourish)
             {
@@ -3462,6 +3463,55 @@ namespace PetTower.UI
             _hud.CloseEnemyDetail();
             _auditDragBarRatio = 0.64f;
             _hud.SetDragBar(true, 0.64f);
+        }
+
+        /// <summary>巡检态压测：5 只灵宠齐射后的「宠物头像区逐宠伤害汇总 + 回合总伤害」满载态。</summary>
+        public void PrepareAuditFloatPetRecapShowcase()
+        {
+            if (_ctrl == null || _fx == null || _petBar == null) return;
+            ClearAuditPadShowcase();
+            int[] dmgs = { 14820, 28600, 42900, 68400, 118500 };
+            bool[] crits = { false, true, true, false, true };
+            var summaries = new List<TurnPetDamageSummary>(_ctrl.Team.Count);
+            int total = 0;
+            for (int i = 0; i < _ctrl.Team.Count; i++)
+            {
+                int d = dmgs[Mathf.Min(i, dmgs.Length - 1)];
+                bool c = crits[Mathf.Min(i, crits.Length - 1)];
+                total += d;
+                Vector2 sp = _petBar.SlotPos750(i);
+                summaries.Add(new TurnPetDamageSummary
+                {
+                    SlotIndex = i,
+                    SlotX750 = sp.x,
+                    SlotY750 = sp.y,
+                    Element = _ctrl.Team[i].Def.Element,
+                    Damage = d,
+                    IsCrit = c,
+                });
+            }
+            _fx.ShowTurnTotalDamage(total, 8, summaries.Count, BattleLayoutMetrics.LogicW * 0.52f, _L.EnemyCenterY - 16f, Mathf.Max(1, _ctrl.Enemy.MaxHp), summaries);
+        }
+
+        /// <summary>巡检态压测：满屏爽感高频连击爆发（6 段五行/暴击克制伤 + 3 条战术状态公告 + 己方回血/盾挡同帧浮现）。</summary>
+        public void PrepareAuditFloatBarrageShowcase()
+        {
+            if (_ctrl == null || _fx == null) return;
+            ClearAuditPadShowcase();
+            Vector2 hitPt = _arenaStage != null ? _arenaStage.GetEnemyImpactPos750() : new Vector2(_L.EnemyCenterX, _L.EnemyCenterY);
+            string[] els = { "metal", "wood", "water", "fire", "earth", "metal" };
+            int[] dmgs = { 8420, 16950, 24300, 48920, 31600, 62480 };
+            bool[] crits = { false, true, false, true, false, true };
+            int[] ctrs = { 1, 1, 0, 1, 0, 1 };
+            for (int i = 0; i < dmgs.Length; i++)
+            {
+                _fx.SpawnEnemyHitDamage(hitPt.x, hitPt.y, els[i], dmgs[i], crits[i], ctrs[i], i, dmgs.Length, combo: 8);
+            }
+            _fx.SpawnFloat("十连破天！", BattleLayoutMetrics.LogicW * 0.5f, _L.EnemyCenterY - 96f, UiTheme.Hex(0xF6B4FF), 1.32f);
+            _fx.SpawnFloat("破防 -40% ×3", _L.EnemyCenterX, _L.EnemyCenterY - 50f, UiTheme.Hex(0xFF8A65), 1.18f);
+            _fx.SpawnFloat("灼烧 180/回合 ×2", _L.EnemyCenterX, _L.EnemyCenterY - 76f, UiTheme.Hex(0xFF7043), 1.12f);
+            _fx.SpawnHeroHealFloat(1240, BattleLayoutMetrics.LogicW * 0.34f, _L.HeroBarY - 30f);
+            _fx.SpawnHeroHitFloat("盾挡 -420", BattleLayoutMetrics.LogicW * 0.66f, _L.HeroBarY - 30f, shield: true);
         }
     }
 }
