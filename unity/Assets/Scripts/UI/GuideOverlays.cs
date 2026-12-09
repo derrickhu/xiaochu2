@@ -37,38 +37,68 @@ namespace PetTower.UI
             int textSize = 32,
             string footer = null)
         {
-            const float padX = 28f;
-            const float padY = 24f;
-            const float gap = 22f;
+            const float padX = 34f;
+            const float padY = 28f;
+            const float gap = 24f;
+            const float speakerH = 42f;
 
-            float textH = UiKit.EstimateWrappedTextHeight(text, textSize, maxWidth, 1.44f);
-            float footerH = string.IsNullOrEmpty(footer) ? 0f : 44f;
-            float totalTextH = 38f + 10f + textH + footerH;
-            float boxW = Mathf.Clamp(padX * 2f + portraitSize + gap + maxWidth, 580f, 980f);
-            float boxH = Mathf.Max(portraitSize + padY * 2f, totalTextH + padY * 2f);
-
-            var plate = UiKit.CreateRoundedPanel("LingGuideBubble", parent, UiTheme.Hex(0xFFF6E2, 0.98f), UiTheme.Hex(0xE0B877), 34, 4.5f, raycast: false);
+            // 先基于 4× 宣白玉瓷鎏金母版构造书卷级小灵对话浮窗，再以真实字体精准测高杜绝拥挤裁切
+            var plate = UiTooltipKit.CreateFrame(
+                "LingGuideBubble",
+                parent,
+                TooltipTheme.Ivory,
+                raycast: false,
+                headerGlowTint: new Color(0.55f, 0.88f, 0.78f, 0.16f),
+                headerGlowH: 96f,
+                animateEntrance: true);
             var rt = (RectTransform)plate.transform;
-            rt.sizeDelta = new Vector2(boxW, boxH);
-            UiKit.AddShadow(plate, new Color(0.18f, 0.11f, 0.04f, 0.32f), 0f, -6f);
 
-            var portrait = UiKit.CreateSpriteImage("Xiaoling", rt, XiaolingPath, preserveAspect: true);
-            UiKit.AnchorTopLeft((RectTransform)portrait.transform, padX, (boxH - portraitSize) * 0.5f, portraitSize, portraitSize);
-
+            float boxW = Mathf.Clamp(padX * 2f + portraitSize + gap + maxWidth, 610f, 990f);
             float textX = padX + portraitSize + gap;
             float textW = boxW - textX - padX;
+
+            var body = UiKit.CreateText("Body", rt, text, textSize, UiTheme.Hex(0x3D2E1E), TextAnchor.UpperLeft, false, true);
+            body.horizontalOverflow = HorizontalWrapMode.Wrap;
+            body.verticalOverflow = VerticalWrapMode.Overflow;
+            body.lineSpacing = 1.24f;
+
+            float textH = UiTooltipKit.MeasureWrappedHeight(body, textW, minHeight: textSize * 1.4f, padY: 10f);
+            float footerH = string.IsNullOrEmpty(footer) ? 0f : 46f;
+            float totalTextH = speakerH + 12f + textH + (footerH > 0f ? footerH + 6f : 0f);
+            float boxH = Mathf.Max(portraitSize + padY * 2f + 8f, totalTextH + padY * 2f + 6f);
+
+            rt.sizeDelta = new Vector2(boxW, boxH);
+            UiKit.ApplySmartNineSlice(plate, boxH, boxW);
+
+            // 左侧青玉鎏金圆环头像徽（衬托小灵萌系立绘，精致立体不生硬）
+            var portraitHalo = UiKit.CreateImage("PortraitRing", rt, Color.white);
+            portraitHalo.sprite = UiSprites.Circle(UiTheme.Hex(0xE6F2EC, 0.92f), UiTheme.ChampagneGold, 3.0f, 96);
+            var prt = UiKit.AnchorTopLeft((RectTransform)portraitHalo.transform, padX, (boxH - portraitSize) * 0.5f, portraitSize, portraitSize);
+            var portrait = UiKit.CreateSpriteImage("Xiaoling", prt, XiaolingPath, preserveAspect: true);
+            UiKit.Stretch((RectTransform)portrait.transform, 4f, 4f, 4f, 4f);
+
             float topY = (boxH - totalTextH) * 0.5f;
 
-            var speaker = UiKit.CreateText("Speaker", rt, "小灵", 32, UiTheme.Hex(0xB8863A), TextAnchor.MiddleLeft, false, true);
-            UiKit.AnchorTopLeft((RectTransform)speaker.transform, textX, topY, textW, 38f);
+            // 顶部墨玉鎏金名签胶囊「小灵」
+            var spkPill = UiKit.CreatePill("SpeakerPill", rt, UiTheme.Hex(0x132B36, 0.96f), UiTheme.ChampagneGold, 1.8f);
+            var spkRt = UiKit.AnchorTopLeft((RectTransform)spkPill.transform, textX, topY, 134f, speakerH);
+            var speaker = UiKit.CreateText("Speaker", spkRt, "◆ 小灵", 30, UiTheme.PlaqueGoldText, TextAnchor.MiddleCenter, false, true);
+            UiKit.Stretch((RectTransform)speaker.transform, 8f, 0f, 8f, 0f);
 
-            var body = UiKit.CreateText("Body", rt, text, textSize, UiTheme.Hex(0x5B4632), TextAnchor.UpperLeft, false, true);
-            UiKit.AnchorTopLeft((RectTransform)body.transform, textX, topY + 46f, textW, textH + 10f);
+            // 细金饰线点缀在名签右侧
+            var topLine = UiKit.CreateImage("HeaderRule", rt, new Color(0.78f, 0.64f, 0.36f, 0.38f));
+            UiKit.AnchorTopLeft((RectTransform)topLine.transform, textX + 148f, topY + speakerH * 0.5f - 1f, Mathf.Max(40f, textW - 152f), 2f);
+
+            UiKit.AnchorTopLeft((RectTransform)body.transform, textX, topY + speakerH + 12f, textW, textH + 8f);
 
             if (!string.IsNullOrEmpty(footer))
             {
-                var foot = UiKit.CreateText("Footer", rt, footer, 30, UiTheme.Hex(0xB8863A), TextAnchor.MiddleRight, false, true);
-                UiKit.AnchorBottomRight((RectTransform)foot.transform, padX, padY - 4f, textW, 38f);
+                var footPill = UiKit.CreatePill("FooterPill", rt, UiTheme.Hex(0xEFE3C8, 0.95f), new Color(0.78f, 0.63f, 0.36f, 0.72f), 1.5f);
+                var foot = UiKit.CreateText("Footer", footPill.transform, footer, 30, UiTheme.Hex(0x8C5E20), TextAnchor.MiddleCenter, false, true);
+                foot.horizontalOverflow = HorizontalWrapMode.Overflow;
+                float fw = Mathf.Max(164f, foot.preferredWidth + 32f);
+                UiKit.AnchorBottomRight((RectTransform)footPill.transform, padX, padY - 4f, fw, 40f);
+                UiKit.Stretch((RectTransform)foot.transform, 10f, 0f, 10f, 0f);
             }
 
             return rt;

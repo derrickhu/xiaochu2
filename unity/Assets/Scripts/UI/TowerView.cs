@@ -234,29 +234,20 @@ namespace PetTower.UI
                 UiKit.Stretch((RectTransform)hpTxt.transform);
             }
 
-            const float barW = 516f;
-            const float barH = 18f;
-            var track = UiKit.CreatePill("HpTrack", hrt, UiTheme.Hex(0x071318, 0.96f), UiTheme.Hex(0x467672, 0.85f), 1.6f);
-            var trt = UiKit.AnchorBottom((RectTransform)track.transform, 14f, barW, barH);
-            if (ratio > 0.005f)
-            {
-                float fw = Mathf.Max(barH, barW * ratio);
-                var fill = UiKit.CreatePill("HpFill", trt, UiTheme.Hex(0x3EC498), Color.clear, 0f);
-                var frt = (RectTransform)fill.transform;
-                frt.anchorMin = frt.anchorMax = new Vector2(0f, 0.5f);
-                frt.pivot = new Vector2(0f, 0.5f);
-                frt.anchoredPosition = Vector2.zero;
-                frt.sizeDelta = new Vector2(fw, barH);
-
-                var diamond = UiKit.CreateImage("GoldDiamond", trt, UiTheme.Hex(0xF6DC84));
-                diamond.sprite = UiKit.WhiteSprite;
-                var drt = (RectTransform)diamond.transform;
-                drt.anchorMin = drt.anchorMax = new Vector2(0f, 0.5f);
-                drt.pivot = new Vector2(0.5f, 0.5f);
-                drt.anchoredPosition = new Vector2(fw - 2f, 0f);
-                drt.sizeDelta = new Vector2(14f, 14f);
-                drt.localEulerAngles = new Vector3(0f, 0f, 45f);
-            }
+            const float barW = 524f;
+            const float barH = 30f;
+            var hpEnergyBar = UiEnergyBar.Create(
+                "FloorIntegrityGauge",
+                hrt,
+                barW,
+                barH,
+                UiTheme.Hex(0x3CD2A0),
+                initialRatio: ratio,
+                dragStyle: false,
+                segmentCount: 4,
+                showSheen: true,
+                showTipSpark: true);
+            UiKit.AnchorBottom(hpEnergyBar.RectTransform, 8f, barW, barH);
         }
 
         private void BuildMetaStrip(RectTransform root, float bottomY, float height, TowerLegacyFx lfx)
@@ -815,8 +806,9 @@ namespace PetTower.UI
             var scrim = UiKit.CreateButton("Scrim", _modalLayer, "", UiTheme.DarkOverlay, Color.white, 30, CloseModal);
             UiKit.Stretch((RectTransform)scrim.transform);
 
-            var card = UiKit.CreateRoundedPanel("BlessList", _modalLayer, UiTheme.PanelBg, UiTheme.PanelBorder, 26, 4f, raycast: true);
+            var card = UiTooltipKit.CreateFrame("BlessList", _modalLayer, TooltipTheme.Ivory, raycast: true, animateEntrance: true);
             var crt = UiKit.AnchorCenter((RectTransform)card.transform, 0f, 0f, 900f, 960f);
+            UiKit.ApplySmartNineSlice(card, 960f, 900f);
             var closeBtn = UiKit.CreateCloseButton(crt, CloseModal);
             UiKit.AnchorTopRight((RectTransform)closeBtn.transform, 14f, 14f, 84f, 84f);
 
@@ -841,18 +833,21 @@ namespace PetTower.UI
                     var def = db.GetTowerBless(kv.Key);
                     if (def == null) continue;
 
-                    var row = UiKit.CreateRoundedPanel($"B_{kv.Key}", contentRt, UiTheme.Hex(0xFFFDF8), UiTheme.PanelBorderSoft, 16, 2.2f);
-                    UiKit.SetLayoutHeight(row, 114f);
+                    var row = UiTooltipKit.CreateSubCard($"B_{kv.Key}", contentRt, TooltipTheme.Ivory, leftAccentColor: UiTheme.ChampagneGold);
                     var rrt = (RectTransform)row.transform;
 
                     var ic = UiKit.CreateSpriteImage("Ic", rrt, AssetLoader.TowerBlessIconPath(def.Id), preserveAspect: true);
-                    UiKit.AnchorTopLeft((RectTransform)ic.transform, 16f, 18f, 78f, 78f);
+                    UiKit.AnchorTopLeft((RectTransform)ic.transform, 24f, 18f, 78f, 78f);
 
                     var nm = UiKit.CreateText("N", rrt, kv.Value > 1 ? $"{def.Name} ×{kv.Value}" : def.Name, 32, UiTheme.TextTitle, TextAnchor.MiddleLeft, false, true);
-                    UiKit.AnchorTopLeft((RectTransform)nm.transform, 108f, 14f, 680f, 40f);
+                    UiKit.AnchorTopLeft((RectTransform)nm.transform, 116f, 14f, 672f, 40f);
 
-                    var ds = UiKit.CreateText("D", rrt, def.DescAt(kv.Value), 30, UiTheme.TextMain, TextAnchor.MiddleLeft);
-                    UiKit.AnchorBottomLeft((RectTransform)ds.transform, 108f, 14f, 690f, 42f);
+                    var ds = UiKit.CreateText("D", rrt, def.DescAt(kv.Value), 30, UiTheme.TextMain, TextAnchor.UpperLeft);
+                    ds.horizontalOverflow = HorizontalWrapMode.Wrap;
+                    ds.verticalOverflow = VerticalWrapMode.Overflow;
+                    float dsH = UiTooltipKit.MeasureWrappedHeight(ds, 672f, minHeight: 40f, padY: 6f);
+                    UiKit.AnchorTopLeft((RectTransform)ds.transform, 116f, 58f, 672f, dsH);
+                    UiKit.SetLayoutHeight(row, Mathf.Max(118f, 58f + dsH + 14f));
                 }
             }
 
@@ -874,18 +869,24 @@ namespace PetTower.UI
             var scrim = UiKit.CreateButton("Scrim", _modalLayer, "", UiTheme.DarkOverlay, Color.white, 30, CloseModal);
             UiKit.Stretch((RectTransform)scrim.transform);
 
-            var card = UiKit.CreateRoundedPanel("ResetConfirm", _modalLayer, UiTheme.PanelBg, UiTheme.PanelBorder, 28, 4f, raycast: true);
-            var crt = UiKit.AnchorCenter((RectTransform)card.transform, 0f, 0f, 880f, 580f);
+            var card = UiTooltipKit.CreateFrame("ResetConfirm", _modalLayer, TooltipTheme.Ivory, raycast: true, animateEntrance: true);
+            var crt = UiKit.AnchorCenter((RectTransform)card.transform, 0f, 0f, 896f, 608f);
+            UiKit.ApplySmartNineSlice(card, 608f, 896f);
             var closeBtn = UiKit.CreateCloseButton(crt, CloseModal);
             UiKit.AnchorTopRight((RectTransform)closeBtn.transform, 14f, 14f, 84f, 84f);
 
             var title = UiKit.CreateText("T", crt, nextFree ? "确认免费重置" : "看广告重置本轮", 42, UiTheme.TextTitle, TextAnchor.MiddleCenter, true, false);
-            UiKit.AnchorTop((RectTransform)title.transform, 42f, 680f, 56f);
+            UiKit.AnchorTop((RectTransform)title.transform, 38f, 680f, 54f);
+            var div1 = UiTooltipKit.CreateFiligreeDivider(crt, height: 18f, fixedWidth: 796f);
+            UiKit.AnchorTop(div1, 100f, 796f, 18f);
 
+            var bodyBox = UiTooltipKit.CreateSubCard("BodyBox", crt, TooltipTheme.Ivory, leftAccentColor: midRun ? UiTheme.Hex(0xE07838) : UiTheme.JadeAccent);
+            var bbrt = UiKit.AnchorTop((RectTransform)bodyBox.transform, 134f, 804f, 276f);
             string warn = midRun ? "⚠ 当前攀登尚未战败，重置将放弃本轮现有进度。\n" : "";
             string body = $"{warn}消耗 1 次重置（今日余 {resetsLeft}/{cfg.DailyResets} 次），从存档点【第 {startFloor} 层】满血重来。\n本轮机缘清空并随机补发 {blessCnt} 道新机缘！";
-            var bTxt = UiKit.CreateText("B", crt, body, 31, UiTheme.TextMain, TextAnchor.MiddleCenter, false, true);
-            UiKit.AnchorCenter((RectTransform)bTxt.transform, 0f, 10f, 780f, 204f);
+            var bTxt = UiKit.CreateText("B", bbrt, body, 31, UiTheme.TextMain, TextAnchor.MiddleLeft, false, true);
+            bTxt.lineSpacing = 1.24f;
+            UiKit.Stretch((RectTransform)bTxt.transform, 28f, 18f, 24f, 18f);
 
             var cancel = UiKit.CreateActionButton("Cancel", crt, "取消", null, 280f, 96f, "cream", CloseModal, fontSize: 36);
             UiKit.AnchorBottom((RectTransform)cancel.transform, 44f, 280f, 96f, -162f);
@@ -923,18 +924,24 @@ namespace PetTower.UI
             int skippedMs = 0;
             for (int f = fromFloor; f < targetFloor; f++) if (f % every == 0) skippedMs++;
 
-            var card = UiKit.CreateRoundedPanel("SkipConfirm", _modalLayer, UiTheme.PanelBg, UiTheme.PanelBorder, 28, 4f, raycast: true);
-            var crt = UiKit.AnchorCenter((RectTransform)card.transform, 0f, 0f, 880f, 580f);
+            var card = UiTooltipKit.CreateFrame("SkipConfirm", _modalLayer, TooltipTheme.Ivory, raycast: true, animateEntrance: true);
+            var crt = UiKit.AnchorCenter((RectTransform)card.transform, 0f, 0f, 896f, 608f);
+            UiKit.ApplySmartNineSlice(card, 608f, 896f);
             var closeBtn = UiKit.CreateCloseButton(crt, CloseModal);
             UiKit.AnchorTopRight((RectTransform)closeBtn.transform, 14f, 14f, 84f, 84f);
 
             var title = UiKit.CreateText("T", crt, $"直登第 {targetFloor} 层", 44, UiTheme.TextTitle, TextAnchor.MiddleCenter, true, false);
-            UiKit.AnchorTop((RectTransform)title.transform, 42f, 680f, 56f);
+            UiKit.AnchorTop((RectTransform)title.transform, 38f, 680f, 54f);
+            var div2 = UiTooltipKit.CreateFiligreeDivider(crt, height: 18f, fixedWidth: 796f);
+            UiKit.AnchorTop(div2, 100f, 796f, 18f);
 
+            var skipBox = UiTooltipKit.CreateSubCard("BodyBox", crt, TooltipTheme.Ivory, leftAccentColor: UiTheme.ChampagneGold);
+            var sbrt = UiKit.AnchorTop((RectTransform)skipBox.transform, 134f, 804f, 276f);
             string msNote = skippedMs > 0 ? $"（其中 {skippedMs} 个守关里程碑奖励将一并放弃）\n" : "";
             string body = $"从第 {fromFloor} 层直接跃升至第 {targetFloor} 层！\n{msNote}跳过的层不发登塔印记与战斗掉落，但会满血并随机补发机缘。";
-            var bTxt = UiKit.CreateText("B", crt, body, 31, UiTheme.TextMain, TextAnchor.MiddleCenter, false, true);
-            UiKit.AnchorCenter((RectTransform)bTxt.transform, 0f, 10f, 780f, 204f);
+            var bTxt = UiKit.CreateText("B", sbrt, body, 31, UiTheme.TextMain, TextAnchor.MiddleLeft, false, true);
+            bTxt.lineSpacing = 1.24f;
+            UiKit.Stretch((RectTransform)bTxt.transform, 28f, 18f, 24f, 18f);
 
             var cancel = UiKit.CreateActionButton("Cancel", crt, "再想想", null, 280f, 96f, "cream", CloseModal, fontSize: 36);
             UiKit.AnchorBottom((RectTransform)cancel.transform, 44f, 280f, 96f, -162f);

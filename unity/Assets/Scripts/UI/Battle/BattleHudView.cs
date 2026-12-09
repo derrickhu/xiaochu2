@@ -94,6 +94,7 @@ namespace PetTower.UI.Battle
         // Status icons & gate bar & stun halo
         private RectTransform _enemyStatusRowRt;
         private RectTransform _teamStatusRowRt;
+        private RectTransform _gateBarWrapRt;
         private Text _gateBarText;
         private RectTransform _stunHaloRt;
         private readonly List<RectTransform> _stunStars = new List<RectTransform>();
@@ -113,14 +114,8 @@ namespace PetTower.UI.Battle
 
         // Drag timer bar & AAA Winged Sovereign Multiplier Crest + Color-Coded Chip Ribbon
         private RectTransform _dragBarRootRt;
-        private Image _dragTrackImg;
-        private RectTransform _dragFillRt;
-        private Image _dragFillImg;
-        private RectTransform _dragBrightRt;
-        private Image _dragBrightImg;
-        private RectTransform _dragSheenRt;
+        private UiEnergyBar _dragEnergyBar;
         private RectTransform _dragClockRt;
-        private float _dragBarInnerW;
         private RectTransform _livePreviewRt;
         private Image _livePreviewBg;
         private RectTransform _liveCrestRt;
@@ -337,12 +332,14 @@ namespace PetTower.UI.Battle
             _enemyStatusRowRt = UiKit.CreateRect("EnemyStatusRow", parent);
             _L.SetCenter(_enemyStatusRowRt, _L.EnemyStatusIconX, _L.EnemyStatusIconY, 224f, 48f);
 
-            _gateBarText = UiKit.CreateText("GateBar", parent, "", _L.FontPx(21f),
-                UiTheme.Hex(0xFFE9B0), TextAnchor.UpperCenter, bold: true);
-            _L.SetBox((RectTransform)_gateBarText.transform, 24f, _L.EnemyStatusIconY + 30f,
-                BattleLayoutMetrics.LogicW - 48f, 64f);
-            UiKit.AddOutline(_gateBarText, UiTheme.Hex(0x2B1C10), 2.0f);
-            _gateBarText.gameObject.SetActive(false);
+            var gateCard = UiTooltipKit.CreateSubCard("GateBarPlate", parent, TooltipTheme.Obsidian, leftAccentColor: UiTheme.Hex(0xFF8C5A));
+            _gateBarWrapRt = (RectTransform)gateCard.transform;
+            _L.SetBox(_gateBarWrapRt, 36f, _L.EnemyStatusIconY + 26f, BattleLayoutMetrics.LogicW - 72f, 52f);
+            _gateBarText = UiKit.CreateText("GateBar", _gateBarWrapRt, "", _L.FontPx(21f),
+                UiTheme.Hex(0xFFE9B0), TextAnchor.MiddleCenter, bold: true);
+            UiKit.Stretch((RectTransform)_gateBarText.transform, _L.Px(18f), _L.Px(4f), _L.Px(14f), _L.Px(4f));
+            UiKit.AddOutline(_gateBarText, UiTheme.Hex(0x160C06), 1.6f);
+            _gateBarWrapRt.gameObject.SetActive(false);
 
             _teamStatusRowRt = UiKit.CreateRect("TeamStatusRow", parent);
             _L.SetBox(_teamStatusRowRt, BattleLayoutMetrics.BoardMarginX + 8f, _L.TeamStatusIconY - 15f,
@@ -378,7 +375,7 @@ namespace PetTower.UI.Battle
         public void BuildDragBar(Transform parent)
         {
             float pad = BattleLayoutMetrics.BoardFramePad;
-            float barH = BattleLayoutMetrics.DragBarHeight;
+            float barH = Mathf.Max(22f, BattleLayoutMetrics.DragBarHeight + 6f);
             float inset = BattleLayoutMetrics.DragBarInset;
             float barW = _L.BoardW - inset * 2f;
             float barX = _L.BoardX + inset;
@@ -387,47 +384,19 @@ namespace PetTower.UI.Battle
             _dragBarRootRt = UiKit.CreateRect("DragBarRoot", parent);
             _L.SetBox(_dragBarRootRt, barX, barY, barW, barH);
 
-            _dragTrackImg = UiKit.CreatePill("Track", _dragBarRootRt,
-                UiTheme.Hex(0x5F4B3A), UiTheme.Hex(0x6C5011), 2.5f);
-            UiKit.Stretch((RectTransform)_dragTrackImg.transform);
-
-            float innerPad = _L.Px(2.5f);
-            _dragBarInnerW = Mathf.Max(8f, _L.Px(barW) - innerPad * 2f);
-            float innerH = Mathf.Max(6f, _L.Px(barH) - innerPad * 2f);
-
-            var fillClip = UiKit.CreateRect("FillClip", _dragBarRootRt);
-            fillClip.anchorMin = new Vector2(0f, 0.5f);
-            fillClip.anchorMax = new Vector2(0f, 0.5f);
-            fillClip.pivot = new Vector2(0f, 0.5f);
-            fillClip.anchoredPosition = new Vector2(innerPad, 0f);
-            fillClip.sizeDelta = new Vector2(_dragBarInnerW, innerH);
-            fillClip.gameObject.AddComponent<RectMask2D>();
-
-            _dragFillImg = UiKit.CreatePill("FillBase", fillClip, UiTheme.Hex(0xE3A250), Color.clear, 0f);
-            _dragFillRt = (RectTransform)_dragFillImg.transform;
-            _dragFillRt.anchorMin = new Vector2(0f, 0.5f);
-            _dragFillRt.anchorMax = new Vector2(0f, 0.5f);
-            _dragFillRt.pivot = new Vector2(0f, 0.5f);
-            _dragFillRt.anchoredPosition = Vector2.zero;
-            _dragFillRt.sizeDelta = new Vector2(_dragBarInnerW, innerH);
-
-            _dragBrightImg = UiKit.CreatePill("FillBright", fillClip, UiTheme.Hex(0xF6D16E), Color.clear, 0f);
-            _dragBrightRt = (RectTransform)_dragBrightImg.transform;
-            _dragBrightRt.anchorMin = new Vector2(0f, 0.5f);
-            _dragBrightRt.anchorMax = new Vector2(0f, 0.5f);
-            _dragBrightRt.pivot = new Vector2(0f, 0.5f);
-            _dragBrightRt.anchoredPosition = new Vector2(_dragBarInnerW * 0.45f, 0f);
-            _dragBrightRt.sizeDelta = new Vector2(_dragBarInnerW * 0.55f, innerH);
-
-            var sheen = UiKit.CreateImage("Sheen", fillClip, new Color(1f, 1f, 1f, 0.24f));
-            sheen.sprite = UiSprites.Pill(new Color(1f, 1f, 1f, 1f), Color.clear, 0f);
-            sheen.type = Image.Type.Sliced;
-            _dragSheenRt = (RectTransform)sheen.transform;
-            _dragSheenRt.anchorMin = new Vector2(0f, 1f);
-            _dragSheenRt.anchorMax = new Vector2(0f, 1f);
-            _dragSheenRt.pivot = new Vector2(0f, 1f);
-            _dragSheenRt.anchoredPosition = new Vector2(3f, -2f);
-            _dragSheenRt.sizeDelta = new Vector2(_dragBarInnerW - 6f, Mathf.Max(4f, innerH * 0.34f));
+            // 顶级 AAA 4× 雕金转珠倒计时灵能条（液态晶玉渐变 + 斜向流动圣光 + 燃烧火星尖端）
+            _dragEnergyBar = UiEnergyBar.Create(
+                "DragEnergyBar",
+                _dragBarRootRt,
+                _L.Px(barW),
+                _L.Px(barH),
+                UiTheme.Hex(0xF5BE4F),
+                initialRatio: 1f,
+                dragStyle: true,
+                segmentCount: 0,
+                showSheen: true,
+                showTipSpark: true);
+            UiKit.Stretch(_dragEnergyBar.RectTransform);
 
             var clockImg = UiKit.CreateSpriteImage("DragClock", _dragBarRootRt,
                 "subpackages/pkg-battle/images/ui/battle/battle_drag_clock.png", preserveAspect: true);
@@ -435,8 +404,8 @@ namespace PetTower.UI.Battle
             _dragClockRt.anchorMin = new Vector2(0f, 0.5f);
             _dragClockRt.anchorMax = new Vector2(0f, 0.5f);
             _dragClockRt.pivot = new Vector2(0.5f, 0.5f);
-            _dragClockRt.anchoredPosition = new Vector2(_L.Px(2f), 0f);
-            float csz = _L.Px(BattleLayoutMetrics.DragClockSize);
+            _dragClockRt.anchoredPosition = new Vector2(_L.Px(4f), 0f);
+            float csz = _L.Px(Mathf.Max(36f, BattleLayoutMetrics.DragClockSize + 4f));
             _dragClockRt.sizeDelta = new Vector2(csz, csz);
 
             _dragBarRootRt.gameObject.SetActive(false);
@@ -555,6 +524,11 @@ namespace PetTower.UI.Battle
 
         public void SetEnemyDetailLayer(RectTransform layer) => _enemyDetailLayer = layer;
 
+        public void SetEnemyHitZoneInteractive(bool interactive)
+        {
+            if (_enemyHitZoneRt != null) _enemyHitZoneRt.gameObject.SetActive(interactive);
+        }
+
         // ════════════ 血条构造与每帧补间 ════════════
 
         private void BuildHpBar(
@@ -612,12 +586,13 @@ namespace PetTower.UI.Battle
             healBandRt.sizeDelta = new Vector2(0f, innerHUnity);
             healBandRt.gameObject.SetActive(false);
 
-            // 主血量填充条（绿血条采用饱和翡翠绿 + 深墨描边，显著提升数字可读性）
+            // 主血量填充条（4× 液态晶玉纵深质感 + 曲面釉面玻璃高光，兼顾高对比数字可读性）
             Color mainCol = isEnemy ? UiTheme.Hex(0xE24E43) : UiTheme.Hex(0x46BE58);
             mainImg = UiKit.CreateRoundedPanel("MainFill", trackRt, mainCol, Color.clear, isEnemy ? 10 : 18, 0f);
             mainImg.color = mainCol;
             mainImg.sprite = UiSprites.RoundedPanel(Color.white, Color.clear, isEnemy ? 10 : 18, 0f);
             mainImg.type = Image.Type.Sliced;
+            UiEnergyBar.UpgradeFillToLiquidCrystal(mainImg, out _);
             mainRt = (RectTransform)mainImg.transform;
             mainRt.anchorMin = new Vector2(0f, 0.5f);
             mainRt.anchorMax = new Vector2(0f, 0.5f);
@@ -837,19 +812,17 @@ namespace PetTower.UI.Battle
 
             float r = Mathf.Clamp01(leftRatio);
             bool low = r <= 0.25f;
-            float fillW = Mathf.Max(_L.Px(8f), _dragBarInnerW * r);
-            _dragFillRt.sizeDelta = new Vector2(fillW, _dragFillRt.sizeDelta.y);
-            _dragFillImg.sprite = UiSprites.Pill(low ? UiTheme.Hex(0xD86A4A) : UiTheme.Hex(0xE3A250), Color.clear, 0f);
-
-            bool showBright = !low && fillW > _L.Px(16f);
-            _dragBrightRt.gameObject.SetActive(showBright);
-            _dragSheenRt.gameObject.SetActive(showBright);
-            if (showBright)
+            if (_dragEnergyBar != null)
             {
-                float brightW = Mathf.Min(fillW, Mathf.Max(_L.Px(12f), fillW * 0.55f));
-                _dragBrightRt.anchoredPosition = new Vector2(fillW - brightW, 0f);
-                _dragBrightRt.sizeDelta = new Vector2(brightW, _dragBrightRt.sizeDelta.y);
-                _dragSheenRt.sizeDelta = new Vector2(Mathf.Max(0f, fillW - 6f), _dragSheenRt.sizeDelta.y);
+                Color col = low
+                    ? UiTheme.Hex(0xF05B42)
+                    : Color.Lerp(UiTheme.Hex(0xEC9B3B), UiTheme.Hex(0xF8D466), Mathf.Clamp01((r - 0.25f) / 0.75f));
+                _dragEnergyBar.SetState(r, col, isFull: false);
+            }
+            if (_dragClockRt != null)
+            {
+                float pulse = low ? (1f + 0.08f * Mathf.Sin(Time.unscaledTime * 14f)) : 1f;
+                _dragClockRt.localScale = Vector3.one * pulse;
             }
         }
 
@@ -1205,9 +1178,9 @@ namespace PetTower.UI.Battle
             {
                 _L.SetBox(_enemyStatusRowRt, _L.EnemyStatusIconX, _L.EnemyStatusIconY - 12f, 260f, 34f);
             }
-            if (_gateBarText != null)
+            if (_gateBarWrapRt != null)
             {
-                _L.SetBox((RectTransform)_gateBarText.transform, 24f, _L.SpriteZoneTop + 4f, BattleLayoutMetrics.LogicW - 48f, 48f);
+                _L.SetBox(_gateBarWrapRt, 36f, _L.SpriteZoneTop + 4f, BattleLayoutMetrics.LogicW - 72f, 52f);
             }
         }
 
@@ -1660,10 +1633,16 @@ namespace PetTower.UI.Battle
                 _statusIconMap[$"team:{s.Kind}"] = rt;
             }
 
-            if (_gateBarText != null)
+            if (_gateBarWrapRt != null && _gateBarText != null)
             {
-                _gateBarText.gameObject.SetActive(gateLines.Count > 0);
-                if (gateLines.Count > 0) _gateBarText.text = string.Join("\n", gateLines);
+                bool hasGate = gateLines.Count > 0;
+                _gateBarWrapRt.gameObject.SetActive(hasGate);
+                if (hasGate)
+                {
+                    _gateBarText.text = string.Join("\n", gateLines);
+                    float gateH750 = Mathf.Clamp(34f + gateLines.Count * 26f, 48f, 108f);
+                    _L.SetBox(_gateBarWrapRt, 36f, _L.SpriteZoneTop + 4f, BattleLayoutMetrics.LogicW - 72f, gateH750);
+                }
             }
             if (_stunHaloRt != null)
             {
@@ -1703,22 +1682,68 @@ namespace PetTower.UI.Battle
 
         private RectTransform CreateTeamStatusPill(Transform parent, string glyph, string text, Color color, bool debuff, int? turns)
         {
-            float h = _L.Px(36f);
-            float padX = _L.Px(12f);
-            var bg = UiKit.CreatePill("TStat", parent, UiTheme.Hex(0x1A120C, 0.92f),
-                debuff ? UiTheme.Hex(0xE070FF) : UiTheme.Hex(0xFFC84A), 2.4f);
+            float h = _L.Px(38f);
+            float padL = _L.Px(8f);
+            float padR = _L.Px(10f);
+            float gap = _L.Px(6f);
+
+            Color fillCol = debuff ? UiTheme.Hex(0x2A1230, 0.94f) : UiTheme.Hex(0x11262E, 0.94f);
+            Color rimCol = debuff ? UiTheme.Hex(0xE07CFF, 0.95f) : UiTheme.Hex(0xE6C272, 0.95f);
+            var bg = UiKit.CreatePill("TStat", parent, fillCol, rimCol, 2.0f);
             var rt = (RectTransform)bg.transform;
             rt.anchorMin = rt.anchorMax = new Vector2(0f, 0.5f);
             rt.pivot = new Vector2(0.5f, 0.5f);
 
-            string full = turns.HasValue ? $"{glyph} {text} {turns.Value}" : $"{glyph} {text}";
-            var lbl = UiKit.CreateText("Lbl", rt, full, _L.FontPx(21f),
-                debuff ? UiTheme.Hex(0xFFD6FF) : UiTheme.Hex(0xFFF0C8), TextAnchor.MiddleCenter, bold: true);
+            // 左端语义圆徽（单字图标）
+            float badgeSz = _L.Px(26f);
+            var gBadge = UiKit.CreateImage("GlyphCircle", rt, Color.white);
+            gBadge.sprite = UiSprites.Circle(debuff ? UiTheme.Hex(0x6B288A, 0.96f) : UiTheme.Hex(0x284C3C, 0.96f),
+                debuff ? UiTheme.Hex(0xE89EFF) : color, 1.4f, 40);
+            var gRt = (RectTransform)gBadge.transform;
+            gRt.anchorMin = gRt.anchorMax = new Vector2(0f, 0.5f);
+            gRt.pivot = new Vector2(0f, 0.5f);
+            gRt.anchoredPosition = new Vector2(padL, 0f);
+            gRt.sizeDelta = new Vector2(badgeSz, badgeSz);
+            var gTxt = UiKit.CreateText("G", gRt, glyph, _L.FontPx(21f), debuff ? UiTheme.Hex(0xFFE4FF) : color, TextAnchor.MiddleCenter, bold: true);
+            gTxt.resizeTextForBestFit = true;
+            gTxt.resizeTextMinSize = 20;
+            gTxt.resizeTextMaxSize = _L.FontPx(21f);
+            UiKit.Stretch((RectTransform)gTxt.transform);
+
+            // 中部效果文案
+            var lbl = UiKit.CreateText("Lbl", rt, text, _L.FontPx(21f),
+                debuff ? UiTheme.Hex(0xFFDDFD) : UiTheme.Hex(0xFFF6DF), TextAnchor.MiddleLeft, bold: true);
             lbl.horizontalOverflow = HorizontalWrapMode.Overflow;
-            UiKit.AddOutline(lbl, UiTheme.Hex(0x1A120C), 1.4f);
-            float w = lbl.preferredWidth + padX * 2.2f;
-            rt.sizeDelta = new Vector2(w, h);
-            UiKit.Stretch((RectTransform)lbl.transform, padX, 0, padX, 0);
+            UiKit.AddOutline(lbl, UiTheme.Hex(0x0B1418), 1.4f);
+            float lblW = lbl.preferredWidth;
+            var lrt = (RectTransform)lbl.transform;
+            lrt.anchorMin = lrt.anchorMax = new Vector2(0f, 0.5f);
+            lrt.pivot = new Vector2(0f, 0.5f);
+            lrt.anchoredPosition = new Vector2(padL + badgeSz + gap, 0f);
+            lrt.sizeDelta = new Vector2(lblW + 4f, h);
+
+            float totalW = padL + badgeSz + gap + lblW + padR;
+
+            // 右端独立回合微胶囊（彻底告别「伤害×1.45 2」数字黏连！）
+            if (turns.HasValue)
+            {
+                var turnPill = UiKit.CreatePill("TurnChip", rt,
+                    debuff ? UiTheme.Hex(0x4D1B63, 0.96f) : UiTheme.Hex(0x2D4E42, 0.96f),
+                    debuff ? UiTheme.Hex(0xE09EFF, 0.85f) : UiTheme.Hex(0x98F0CC, 0.85f), 1.2f);
+                var trt = (RectTransform)turnPill.transform;
+                var tTxt = UiKit.CreateText("T", trt, $"{turns.Value}回", _L.FontPx(21f),
+                    debuff ? UiTheme.Hex(0xFFE6FF) : UiTheme.Hex(0xDCFFF2), TextAnchor.MiddleCenter, bold: true);
+                tTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
+                float chipW = Mathf.Max(_L.Px(46f), tTxt.preferredWidth + _L.Px(14f));
+                trt.anchorMin = trt.anchorMax = new Vector2(0f, 0.5f);
+                trt.pivot = new Vector2(0f, 0.5f);
+                trt.anchoredPosition = new Vector2(padL + badgeSz + gap + lblW + gap, 0f);
+                trt.sizeDelta = new Vector2(chipW, _L.Px(26f));
+                UiKit.Stretch((RectTransform)tTxt.transform, _L.Px(4f), 0f, _L.Px(4f), 0f);
+                totalW = padL + badgeSz + gap + lblW + gap + chipW + _L.Px(8f);
+            }
+
+            rt.sizeDelta = new Vector2(totalW, h);
             return rt;
         }
 
@@ -2136,201 +2161,378 @@ namespace PetTower.UI.Battle
             var enemy = _ctrl.Enemy;
             var def = enemy.Def;
             var db = BalanceDatabase.Instance;
-            string weakKey = db.CounterElementOf(def.Element);
-            string weak = BalanceDatabase.ElementName(weakKey);
-            string resist = BalanceDatabase.ElementName(db.ResistedElementOf(def.Element));
+            string weakEl = db.CounterElementOf(def.Element);
+            string resistEl = db.ResistedElementOf(def.Element);
+            string weakName = BalanceDatabase.ElementName(weakEl);
+            string resistName = BalanceDatabase.ElementName(resistEl);
+            string elName = BalanceDatabase.ElementName(def.Element);
+            Color elCol = UiTheme.ElementColor(def.Element);
+            Color fxCol = BattleLayoutMetrics.FxElementColor(def.Element);
+            string tier = BattleLayoutMetrics.EnemyTierOf(def);
 
-            // 预收集技能与状态，动态计算最饱满紧凑的弹窗高度（彻底消灭 45% 底部空白）
-            var skillIds = enemy.SkillIds != null && enemy.SkillIds.Count > 0 ? enemy.SkillIds : def.SkillIds;
-            int validSkills = 0;
-            if (skillIds != null)
+            // 1. 深幕背景点击关闭（聚焦敌情卡，零 BUTTON_NO_FEEDBACK 警告）
+            var scrim = UiKit.CreateImage("DetailScrim", _enemyDetailLayer, new Color(0.03f, 0.07f, 0.10f, 0.68f), raycast: true);
+            UiKit.Stretch((RectTransform)scrim.transform);
+            scrim.gameObject.AddComponent<BackdropClickDismiss>().OnDismiss = CloseEnemyDetail;
+
+            // 2. 顶级 AAA 4× 墨玉鎏金敌情侦察卡（全自动动态测量高度，零重叠、零错乱、零大片死白！）
+            const float cardW = 964f;
+            const float padLR = 34f;
+            const float innerW = cardW - padLR * 2f; // 896f
+
+            var card = UiTooltipKit.CreateFrame(
+                "DetailCard",
+                _enemyDetailLayer,
+                TooltipTheme.Obsidian,
+                raycast: true,
+                headerGlowTint: new Color(fxCol.r, fxCol.g, fxCol.b, 0.28f),
+                headerGlowH: 196f,
+                animateEntrance: true);
+            var crt = UiKit.AnchorCenter((RectTransform)card.transform, 0f, 12f, cardW, 920f);
+
+            // 右上角鎏金矢量关闭钮
+            var closeX = UiKit.CreateCloseButton(crt, CloseEnemyDetail);
+            var clrt = UiKit.AnchorTopRight((RectTransform)closeX.transform, 14f, 14f, 76f, 76f);
+            foreach (var img in clrt.GetComponentsInChildren<Image>(true))
             {
-                for (int i = 0; i < skillIds.Count; i++)
-                    if (SkillEngine.SkillForEnemy(skillIds[i], db) != null) validSkills++;
+                if (img.gameObject.name.StartsWith("Arm")) img.color = UiTheme.PlaqueGoldText;
             }
 
+            // 顶层自动垂直流容器（严格顺序堆叠 Header -> 3栏指标 -> 克制/预告 -> 分隔线 -> 滚动情报区 -> 底钮）
+            float y = 28f;
+
+            // ── A. 顶部身份栏：怪物立绘玉匣 + 阶位/波次双胶囊 + 粗体敌名 ──
+            const float hdrH = 126f;
+            var hdrRow = UiKit.CreateRect("HeaderBand", crt);
+            UiKit.AnchorTop(hdrRow, y, innerW, hdrH);
+
+            var avFrame = UiTooltipKit.CreateSubCard("EnemyPortraitFrame", hdrRow, TooltipTheme.Obsidian);
+            var avRt = UiKit.AnchorTopLeft((RectTransform)avFrame.transform, 0f, 0f, 124f, 124f);
+            var avAura = UiKit.CreateImage("Aura", avRt, new Color(fxCol.r, fxCol.g, fxCol.b, 0.34f));
+            avAura.sprite = UiSprites.SoftGoldHalo();
+            UiKit.AnchorCenter((RectTransform)avAura.transform, 0f, 0f, 114f, 114f);
+            var enemyImg = UiKit.CreateSpriteImage("EnemyPortrait", avRt, AssetLoader.EnemyImagePath(def.Id, def.Image), preserveAspect: true);
+            UiKit.Stretch((RectTransform)enemyImg.transform, 10f, 10f, 10f, 10f);
+
+            // 左上角真实五行属性珠
+            var elBadge = UiKit.CreateImage("ElRing", avRt, Color.white);
+            elBadge.sprite = UiSprites.Circle(UiTheme.Hex(0x0A1820, 0.96f), UiTheme.ChampagneGold, 1.8f, 44);
+            var ebRt = UiKit.AnchorTopLeft((RectTransform)elBadge.transform, -6f, -6f, 42f, 42f);
+            var orb = UiKit.CreateSpriteImage("ElOrb", ebRt, AssetLoader.OrbImagePath(def.Element), preserveAspect: true);
+            UiKit.Stretch((RectTransform)orb.transform, 4f, 4f, 4f, 4f);
+
+            // 身份右侧：Row1 阶位胶囊 + 属性波次胶囊；Row2 大号敌名
+            string tierLbl = tier == "boss" ? "首领妖王" : (tier == "miniBoss" ? "守关强敌" : (tier == "elite" ? "精英魔灵" : "灵域杂兵"));
+            Color tierBg = tier == "boss" ? UiTheme.Hex(0x5E1A18, 0.96f)
+                : (tier == "miniBoss" ? UiTheme.Hex(0x52310E, 0.96f)
+                : (tier == "elite" ? UiTheme.Hex(0x164638, 0.96f) : UiTheme.Hex(0x1A303B, 0.95f)));
+            Color tierRim = tier == "boss" ? UiTheme.Hex(0xFF9E78)
+                : (tier == "miniBoss" ? UiTheme.Hex(0xFFD670)
+                : (tier == "elite" ? UiTheme.Hex(0x74F2C8) : UiTheme.Hex(0x98B8C2)));
+            Color tierFg = tier == "boss" ? UiTheme.Hex(0xFFE6DC)
+                : (tier == "miniBoss" ? UiTheme.Hex(0xFFF3C8)
+                : (tier == "elite" ? UiTheme.Hex(0xDCFFF2) : UiTheme.Hex(0xDCEAEF)));
+
+            float infoX = 144f;
+            var tierPill = UiKit.CreatePill("TierBadge", hdrRow, tierBg, tierRim, 1.8f);
+            var tpt = UiKit.CreateText("T", tierPill.transform, tierLbl, 30, tierFg, TextAnchor.MiddleCenter, bold: true);
+            tpt.horizontalOverflow = HorizontalWrapMode.Overflow;
+            float tierW = Mathf.Max(148f, tpt.preferredWidth + 28f);
+            UiKit.AnchorTopLeft((RectTransform)tierPill.transform, infoX, 6f, tierW, 44f);
+            UiKit.Stretch((RectTransform)tpt.transform, 10f, 0f, 10f, 0f);
+
+            var wavePill = UiKit.CreatePill("WaveBadge", hdrRow, UiTheme.Hex(0x122934, 0.95f), new Color(UiTheme.ChampagneGold.r, UiTheme.ChampagneGold.g, UiTheme.ChampagneGold.b, 0.72f), 1.6f);
+            string waveStr = $"{elName}属性 · 第 {_ctrl.WaveIndex + 1}/{_ctrl.TotalWaves} 波";
+            var wpt = UiKit.CreateText("T", wavePill.transform, waveStr, 30, UiTheme.Hex(0xE8F4F0), TextAnchor.MiddleCenter, bold: true);
+            wpt.horizontalOverflow = HorizontalWrapMode.Overflow;
+            float waveW = Mathf.Max(220f, wpt.preferredWidth + 28f);
+            UiKit.AnchorTopLeft((RectTransform)wavePill.transform, infoX + tierW + 12f, 6f, waveW, 44f);
+            UiKit.Stretch((RectTransform)wpt.transform, 10f, 0f, 10f, 0f);
+
+            string cleanName = (def.Name ?? "妖兽").Replace('・', '·');
+            var title = UiKit.CreateText("Title", hdrRow, cleanName, 44, UiTheme.Hex(0xFFF7E2), TextAnchor.MiddleLeft, useTitleFont: true, bold: false);
+            title.resizeTextForBestFit = true;
+            title.resizeTextMinSize = 30;
+            title.resizeTextMaxSize = 44;
+            UiKit.AddOutline(title, UiTheme.Hex(0x071218, 0.92f), 1.8f);
+            UiKit.AnchorTopLeft((RectTransform)title.transform, infoX, 60f, innerW - infoX - 64f, 58f);
+
+            y += hdrH + 18f;
+
+            // ── B. 三栏图标驱动核心属性仪表盘（HP / ATK / DEF，零折行碰撞！） ──
             int baseDef = enemy.DefVal;
             double defBreakPct = _ctrl.EnemyDefBreakPct();
             int effDef = _ctrl.EnemyDefEffective();
+            bool isDefBroken = defBreakPct > 0.001;
+            int hpPct = enemy.MaxHp > 0 ? Mathf.CeilToInt((float)enemy.Hp / enemy.MaxHp * 100f) : 0;
 
-            var enemyLines = new List<string>();
-            var teamLines = new List<string>();
+            const float statRowH = 124f;
+            var statRow = UiKit.CreateRect("MetricDashboard", crt);
+            UiKit.AnchorTop(statRow, y, innerW, statRowH);
+            var statHlg = statRow.gameObject.AddComponent<HorizontalLayoutGroup>();
+            statHlg.spacing = 14f;
+            statHlg.childControlWidth = true;
+            statHlg.childControlHeight = true;
+            statHlg.childForceExpandWidth = true;
+            statHlg.childForceExpandHeight = true;
+
+            UiTooltipKit.CreateMetricTile(
+                statRow, "MetricHp", "生命", $"{enemy.Hp} / {enemy.MaxHp}",
+                hpPct <= 30 ? UiTheme.Hex(0xFF8A78) : UiTheme.Hex(0x88E2FF),
+                "images/ui/icon/stat_hp.png", TooltipTheme.Obsidian,
+                subText: $"剩余 {hpPct}%", subColor: UiTheme.Hex(0x9BC4CC), height: statRowH);
+
+            string atkSub = enemy.Charging != null
+                ? $"蓄力 ×{enemy.Charging.Mult:0.#}"
+                : $"每 {enemy.AttackInterval} 回合出手";
+            UiTooltipKit.CreateMetricTile(
+                statRow, "MetricAtk", "攻击", enemy.Atk.ToString(),
+                UiTheme.Hex(0xFFA078),
+                "images/ui/icon/stat_atk.png", TooltipTheme.Obsidian,
+                subText: atkSub, subColor: enemy.Charging != null ? UiTheme.Hex(0xFF9E66) : UiTheme.Hex(0x9BC4CC), height: statRowH);
+
+            string defSub = isDefBroken
+                ? $"原{baseDef} 破防-{Math.Round(defBreakPct * 100)}%"
+                : "正常护甲";
+            UiTooltipKit.CreateMetricTile(
+                statRow, "MetricDef", "防御", effDef.ToString(),
+                isDefBroken ? UiTheme.Hex(0xFF987A) : UiTheme.Hex(0x9CF4D4),
+                "subpackages/pkg-battle/images/ui/battle/battle_shield_badge.png", TooltipTheme.Obsidian,
+                subText: defSub, subColor: isDefBroken ? UiTheme.Hex(0xFF9E84) : UiTheme.Hex(0x9BC4CC), height: statRowH);
+
+            y += statRowH + 16f;
+
+            // ── C. 真实属性珠克制/抵抗双胶囊（告别「|」纯文本拼接！） ──
+            double ctrMul = db.Root.Combat.CounterMultiplier;
+            double resMul = db.Root.Combat.CounteredMultiplier;
+            const float chipRowH = 50f;
+            var matchRow = UiKit.CreateRect("ElementMatchupRow", crt);
+            UiKit.AnchorTop(matchRow, y, innerW, chipRowH);
+            var mhlg = matchRow.gameObject.AddComponent<HorizontalLayoutGroup>();
+            mhlg.spacing = 14f;
+            mhlg.childAlignment = TextAnchor.MiddleLeft;
+            mhlg.childControlWidth = false;
+            mhlg.childControlHeight = false;
+            mhlg.childForceExpandWidth = false;
+            mhlg.childForceExpandHeight = false;
+
+            UiTooltipKit.CreateElementOrbChip(
+                matchRow, "WeakChip", "弱点克制", weakEl, $"{weakName} ×{ctrMul:0.##}",
+                UiTheme.Hex(0x133E30, 0.96f), UiTheme.Hex(0x6AF0C2, 0.95f), UiTheme.Hex(0xE0FFF4),
+                height: chipRowH, fontSize: 30);
+            UiTooltipKit.CreateElementOrbChip(
+                matchRow, "ResistChip", "属性抵抗", resistEl, $"{resistName} ×{resMul:0.##}",
+                UiTheme.Hex(0x2A1B2E, 0.95f), UiTheme.Hex(0xC998A6, 0.86f), UiTheme.Hex(0xF2DCE4),
+                height: chipRowH, fontSize: 30);
+
+            y += chipRowH + 14f;
+
+            // ── D. 下步行动战术预告条（根据蓄力/放技/延迟自动染语义强调色，动态测高绝不重叠！） ──
+            var nextSk = _ctrl.NextSkillCountdown();
+            string rhythm;
+            Color rhythmAccent;
+            Color rhythmTextCol;
+            if (enemy.Charging != null)
+            {
+                rhythm = $"蓄力警戒：下回合发动重击（伤害 ×{enemy.Charging.Mult:0.#}），建议开启护盾或控场！";
+                rhythmAccent = UiTheme.Hex(0xFF6B52);
+                rhythmTextCol = UiTheme.Hex(0xFFE0D4);
+            }
+            else if (enemy.AttackCountdown > 1)
+            {
+                rhythm = $"行动推迟：敌方将在 {enemy.AttackCountdown} 回合后出手，抓紧输出或蓄能。";
+                rhythmAccent = UiTheme.Hex(0x6AF0C6);
+                rhythmTextCol = UiTheme.Hex(0xDCFFF2);
+            }
+            else if (nextSk.HasValue)
+            {
+                rhythm = nextSk.Value.turns <= 0
+                    ? $"技能预警：下回合即将施放【{nextSk.Value.name}】！"
+                    : $"技能节奏：{nextSk.Value.turns} 回合后将施放【{nextSk.Value.name}】";
+                rhythmAccent = nextSk.Value.turns <= 0 ? UiTheme.Hex(0xFF9E52) : UiTheme.Hex(0xFFD668);
+                rhythmTextCol = UiTheme.Hex(0xFFF3D4);
+            }
+            else
+            {
+                rhythm = $"常规节奏：每 {enemy.AttackInterval} 回合发动普通攻击。";
+                rhythmAccent = UiTheme.Hex(0x74DCFF);
+                rhythmTextCol = UiTheme.Hex(0xE4F4FA);
+            }
+
+            var rhythmCard = UiTooltipKit.CreateSubCard("RhythmBanner", crt, TooltipTheme.Obsidian, leftAccentColor: rhythmAccent);
+            var rbrt = (RectTransform)rhythmCard.transform;
+            var rhythmTxt = UiKit.CreateText("Rhythm", rbrt, rhythm, 30, rhythmTextCol, TextAnchor.MiddleLeft, bold: true);
+            rhythmTxt.horizontalOverflow = HorizontalWrapMode.Wrap;
+            rhythmTxt.verticalOverflow = VerticalWrapMode.Overflow;
+            rhythmTxt.lineSpacing = 1.18f;
+            float rhythmH = Mathf.Max(58f, UiTooltipKit.MeasureWrappedHeight(rhythmTxt, innerW - 44f, minHeight: 36f, padY: 10f) + 18f);
+            UiKit.AnchorTop(rbrt, y, innerW, rhythmH);
+            UiKit.Stretch((RectTransform)rhythmTxt.transform, 24f, 8f, 18f, 8f);
+
+            y += rhythmH + 14f;
+
+            // ── E. 鎏金菱花分隔线 ──
+            var divRt = UiTooltipKit.CreateFiligreeDivider(crt, height: 18f, fixedWidth: innerW);
+            UiKit.AnchorTop(divRt, y, innerW, 18f);
+            y += 28f;
+
+            // ── F. 构建可滚动情报内容并精准估算所需高度（彻底消灭 60% 空心大白！） ──
+            var skillIds = enemy.SkillIds != null && enemy.SkillIds.Count > 0 ? enemy.SkillIds : def.SkillIds;
+            int validSkillCount = 0;
+            if (skillIds != null)
+            {
+                for (int i = 0; i < skillIds.Count; i++)
+                    if (SkillEngine.SkillForEnemy(skillIds[i], db) != null) validSkillCount++;
+            }
+
+            var enemyStatusItems = new List<(string glyph, string title, string detail, string turnsTag, Color col)>();
+            var teamStatusItems = new List<(string glyph, string title, string detail, string turnsTag, Color col)>();
             var allStatuses = _ctrl.Statuses.All;
             for (int i = 0; i < allStatuses.Count; i++)
             {
-                if (allStatuses[i].Owner == "enemy")
-                    enemyLines.Add(FormatStatusLine(allStatuses[i], baseDef, effDef, defBreakPct));
-                else if (allStatuses[i].Owner == "team")
-                    teamLines.Add(FormatStatusLine(allStatuses[i], 0, 0, 0));
+                var st = allStatuses[i];
+                var item = DescribeStatusStructured(st, baseDef, effDef, defBreakPct);
+                if (st.Owner == "enemy") enemyStatusItems.Add(item);
+                else if (st.Owner == "team") teamStatusItems.Add(item);
             }
-            if (enemy.DmgReduction > 0.001 && !enemyLines.Exists(l => l.StartsWith("减伤")))
+            if (enemy.DmgReduction > 0.001 && !enemyStatusItems.Exists(x => x.title.Contains("减伤")))
             {
-                enemyLines.Add($"减伤 {Math.Round(enemy.DmgReduction * 100)}%" + (enemy.DmgReductionTurns > 0 ? $"（剩 {enemy.DmgReductionTurns} 回合）" : ""));
+                enemyStatusItems.Add(("减", "护体减伤", $"所受伤害降低 {Math.Round(enemy.DmgReduction * 100)}%",
+                    enemy.DmgReductionTurns > 0 ? $"剩 {enemy.DmgReductionTurns} 回" : "常驻", UiTheme.Hex(0xA6D4F8)));
             }
-            if (enemy.Charging != null && !enemyLines.Exists(l => l.StartsWith("蓄力")))
+            if (enemy.Charging != null && !enemyStatusItems.Exists(x => x.title.Contains("蓄力")))
             {
-                enemyLines.Add($"蓄力中（×{enemy.Charging.Mult:0.#}）");
+                enemyStatusItems.Add(("蓄", "蓄力重击", $"下回合发动 ×{enemy.Charging.Mult:0.#} 威力重击", "下回合", UiTheme.Hex(0xFF7A66)));
             }
 
-            float estBodyH = 44f
-                + (validSkills > 0 ? validSkills * 168f : 72f)
-                + (enemyLines.Count > 0 ? 54f + enemyLines.Count * 58f : 0f)
-                + (teamLines.Count > 0 ? 54f + teamLines.Count * 58f : 0f)
-                + 48f;
-            float bodyH = Mathf.Clamp(estBodyH, 320f, 680f);
-            const float cardW = 960f;
-            const float innerW = 884f;
-            const float heroH = 266f;
-            float cardH = 104f + heroH + 18f + bodyH + 146f;
+            // 先建滚动盒容器，填完后再按真实内容高紧贴收口弹窗总高度（上限 1260px 自动开启流畅滚屏）
+            const float footerReserveH = 128f;
+            float maxBodyH = Mathf.Max(260f, 1260f - y - footerReserveH);
+            var bodyBox = UiTooltipKit.CreateSubCard("BodyBox", crt, TooltipTheme.Obsidian);
+            var brt = UiKit.AnchorTop((RectTransform)bodyBox.transform, y, innerW, maxBodyH);
+            var (detailSr, _, content) = UiKit.CreateVerticalScrollView("DetailScroll", brt, 0f, 0f, 0f, 0f, spacing: 14f,
+                padding: new RectOffset(20, 20, 18, 22));
+            float contentInnerW = innerW - 40f;
 
-            var scrim = UiKit.CreateButton("DetailScrim", _enemyDetailLayer, "", UiTheme.Hex(0x051016, 0.78f), Color.white, 30, CloseEnemyDetail);
-            UiKit.Stretch((RectTransform)scrim.transform);
-
-            var card = UiKit.CreateFlagshipModalFrame("DetailCard", _enemyDetailLayer, "jade", raycast: true);
-            var crt = UiKit.AnchorCenter((RectTransform)card.transform, 0f, 0f, cardW, cardH);
-
-            var plaque = UiKit.CreateNamePlaque("DetailPlaque", crt, "敌情详情", plate: "modal", width: 640f, height: 148f, fontSize: 50);
-            UiKit.AnchorTop(plaque, -54f, 640f, 148f);
-
-            var closeX = UiKit.CreateCloseButton(crt, CloseEnemyDetail);
-            UiKit.AnchorTopRight((RectTransform)closeX.transform, 16f, 16f, 82f, 82f);
-
-            // ── 1. 顶部玄玉鎏金敌将档案展台（实机敌将立绘 + 属性珠 + 三维数值 + 行动节拍 + 克制提示） ──
-            var hero = UiKit.CreateFlagshipPanel("EnemyHeroDome", crt, "obsidian");
-            var hrt = UiKit.AnchorTop((RectTransform)hero.transform, 104f, innerW, heroH);
-
-            Color elCol = UiTheme.ElementColor(def.Element);
-            var pFrame = UiKit.CreateRoundedPanel("PortFrame", hrt, UiTheme.Hex(0x0A1C24, 0.96f), UiTheme.ChampagneGold, 20, 2.4f);
-            var pfrt = UiKit.AnchorTopLeft((RectTransform)pFrame.transform, 20f, 20f, 178f, 178f);
-            var pAura = UiKit.CreateImage("Aura", pfrt, new Color(elCol.r, elCol.g, elCol.b, 0.44f));
-            pAura.sprite = UiSprites.SoftRadialAura();
-            UiKit.Stretch((RectTransform)pAura.transform, 4, 4, 4, 4);
-            var pArt = UiKit.CreateSpriteImage("Art", pfrt, AssetLoader.EnemyImagePath(def.Id, def.Image), preserveAspect: true);
-            UiKit.Stretch((RectTransform)pArt.transform, 10, 12, 10, 10);
-            var orb = UiKit.CreateSpriteImage("ElOrb", pfrt, AssetLoader.OrbImagePath(def.Element), preserveAspect: true);
-            UiKit.AnchorTopLeft((RectTransform)orb.transform, 6f, 6f, 42f, 42f);
-
-            // 敌将名 + 波次胶囊
-            var title = UiKit.CreateText("Title", hrt, BattleLayoutMetrics.FormatEnemyBattleName(def), 40,
-                UiTheme.Hex(0xFFF9E6), TextAnchor.MiddleLeft, useTitleFont: true, bold: false);
-            UiKit.AnchorTopLeft((RectTransform)title.transform, 218f, 18f, 460f, 50f);
-            UiKit.AddOutline(title, UiTheme.Hex(0x061419), 2.2f);
-
-            var wavePill = UiKit.CreatePill("WavePill", hrt, UiTheme.Hex(0x133B46, 0.96f), UiTheme.ChampagneGold, 1.6f);
-            var wprt = UiKit.AnchorTopRight((RectTransform)wavePill.transform, 20f, 20f, 178f, 44f);
-            var wpTxt = UiKit.CreateText("WT", wprt, $"第 {_ctrl.WaveIndex + 1}/{_ctrl.TotalWaves} 波", 30, UiTheme.PlaqueGoldText, TextAnchor.MiddleCenter, bold: true);
-            UiKit.Stretch((RectTransform)wpTxt.transform, 6, 0, 6, 0);
-
-            // 三维数值条（HP / ATK / DEF）
-            string defStr = defBreakPct > 0.001
-                ? $"防 {effDef}(-{Math.Round(defBreakPct * 100)}%)"
-                : $"防 {baseDef}";
-            var statsPill = UiKit.CreatePill("StatsPill", hrt, UiTheme.Hex(0x091820, 0.92f), UiTheme.Hex(0xD9B66B, 0.58f), 1.6f);
-            var sprt = UiKit.AnchorTopLeft((RectTransform)statsPill.transform, 218f, 76f, 646f, 48f);
-            var statsTxt = UiKit.CreateText("Stats", sprt,
-                $"生命 {enemy.Hp}/{enemy.MaxHp}   ·   攻击 {enemy.Atk}   ·   {defStr}",
-                30, UiTheme.Hex(0xFFF3D4), TextAnchor.MiddleLeft, bold: true);
-            UiKit.Stretch((RectTransform)statsTxt.transform, 18, 2, 18, 2);
-
-            // 行动节奏预测 + 属性克制/抵抗
-            var nextSk = _ctrl.NextSkillCountdown();
-            string rhythm;
-            if (enemy.Charging != null)
-                rhythm = $"蓄力中：下回合重击（×{enemy.Charging.Mult:0.#}）";
-            else if (enemy.AttackCountdown > 1)
-                rhythm = $"攻击推迟 · {enemy.AttackCountdown} 回合后出手";
-            else if (nextSk.HasValue)
-                rhythm = nextSk.Value.turns <= 0
-                    ? $"下回合放技能 · {nextSk.Value.name}"
-                    : $"{nextSk.Value.turns} 回合后放技能 · {nextSk.Value.name}";
-            else
-                rhythm = $"每 {enemy.AttackInterval} 回合普攻一次";
-
-            var rhythmTxt = UiKit.CreateText("Rhythm", hrt, $"行动：{rhythm}", 30, UiTheme.Hex(0xBCE8DF), TextAnchor.MiddleLeft, bold: true);
-            UiKit.AnchorTopLeft((RectTransform)rhythmTxt.transform, 218f, 134f, 646f, 40f);
-
-            double ctrMul = db.Root.Combat.CounterMultiplier;
-            double resMul = db.Root.Combat.CounteredMultiplier;
-            var ctrLine = UiKit.CreateText("CounterInfo", hrt,
-                $"{BalanceDatabase.ElementName(def.Element)}属性  |  弱点【{weak}】×{ctrMul:0.##}  ·  抵抗【{resist}】×{resMul:0.##}",
-                30, UiTheme.PlaqueGoldText, TextAnchor.MiddleLeft, bold: true);
-            UiKit.AnchorBottomLeft((RectTransform)ctrLine.transform, 24f, 16f, innerW - 48f, 40f);
-
-            // ── 2. 可滚动内容槽（4× 内凹宣白托盘 + 雕边技能卡 + 中文化敌我状态） ──
-            var bodyBox = UiKit.CreateFlagshipPanel("BodyBox", crt, "well");
-            var brt = UiKit.AnchorTop((RectTransform)bodyBox.transform, 104f + heroH + 18f, innerW, bodyH);
-            var (detailSr, _, content) = UiKit.CreateVerticalScrollView("DetailScroll", brt, 0f, 0f, 0f, 0f, spacing: 12f,
-                padding: new RectOffset(22, 22, 16, 18));
-
-            AddDetailSectionHeader(content, "◆ 敌方技能", UiTheme.TextTitle);
-            if (validSkills > 0 && skillIds != null)
+            // 1) 技能列表
+            UiTooltipKit.AddSectionHeader(content, "技能列表", TooltipTheme.Obsidian, UiTheme.PlaqueGoldText,
+                validSkillCount > 0 ? $"{validSkillCount} 项" : "普攻型");
+            if (validSkillCount > 0)
             {
                 for (int i = 0; i < skillIds.Count; i++)
                 {
                     string sid = skillIds[i];
                     var sk = SkillEngine.SkillForEnemy(sid, db);
                     if (sk == null) continue;
-                    string cdHint = sk.Cd > 0 ? $"冷却 {sk.Cd} 回合" : "被动 / 即时";
                     int cdLeft = (enemy.SkillCds != null && i < enemy.SkillCds.Count) ? enemy.SkillCds[i] : 0;
-                    string cdExtra = cdLeft > 0 ? $" · 剩余 {cdLeft}" : "";
-                    string gateHint = _ctrl.CanEnemySkillFire(sid) ? "" : " · 当前无法释放";
-                    AddEnemySkillRow(content, sid, sk.Name, $"{sk.Desc}\n{cdHint}{cdExtra}{gateHint}");
+                    bool canFire = _ctrl.CanEnemySkillFire(sid);
+                    string cdTag;
+                    Color cdBg, cdRim, cdFg;
+                    if (sk.Cd <= 0)
+                    {
+                        cdTag = "被动 / 即时";
+                        cdBg = UiTheme.Hex(0x163846, 0.96f); cdRim = UiTheme.Hex(0x74DCFF, 0.85f); cdFg = UiTheme.Hex(0xDCF6FF);
+                    }
+                    else if (cdLeft <= 0 && canFire)
+                    {
+                        cdTag = "蓄势待发";
+                        cdBg = UiTheme.Hex(0x5E1F18, 0.96f); cdRim = UiTheme.Hex(0xFF9870, 0.96f); cdFg = UiTheme.Hex(0xFFE6DC);
+                    }
+                    else
+                    {
+                        cdTag = cdLeft > 0 ? $"冷却 {sk.Cd} · 剩 {cdLeft} 回" : $"冷却 {sk.Cd} 回";
+                        cdBg = UiTheme.Hex(0x16303B, 0.96f); cdRim = UiTheme.Hex(0x98B8C2, 0.78f); cdFg = UiTheme.Hex(0xE0F0F4);
+                    }
+                    string gateNote = canFire ? null : "当前未达触发条件（如血量阈值或阶段限制）";
+                    AddEnemySkillCard(content, contentInnerW, sid, sk.Name, sk.Desc, cdTag, cdBg, cdRim, cdFg, gateNote);
                 }
             }
             else
             {
-                AddDetailParagraph(content, "该敌人无特殊技能，专注高连击与属性克制即可快速击破！", UiTheme.TextSub);
+                AddDetailHintCard(content, contentInnerW, "该敌人无特殊主动技，专注高连击与属性克制即可快速击破！");
             }
 
-            if (enemyLines.Count > 0)
+            // 2) 敌方当前状态
+            if (enemyStatusItems.Count > 0)
             {
-                AddDetailSectionHeader(content, "◆ 敌方当前状态", UiTheme.Hex(0xA62022));
-                for (int i = 0; i < enemyLines.Count; i++) AddDetailParagraph(content, "· " + enemyLines[i], UiTheme.Hex(0x7A241E));
+                UiTooltipKit.AddSectionHeader(content, "敌方状态", TooltipTheme.Obsidian, UiTheme.Hex(0xFF927A), $"{enemyStatusItems.Count} 项");
+                for (int i = 0; i < enemyStatusItems.Count; i++)
+                {
+                    var it = enemyStatusItems[i];
+                    AddStatusChipCard(content, contentInnerW, it.glyph, it.title, it.detail, it.turnsTag, it.col);
+                }
             }
 
-            if (teamLines.Count > 0)
+            // 3) 己方当前状态
+            if (teamStatusItems.Count > 0)
             {
-                AddDetailSectionHeader(content, "◆ 己方当前状态", UiTheme.Hex(0x185C52));
-                for (int i = 0; i < teamLines.Count; i++) AddDetailParagraph(content, "· " + teamLines[i], UiTheme.Hex(0x164A46));
+                UiTooltipKit.AddSectionHeader(content, "己方状态", TooltipTheme.Obsidian, UiTheme.Hex(0x78E8FF), $"{teamStatusItems.Count} 项");
+                for (int i = 0; i < teamStatusItems.Count; i++)
+                {
+                    var it = teamStatusItems[i];
+                    AddStatusChipCard(content, contentInnerW, it.glyph, it.title, it.detail, it.turnsTag, it.col);
+                }
             }
+
+            // 实测内容高度 -> 动态紧贴收口 BodyBox 与 DetailCard 总高度，彻底消灭大片空洞！
+            Canvas.ForceUpdateCanvases();
+            LayoutRebuilder.ForceRebuildLayoutImmediate(content);
+            float naturalContentH = LayoutUtility.GetPreferredHeight(content);
+            float finalBodyH = Mathf.Clamp(naturalContentH + 14f, 220f, maxBodyH);
+            float finalCardH = Mathf.Clamp(y + finalBodyH + footerReserveH, 740f, 1280f);
+
+            crt.sizeDelta = new Vector2(cardW, finalCardH);
+            UiKit.ApplySmartNineSlice(card, finalCardH, cardW);
+            UiKit.AnchorTop(brt, y, innerW, finalBodyH);
             UiKit.FinalizeScrollLayout(detailSr, snapToTop: true);
 
-            var closeBtn = UiKit.CreateActionButton("CloseBtn", crt, "知道了", null, 360f, 92f, "gold", CloseEnemyDetail, fontSize: 36);
-            UiKit.AnchorBottom((RectTransform)closeBtn.transform, 32f, 360f, 92f);
+            // 底部鎏金确认按钮
+            var closeBtn = UiKit.CreateButton("CloseBtn", crt, "知道了", UiTheme.Gold, UiTheme.TextInverse, 34, CloseEnemyDetail,
+                "images/ui/button/plate_gold.png", useTitleFont: true);
+            UiKit.AnchorBottom((RectTransform)closeBtn.transform, 28f, 332f, 84f);
         }
 
-        private static void AddDetailSectionHeader(RectTransform parent, string text, Color color)
+        private static void AddDetailHintCard(RectTransform parent, float availWidth, string text)
         {
-            var go = new GameObject("Sec_" + text, typeof(RectTransform), typeof(LayoutElement));
-            go.transform.SetParent(parent, false);
-            var le = go.GetComponent<LayoutElement>();
-            le.preferredHeight = 40f;
+            var card = UiTooltipKit.CreateSubCard("EmptySkillHint", parent, TooltipTheme.Obsidian, leftAccentColor: UiTheme.Hex(0x6AF0C6));
+            var rt = (RectTransform)card.transform;
+            var txt = UiKit.CreateText("T", rt, text, 30, UiTheme.Hex(0xDCEEE8), TextAnchor.MiddleLeft, bold: false);
+            txt.horizontalOverflow = HorizontalWrapMode.Wrap;
+            txt.verticalOverflow = VerticalWrapMode.Overflow;
+            txt.lineSpacing = 1.20f;
+            float h = Mathf.Max(68f, UiTooltipKit.MeasureWrappedHeight(txt, availWidth - 46f, minHeight: 38f, padY: 10f) + 22f);
+            var le = card.gameObject.AddComponent<LayoutElement>();
+            le.minHeight = h;
+            le.preferredHeight = h;
             le.flexibleWidth = 1f;
-            var t = UiKit.CreateText("T", go.transform, text, 32, color, TextAnchor.MiddleLeft, useTitleFont: true, bold: false);
-            UiKit.Stretch((RectTransform)t.transform);
+            UiKit.Stretch((RectTransform)txt.transform, 24f, 10f, 18f, 10f);
         }
 
-        private static void AddDetailParagraph(RectTransform parent, string text, Color color)
+        private static void AddEnemySkillCard(
+            RectTransform parent,
+            float availWidth,
+            string skillId,
+            string name,
+            string descText,
+            string cdTag,
+            Color cdBg,
+            Color cdRim,
+            Color cdFg,
+            string gateNote)
         {
-            var box = UiKit.CreateFlagshipPanel("Para", parent, "porcelain");
-            var le = box.gameObject.AddComponent<LayoutElement>();
-            le.preferredHeight = 52f;
-            le.flexibleWidth = 1f;
-            var t = UiKit.CreateText("T", box.transform, text, 30, color, TextAnchor.MiddleLeft, bold: true);
-            UiKit.Stretch((RectTransform)t.transform, 18, 4, 18, 4);
-        }
-
-        private static void AddEnemySkillRow(RectTransform parent, string skillId, string name, string detail)
-        {
-            var box = UiKit.CreateFlagshipPanel("Sk_" + skillId, parent, "porcelain");
-            var le = box.gameObject.AddComponent<LayoutElement>();
-            le.preferredHeight = 156f;
-            le.flexibleWidth = 1f;
+            var box = UiTooltipKit.CreateSubCard("Sk_" + skillId, parent, TooltipTheme.Obsidian, leftAccentColor: UiTheme.Hex(0xE8AE52));
             var rt = (RectTransform)box.transform;
 
+            // 左侧圆形技能雕徽
+            const float iconSz = 78f;
+            const float leftPad = 24f;
+            const float textLeft = leftPad + iconSz + 16f;
+            const float rightPad = 18f;
+            float textW = Mathf.Max(200f, availWidth - textLeft - rightPad);
+
             var iconBg = UiKit.CreateImage("IconBg", rt, Color.white);
-            iconBg.sprite = UiSprites.Circle(UiTheme.Hex(0x173A44), UiTheme.ChampagneGold, 2.8f, 72);
-            UiKit.AnchorTopLeft((RectTransform)iconBg.transform, 18f, 34f, 86f, 86f);
+            iconBg.sprite = UiSprites.Circle(UiTheme.Hex(0x1A3440, 0.98f), UiTheme.ChampagneGold, 2.6f, 72);
+            UiKit.AnchorTopLeft((RectTransform)iconBg.transform, leftPad, 20f, iconSz, iconSz);
             var skSp = AssetLoader.LoadSpriteSync(AssetLoader.SkillIconPath(skillId));
             if (skSp != null)
             {
@@ -2342,50 +2544,143 @@ namespace PetTower.UI.Battle
             else
             {
                 var glyph = UiKit.CreateText("G", iconBg.transform, string.IsNullOrEmpty(name) ? "技" : name.Substring(0, 1),
-                    40, UiTheme.PlaqueGoldText, TextAnchor.MiddleCenter, bold: true);
+                    36, UiTheme.PlaqueGoldText, TextAnchor.MiddleCenter, useTitleFont: true, bold: false);
                 UiKit.Stretch((RectTransform)glyph.transform);
             }
 
-            var nm = UiKit.CreateText("Name", rt, name, 33, UiTheme.TextTitle, TextAnchor.MiddleLeft, bold: true);
-            UiKit.AnchorTopLeft((RectTransform)nm.transform, 120f, 14f, 680f, 40f);
+            // 顶部：技能名 + 右侧冷却状态胶囊（零碰撞！）
+            var cdPill = UiKit.CreatePill("CdPill", rt, cdBg, cdRim, 1.6f);
+            var cdTxt = UiKit.CreateText("T", cdPill.transform, cdTag, 30, cdFg, TextAnchor.MiddleCenter, bold: true);
+            cdTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
+            float cdW = Mathf.Max(164f, cdTxt.preferredWidth + 26f);
+            UiKit.AnchorTopRight((RectTransform)cdPill.transform, rightPad, 14f, cdW, 42f);
+            UiKit.Stretch((RectTransform)cdTxt.transform, 10f, 0f, 10f, 0f);
 
-            var desc = UiKit.CreateText("Desc", rt, detail, 30, UiTheme.TextSub, TextAnchor.UpperLeft);
-            UiKit.Stretch((RectTransform)desc.transform, 120f, 12f, 18f, 56f);
+            var nm = UiKit.CreateText("Name", rt, name ?? "敌方技能", 32, UiTheme.PlaqueGoldText, TextAnchor.MiddleLeft, bold: true);
+            nm.resizeTextForBestFit = true;
+            nm.resizeTextMinSize = 26;
+            nm.resizeTextMaxSize = 32;
+            UiKit.AnchorTopLeft((RectTransform)nm.transform, textLeft, 14f, Mathf.Max(140f, textW - cdW - 12f), 42f);
+
+            // 中部：技能正文（精准测高）
+            var desc = UiKit.CreateText("Desc", rt, descText ?? "", 30, UiTheme.Hex(0xEDF4F2), TextAnchor.UpperLeft, bold: false);
+            desc.horizontalOverflow = HorizontalWrapMode.Wrap;
+            desc.verticalOverflow = VerticalWrapMode.Overflow;
+            desc.lineSpacing = 1.22f;
+            float descH = UiTooltipKit.MeasureWrappedHeight(desc, textW, minHeight: 38f, padY: 6f);
+            UiKit.AnchorTopLeft((RectTransform)desc.transform, textLeft, 64f, textW, descH);
+
+            float totalH = 64f + descH + 16f;
+            if (!string.IsNullOrEmpty(gateNote))
+            {
+                var gn = UiKit.CreateText("GateNote", rt, "注：" + gateNote, 30, UiTheme.Hex(0xE8B478), TextAnchor.UpperLeft, bold: false);
+                gn.horizontalOverflow = HorizontalWrapMode.Wrap;
+                gn.verticalOverflow = VerticalWrapMode.Overflow;
+                float gnH = UiTooltipKit.MeasureWrappedHeight(gn, textW, minHeight: 36f, padY: 4f);
+                UiKit.AnchorTopLeft((RectTransform)gn.transform, textLeft, 64f + descH + 4f, textW, gnH);
+                totalH = 64f + descH + 4f + gnH + 16f;
+            }
+
+            totalH = Mathf.Max(120f, totalH);
+            var le = box.gameObject.AddComponent<LayoutElement>();
+            le.minHeight = totalH;
+            le.preferredHeight = totalH;
+            le.flexibleWidth = 1f;
+        }
+
+        private static void AddStatusChipCard(
+            RectTransform parent,
+            float availWidth,
+            string glyph,
+            string title,
+            string detail,
+            string turnsTag,
+            Color accentCol)
+        {
+            var box = UiTooltipKit.CreateSubCard("St_" + title, parent, TooltipTheme.Obsidian, leftAccentColor: accentCol);
+            var rt = (RectTransform)box.transform;
+
+            const float leftPad = 24f;
+            const float badgeSz = 54f;
+            const float rightPad = 16f;
+
+            var badge = UiKit.CreateImage("Badge", rt, Color.white);
+            badge.sprite = UiSprites.Circle(new Color(accentCol.r * 0.25f, accentCol.g * 0.25f, accentCol.b * 0.25f, 0.96f), accentCol, 2.2f, 56);
+            UiKit.AnchorTopLeft((RectTransform)badge.transform, leftPad, 16f, badgeSz, badgeSz);
+            var gTxt = UiKit.CreateText("G", badge.transform, glyph, 30, Color.Lerp(accentCol, Color.white, 0.25f), TextAnchor.MiddleCenter, bold: true);
+            UiKit.Stretch((RectTransform)gTxt.transform);
+
+            float turnW = 0f;
+            if (!string.IsNullOrEmpty(turnsTag))
+            {
+                var tp = UiKit.CreatePill("Turns", rt, new Color(accentCol.r * 0.22f, accentCol.g * 0.22f, accentCol.b * 0.22f, 0.94f), accentCol, 1.5f);
+                var tt = UiKit.CreateText("T", tp.transform, turnsTag, 30, Color.Lerp(accentCol, Color.white, 0.45f), TextAnchor.MiddleCenter, bold: true);
+                tt.horizontalOverflow = HorizontalWrapMode.Overflow;
+                turnW = Mathf.Max(124f, tt.preferredWidth + 26f);
+                UiKit.AnchorTopRight((RectTransform)tp.transform, rightPad, 14f, turnW, 40f);
+                UiKit.Stretch((RectTransform)tt.transform, 10f, 0f, 10f, 0f);
+            }
+
+            float textLeft = leftPad + badgeSz + 14f;
+            float titleW = Mathf.Max(160f, availWidth - textLeft - rightPad - (turnW > 0f ? turnW + 10f : 0f));
+            float detailW = Mathf.Max(180f, availWidth - textLeft - rightPad);
+
+            var nm = UiKit.CreateText("Title", rt, title, 31, Color.Lerp(accentCol, Color.white, 0.35f), TextAnchor.MiddleLeft, bold: true);
+            UiKit.AnchorTopLeft((RectTransform)nm.transform, textLeft, 14f, titleW, 40f);
+
+            var dt = UiKit.CreateText("Detail", rt, detail, 30, UiTheme.Hex(0xDCECE8), TextAnchor.UpperLeft, bold: false);
+            dt.horizontalOverflow = HorizontalWrapMode.Wrap;
+            dt.verticalOverflow = VerticalWrapMode.Overflow;
+            dt.lineSpacing = 1.18f;
+            float detailH = UiTooltipKit.MeasureWrappedHeight(dt, detailW, minHeight: 34f, padY: 4f);
+            UiKit.AnchorTopLeft((RectTransform)dt.transform, textLeft, 54f, detailW, detailH);
+
+            float totalH = Mathf.Max(88f, 54f + detailH + 14f);
+            var le = box.gameObject.AddComponent<LayoutElement>();
+            le.minHeight = totalH;
+            le.preferredHeight = totalH;
+            le.flexibleWidth = 1f;
+        }
+
+        /// <summary>将所有局内状态（含 crossGuard / leaderGuard）完整翻译为中文结构化信息，杜绝任何英文原始 ID 泄漏！</summary>
+        public static (string glyph, string title, string detail, string turnsTag, Color col) DescribeStatusStructured(
+            StatusInstance s, int baseDef, int effDef, double defBreakPct)
+        {
+            string turns = s.TurnsLeft.HasValue ? $"剩 {s.TurnsLeft.Value} 回" : "本波常驻";
+            switch (s.Kind)
+            {
+                case "shield": return ("盾", "灵能护盾", $"可吸收 {(int)s.Value} 点伤害", turns, UiTheme.Hex(0x6EE2FF));
+                case "crossGuard": return ("壁", "十字铁壁", $"触发十字消珠减伤护佑（减伤 {Mathf.RoundToInt((float)(s.Value > 0.001 ? s.Value * 100.0 : 35.0))}%）", turns, UiTheme.Hex(0x64F0C2));
+                case "leaderGuard": return ("阵", "队长护佑", $"触发队长条件获得全队减伤 {Mathf.RoundToInt((float)(s.Value * 100.0))}%", turns, UiTheme.Hex(0x7CE8FF));
+                case "teamDamageBuff": return ("伤", "全队增伤", $"全队输出伤害提升至 ×{s.Value:0.##}", turns, UiTheme.Hex(0xFFD866));
+                case "enemyDamageReduction": return ("减", "护体减伤", $"所受伤害降低 {Math.Round(s.Value * 100)}%", turns, UiTheme.Hex(0xA6D4F8));
+                case "charge": return ("蓄", "蓄力重击", $"下回合发动 ×{s.Value:0.#} 威力重击", turns, UiTheme.Hex(0xFF725E));
+                case "dot": return (s.Owner == "enemy" ? "灼" : "毒", s.Owner == "enemy" ? "烈焰灼烧" : "剧毒侵蚀", $"每回合造成 {(int)s.Value} 点持续伤害", turns, UiTheme.Hex(0xFF8C66));
+                case "stun": return ("晕", "眩晕控制", "跳过下一次行动回合", turns, UiTheme.Hex(0xFFE066));
+                case "enemyDefenseBreak": return ("破", "破甲弱防", $"防御降低 {Math.Round(defBreakPct * 100)}%（当前 {effDef} / 原 {baseDef}）", turns, UiTheme.Hex(0xFF9470));
+                case "extraDragTime": return ("时", "转珠延时", $"本回合拖珠思考时间 +{s.Value:0.#} 秒", turns, UiTheme.Hex(0x74EC92));
+                case "guaranteedCrit": return ("暴", "必中暴击", "下轮攻击必定触发暴击", turns, UiTheme.Hex(0xFFE464));
+                case "elementDamageBuff": return ("强", $"{BalanceDatabase.ElementName(s.Element)}系强化", $"{BalanceDatabase.ElementName(s.Element)}属性伤害提升至 ×{s.Value:0.##}", turns, UiTheme.Hex(0x88DAFF));
+                case "timeSqueeze": return ("缩", "时限压制", $"拖珠时间缩短 -{s.Value:0.#} 秒", turns, UiTheme.Hex(0xDA8AFF));
+                case "healBlock": return ("禁", "禁疗诅咒", $"心珠回复效果衰减至 ×{s.Value:0.##}", turns, UiTheme.Hex(0xDA8AFF));
+                case "skillSeal": return ("封", "封印灵技", $"槽位 {(int)s.Value + 1} 灵宠暂时无法释放主动技", turns, UiTheme.Hex(0xDA8AFF));
+                case "atkDebuff": return ("弱", "攻击衰弱", $"造成伤害降低至 ×{s.Value:0.##}", turns, UiTheme.Hex(0xDA8AFF));
+                case "enrage": return ("狂", "狂暴激怒", "敌方攻击力大幅提升", turns, UiTheme.Hex(0xFF6058));
+                case "resolve": return ("凝", "凝意免控", "免疫眩晕与行动推迟控制", turns, UiTheme.Hex(0xB8D0DA));
+                case "elementAbsorb": return ("吸", $"{BalanceDatabase.ElementName(s.Element)}属吸收", $"受到{BalanceDatabase.ElementName(s.Element)}属性攻击将转化为回复", turns, UiTheme.Hex(0x78D8FF));
+                case "counterStrike": return ("反", "荆棘反击", "每次受到攻击后立刻发动反击", turns, UiTheme.Hex(0xFF9468));
+                case "elementGate": return ("阵", "五行阵盾", $"首消需同时消除 {(int)s.Value} 种属性珠方可破盾", turns, UiTheme.Hex(0x78D8FF));
+                case "comboGate": return ("锁", "连锁秘盾", $"首消需达到 {(int)s.Value} 连击以上方可造成伤害", turns, UiTheme.Hex(0x9AE6A0));
+                case "damageVoid": return ("钝", "锋锐无效", $"单次伤害超过 {(int)s.Value} 归零，5 连及以上穿透", turns, UiTheme.Hex(0xFFC266));
+                case "undying": return ("灭", "不灭执念", "承受致死伤害时保留 1 点生命，需补刀或灼烧斩杀", turns, UiTheme.Hex(0xFF8C84));
+                default: return ("态", "战斗状态", "特殊战斗效果生效中", turns, UiTheme.Hex(0xA6D0D8));
+            }
         }
 
         private static string FormatStatusLine(StatusInstance s, int baseDef, int effDef, double defBreakPct)
         {
-            string turns = s.TurnsLeft.HasValue ? $"（剩 {s.TurnsLeft.Value} 回合）" : "";
-            switch (s.Kind)
-            {
-                case "shield": return $"护盾 {(int)s.Value}{turns}";
-                case "crossGuard":
-                    int cgPct = s.Value > 0.001 && s.Value <= 1.0 ? (int)Math.Round(s.Value * 100) : 35;
-                    return $"十字铁壁（心珠十字减伤 {cgPct}%）{turns}";
-                case "leaderGuard": return $"队长护阵（全队减伤 {Math.Round(s.Value * 100)}%）{turns}";
-                case "teamDamageBuff": return $"全队增伤 ×{s.Value:0.##}{turns}";
-                case "enemyDamageReduction": return $"减伤 {Math.Round(s.Value * 100)}%{turns}";
-                case "charge": return $"蓄力 ×{s.Value:0.#}{turns}";
-                case "dot": return $"{(s.Owner == "enemy" ? "灼烧" : "中毒")} {(int)s.Value}/回合{turns}";
-                case "stun": return $"眩晕（跳过行动）{turns}";
-                case "enemyDefenseBreak": return $"破防 -{Math.Round(defBreakPct * 100)}%（DEF {effDef}/{baseDef}）{turns}";
-                case "extraDragTime": return $"转珠延时 +{s.Value:0.#}秒{turns}";
-                case "guaranteedCrit": return $"必暴击{turns}";
-                case "elementDamageBuff": return $"{BalanceDatabase.ElementName(s.Element)}属性强化 ×{s.Value:0.##}{turns}";
-                case "timeSqueeze": return $"时间压缩 -{s.Value:0.#}秒{turns}";
-                case "healBlock": return $"禁疗（心珠回复 ×{s.Value:0.##}）{turns}";
-                case "skillSeal": return $"封技（槽位 {(int)s.Value + 1} 无法施放）{turns}";
-                case "atkDebuff": return $"攻弱（伤害 ×{s.Value:0.##}）{turns}";
-                case "enrage": return $"狂暴（攻击提升）{turns}";
-                case "resolve": return $"凝意（免疫控制）{turns}";
-                case "elementAbsorb": return $"吸收{BalanceDatabase.ElementName(s.Element)}属性{turns}";
-                case "counterStrike": return $"反击态（每次出手反击）{turns}";
-                case "elementGate": return $"五行阵盾（首消需 {(int)s.Value} 种属性）{turns}";
-                case "comboGate": return $"连锁盾（首消需 {(int)s.Value} 连）{turns}";
-                case "damageVoid": return $"锋锐无效（超 {(int)s.Value} 归零，5 连穿透）{turns}";
-                case "undying": return $"不灭（致死保留 1 血）{turns}";
-                default: return $"特殊状态{turns}";
-            }
+            var d = DescribeStatusStructured(s, baseDef, effDef, defBreakPct);
+            return $"{d.title} · {d.detail}（{d.turnsTag}）";
         }
 
         public void CloseEnemyDetail()

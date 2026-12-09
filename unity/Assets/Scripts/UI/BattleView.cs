@@ -77,6 +77,7 @@ namespace PetTower.UI
         private bool _firstTouchLogged;
         private int _maxCombo;
         private bool _fastMode;
+        private float? _auditDragBarRatio;
         private Image _speedBtnBg;
         private Text _speedBtnLabel;
         private const string BattleFastStorageKey = "xc2_battle_fast_v1";
@@ -210,7 +211,9 @@ namespace PetTower.UI
         {
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
             _boardView?.Update(dt);
-            _hud?.SetDragBar(_boardView != null && _boardView.Dragging, _boardView != null ? _boardView.DragTimeLeft : 1f);
+            bool dragActive = (_boardView != null && _boardView.Dragging) || _auditDragBarRatio.HasValue;
+            float dragRatio = _auditDragBarRatio ?? (_boardView != null ? _boardView.DragTimeLeft : 1f);
+            _hud?.SetDragBar(dragActive, dragRatio);
             _arenaStage?.Update(dt);
             _hud?.Update(dt);
             _petBar?.Update(dt);
@@ -359,6 +362,7 @@ namespace PetTower.UI
 
             // 4. 宠物栏底板 → 英雄血条（连体叠压）→ 状态图标/闸门条/眩晕环 → 抬升宠物槽（让就绪箭头跨出）→ 抬升 HP 数字（防止被箭头遮字）
             _petBar = new BattlePetBarView(_ctrl, _L, this, () => _busy || _resultOpen, idx => StartCoroutine(CastSkillRoutine(idx)));
+            _petBar.OnBubbleVisibilityChanged = open => _hud?.SetEnemyHitZoneInteractive(!open);
             _petBar.Build(_shakeRoot);
             _hud.BuildHeroBar(_shakeRoot);
             _hud.BuildStatusAndHalo(_shakeRoot);
@@ -3164,6 +3168,7 @@ namespace PetTower.UI
             _boardView.RefreshOrbStates();
             _boardView.SetFeverLevel(2);
 
+            _auditDragBarRatio = 0.72f;
             _hud.SetDragBar(true, 0.72f);
             var masteryChips = new List<MultiplierChip>
             {
@@ -3309,6 +3314,8 @@ namespace PetTower.UI
 
         public void ClearAuditPadShowcase()
         {
+            _auditDragBarRatio = null;
+            UiTooltipKit.DismissToast();
             _fx?.ClearAllFloats();
             _fx?.ClearAuditUrCutin();
             _fx?.ClearAuditStarSurge();
@@ -3316,6 +3323,30 @@ namespace PetTower.UI
             _hud?.HideMasterMultiplier();
             _petBar?.ClearAllRollingMultipliers();
             _boardView?.SetFeverLevel(0);
+        }
+
+        /// <summary>满载状态压测敌情详情弹窗（破防-40% + 灼烧 + 眩晕 + 蓄力×2.2 + 己方十字铁壁/全队增伤/必暴），验证零重叠零英文泄漏！</summary>
+        public void ShowAuditRichEnemyDetailStress()
+        {
+            if (_ctrl == null || _hud == null) return;
+            _ctrl.Statuses.Add(new StatusInstance { Id = "audit_brk", Kind = "enemyDefenseBreak", Owner = "enemy", Value = 0.40, TurnsLeft = 3 });
+            _ctrl.Statuses.Add(new StatusInstance { Id = "audit_dot", Kind = "dot", Owner = "enemy", Value = 180, TurnsLeft = 2 });
+            _ctrl.Statuses.Add(new StatusInstance { Id = "audit_stun", Kind = "stun", Owner = "enemy", Value = 1, TurnsLeft = 1 });
+            _ctrl.Enemy.Charging = new EnemyChargeState { Mult = 2.2, SkillId = "audit_heavy", ReleaseVfx = "heavy" };
+            _ctrl.Statuses.Add(new StatusInstance { Id = "audit_cg", Kind = "crossGuard", Owner = "team", Value = 0.35, TurnsLeft = 1 });
+            _ctrl.Statuses.Add(new StatusInstance { Id = "audit_buff", Kind = "teamDamageBuff", Owner = "team", Value = 1.45, TurnsLeft = 2 });
+            _ctrl.Statuses.Add(new StatusInstance { Id = "audit_crit", Kind = "guaranteedCrit", Owner = "team", Value = 1, TurnsLeft = 2 });
+            _hud.RefreshStatusIcons();
+            _hud.ShowEnemyDetailModal();
+        }
+
+        /// <summary>巡检态展示 4× 雕金转珠灵能倒计时条与全新分色回合状态胶囊。</summary>
+        public void ShowAuditDragBarShowcase()
+        {
+            if (_hud == null) return;
+            _hud.CloseEnemyDetail();
+            _auditDragBarRatio = 0.64f;
+            _hud.SetDragBar(true, 0.64f);
         }
     }
 }

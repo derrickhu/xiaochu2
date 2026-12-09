@@ -912,14 +912,14 @@ namespace PetTower.UI
                 var ms = ShopLiveOpsService.SkinMilestones[m];
                 bool claimed = ShopLiveOpsService.IsSkinMilestoneClaimed(pd, m);
                 bool ready = ShopLiveOpsService.CanClaimSkinMilestone(pd, m);
-                var row = UiKit.CreateRoundedPanel($"MsRow_{m}", crt, UiTheme.Hex(0x16222E, 0.94f),
-                    ready ? UiTheme.Gold : UiTheme.Hex(0x526C7E, 0.75f), 18, 2.0f);
+                var row = UiTooltipKit.CreateSubCard($"MsRow_{m}", crt, TooltipTheme.Obsidian,
+                    leftAccentColor: ready ? UiTheme.Gold : (claimed ? UiTheme.Hex(0x6AF0C6) : UiTheme.Hex(0x6A8694)));
                 var rrt = UiKit.AnchorTop((RectTransform)row.transform, 148f + m * 154f, 856f, 136f);
 
                 var mt = UiKit.CreateText("T", rrt, $"集齐 {ms.RequiredCount} 套 · {ms.Title}", 33, UiTheme.PlaqueGoldText, TextAnchor.MiddleLeft, true, false);
-                UiKit.AnchorTopLeft((RectTransform)mt.transform, 24f, 18f, 560f, 40f);
+                UiKit.AnchorTopLeft((RectTransform)mt.transform, 30f, 18f, 554f, 40f);
                 var md = UiKit.CreateText("D", rrt, ms.BonusLabel, 30, UiTheme.Hex(0xDCEAE8), TextAnchor.MiddleLeft, false, true);
-                UiKit.AnchorBottomLeft((RectTransform)md.transform, 24f, 20f, 560f, 40f);
+                UiKit.AnchorBottomLeft((RectTransform)md.transform, 30f, 20f, 554f, 40f);
 
                 int capM = m;
                 string btnTxt = claimed ? "已领取" : (ready ? "立即领取" : $"进度 {col.OwnedCount}/{ms.RequiredCount}");
@@ -1352,34 +1352,89 @@ namespace PetTower.UI
 
             var mask = UiKit.CreateImage("Mask", _popupLayer, UiTheme.DarkOverlay, raycast: true);
             UiKit.Stretch((RectTransform)mask.transform);
-            var mb = mask.gameObject.AddComponent<Button>();
-            mb.transition = Selectable.Transition.None;
-            mb.onClick.AddListener(() => _popupLayer.gameObject.SetActive(false));
-
-            var card = UiKit.CreateSpriteImage("PetInfoCard", _popupLayer, "images/ui/shop/shop_frame_jade.png", preserveAspect: false, raycast: true, sliced: true);
-            var crt = UiKit.AnchorCenter((RectTransform)card.transform, 0f, 0f, 880f, 560f);
+            mask.gameObject.AddComponent<BackdropClickDismiss>().OnDismiss = () => _popupLayer.gameObject.SetActive(false);
 
             bool owned = pd.IsOwned(pet.Id);
             int star = owned ? pd.PetStar(pet.Id) : 1;
             int lv = owned ? pd.PetLevel(pet.Id) : 1;
             var sk = SkillEngine.SkillForPet(pet, star, lv, db);
+            Color elCol = UiTheme.ElementColor(pet.Element);
 
-            var av = UiKit.CreateSpriteImage("Avatar", crt, AssetLoader.PetShowcasePath(pet.Id, star, pd.EffectiveSkinOf(pet.Id)), preserveAspect: true);
-            UiKit.AnchorTopLeft((RectTransform)av.transform, 32f, 34f, 208f, 208f);
+            const float cardW = 904f;
+            const float padLR = 34f;
+            const float innerW = cardW - padLR * 2f;
+
+            var card = UiTooltipKit.CreateFrame(
+                "PetInfoCard",
+                _popupLayer,
+                TooltipTheme.Obsidian,
+                raycast: true,
+                headerGlowTint: new Color(elCol.r, elCol.g, elCol.b, 0.25f),
+                headerGlowH: 180f,
+                animateEntrance: true);
+            var crt = UiKit.AnchorCenter((RectTransform)card.transform, 0f, 0f, cardW, 660f);
+
+            var closeX = UiKit.CreateCloseButton(crt, () => _popupLayer.gameObject.SetActive(false));
+            var clrt = UiKit.AnchorTopRight((RectTransform)closeX.transform, 14f, 14f, 76f, 76f);
+            foreach (var img in clrt.GetComponentsInChildren<Image>(true))
+            {
+                if (img.gameObject.name.StartsWith("Arm")) img.color = UiTheme.PlaqueGoldText;
+            }
+
+            // 顶部身份区：立绘玉匣 + 名称/稀有度/定位 + 碎片持有状态胶囊
+            var avBox = UiTooltipKit.CreateSubCard("AvatarBox", crt, TooltipTheme.Obsidian);
+            var avRt = UiKit.AnchorTopLeft((RectTransform)avBox.transform, padLR, 32f, 180f, 180f);
+            var av = UiKit.CreateSpriteImage("Avatar", avRt, AssetLoader.PetShowcasePath(pet.Id, star, pd.EffectiveSkinOf(pet.Id)), preserveAspect: true);
+            UiKit.Stretch((RectTransform)av.transform, 10f, 10f, 10f, 10f);
+            var elOrb = UiKit.CreateSpriteImage("ElOrb", avRt, AssetLoader.OrbImagePath(pet.Element), preserveAspect: true);
+            UiKit.AnchorTopLeft((RectTransform)elOrb.transform, 8f, 8f, 40f, 40f);
 
             string rTag = pet.Rarity >= 4 ? "UR" : (pet.Rarity == 3 ? "SSR" : (pet.Rarity == 2 ? "SR" : "R"));
-            var nm = UiKit.CreateText("Name", crt, $"{pet.Name}（{rTag}）", 38, UiTheme.PlaqueGoldText, TextAnchor.MiddleLeft, true, false);
-            UiKit.AnchorTopLeft((RectTransform)nm.transform, 256f, 38f, 580f, 46f);
+            var nm = UiKit.CreateText("Name", crt, pet.Name, 40, UiTheme.PlaqueGoldText, TextAnchor.MiddleLeft, true, false);
+            UiKit.AnchorTopLeft((RectTransform)nm.transform, padLR + 198f, 36f, 520f, 50f);
 
-            var skLbl = UiKit.CreateText("Skill", crt, $"主动技：{sk.Name}（充能 {sk.Cd}）\n{sk.Desc}", 30, UiTheme.Hex(0xE8F6F2), TextAnchor.UpperLeft, false, true);
-            UiKit.AnchorTopLeft((RectTransform)skLbl.transform, 256f, 96f, 588f, 180f);
+            var rb = UiKit.CreateRarityBadge(crt, pet.Rarity, 40f);
+            UiKit.AnchorTopLeft(rb, padLR + 198f, 94f, rb.sizeDelta.x, rb.sizeDelta.y);
+            var roleB = UiKit.CreateRoleBadge(crt, pet.Role, height: 42f, fontSize: 30);
+            UiKit.AnchorTopLeft(roleB, padLR + 296f, 94f, roleB.sizeDelta.x, roleB.sizeDelta.y);
 
-            var tip = UiKit.CreateText("Tip", crt, $"持有碎片：{pd.PetShards(pet.Id)}（{(owned ? "已拥有 · 升星增强" : "集齐碎片图鉴召唤")}）", 30, UiTheme.Hex(0xFFE7A2), TextAnchor.MiddleCenter, false, true);
-            UiKit.AnchorBottom((RectTransform)tip.transform, 118f, 816f, 42f);
+            var shardPill = UiKit.CreatePill("ShardPill", crt, UiTheme.Hex(0x133834, 0.96f), UiTheme.Hex(0x6AF0C6, 0.85f), 1.6f);
+            var sprt = UiKit.AnchorTopLeft((RectTransform)shardPill.transform, padLR + 198f, 150f, 610f, 48f);
+            var tip = UiKit.CreateText("Tip", sprt, $"持有碎片 {pd.PetShards(pet.Id)} · {(owned ? "已拥有 · 升星突破" : "集齐碎片图鉴召唤")}",
+                30, UiTheme.Hex(0xE0FFF4), TextAnchor.MiddleCenter, false, true);
+            UiKit.Stretch((RectTransform)tip.transform, 12f, 0f, 12f, 0f);
 
-            var ok = UiKit.CreateShopPillButton("ClosePopup", crt, "知道了", "gold", 288f, 68f,
-                () => _popupLayer.gameObject.SetActive(false), fontSize: 31);
-            UiKit.AnchorBottom((RectTransform)ok.transform, 28f, 288f, 68f);
+            // 鎏金菱花分隔线
+            var div = UiTooltipKit.CreateFiligreeDivider(crt, height: 18f, fixedWidth: innerW);
+            UiKit.AnchorTop(div, 228f, innerW, 18f);
+
+            // 技能内凹子卡（精准测高绝不截断！）
+            var skCard = UiTooltipKit.CreateSubCard("SkillCard", crt, TooltipTheme.Obsidian, leftAccentColor: elCol);
+            var skRt = (RectTransform)skCard.transform;
+            var skTitle = UiKit.CreateText("SkTitle", skRt, $"主动技 · {sk.Name}", 32, UiTheme.PlaqueGoldText, TextAnchor.MiddleLeft, false, true);
+            UiKit.AnchorTopLeft((RectTransform)skTitle.transform, 28f, 14f, 540f, 40f);
+
+            var cdPill = UiKit.CreatePill("CdPill", skRt, UiTheme.Hex(0x3D280C, 0.96f), UiTheme.Hex(0xECC66E), 1.6f);
+            UiKit.AnchorTopRight((RectTransform)cdPill.transform, 18f, 12f, 198f, 42f);
+            var cdT = UiKit.CreateText("T", cdPill.transform, $"充能 {sk.Cd} 回合", 30, UiTheme.Hex(0xFFF3C4), TextAnchor.MiddleCenter, false, true);
+            UiKit.Stretch((RectTransform)cdT.transform, 8f, 0f, 8f, 0f);
+
+            var skBody = UiKit.CreateText("Skill", skRt, sk.Desc ?? "", 30, UiTheme.Hex(0xEDF4F2), TextAnchor.UpperLeft, false, false);
+            skBody.horizontalOverflow = HorizontalWrapMode.Wrap;
+            skBody.verticalOverflow = VerticalWrapMode.Overflow;
+            skBody.lineSpacing = 1.22f;
+            float skBodyH = UiTooltipKit.MeasureWrappedHeight(skBody, innerW - 52f, minHeight: 74f, padY: 10f);
+            float skCardH = Mathf.Max(148f, 64f + skBodyH + 18f);
+            UiKit.AnchorTop(skRt, 258f, innerW, skCardH);
+            UiKit.AnchorTopLeft((RectTransform)skBody.transform, 28f, 64f, innerW - 52f, skBodyH);
+
+            float totalH = Mathf.Clamp(258f + skCardH + 132f, 560f, 900f);
+            crt.sizeDelta = new Vector2(cardW, totalH);
+            UiKit.ApplySmartNineSlice(card, totalH, cardW);
+
+            var ok = UiKit.CreateShopPillButton("ClosePopup", crt, "知道了", "gold", 300f, 74f,
+                () => _popupLayer.gameObject.SetActive(false), fontSize: 32);
+            UiKit.AnchorBottom((RectTransform)ok.transform, 30f, 300f, 74f);
         }
 
         private IEnumerator WatchAdRoutine(string placementId, string adUnit, Action onReward, Action onFail)

@@ -557,6 +557,7 @@ namespace PetTower.UI
             var expTrack = UiKit.CreatePill("ExpTrack", rrt, UiTheme.Hex(0x07141A, 0.96f), UiTheme.Hex(0x467672, 0.85f), 1.4f);
             var etrt = UiKit.AnchorBottomLeft((RectTransform)expTrack.transform, 28f, 18f, ExpBarW, ExpBarH);
             var expFill = UiKit.CreatePill("ExpFill", etrt, UiTheme.Hex(0x3EC498), Color.clear, 0f);
+            UiEnergyBar.UpgradeFillToLiquidCrystal(expFill, out _);
             var efrt = (RectTransform)expFill.transform;
             efrt.anchorMin = efrt.anchorMax = new Vector2(0f, 0.5f);
             efrt.pivot = new Vector2(0f, 0.5f);

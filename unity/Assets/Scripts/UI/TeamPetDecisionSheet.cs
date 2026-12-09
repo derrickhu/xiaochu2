@@ -144,20 +144,21 @@ namespace PetTower.UI
                 UiKit.Stretch((RectTransform)fill.transform);
             }
 
-            // 2) 主体决策浮卡（Style A 墨玉鎏金双框，大字舒适版 648px，完整保留上方 5 槽舞台与属性总览可见）
+            // 2) 主体决策浮卡（4× 墨玉鎏金精工母版，大字舒适版 664px，完整保留上方 5 槽舞台与属性总览可见）
             float botMargin = 20f + PortraitViewport.BottomSafeInsetDesign;
             const float cardW = 1016f;
-            const float cardH = 656f;
-            var card = UiKit.CreateRoundedPanel(
+            const float cardH = 664f;
+            Color elGlow = UiTheme.ElementColor(pet.Element);
+            var card = UiTooltipKit.CreateFrame(
                 "PetDecisionCard",
                 layer,
-                UiTheme.Hex(0x0C1E27, 0.98f),
-                UiTheme.ChampagneGold,
-                28,
-                3.2f,
+                TooltipTheme.Obsidian,
                 raycast: true,
-                doubleBorder: true);
+                headerGlowTint: new Color(elGlow.r, elGlow.g, elGlow.b, 0.22f),
+                headerGlowH: 156f,
+                animateEntrance: false);
             var crt = UiKit.AnchorBottom((RectTransform)card.transform, botMargin, cardW, cardH);
+            UiKit.ApplySmartNineSlice(card, cardH, cardW);
             var cg = card.gameObject.AddComponent<CanvasGroup>();
             var ent = card.gameObject.AddComponent<DecisionSheetEntrance>();
             ent.Target = crt;
@@ -263,22 +264,16 @@ namespace PetTower.UI
                 UiKit.AnchorTopLeft((RectTransform)t.transform, sd.x + 42f, 4f, 212f, 44f);
             }
 
-            // ── 主动技能区（y = 188 .. 346，高度 158px） ──
-            var skBox = UiKit.CreateRoundedPanel(
-                "ActiveSkillBox",
-                crt,
-                UiTheme.Hex(0x112733, 0.95f),
-                new Color(UiTheme.ChampagneGold.r, UiTheme.ChampagneGold.g, UiTheme.ChampagneGold.b, 0.58f),
-                18,
-                1.8f);
-            var skRt = UiKit.AnchorTopLeft((RectTransform)skBox.transform, 26f, 188f, cardW - 52f, 158f);
+            // ── 主动技能区（y = 188 .. 348，高度 160px，4× 内凹子卡 + 左金饰条） ──
+            var skBox = UiTooltipKit.CreateSubCard("ActiveSkillBox", crt, TooltipTheme.Obsidian, leftAccentColor: UiTheme.ChampagneGold);
+            var skRt = UiKit.AnchorTopLeft((RectTransform)skBox.transform, 28f, 188f, cardW - 56f, 160f);
 
             string skName = skill?.Name ?? "灵宠技能";
             int skCd = skill?.Cd ?? 0;
             string skDesc = skill?.Desc ?? "施放灵宠专属技能。";
 
             var skTitle = UiKit.CreateText("SkTitle", skRt, $"主动技 · {skName}", 32, UiTheme.PlaqueGoldText, TextAnchor.MiddleLeft, false, true);
-            UiKit.AnchorTopLeft((RectTransform)skTitle.transform, 20f, 12f, 680f, 38f);
+            UiKit.AnchorTopLeft((RectTransform)skTitle.transform, 26f, 12f, 670f, 38f);
 
             var cdPill = UiKit.CreatePill("CdPill", skRt, UiTheme.Hex(0x17483D, 0.96f), UiTheme.Hex(0x72ECC6), 1.8f);
             var cdRt = UiKit.AnchorTopRight((RectTransform)cdPill.transform, 18f, 10f, 198f, 42f);
@@ -286,18 +281,16 @@ namespace PetTower.UI
             UiKit.Stretch((RectTransform)cdTxt.transform, 8, 2, 8, 2);
 
             var skBody = UiKit.CreateText("SkDesc", skRt, skDesc, 30, UiTheme.Hex(0xF5F0E4), TextAnchor.UpperLeft, false, false);
-            skBody.lineSpacing = 1.18f;
-            UiKit.AnchorTopLeft((RectTransform)skBody.transform, 20f, 58f, cardW - 92f, 92f);
+            skBody.lineSpacing = 1.16f;
+            skBody.resizeTextForBestFit = true;
+            skBody.resizeTextMinSize = 26;
+            skBody.resizeTextMaxSize = 30;
+            UiKit.AnchorTopLeft((RectTransform)skBody.transform, 26f, 58f, cardW - 102f, 94f);
 
-            // ── 双队长流派技 + UR副属性/时装祝福区（y = 358 .. 514，高度 156px） ──
-            var ldBox = UiKit.CreateRoundedPanel(
-                "LeaderSkillBox",
-                crt,
-                UiTheme.Hex(0x0F222C, 0.95f),
-                archProfile != null && archProfile.Enables7x6Board ? UiTheme.Hex(0x74DCFF, 0.85f) : new Color(0.45f, 0.85f, 0.72f, 0.48f),
-                18,
-                1.8f);
-            var ldRt = UiKit.AnchorTopLeft((RectTransform)ldBox.transform, 26f, 358f, cardW - 52f, 156f);
+            // ── 双队长流派技 + UR副属性/时装祝福区（y = 358 .. 518，高度 160px，4× 内凹子卡 + 碧玉/天青饰条） ──
+            Color ldAccent = archProfile != null && archProfile.Enables7x6Board ? UiTheme.Hex(0x74DCFF) : UiTheme.Hex(0x6AF0C6);
+            var ldBox = UiTooltipKit.CreateSubCard("LeaderSkillBox", crt, TooltipTheme.Obsidian, leftAccentColor: ldAccent);
+            var ldRt = UiKit.AnchorTopLeft((RectTransform)ldBox.transform, 28f, 358f, cardW - 56f, 160f);
 
             string ldTitleStr = archProfile != null
                 ? $"队长流派 · 【{archProfile.Title}】"
@@ -309,13 +302,13 @@ namespace PetTower.UI
             Color posHintCol = isLeader ? UiTheme.PlaqueGoldText : (isCoLeader ? UiTheme.Hex(0x7CE4FF) : UiTheme.Hex(0xA6C4CA));
 
             var ldTitle = UiKit.CreateText("LdTitle", ldRt, ldTitleStr, 31, UiTheme.Hex(0x88F2D0), TextAnchor.MiddleLeft, false, true);
-            UiKit.AnchorTopLeft((RectTransform)ldTitle.transform, 20f, 10f, 520f, 38f);
+            UiKit.AnchorTopLeft((RectTransform)ldTitle.transform, 26f, 10f, 514f, 38f);
 
             var ldHint = UiKit.CreateText("LdPosHint", ldRt, posHintStr, 30, posHintCol, TextAnchor.MiddleRight, false, true);
             UiKit.AnchorTopRight((RectTransform)ldHint.transform, 20f, 10f, 380f, 38f);
 
             var ldBody = UiKit.CreateText("LdDesc", ldRt, ldDesc, 30, UiTheme.Hex(0xF3EDE2), TextAnchor.MiddleLeft, false, true);
-            UiKit.AnchorTopLeft((RectTransform)ldBody.transform, 20f, 54f, cardW - 92f, 40f);
+            UiKit.AnchorTopLeft((RectTransform)ldBody.transform, 26f, 54f, cardW - 102f, 40f);
 
             // 第三行：优先展示 UR 副属性双打点或时装祝福，否则给出直观双队长规则提示
             string footerText = !string.IsNullOrEmpty(subEl)
@@ -336,10 +329,10 @@ namespace PetTower.UI
                 }
             }
             var footTxt = UiKit.CreateText("FootNote", ldRt, footerText, 30, footerCol, TextAnchor.MiddleLeft, false, true);
-            UiKit.AnchorBottomLeft((RectTransform)footTxt.transform, 20f, 12f, cardW - 92f, 38f);
+            UiKit.AnchorBottomLeft((RectTransform)footTxt.transform, 26f, 12f, cardW - 102f, 38f);
 
-            // ── 底部一键战术决策操作条（y = 534 .. 626，高度 92px，全员带 PressScaleFeedback） ──
-            const float btnY = 534f;
+            // ── 底部一键战术决策操作条（y = 538 .. 630，高度 92px，全员带 PressScaleFeedback） ──
+            const float btnY = 538f;
             const float btnH = 92f;
             const float btnGap = 20f;
             float rowW = cardW - 52f; // 964

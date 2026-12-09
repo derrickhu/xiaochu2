@@ -648,55 +648,65 @@ namespace PetTower.UI
             int price = pd.NextRecruitPrice();
             bool affordable = pd.Coins >= price;
 
-            var scrim = UiKit.CreateButton("Scrim", _modalLayer, "", new Color(0f, 0f, 0f, 0.60f), Color.white, 30, CloseModal);
+            var scrim = UiKit.CreateImage("Scrim", _modalLayer, new Color(0f, 0f, 0f, 0.62f), raycast: true);
             UiKit.Stretch((RectTransform)scrim.transform);
+            scrim.gameObject.AddComponent<BackdropClickDismiss>().OnDismiss = CloseModal;
 
-            const float panelW = 806f;
-            const float panelH = 490f;
-            var panel = UiKit.CreateRoundedPanel("RecruitConfirm", _modalLayer, UiTheme.PanelBg, UiTheme.PanelBorder, 28, 4f, raycast: true);
+            const float panelW = 840f;
+            const float panelH = 560f;
+            var panel = UiTooltipKit.CreateFrame("RecruitConfirm", _modalLayer, TooltipTheme.Ivory, raycast: true, animateEntrance: true);
             var prt = UiKit.AnchorCenter((RectTransform)panel.transform, 0f, 0f, panelW, panelH);
+            UiKit.ApplySmartNineSlice(panel, panelH, panelW);
 
-            var title = UiKit.CreateText("Title", prt, "招募灵宠", 40, UiTheme.TextMain, TextAnchor.MiddleCenter, false, true);
-            UiKit.AnchorTop((RectTransform)title.transform, 38f, 640f, 52f);
+            var closeX = UiKit.CreateCloseButton(prt, CloseModal);
+            UiKit.AnchorTopRight((RectTransform)closeX.transform, 14f, 14f, 76f, 76f);
+
+            var title = UiKit.CreateText("Title", prt, "招募灵宠", 42, UiTheme.TextTitle, TextAnchor.MiddleCenter, true, false);
+            UiKit.AnchorTop((RectTransform)title.transform, 34f, 640f, 52f);
+
+            var div = UiTooltipKit.CreateFiligreeDivider(prt, height: 18f, fixedWidth: panelW - 96f);
+            UiKit.AnchorTop(div, 94f, panelW - 96f, 18f);
 
             string roleName = db.GetRole(pet.Role)?.Name ?? pet.Role;
-            var petLine = UiKit.CreateText("PetLine", prt, $"{pet.Name} · {roleName}", 38, UiTheme.Gold, TextAnchor.MiddleCenter, false, true);
-            UiKit.AnchorTop((RectTransform)petLine.transform, 122f, 680f, 46f);
+            var petCard = UiTooltipKit.CreateSubCard("PetSummary", prt, TooltipTheme.Ivory, leftAccentColor: UiTheme.ElementColor(pet.Element));
+            var pcrt = UiKit.AnchorTop((RectTransform)petCard.transform, 126f, panelW - 88f, 188f);
 
-            var costRow = UiKit.CreateRect("CostRow", prt);
-            UiKit.AnchorTop(costRow, 198f, 460f, 54f);
-            var cIc = UiKit.CreateSpriteImage("Ic", costRow, "images/ui/icon/currency_coin.png", preserveAspect: true);
-            UiKit.AnchorCenter((RectTransform)cIc.transform, -146f, 0f, 54f, 54f);
-            var cTxt = UiKit.CreateText("C", costRow, $"{price}   （持有 {pd.Coins}）", 36,
-                affordable ? UiTheme.TextMain : UiTheme.TextDisabled, TextAnchor.MiddleLeft, false, true);
-            UiKit.AnchorCenter((RectTransform)cTxt.transform, 40f, 0f, 320f, 48f);
+            var av = UiKit.CreateSpriteImage("Av", pcrt, AssetLoader.PetAvatarPath(pet.Id, 1), preserveAspect: true);
+            UiKit.AnchorTopLeft((RectTransform)av.transform, 28f, 22f, 140f, 140f);
+
+            var petLine = UiKit.CreateText("PetLine", pcrt, $"{pet.Name} · {roleName}", 36, UiTheme.GoldDeep, TextAnchor.MiddleLeft, false, true);
+            UiKit.AnchorTopLeft((RectTransform)petLine.transform, 184f, 24f, 520f, 46f);
+
+            var cIc = UiKit.CreateSpriteImage("Ic", pcrt, "images/ui/icon/currency_coin.png", preserveAspect: true);
+            UiKit.AnchorTopLeft((RectTransform)cIc.transform, 184f, 82f, 44f, 44f);
+            var cTxt = UiKit.CreateText("C", pcrt, $"{price}  （持有 {pd.Coins}）", 32,
+                affordable ? UiTheme.TextMain : UiTheme.Hex(0xB84232), TextAnchor.MiddleLeft, false, true);
+            UiKit.AnchorTopLeft((RectTransform)cTxt.transform, 236f, 80f, 480f, 48f);
 
             var tip = UiKit.CreateText("Tip", prt,
-                affordable ? "招募按稀有度顺序解锁下一只" : "灵宠币不足 · 通关主线与日常可获得",
-                30, UiTheme.TextSub, TextAnchor.MiddleCenter, false, false);
-            UiKit.AnchorTop((RectTransform)tip.transform, 282f, 700f, 40f);
+                affordable ? "招募按稀有度顺序解锁下一只灵宠" : "灵宠币不足 · 通关主线与日常可获得",
+                30, affordable ? UiTheme.TextSub : UiTheme.Hex(0xB84232), TextAnchor.MiddleCenter, false, true);
+            UiKit.AnchorTop((RectTransform)tip.transform, 336f, panelW - 80f, 44f);
 
             const float btnW = 324f;
             const float btnH = 92f;
-            var cancel = UiKit.CreateButton("Cancel", prt, "取消", UiTheme.Hex(0xF3E3C2), UiTheme.Hex(0x5A4632), 32, CloseModal, addLabelOutline: false, cornerRadius: 28);
-            UiKit.AnchorBottom((RectTransform)cancel.transform, 42f, btnW, btnH, -(btnW * 0.5f + 18f));
+            var cancel = UiKit.CreateActionButton("Cancel", prt, "取消", null, btnW, btnH, "cream", CloseModal, fontSize: 34);
+            UiKit.AnchorBottom((RectTransform)cancel.transform, 40f, btnW, btnH, -(btnW * 0.5f + 18f));
 
-            var ok = UiKit.CreateButton("Ok", prt, "招募",
-                affordable ? UiTheme.Recruit : UiTheme.DisabledBg,
-                affordable ? Color.white : UiTheme.TextDisabled, 32, () =>
-                {
-                    if (!affordable) { UiKit.ShowToast("灵宠币不足"); return; }
-                    CloseModal();
-                    var res = pd.RecruitNextPet();
-                    if (res == null) { UiKit.ShowToast("灵宠币不足"); return; }
-                    AudioManager.PlayRewardGet();
-                    string pName = db.GetPet(res.PetId)?.Name ?? "灵宠";
-                    UiKit.ShowToast(res.Duplicate
-                        ? $"重复招募 · {pName}碎片 +{res.Shards}"
-                        : $"招募成功 · {pName} 已加入");
-                    BuildScene();
-                }, addLabelOutline: affordable, cornerRadius: 28);
-            UiKit.AnchorBottom((RectTransform)ok.transform, 42f, btnW, btnH, btnW * 0.5f + 18f);
+            var ok = UiKit.CreateActionButton("Ok", prt, "确认招募", null, btnW, btnH, affordable ? "gold" : "cream", () =>
+            {
+                if (!affordable) { UiKit.ShowToast("灵宠币不足"); return; }
+                CloseModal();
+                var res = pd.RecruitNextPet();
+                if (res == null) { UiKit.ShowToast("灵宠币不足"); return; }
+                AudioManager.PlayRewardGet();
+                string pName = db.GetPet(res.PetId)?.Name ?? "灵宠";
+                UiKit.ShowToast(res.Duplicate
+                    ? $"重复招募 · {pName}碎片 +{res.Shards}"
+                    : $"招募成功 · {pName} 已加入");
+                BuildScene();
+            }, enabled: affordable, fontSize: 34);
+            UiKit.AnchorBottom((RectTransform)ok.transform, 40f, btnW, btnH, btnW * 0.5f + 18f);
         }
 
         private void CloseModal()

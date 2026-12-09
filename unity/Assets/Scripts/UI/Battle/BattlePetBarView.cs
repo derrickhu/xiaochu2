@@ -60,7 +60,7 @@ namespace PetTower.UI.Battle
         private const float FrameOrbDiam = 76f / 256f;
         private const int MoteCount = 12;
         private const float MoteRiseHz = 0.58f;
-        private const float ChargeBarH750 = 12f;
+        private const float ChargeBarH750 = 17f;
         private const float TapSlop750 = 14f;
 
         private sealed class MoteState
@@ -81,9 +81,7 @@ namespace PetTower.UI.Battle
             public float BaseX750;
             public float BaseY750;
 
-            public RectTransform ChargeFillRt;
-            public Image ChargeFillImg;
-            public float ChargeBarInnerW;
+            public UiEnergyBar ChargeBar;
             public float ChargeDisp;
             public bool WasReady;
 
@@ -120,6 +118,7 @@ namespace PetTower.UI.Battle
         private readonly MonoBehaviour _host;
         private readonly Func<bool> _isBusy;
         private readonly Action<int> _onSkillCast;
+        public Action<bool> OnBubbleVisibilityChanged;
 
         private RectTransform _panelRt;
         private RectTransform _slotsLayerRt;
@@ -311,37 +310,37 @@ namespace PetTower.UI.Battle
                     subRing.sprite = UiSprites.Circle(UiTheme.Hex(0x101B24, 0.96f), UiTheme.Hex(0xFFE07A, 0.98f), 2.0f, 40);
                     subGemRt = UiKit.AnchorCenter((RectTransform)subRing.transform,
                         -_L.Px(petSize * 0.5f - 18f),
-                        -_L.Px(petSize * 0.5f - ChargeBarH750 - 20f),
+                        -_L.Px(petSize * 0.5f - ChargeBarH750 - 17f),
                         _L.Px(subGem750), _L.Px(subGem750));
                     var subOrb = UiKit.CreateSpriteImage("Orb", subGemRt, AssetLoader.OrbImagePath(pet.SubElement), preserveAspect: true);
                     UiKit.AnchorCenter((RectTransform)subOrb.transform, 0f, 0f, _L.Px(subGem750 - 5f), _L.Px(subGem750 - 5f));
                 }
 
-                // 框内底部清晰充能条（深底金框高对比，满充亮金）
-                float barW750 = petSize - 14f;
+                // 顶级 AAA 五层液态晶玉充能条（4× 鎏金凹槽 + 4段晶体刻度 + 曲面玻璃高光 + 斜向流动圣光 + 尖端灵能火星，满充跃升流金！）
+                float barW750 = petSize - 6f;
                 float barWpx = _L.Px(barW750);
                 float barHpx = _L.Px(ChargeBarH750);
-                var barBg = UiKit.CreatePill("ChargeBg", slotRoot, UiTheme.Hex(0x121B22, 0.92f), UiTheme.Hex(0xB8934A, 0.94f), 1.5f);
-                var barBgRt = UiKit.AnchorCenter((RectTransform)barBg.transform, 0f, -_L.Px(petSize * 0.5f - ChargeBarH750 * 0.5f - 5f), barWpx, barHpx);
-                barBgRt.gameObject.AddComponent<RectMask2D>();
-
-                float fillMaxW = Mathf.Max(4f, barWpx - 3f);
-                var barFill = UiKit.CreatePill("ChargeFill", barBgRt, Color.white, Color.clear, 0f);
-                barFill.color = elCol;
-                var fillRt = (RectTransform)barFill.transform;
-                fillRt.anchorMin = new Vector2(0f, 0.5f);
-                fillRt.anchorMax = new Vector2(0f, 0.5f);
-                fillRt.pivot = new Vector2(0f, 0.5f);
-                fillRt.anchoredPosition = new Vector2(1.5f, 0f);
                 float initRatio = Mathf.Clamp01((float)pet.Charge / Mathf.Max(1, pet.ChargeMax));
-                fillRt.sizeDelta = new Vector2(fillMaxW * initRatio, Mathf.Max(3f, barHpx - 3f));
+                Color chargeCol = Color.Lerp(elCol, fxCol, 0.35f);
+                var chargeBar = UiEnergyBar.Create(
+                    "ChargeEnergyBar",
+                    slotRoot,
+                    barWpx,
+                    barHpx,
+                    chargeCol,
+                    initRatio,
+                    dragStyle: false,
+                    segmentCount: 4,
+                    showSheen: true,
+                    showTipSpark: true);
+                UiKit.AnchorCenter(chargeBar.RectTransform, 0f, -_L.Px(petSize * 0.5f - ChargeBarH750 * 0.5f - 2f), barWpx, barHpx);
 
                 // 框内右下角（充能条正上方）清晰高对比 Lv.X 胶囊（1080p ≥26px 字号底线）
                 var lvPill = UiKit.CreatePill("LvPill", slotRoot, UiTheme.Hex(0x0B1922, 0.94f), UiTheme.Hex(0xE5C170, 0.92f), 1.5f);
                 var lvPillRt = (RectTransform)lvPill.transform;
                 lvPillRt.anchorMin = lvPillRt.anchorMax = new Vector2(0.5f, 0.5f);
                 lvPillRt.pivot = new Vector2(1f, 0f);
-                lvPillRt.anchoredPosition = new Vector2(_L.Px(petSize * 0.5f - 4f), -_L.Px(petSize * 0.5f - ChargeBarH750 - 7f));
+                lvPillRt.anchoredPosition = new Vector2(_L.Px(petSize * 0.5f - 4f), -_L.Px(petSize * 0.5f - ChargeBarH750 - 4f));
                 lvPillRt.sizeDelta = new Vector2(_L.Px(68f), _L.Px(26f));
 
                 var lvTxt = UiKit.CreateText("LvText", lvPillRt, $"Lv.{pet.Level}", _L.FontPx(21f),
@@ -438,9 +437,7 @@ namespace PetTower.UI.Battle
                     CanvasGroup = cg,
                     BaseX750 = sx750,
                     BaseY750 = sy750,
-                    ChargeFillRt = fillRt,
-                    ChargeFillImg = barFill,
-                    ChargeBarInnerW = fillMaxW,
+                    ChargeBar = chargeBar,
                     ChargeDisp = initRatio,
                     WasReady = _ctrl.CanCastSkill(i),
                     SealOverlayGo = sealBg.gameObject,
@@ -607,8 +604,11 @@ namespace PetTower.UI.Battle
                 if (Mathf.Abs(targetRatio - sv.ChargeDisp) < 0.002f) sv.ChargeDisp = targetRatio;
 
                 bool full = targetRatio >= 0.999f;
-                sv.ChargeFillRt.sizeDelta = new Vector2(sv.ChargeBarInnerW * sv.ChargeDisp, sv.ChargeFillRt.sizeDelta.y);
-                sv.ChargeFillImg.color = full ? UiTheme.Hex(0xFFD76A) : UiTheme.ElementColor(pet.Def.Element);
+                if (sv.ChargeBar != null)
+                {
+                    Color liveCol = Color.Lerp(UiTheme.ElementColor(pet.Def.Element), sv.ElementColor, 0.35f);
+                    sv.ChargeBar.SetState(sv.ChargeDisp, liveCol, full);
+                }
 
                 bool canAct = !busy && _ctrl.CanCastSkill(i);
                 bool isSwipingThis = _swipeIdx == i && _swipeReadyAtStart;
@@ -824,6 +824,7 @@ namespace PetTower.UI.Battle
             {
                 UnityEngine.Object.Destroy(_activeBubbleRt.gameObject);
                 _activeBubbleRt = null;
+                OnBubbleVisibilityChanged?.Invoke(false);
             }
         }
 
@@ -837,63 +838,134 @@ namespace PetTower.UI.Battle
             var pet = _ctrl.Team[petIndex];
             var skill = pet.Skill;
             bool ready = !_isBusy() && _ctrl.CanCastSkill(petIndex);
+            Color elCol = UiTheme.ElementColor(pet.Def.Element);
+            Color fxCol = sv.ElementColor;
 
             bool hasDmgFactors = TryInspectDirectDamageSkill(skill, out string dmgEl, out bool dmgCountered);
-            string leaderLine = null;
+            string leaderTitle = null;
+            string leaderDesc = null;
+            Color leaderAccent = UiTheme.Hex(0xF5D26E);
             if (petIndex == 0 && _ctrl.MainLeaderArchetype != null)
-                leaderLine = $"主队长【{_ctrl.MainLeaderArchetype.Title}】：{_ctrl.MainLeaderArchetype.RuleSummary}";
+            {
+                leaderTitle = $"主队长 · 【{_ctrl.MainLeaderArchetype.Title}】";
+                leaderDesc = _ctrl.MainLeaderArchetype.RuleSummary;
+                leaderAccent = UiTheme.Hex(0xFFD868);
+            }
             else if (petIndex == _ctrl.CoLeaderSlotIndex && _ctrl.CoLeaderArchetype != null)
-                leaderLine = $"副队长【{_ctrl.CoLeaderArchetype.Title}】：{_ctrl.CoLeaderArchetype.RuleSummary}";
+            {
+                leaderTitle = $"副队长 · 【{_ctrl.CoLeaderArchetype.Title}】";
+                leaderDesc = _ctrl.CoLeaderArchetype.RuleSummary;
+                leaderAccent = UiTheme.Hex(0x74DCFF);
+            }
             else if (!string.IsNullOrEmpty(pet.SubElement))
-                leaderLine = $"UR 副属性【{BalanceDatabase.ElementName(pet.SubElement)}】：消副属性珠追加 35% 双打点";
+            {
+                leaderTitle = $"UR 副属性 · 【{BalanceDatabase.ElementName(pet.SubElement)}】";
+                leaderDesc = $"消{BalanceDatabase.ElementName(pet.SubElement)}珠追加 35% 双打点攻击";
+                leaderAccent = UiTheme.Hex(0xE09EFF);
+            }
 
-            float panelW750 = 408f;
-            int descLen = (skill.Desc ?? "").Length;
-            int descLines = Mathf.Clamp(Mathf.CeilToInt(descLen / 15f), 2, 5);
-            float contentTopBase = hasDmgFactors ? 168f : 128f;
-            float extraLeaderH = !string.IsNullOrEmpty(leaderLine) ? 44f : 0f;
-            float panelH750 = contentTopBase + 18f + descLines * 30f + extraLeaderH + 24f;
-            float anchorX750 = Mathf.Clamp(sv.BaseX750, 20f + panelW750 * 0.5f, BattleLayoutMetrics.LogicW - 20f - panelW750 * 0.5f);
-            float baseTop750 = Mathf.Min(sv.BaseY750 - _L.PetSize * 0.5f, _L.HeroBarY);
-            float anchorY750 = baseTop750 - 10f - panelH750 * 0.5f;
+            // 顶级 AAA 墨玉鎏金全自动排版浮窗（100% 零硬编码 Y 重叠 + 4× 雕金箭头精准指向当前灵宠）
+            float panelW750 = 460f;
+            float panelWpx = _L.Px(panelW750);
+            float padX = _L.Px(22f);
+            float padTop = _L.Px(20f);
+            float padBot = _L.Px(20f);
+            float innerWpx = panelWpx - padX * 2f;
 
-            // 外金边 + 内天蓝粗边 + 奶油底（1:1 对齐 PetSkillPreviewBubble.ts）
-            var panel = UiKit.CreateRoundedPanel("SkillBubble", _previewLayerRt,
-                UiTheme.Hex(0xFCF5E0), UiTheme.Hex(0xC5A059), 22, 4.5f, raycast: true, doubleBorder: false);
-            _activeBubbleRt = (RectTransform)panel.transform;
-            _L.SetCenter(_activeBubbleRt, anchorX750, anchorY750, panelW750, panelH750);
-            UiKit.AddShadow(panel, new Color(0.12f, 0.08f, 0.04f, 0.38f), 0f, -6f);
+            var wrap = UiKit.CreateRect("SkillBubble", _previewLayerRt);
+            UiKit.Stretch(wrap);
+            _activeBubbleRt = wrap;
+            OnBubbleVisibilityChanged?.Invoke(true);
 
-            var innerRim = UiKit.CreateRoundedPanel("BlueRim", _activeBubbleRt, Color.clear, UiTheme.Hex(0xA8E6F2), 18, 4.5f);
-            UiKit.Stretch((RectTransform)innerRim.transform, 5, 5, 5, 5);
+            // 全屏透明点触外部关闭层（点气泡外空白处即刻优雅收起，不误触下方敌人详情）
+            var dismissHit = UiKit.CreateImage("BubbleDismissBackdrop", wrap, new Color(0f, 0f, 0f, 0f), raycast: true);
+            UiKit.Stretch((RectTransform)dismissHit.transform);
+            dismissHit.gameObject.AddComponent<BackdropClickDismiss>().OnDismiss = DismissPreviewBubble;
 
-            // 顶栏：技能圆标 + 技能名 + 充能消耗徽标（深琥珀底保 WCAG 对比度）
-            float topPad = _L.Px(16f);
-            var iconImg = UiKit.CreateSpriteImage("SkillIcon", _activeBubbleRt, AssetLoader.SkillIconPath(skill.Id), preserveAspect: true);
-            UiKit.AnchorTopLeft((RectTransform)iconImg.transform, _L.Px(18f), topPad, _L.Px(48f), _L.Px(48f));
+            Color glowTint = new Color(fxCol.r, fxCol.g, fxCol.b, 0.24f);
+            var panel = UiTooltipKit.CreateFrame(
+                "SkillBubbleFrame",
+                wrap,
+                TooltipTheme.Obsidian,
+                raycast: true,
+                headerGlowTint: glowTint,
+                headerGlowH: _L.Px(104f),
+                animateEntrance: true);
+            var panelRt = (RectTransform)panel.transform;
+            panelRt.sizeDelta = new Vector2(panelWpx, _L.Px(260f));
 
-            var titleTxt = UiKit.CreateText("Title", _activeBubbleRt, skill.Name, _L.FontPx(28.8f),
-                BubbleTitleColor(pet.Def.Element), TextAnchor.MiddleLeft, bold: true);
-            UiKit.AnchorTopLeft((RectTransform)titleTxt.transform, _L.Px(74f), topPad + _L.Px(4f), _L.Px(194f), _L.Px(40f));
+            var stack = UiKit.CreateRect("ContentStack", panelRt);
+            UiKit.Stretch(stack);
+            UiTooltipKit.AttachVerticalStack(
+                stack,
+                new RectOffset(Mathf.RoundToInt(padX), Mathf.RoundToInt(padX), Mathf.RoundToInt(padTop), Mathf.RoundToInt(padBot)),
+                spacing: _L.Px(11f),
+                addContentSizeFitter: true);
 
-            var costPill = UiKit.CreatePill("Cost", _activeBubbleRt, UiTheme.Hex(0x8A5616), UiTheme.Hex(0x633B0A), 1.8f);
+            // 1. 顶部身份行：雕金圆技能徽 + 技能名（五行亮色）+ 充能上限胶囊
+            float hdrH = _L.Px(54f);
+            var hdrRow = UiKit.CreateRect("HeaderRow", stack);
+            var hdrLe = hdrRow.gameObject.AddComponent<LayoutElement>();
+            hdrLe.minHeight = hdrH;
+            hdrLe.preferredHeight = hdrH;
+            hdrLe.flexibleWidth = 1f;
+
+            float icSz = _L.Px(52f);
+            var iconRing = UiKit.CreateImage("IconRing", hdrRow, Color.white);
+            iconRing.sprite = UiSprites.Circle(UiTheme.Hex(0x0B1A22, 0.96f), UiTheme.ChampagneGold, 2.2f, 64);
+            var icRt = UiKit.AnchorTopLeft((RectTransform)iconRing.transform, 0f, _L.Px(1f), icSz, icSz);
+            var iconImg = UiKit.CreateSpriteImage("SkillIcon", icRt, AssetLoader.SkillIconPath(skill.Id), preserveAspect: true);
+            UiKit.Stretch((RectTransform)iconImg.transform, 4f, 4f, 4f, 4f);
+
+            var costPill = UiKit.CreatePill("Cost", hdrRow, UiTheme.Hex(0x3D280C, 0.96f), UiTheme.Hex(0xECC66E, 0.94f), 1.8f);
             var cRt = (RectTransform)costPill.transform;
-            cRt.anchorMin = cRt.anchorMax = new Vector2(1f, 1f);
-            cRt.pivot = new Vector2(1f, 1f);
-            cRt.anchoredPosition = new Vector2(-_L.Px(18f), -(topPad + _L.Px(7f)));
-            cRt.sizeDelta = new Vector2(_L.Px(112f), _L.Px(34f));
-            var costTxt = UiKit.CreateText("T", cRt, $"充能 {pet.ChargeMax}", _L.FontPx(21f), Color.white, TextAnchor.MiddleCenter, bold: true);
-            UiKit.Stretch((RectTransform)costTxt.transform);
+            var costTxt = UiKit.CreateText("T", cRt, $"充能 {pet.ChargeMax}", _L.FontPx(21f), UiTheme.Hex(0xFFF3C4), TextAnchor.MiddleCenter, bold: true);
+            costTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
+            float costW = Mathf.Max(_L.Px(108f), costTxt.preferredWidth + _L.Px(22f));
+            UiKit.AnchorTopRight(cRt, 0f, _L.Px(9f), costW, _L.Px(36f));
+            UiKit.Stretch((RectTransform)costTxt.transform, _L.Px(8f), 0f, _L.Px(8f), 0f);
 
-            // 充能状态胶囊（就绪时深翡翠绿底 + 白字，高对比一目了然）
-            int pct = Mathf.FloorToInt((float)pet.Charge / Mathf.Max(1, pet.ChargeMax) * 100f);
+            var titleTxt = UiKit.CreateText("Title", hdrRow, skill.Name, _L.FontPx(26.5f),
+                BubbleTitleColor(pet.Def.Element), TextAnchor.MiddleLeft, bold: true);
+            titleTxt.resizeTextForBestFit = true;
+            titleTxt.resizeTextMinSize = Mathf.Max(20, _L.FontPx(21f));
+            titleTxt.resizeTextMaxSize = _L.FontPx(26.5f);
+            UiKit.AddOutline(titleTxt, UiTheme.Hex(0x071218, 0.90f), 1.4f);
+            UiKit.Stretch((RectTransform)titleTxt.transform, icSz + _L.Px(12f), 0f, costW + _L.Px(10f), 0f);
+
+            // 2. 实时液态晶玉充能条 + 状态/一键释放交互钮
+            float ratio = Mathf.Clamp01((float)pet.Charge / Mathf.Max(1, pet.ChargeMax));
+            int pct = Mathf.FloorToInt(ratio * 100f);
+
+            var barHost = UiKit.CreateRect("ChargeBarRow", stack);
+            float barRowH = _L.Px(20f);
+            var barLe = barHost.gameObject.AddComponent<LayoutElement>();
+            barLe.minHeight = barRowH;
+            barLe.preferredHeight = barRowH;
+            barLe.flexibleWidth = 1f;
+            var previewBar = UiEnergyBar.Create(
+                "PreviewChargeBar",
+                barHost,
+                innerWpx,
+                barRowH,
+                Color.Lerp(elCol, fxCol, 0.35f),
+                ratio,
+                dragStyle: false,
+                segmentCount: 4,
+                showSheen: true,
+                showTipSpark: true);
+            UiKit.Stretch(previewBar.RectTransform);
+
             string statusStr = ready
-                ? "充能完成 · 上滑或点此释放"
-                : $"充能 {pct}% · 消{BalanceDatabase.ElementName(pet.Def.Element)}珠加速";
-            var statusPill = UiKit.CreateButton("StatusPill", _activeBubbleRt, statusStr,
-                ready ? UiTheme.Hex(0x2F7D2E) : UiTheme.Hex(0xD8CFC0),
-                ready ? Color.white : UiTheme.Hex(0x3D2918),
-                _L.FontPx(21.3f),
+                ? "◆ 充能完成 · 上滑或点此释放 ◆"
+                : $"充能 {pct}% · 消【{BalanceDatabase.ElementName(pet.Def.Element)}】珠加速";
+            var statusBtn = UiKit.CreateButton(
+                "StatusPill",
+                stack,
+                statusStr,
+                ready ? UiTheme.Hex(0x1E7E60, 0.98f) : UiTheme.Hex(0x132833, 0.94f),
+                ready ? UiTheme.Hex(0xFFFDF2) : UiTheme.Hex(0xD8ECE8),
+                _L.FontPx(21f),
                 () =>
                 {
                     if (ready && !_isBusy() && _ctrl.CanCastSkill(petIndex))
@@ -906,75 +978,144 @@ namespace PetTower.UI.Battle
                         DismissPreviewBubble();
                     }
                 },
-                addLabelOutline: ready, cornerRadius: 20);
-            UiKit.AnchorTop((RectTransform)statusPill.transform, _L.Px(72f), _L.Px(panelW750 - 40f), _L.Px(46f));
+                plateSpritePath: ready ? "images/ui/button/plate_success.png" : null,
+                addLabelOutline: ready,
+                cornerRadius: 20);
+            var stLe = statusBtn.gameObject.AddComponent<LayoutElement>();
+            stLe.minHeight = _L.Px(46f);
+            stLe.preferredHeight = _L.Px(46f);
+            stLe.flexibleWidth = 1f;
 
-            float contentTop750 = 126f;
-            // 乘区胶囊行（1:1 对齐 PetSkillPreviewBubble.ts buildFactorRow）
+            // 3. 乘区语义微胶囊行（仅直伤技能显示：连锁加成 + 克制倍率）
             if (hasDmgFactors)
             {
                 double comboF = Formulas.SkillComboFactor(_ctrl.LastCombo);
-                string comboLabel = _ctrl.LastCombo > 0 ? $"连锁 {_ctrl.LastCombo} ×{comboF:0.00}" : "连锁 — ×1.00";
-                Color comboBg = comboF > 1.001 ? UiTheme.Hex(0xD8F0D0) : (comboF < 0.999 ? UiTheme.Hex(0xF5D6D0) : UiTheme.Hex(0xE6E0D0));
-                Color comboFg = comboF > 1.001 ? UiTheme.Hex(0x2B6B30) : (comboF < 0.999 ? UiTheme.Hex(0x9A3527) : UiTheme.Hex(0x5A4A33));
+                string comboLabel = _ctrl.LastCombo > 0 ? $"连锁 {_ctrl.LastCombo}  ×{comboF:0.00}" : "连锁 —  ×1.00";
+                Color comboBg = comboF > 1.001 ? UiTheme.Hex(0x134232, 0.95f) : (comboF < 0.999 ? UiTheme.Hex(0x4A201D, 0.95f) : UiTheme.Hex(0x152934, 0.94f));
+                Color comboRim = comboF > 1.001 ? UiTheme.Hex(0x64F0C2) : (comboF < 0.999 ? UiTheme.Hex(0xF08A78) : UiTheme.Hex(0x6E8E9A, 0.72f));
+                Color comboFg = comboF > 1.001 ? UiTheme.Hex(0xDCFFF2) : (comboF < 0.999 ? UiTheme.Hex(0xFFDCD6) : UiTheme.Hex(0xDCEAE8));
 
                 string ctrLabel;
-                Color ctrBg, ctrFg;
+                Color ctrBg, ctrRim, ctrFg;
                 if (dmgCountered)
                 {
                     double ctrF = Formulas.SkillElementMultiplier(string.IsNullOrEmpty(dmgEl) ? pet.Def.Element : dmgEl, _ctrl.Enemy.Def.Element);
-                    string tag = ctrF > 1.001 ? "克制" : (ctrF < 0.999 ? "被克" : "平属");
-                    ctrLabel = $"{tag} ×{ctrF:0.00}";
-                    ctrBg = ctrF > 1.001 ? UiTheme.Hex(0xD8F0D0) : (ctrF < 0.999 ? UiTheme.Hex(0xF5D6D0) : UiTheme.Hex(0xE6E0D0));
-                    ctrFg = ctrF > 1.001 ? UiTheme.Hex(0x2B6B30) : (ctrF < 0.999 ? UiTheme.Hex(0x9A3527) : UiTheme.Hex(0x5A4A33));
+                    string tag = ctrF > 1.001 ? "属性克制" : (ctrF < 0.999 ? "被敌抵抗" : "平属交锋");
+                    ctrLabel = $"{tag}  ×{ctrF:0.00}";
+                    ctrBg = ctrF > 1.001 ? UiTheme.Hex(0x134232, 0.95f) : (ctrF < 0.999 ? UiTheme.Hex(0x4A201D, 0.95f) : UiTheme.Hex(0x152934, 0.94f));
+                    ctrRim = ctrF > 1.001 ? UiTheme.Hex(0x64F0C2) : (ctrF < 0.999 ? UiTheme.Hex(0xF08A78) : UiTheme.Hex(0x6E8E9A, 0.72f));
+                    ctrFg = ctrF > 1.001 ? UiTheme.Hex(0xDCFFF2) : (ctrF < 0.999 ? UiTheme.Hex(0xFFDCD6) : UiTheme.Hex(0xDCEAE8));
                 }
                 else
                 {
-                    ctrLabel = "不吃克制";
-                    ctrBg = UiTheme.Hex(0xE6E0D0);
-                    ctrFg = UiTheme.Hex(0x5A4A33);
+                    ctrLabel = "无视克制";
+                    ctrBg = UiTheme.Hex(0x152934, 0.94f);
+                    ctrRim = UiTheme.Hex(0x6E8E9A, 0.72f);
+                    ctrFg = UiTheme.Hex(0xDCEAE8);
                 }
 
-                float pillW750 = (panelW750 - 52f) * 0.5f;
-                var p1 = UiKit.CreatePill("FactorCombo", _activeBubbleRt, comboBg, Color.clear, 0f);
-                UiKit.AnchorTopLeft((RectTransform)p1.transform, _L.Px(20f), _L.Px(124f), _L.Px(pillW750), _L.Px(34f));
+                var factorRow = UiKit.CreateRect("FactorRow", stack);
+                float fRowH = _L.Px(36f);
+                var fLe = factorRow.gameObject.AddComponent<LayoutElement>();
+                fLe.minHeight = fRowH;
+                fLe.preferredHeight = fRowH;
+                fLe.flexibleWidth = 1f;
+                var hlg = factorRow.gameObject.AddComponent<HorizontalLayoutGroup>();
+                hlg.spacing = _L.Px(10f);
+                hlg.childControlWidth = true;
+                hlg.childControlHeight = true;
+                hlg.childForceExpandWidth = true;
+                hlg.childForceExpandHeight = true;
+
+                var p1 = UiKit.CreatePill("FactorCombo", factorRow, comboBg, comboRim, 1.6f);
                 var t1 = UiKit.CreateText("T", p1.transform, comboLabel, _L.FontPx(21f), comboFg, TextAnchor.MiddleCenter, bold: true);
-                UiKit.Stretch((RectTransform)t1.transform);
+                UiKit.Stretch((RectTransform)t1.transform, _L.Px(8f), 0f, _L.Px(8f), 0f);
 
-                var p2 = UiKit.CreatePill("FactorCounter", _activeBubbleRt, ctrBg, Color.clear, 0f);
-                UiKit.AnchorTopRight((RectTransform)p2.transform, _L.Px(20f), _L.Px(124f), _L.Px(pillW750), _L.Px(34f));
+                var p2 = UiKit.CreatePill("FactorCounter", factorRow, ctrBg, ctrRim, 1.6f);
                 var t2 = UiKit.CreateText("T", p2.transform, ctrLabel, _L.FontPx(21f), ctrFg, TextAnchor.MiddleCenter, bold: true);
-                UiKit.Stretch((RectTransform)t2.transform);
-
-                contentTop750 = 166f;
+                UiKit.Stretch((RectTransform)t2.transform, _L.Px(8f), 0f, _L.Px(8f), 0f);
             }
 
-            // 分割线
-            var div = UiKit.CreateImage("Divider", _activeBubbleRt, UiTheme.Hex(0xC5A059, 0.65f));
-            UiKit.AnchorTop((RectTransform)div.transform, _L.Px(contentTop750), _L.Px(panelW750 - 52f), 2f);
+            // 4. 鎏金菱花分隔线
+            UiTooltipKit.CreateFiligreeDivider(stack, height: _L.Px(14f));
 
-            // 技能描述
-            var descTxt = UiKit.CreateText("Desc", _activeBubbleRt, skill.Desc, _L.FontPx(22.8f),
-                UiTheme.Hex(0x3E260B), TextAnchor.UpperLeft, bold: true);
-            UiKit.Stretch((RectTransform)descTxt.transform, _L.Px(22f), _L.Px(18f + extraLeaderH), _L.Px(22f), _L.Px(contentTop750 + 10f));
+            // 5. 内凹技能说明子卡（精准测高，多行中文绝不重叠截断！）
+            var descCard = UiTooltipKit.CreateSubCard("SkillDescCard", stack, TooltipTheme.Obsidian, leftAccentColor: fxCol);
+            var descCardRt = (RectTransform)descCard.transform;
+            float descPadL = _L.Px(22f);
+            float descPadR = _L.Px(16f);
+            float descPadV = _L.Px(12f);
+            float descAvailW = innerWpx - descPadL - descPadR;
+            var descTxt = UiKit.CreateText("Desc", descCardRt, skill.Desc ?? "", _L.FontPx(21.5f),
+                UiTheme.Hex(0xF6F2E8), TextAnchor.UpperLeft, bold: false);
+            descTxt.horizontalOverflow = HorizontalWrapMode.Wrap;
+            descTxt.verticalOverflow = VerticalWrapMode.Overflow;
+            descTxt.lineSpacing = 1.22f;
+            float descH = UiTooltipKit.MeasureWrappedHeight(descTxt, descAvailW, minHeight: _L.Px(38f), padY: _L.Px(6f));
+            var descLe = descCard.gameObject.AddComponent<LayoutElement>();
+            descLe.minHeight = descH + descPadV * 2f;
+            descLe.preferredHeight = descH + descPadV * 2f;
+            descLe.flexibleWidth = 1f;
+            UiKit.Stretch((RectTransform)descTxt.transform, descPadL, descPadV, descPadR, descPadV);
 
-            // 局内双队长/UR副属性说明条（点宠即懂主/副队长流派条件！）
-            if (!string.IsNullOrEmpty(leaderLine))
+            // 6. 局内双队长流派 / UR 副属性尊贵子卡（自然折行，绝不横向挤压变扁！）
+            if (!string.IsNullOrEmpty(leaderTitle))
             {
-                bool isCo = petIndex == _ctrl.CoLeaderSlotIndex && petIndex > 0;
-                var lPill = UiKit.CreatePill("LeaderRuleStrip", _activeBubbleRt,
-                    isCo ? UiTheme.Hex(0x164E6B, 0.94f) : UiTheme.Hex(0x6E4510, 0.94f),
-                    isCo ? UiTheme.Hex(0x7EE6FF) : UiTheme.Hex(0xFFE07A), 1.6f);
-                var lrt = UiKit.AnchorBottom((RectTransform)lPill.transform, _L.Px(14f), _L.Px(panelW750 - 38f), _L.Px(34f));
-                var lTxt = UiKit.CreateText("T", lrt, leaderLine, _L.FontPx(21f), UiTheme.Hex(0xFFF9E6), TextAnchor.MiddleCenter, bold: true);
-                lTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
-                UiKit.Stretch((RectTransform)lTxt.transform, _L.Px(8f), 0f, _L.Px(8f), 0f);
-                float maxIn = _L.Px(panelW750 - 56f);
-                if (lTxt.preferredWidth > maxIn && lTxt.preferredWidth > 1f)
-                    lTxt.rectTransform.localScale = Vector3.one * Mathf.Clamp(maxIn / lTxt.preferredWidth, 0.72f, 1f);
+                var ldCard = UiTooltipKit.CreateSubCard("LeaderRuleStrip", stack, TooltipTheme.Obsidian, leftAccentColor: leaderAccent);
+                var ldCardRt = (RectTransform)ldCard.transform;
+                float ldPadL = _L.Px(22f);
+                float ldPadR = _L.Px(14f);
+                float ldPadV = _L.Px(10f);
+                float ldAvailW = innerWpx - ldPadL - ldPadR;
+
+                var ldTitleTxt = UiKit.CreateText("LdTitle", ldCardRt, leaderTitle, _L.FontPx(21f),
+                    leaderAccent, TextAnchor.MiddleLeft, bold: true);
+                float ldTitleH = _L.Px(28f);
+                UiKit.AnchorTopLeft((RectTransform)ldTitleTxt.transform, ldPadL, ldPadV, ldAvailW, ldTitleH);
+
+                var ldBodyTxt = UiKit.CreateText("LdDesc", ldCardRt, leaderDesc ?? "", _L.FontPx(21f),
+                    UiTheme.Hex(0xE8F4F0), TextAnchor.UpperLeft, bold: false);
+                ldBodyTxt.horizontalOverflow = HorizontalWrapMode.Wrap;
+                ldBodyTxt.verticalOverflow = VerticalWrapMode.Overflow;
+                ldBodyTxt.lineSpacing = 1.18f;
+                float ldBodyH = UiTooltipKit.MeasureWrappedHeight(ldBodyTxt, ldAvailW, minHeight: _L.Px(28f), padY: _L.Px(4f));
+                UiKit.AnchorTopLeft((RectTransform)ldBodyTxt.transform, ldPadL, ldPadV + ldTitleH + _L.Px(3f), ldAvailW, ldBodyH);
+
+                float ldTotalH = ldPadV * 2f + ldTitleH + _L.Px(3f) + ldBodyH;
+                var ldLe = ldCard.gameObject.AddComponent<LayoutElement>();
+                ldLe.minHeight = ldTotalH;
+                ldLe.preferredHeight = ldTotalH;
+                ldLe.flexibleWidth = 1f;
             }
 
-            _bubbleAutoDismiss = _host.StartCoroutine(AutoDismissBubbleRoutine(4.0f));
+            // 立即强制重建布局获得精准高度，随后贴合锚点并智能防越界 + 挂接 4× 雕金箭头！
+            Canvas.ForceUpdateCanvases();
+            LayoutRebuilder.ForceRebuildLayoutImmediate(stack);
+            float measuredHpx = Mathf.Max(_L.Px(210f), LayoutUtility.GetPreferredHeight(stack));
+            float panelH750 = measuredHpx / _L.Scale;
+
+            panelRt.sizeDelta = new Vector2(panelWpx, measuredHpx);
+            UiKit.ApplySmartNineSlice(panel, measuredHpx, panelWpx);
+
+            float anchorX750 = Mathf.Clamp(sv.BaseX750, 14f + panelW750 * 0.5f, BattleLayoutMetrics.LogicW - 14f - panelW750 * 0.5f);
+            float baseTop750 = Mathf.Min(sv.BaseY750 - _L.PetSize * 0.5f, _L.HeroBarY);
+            float arrowH750 = 18f;
+            float anchorY750 = baseTop750 - arrowH750 - 2f - panelH750 * 0.5f;
+            // 保护顶部顶栏与敌方血条不被超长气泡顶出屏幕
+            float minCenterY750 = _L.HeaderY + 56f + panelH750 * 0.5f;
+            if (anchorY750 < minCenterY750) anchorY750 = minCenterY750;
+
+            _L.SetCenter(panelRt, anchorX750, anchorY750, panelW750, panelH750);
+
+            // 底部 4× 鎏金指向三角（严格对准当前点击宠物的横向中心！）
+            var arrow = UiTooltipKit.CreatePointerArrow(panelRt, TooltipTheme.Obsidian, pointUp: false, width: _L.Px(40f), height: _L.Px(22f));
+            float arrowOff750 = Mathf.Clamp(sv.BaseX750 - anchorX750, -(panelW750 * 0.40f), panelW750 * 0.40f);
+            var arrowRt = (RectTransform)arrow.transform;
+            arrowRt.anchorMin = arrowRt.anchorMax = new Vector2(0.5f, 0f);
+            arrowRt.pivot = new Vector2(0.5f, 1f);
+            arrowRt.anchoredPosition = new Vector2(_L.Px(arrowOff750), _L.Px(9f));
+
+            _bubbleAutoDismiss = _host.StartCoroutine(AutoDismissBubbleRoutine(4.5f));
         }
 
         private static bool TryInspectDirectDamageSkill(SkillDef skill, out string element, out bool countered)
@@ -1004,11 +1145,11 @@ namespace PetTower.UI.Battle
         {
             switch (element)
             {
-                case "metal": return UiTheme.Hex(0xB5701F);
-                case "wood": return UiTheme.Hex(0x2D7A3A);
-                case "water": return UiTheme.Hex(0x1A5F7A);
-                case "fire": return UiTheme.Hex(0xB03A2E);
-                default: return UiTheme.Hex(0x6B4A28);
+                case "metal": return UiTheme.Hex(0xFFE484);
+                case "wood": return UiTheme.Hex(0x84F5C0);
+                case "water": return UiTheme.Hex(0x88DCFF);
+                case "fire": return UiTheme.Hex(0xFFA282);
+                default: return UiTheme.Hex(0xF5D29A);
             }
         }
 

@@ -477,6 +477,61 @@ namespace PetTower.TestHarness
                         }
                         return Empty();
                     },
+                    SettleFrames = 12,
+                    ExtraWaitSec = 0.25f,
+                },
+                // 6b. 战斗内敌情详情弹窗（满载破防/灼烧/眩晕/蓄力/十字铁壁/全队增伤压力态，验零重叠零英文泄漏）
+                new AuditScenario
+                {
+                    Id = "battle_enemy_detail_stress",
+                    Label = "战斗敌情详情弹窗（多状态破防蓄力满载态）",
+                    EnterRoutine = () =>
+                    {
+                        var bv = UnityEngine.Object.FindObjectOfType<BattleView>();
+                        bv?.ShowAuditRichEnemyDetailStress();
+                        return Empty();
+                    },
+                    SettleFrames = 12,
+                    ExtraWaitSec = 0.25f,
+                },
+                // 6c. 4× 雕金转珠灵能倒计时条 + 全新分色回合状态胶囊 + 五宠充能条巡检态
+                new AuditScenario
+                {
+                    Id = "battle_drag_bar",
+                    Label = "战斗转珠灵能条与状态胶囊",
+                    EnterRoutine = () =>
+                    {
+                        var bv = UnityEngine.Object.FindObjectOfType<BattleView>();
+                        bv?.ShowAuditDragBarShowcase();
+                        return Empty();
+                    },
+                    ExitRoutine = () =>
+                    {
+                        var bv = UnityEngine.Object.FindObjectOfType<BattleView>();
+                        bv?.ClearAuditPadShowcase();
+                        return Empty();
+                    },
+                    SettleFrames = 10,
+                    ExtraWaitSec = 0.20f,
+                },
+                // 6d. 4× 全局鎏金 Toast 绶带在主城开阔视野区实拍（验证零撞侧栏/节点 + 双分辨率居中）
+                new AuditScenario
+                {
+                    Id = "home_toast_ribbon",
+                    Label = "全局鎏金Toast绶带提示",
+                    EnterRoutine = () =>
+                    {
+                        _boot.OpenHome(3);
+                        UiTooltipKit.ShowToast("扫荡完成！灵宠币 +420 · 通用碎片 +2", duration: 5.0f, explicitTone: ToastTone.Gold);
+                        return Empty();
+                    },
+                    ExitRoutine = () =>
+                    {
+                        UiTooltipKit.DismissToast();
+                        return Empty();
+                    },
+                    SettleFrames = 12,
+                    ExtraWaitSec = 0.25f,
                 },
                 // 7a. 灵宠召唤界面
                 new AuditScenario

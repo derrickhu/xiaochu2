@@ -1755,6 +1755,19 @@ namespace PetTower.UI
 
             fillImage = CreateFilledImage("Fill", fillClip, fillColor, Mathf.Clamp01(ratio));
             Stretch((RectTransform)fillImage.transform);
+            var crystalSp = AssetLoader.LoadSpriteSync(UiEnergyBar.FillCrystalPath);
+            if (crystalSp != null)
+            {
+                fillImage.sprite = crystalSp;
+            }
+            var glassSp = AssetLoader.LoadSpriteSync(UiEnergyBar.FillGlassPath);
+            if (glassSp != null)
+            {
+                var glass = CreateImage("Glass", fillImage.transform, new Color(1f, 1f, 1f, 0.72f));
+                glass.sprite = glassSp;
+                glass.type = Image.Type.Sliced;
+                Stretch((RectTransform)glass.transform);
+            }
 
             var frame = CreateSpriteImage("Frame", root, "images/ui/bar/progress_frame.png", preserveAspect: false, sliced: true);
             Stretch((RectTransform)frame.transform);
@@ -1884,28 +1897,9 @@ namespace PetTower.UI
             return row;
         }
 
-        public static void ShowToast(string message, float duration = 1.6f)
+        public static void ShowToast(string message, float duration = 1.85f)
         {
-            if (PortraitViewport.FloatLayer == null || string.IsNullOrEmpty(message)) return;
-            var bg = CreatePill("Toast", PortraitViewport.FloatLayer, new Color(0.18f, 0.13f, 0.08f, 0.92f), UiTheme.PanelBorder, 2.4f, raycast: false);
-            var rt = AnchorCenter((RectTransform)bg.transform, 0, 260, 780, 86);
-            var txt = CreateText("Text", rt, message, 34, UiTheme.TextInverse, TextAnchor.MiddleCenter, false, true);
-            Stretch((RectTransform)txt.transform, 28, 8, 28, 8);
-            GameCoroutineRunner.Run(FadeAndDestroy(bg.gameObject, duration));
-        }
-
-        private static IEnumerator FadeAndDestroy(GameObject go, float duration)
-        {
-            var cg = go.AddComponent<CanvasGroup>();
-            yield return new WaitForSeconds(Mathf.Max(0.2f, duration - 0.3f));
-            float t = 0f;
-            while (t < 0.3f && go != null)
-            {
-                t += Time.deltaTime;
-                cg.alpha = 1f - t / 0.3f;
-                yield return null;
-            }
-            if (go != null) UnityEngine.Object.Destroy(go);
+            UiTooltipKit.ShowToast(message, duration);
         }
 
         // ═══════════ 统一零缺陷滚动容器 & 1:1 线上组件工厂 ═══════════

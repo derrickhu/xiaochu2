@@ -480,21 +480,18 @@ namespace PetTower.UI
 
             if (showSpeech)
             {
-                // 仅首关新手期显示深墨青玉鎏金气泡，中后期保持仙山中景通透干净
-                var bubble = UiKit.CreateRoundedPanel("SpeechBubble", marker, UiTheme.Hex(0x10242C, 0.96f), UiTheme.ChampagneGold, 14, 2.4f);
-                var brt = UiKit.AnchorTop((RectTransform)bubble.transform, -10f, 226f, 52f);
+                // 仅首关新手期显示 4× 墨玉鎏金精工气泡 + 无缝雕金指向箭头（彻底告别旋转白方块！）
+                var bubble = UiTooltipKit.CreateFrame("SpeechBubble", marker, TooltipTheme.Obsidian, raycast: false);
+                var brt = UiKit.AnchorTop((RectTransform)bubble.transform, -24f, 246f, 62f);
+                UiKit.ApplySmartNineSlice(bubble, 62f, 246f);
                 var tip = UiKit.CreateText("Tip", brt, "从这里出发!", 30, UiTheme.Hex(0xFFF7DE), TextAnchor.MiddleCenter, false, true);
-                UiKit.Stretch((RectTransform)tip.transform, 8, 2, 8, 2);
+                UiKit.Stretch((RectTransform)tip.transform, 16, 4, 16, 4);
 
-                var tailBorder = UiKit.CreateImage("TailBorder", marker, UiTheme.ChampagneGold);
-                tailBorder.sprite = UiKit.WhiteSprite;
-                var tbrt = UiKit.AnchorTop((RectTransform)tailBorder.transform, 35f, 18f, 18f);
-                tbrt.localEulerAngles = new Vector3(0f, 0f, 45f);
-
-                var tail = UiKit.CreateImage("Tail", marker, UiTheme.Hex(0x10242C));
-                tail.sprite = UiKit.WhiteSprite;
-                var trt = UiKit.AnchorTop((RectTransform)tail.transform, 34f, 13f, 13f);
-                trt.localEulerAngles = new Vector3(0f, 0f, 45f);
+                var arrow = UiTooltipKit.CreatePointerArrow(brt, TooltipTheme.Obsidian, pointUp: false, width: 34f, height: 19f);
+                var art = (RectTransform)arrow.transform;
+                art.anchorMin = art.anchorMax = new Vector2(0.5f, 0f);
+                art.pivot = new Vector2(0.5f, 1f);
+                art.anchoredPosition = new Vector2(0f, 8f);
             }
 
             // 透明全身队长灵宠 + 柔和体积背光 + 接地阴影（彻底无方框无圆框）
@@ -997,6 +994,7 @@ namespace PetTower.UI
                 onTap?.Invoke();
             });
         }
+
 
         private void CloseDialog()
         {

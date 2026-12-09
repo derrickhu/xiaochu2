@@ -101,6 +101,18 @@ namespace PetTower.Editor
             if (path.EndsWith("/images/ui/modal/ui_note_jade.png")) return new Vector4(36, 28, 36, 28);
             if (path.EndsWith("/images/ui/modal/ui_btn_crimson.png")
                 || path.EndsWith("/images/ui/modal/ui_btn_obsidian.png")) return new Vector4(48, 26, 48, 26);
+            // Tier-0 4x Supersampled Energy/Charge Bar & Unified Tooltip 9-Slice Kit
+            if (path.EndsWith("/images/ui/tier0/bar_charge_frame.png")
+                || path.EndsWith("/images/ui/tier0/bar_charge_frame_full.png")) return new Vector4(36, 14, 36, 14);
+            if (path.EndsWith("/images/ui/tier0/bar_drag_frame.png")) return new Vector4(48, 16, 48, 16);
+            if (path.EndsWith("/images/ui/tier0/bar_fill_crystal.png")) return new Vector4(28, 0, 28, 0);
+            if (path.EndsWith("/images/ui/tier0/bar_fill_glass_overlay.png")) return new Vector4(16, 0, 16, 0);
+            if (path.EndsWith("/images/ui/tier0/tooltip_frame_obsidian.png")
+                || path.EndsWith("/images/ui/tier0/tooltip_frame_ivory.png")) return new Vector4(68, 68, 68, 68);
+            if (path.EndsWith("/images/ui/tier0/tooltip_subcard_obsidian.png")
+                || path.EndsWith("/images/ui/tier0/tooltip_subcard_ivory.png")) return new Vector4(32, 32, 32, 32);
+            if (path.EndsWith("/images/ui/tier0/tooltip_toast_ribbon.png")) return new Vector4(72, 26, 72, 26);
+            if (path.EndsWith("/images/ui/tier0/tooltip_header_glow.png")) return new Vector4(48, 0, 48, 0);
             return Vector4.zero;
         }
 

@@ -1118,12 +1118,12 @@ namespace PetTower.UI
                 var rrt = UiKit.AnchorTop((RectTransform)row.transform, 136f + i * (rowH + rowGap), 852f, rowH);
 
                 var ic = UiKit.CreateSpriteImage("Ic", rrt, src.icon, preserveAspect: true);
-                UiKit.AnchorTopLeft((RectTransform)ic.transform, 20f, 31f, 76f, 76f);
+                UiKit.AnchorTopLeft((RectTransform)ic.transform, 26f, 31f, 76f, 76f);
 
                 var t = UiKit.CreateText("T", rrt, src.title, 34, UiTheme.TextMain, TextAnchor.MiddleLeft, true, false);
-                UiKit.AnchorTopLeft((RectTransform)t.transform, 114f, 16f, 520f, 40f);
+                UiKit.AnchorTopLeft((RectTransform)t.transform, 120f, 16f, 514f, 40f);
                 var h = UiKit.CreateText("H", rrt, src.hint, 30, UiTheme.TextSub, TextAnchor.UpperLeft, false, true);
-                UiKit.AnchorTopLeft((RectTransform)h.transform, 114f, 60f, 540f, 66f);
+                UiKit.AnchorTopLeft((RectTransform)h.transform, 120f, 60f, 534f, 66f);
 
                 if (src.go != null)
                 {
