@@ -888,10 +888,13 @@ namespace PetTower.UI
                     var pTxt = UiKit.CreateText("PT", prt, plateStr, 30, plateTxtCol, TextAnchor.MiddleCenter, false, true);
                     UiKit.Stretch((RectTransform)pTxt.transform, 4, 1, 4, 1);
 
+                    var slotArch = LeaderArchetypeEngine.ResolveProfile(pet);
+                    bool slot7x6 = slotArch != null && slotArch.Enables7x6Board;
                     if (sd.isLeader)
                     {
-                        var crownPill = UiKit.CreatePill("LeaderRibbon", slot, UiTheme.Hex(0xC99638, 0.96f), UiTheme.Hex(0xFCE8AF), 2.2f);
-                        var rrt = UiKit.AnchorBottom((RectTransform)crownPill.transform, bodyY + bodySz + 4f, 160f, 40f);
+                        var crownPill = UiKit.CreatePill("LeaderRibbon", slot, UiTheme.Hex(0xC99638, 0.96f),
+                            slot7x6 ? UiTheme.Hex(0x88EEFF) : UiTheme.Hex(0xFCE8AF), 2.2f);
+                        var rrt = UiKit.AnchorBottom((RectTransform)crownPill.transform, bodyY + bodySz + 4f, slot7x6 ? 198f : 160f, 40f);
                         if (mainCrownSp != null)
                         {
                             var crIc = UiKit.CreateImage("CrownIc", rrt, Color.white);
@@ -899,13 +902,14 @@ namespace PetTower.UI
                             crIc.preserveAspect = true;
                             UiKit.AnchorTopLeft((RectTransform)crIc.transform, 10f, 5f, 30f, 30f);
                         }
-                        var rTxt = UiKit.CreateText("L", rrt, "主队长", 30, UiTheme.Hex(0x2E1804), TextAnchor.MiddleCenter, false, true);
+                        var rTxt = UiKit.CreateText("L", rrt, slot7x6 ? "主队长·7×6" : "主队长", 30, UiTheme.Hex(0x2E1804), TextAnchor.MiddleCenter, false, true);
+                        rTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
                         UiKit.Stretch((RectTransform)rTxt.transform, mainCrownSp != null ? 36f : 6f, 1, 8, 1);
                     }
                     else if (sd.teamIdx == coLeaderSlotIdx)
                     {
                         var coPill = UiKit.CreatePill("CoLeaderRibbon", slot, UiTheme.Hex(0x145E82, 0.96f), UiTheme.Hex(0x86E8FF), 2.2f);
-                        var rrt = UiKit.AnchorBottom((RectTransform)coPill.transform, bodyY + bodySz + 4f, 160f, 40f);
+                        var rrt = UiKit.AnchorBottom((RectTransform)coPill.transform, bodyY + bodySz + 4f, slot7x6 ? 198f : 160f, 40f);
                         if (coCrownSp != null)
                         {
                             var crIc = UiKit.CreateImage("CrownIc", rrt, Color.white);
@@ -913,7 +917,8 @@ namespace PetTower.UI
                             crIc.preserveAspect = true;
                             UiKit.AnchorTopLeft((RectTransform)crIc.transform, 10f, 5f, 30f, 30f);
                         }
-                        var rTxt = UiKit.CreateText("L", rrt, "副队长", 30, UiTheme.Hex(0xEAFBFF), TextAnchor.MiddleCenter, false, true);
+                        var rTxt = UiKit.CreateText("L", rrt, slot7x6 ? "副队长·7×6" : "副队长", 30, UiTheme.Hex(0xEAFBFF), TextAnchor.MiddleCenter, false, true);
+                        rTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
                         UiKit.Stretch((RectTransform)rTxt.transform, coCrownSp != null ? 36f : 6f, 1, 8, 1);
                     }
                 }
@@ -1638,7 +1643,16 @@ namespace PetTower.UI
             bool has7x6 = (main?.Enables7x6Board ?? false) || (co?.Enables7x6Board ?? false);
             string mainName = main != null ? main.Title : "未设";
             string coName = co != null ? co.Title : "未设";
-            string suffix = has7x6 ? $" · 最高×{peak:0.#} · 7×6大盘" : $" · 最高×{peak:0.#}";
+            string who7x6 = null;
+            if ((main?.Enables7x6Board ?? false) && (co?.Enables7x6Board ?? false))
+                who7x6 = main.PetName == co.PetName ? main.PetName : $"{main.PetName}/{co.PetName}";
+            else if (main?.Enables7x6Board ?? false)
+                who7x6 = main.PetName;
+            else if (co?.Enables7x6Board ?? false)
+                who7x6 = co.PetName;
+            string suffix = has7x6
+                ? (!string.IsNullOrEmpty(who7x6) ? $" · 最高×{peak:0.#} · 7×6大盘({who7x6})" : $" · 最高×{peak:0.#} · 7×6大盘")
+                : $" · 最高×{peak:0.#}";
             title = co != null
                 ? $"双队长：主【{mainName}】× 副【{coName}】{suffix}"
                 : $"主队长：【{mainName}】{suffix}";
@@ -2361,9 +2375,18 @@ namespace PetTower.UI
             var roleBadge = UiKit.CreateRoleBadge(crt, p.Role, height: 34f, fontSize: 30);
             UiKit.AnchorTopLeft(roleBadge, 52f, 11f, roleBadge.sizeDelta.x, roleBadge.sizeDelta.y);
 
-            // 右上：稀有度角标
+            // 右上：稀有度角标 + 若为 7×6 天元大盘触发宠则在其正下方显式标出「7×6」天青金徽
             var rb = UiKit.CreateRarityBadge(crt, p.Rarity, 36f);
             UiKit.AnchorTopRight(rb, 6f, 8f, rb.sizeDelta.x, rb.sizeDelta.y);
+
+            var candArch = LeaderArchetypeEngine.ResolveProfile(p);
+            if (candArch != null && candArch.Enables7x6Board)
+            {
+                var b76 = UiKit.CreatePill("Grand7x6Tag", crt, UiTheme.Hex(0x0B4464, 0.96f), UiTheme.Hex(0x7AE8FF), 1.8f, raycast: false);
+                var b76Rt = UiKit.AnchorTopRight((RectTransform)b76.transform, 6f, 48f, 80f, 34f);
+                var b76Txt = UiKit.CreateText("T", b76Rt, "7×6", 30, UiTheme.Hex(0xE8FCFF), TextAnchor.MiddleCenter, false, true);
+                UiKit.Stretch((RectTransform)b76Txt.transform, 2, 1, 2, 1);
+            }
 
             // 底部：Q 版星排 + 左下 Lv + 右下本关克制徽标（严格分区零重叠，全部 >=26px）
             var stars = UiKit.CreateStarRow(crt, star, 5, starSize: 24f, gap: 3f, darkBg: true);

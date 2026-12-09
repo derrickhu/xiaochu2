@@ -511,6 +511,16 @@ namespace PetTower.UI
             UiKit.Stretch((RectTransform)powTxt.transform, 8, 2, 8, 2);
             _powTxt = powTxt;
 
+            // 若该灵宠拥有「天元大盘 7×6」流派队长技，在立绘左侧显式浮现天青鎏金大盘徽章（让玩家一眼识别 7×6 触发源）
+            var showcaseArch = LeaderArchetypeEngine.ResolveProfile(pet);
+            if (showcaseArch != null && showcaseArch.Enables7x6Board)
+            {
+                var g76Pill = UiKit.CreatePill("Grand7x6Pill", stageArea, UiTheme.Hex(0x0B405E, 0.96f), UiTheme.Hex(0x7CE8FF), 2.2f);
+                var g76Rt = UiKit.AnchorTopLeft((RectTransform)g76Pill.transform, 24f, leftColY + 216f, 198f, 46f);
+                var g76Txt = UiKit.CreateText("GT", g76Rt, "★ 7×6大盘", 30, UiTheme.Hex(0xE8FCFF), TextAnchor.MiddleCenter, false, true);
+                UiKit.Stretch((RectTransform)g76Txt.transform, 6, 2, 6, 2);
+            }
+
             // ── 右侧紧凑精工外观竖列（替代原 186px 巨幅横条，释放整屏通透度！） ──
             if (showSkins)
             {
@@ -910,35 +920,48 @@ namespace PetTower.UI
                 UiKit.AnchorTopLeft((RectTransform)body.transform, textX + tagW + 14f, cardPad * 0.5f, bodyW, pCardH - cardPad);
             }
 
-            // 2c. 队长技精工卡
-            if (pet.LeaderSkill != null)
+            // 2c. 双队长流派精工卡（显式呈现六大流派规则、7×6 天元大盘触发说明与 UR 副属性）
+            var detailArch = LeaderArchetypeEngine.ResolveProfile(pet);
+            string detailSubEl = LeaderArchetypeEngine.SubElementOf(pet);
+            if (detailArch != null || pet.LeaderSkill != null)
             {
-                string leaderText = string.IsNullOrEmpty(pet.LeaderSkill.Text)
-                    ? pet.LeaderSkill.Name
-                    : $"{pet.LeaderSkill.Name}：{pet.LeaderSkill.Text}";
+                bool is7x6 = detailArch != null && detailArch.Enables7x6Board;
+                string archHead = detailArch != null
+                    ? $"【{detailArch.Title}】{detailArch.RuleSummary}"
+                    : (string.IsNullOrEmpty(pet.LeaderSkill.Text) ? pet.LeaderSkill.Name : $"{pet.LeaderSkill.Name}：{pet.LeaderSkill.Text}");
+                string extraNote = is7x6
+                    ? "\n◆ 主队长或副队长上阵即触发 7×6 大盘（换下恢复 6×5）"
+                    : (!string.IsNullOrEmpty(detailSubEl)
+                        ? $"\n◆ UR 副属性【{BalanceDatabase.ElementName(detailSubEl)}】追加 35% 双打点 · 5连速充"
+                        : "\n◆ 站主队长(中路)或副队长(右翼/助战)双倍率乘算");
+                string leaderText = archHead + extraNote;
 
-                var lTag = CreateSkillTag(contentRt, "队长", UiTheme.Hex(0xA87620), UiTheme.Hex(0xFFF8E0));
+                var lTag = CreateSkillTag(contentRt, is7x6 ? "7×6" : "队长",
+                    is7x6 ? UiTheme.Hex(0x105D84) : UiTheme.Hex(0xA87620),
+                    is7x6 ? UiTheme.Hex(0xE8FCFF) : UiTheme.Hex(0xFFF8E0));
                 float tagW = lTag.sizeDelta.x;
                 float bodyW = Mathf.Max(180f, textW - tagW - 14f);
-                float bodyH = UiKit.EstimateWrappedTextHeight(leaderText, 27, bodyW);
-                float lCardH = Mathf.Max(82f + cardPad * 2f, bodyH + cardPad * 2f + 10f);
+                float bodyH = UiKit.EstimateWrappedTextHeight(leaderText, 31, bodyW);
+                float lCardH = Mathf.Max(88f + cardPad * 2f, bodyH + cardPad * 2f + 16f);
 
                 var lCard = UiKit.CreateRoundedPanel(
                     "LeaderSkillCard",
                     contentRt,
-                    UiTheme.Hex(0x132226, 0.95f),
-                    new Color(UiTheme.ChampagneGold.r, UiTheme.ChampagneGold.g, UiTheme.ChampagneGold.b, 0.65f),
+                    is7x6 ? UiTheme.Hex(0x0B2434, 0.96f) : UiTheme.Hex(0x132226, 0.95f),
+                    is7x6 ? UiTheme.Hex(0x7AE8FF, 0.88f) : new Color(UiTheme.ChampagneGold.r, UiTheme.ChampagneGold.g, UiTheme.ChampagneGold.b, 0.65f),
                     18,
-                    1.8f);
+                    2.0f);
                 UiKit.SetLayoutHeight(lCard, lCardH);
                 var lcrt = (RectTransform)lCard.transform;
                 lTag.SetParent(lcrt, false);
 
-                var lIcon = UiKit.CreateSkillCircleIcon(lcrt, null, 82f, locked: false, UiTheme.ChampagneGold, "长");
+                var lIcon = UiKit.CreateSkillCircleIcon(lcrt, null, 82f, locked: false,
+                    is7x6 ? UiTheme.Hex(0x7AE8FF) : UiTheme.ChampagneGold, is7x6 ? "盘" : "长");
                 UiKit.AnchorTopLeft(lIcon, cardPad + 2f, (lCardH - 82f) * 0.5f, 82f, 82f);
                 UiKit.AnchorTopLeft(lTag, textX, (lCardH - lTag.sizeDelta.y) * 0.5f, tagW, lTag.sizeDelta.y);
 
-                var body = UiKit.CreateText("Body", lcrt, leaderText, 31, UiTheme.PlaqueGoldText, TextAnchor.MiddleLeft, false, true);
+                var body = UiKit.CreateText("Body", lcrt, leaderText, 30, is7x6 ? UiTheme.Hex(0xD8F8FF) : UiTheme.PlaqueGoldText, TextAnchor.MiddleLeft, false, true);
+                body.lineSpacing = 1.18f;
                 UiKit.AnchorTopLeft((RectTransform)body.transform, textX + tagW + 14f, cardPad * 0.5f, bodyW, lCardH - cardPad);
             }
 

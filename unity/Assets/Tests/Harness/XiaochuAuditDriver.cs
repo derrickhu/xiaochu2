@@ -239,6 +239,36 @@ namespace PetTower.TestHarness
                     SettleFrames = 12,
                     ExtraWaitSec = 0.25f,
                 },
+                // 4b2. 编队短按已上阵非队长灵宠（验证 4 枚 4× 立体雕金按钮：设为主队长 / 设为副队长 / 养成详情 / 卸下）
+                new AuditScenario
+                {
+                    Id = "team_pet_decision_in_team",
+                    Label = "编队浮卡（已上阵4键立体雕金操作坞）",
+                    EnterRoutine = OpenTeamPetDecisionInTeamRoutine,
+                    ExitRoutine = () =>
+                    {
+                        var tv = UnityEngine.Object.FindObjectOfType<TeamView>();
+                        tv?.ClosePetDecisionSheet();
+                        return Empty();
+                    },
+                    SettleFrames = 12,
+                    ExtraWaitSec = 0.25f,
+                },
+                // 4b3. 编队短按 7×6 天元大盘触发宠（验证头部与队长卡显式「7×6大盘」触发说明）
+                new AuditScenario
+                {
+                    Id = "team_pet_decision_7x6",
+                    Label = "编队浮卡（7×6天元大盘宠显式说明）",
+                    EnterRoutine = OpenTeamPetDecision7x6Routine,
+                    ExitRoutine = () =>
+                    {
+                        var tv = UnityEngine.Object.FindObjectOfType<TeamView>();
+                        tv?.ClosePetDecisionSheet();
+                        return Empty();
+                    },
+                    SettleFrames = 12,
+                    ExtraWaitSec = 0.25f,
+                },
                 // 4c. 编队界面（仙友助战挂载 + 通天塔赛季共鸣保底）
                 new AuditScenario
                 {
@@ -978,6 +1008,23 @@ namespace PetTower.TestHarness
                 if (pick == null) pick = pid;
             }
             if (!string.IsNullOrEmpty(pick)) tv.OpenPetDecisionSheet(pick);
+            yield return null;
+        }
+
+        private IEnumerator OpenTeamPetDecisionInTeamRoutine()
+        {
+            var tv = UnityEngine.Object.FindObjectOfType<TeamView>();
+            if (tv == null) yield break;
+            var pd = PlayerData.Instance;
+            if (pd.Team.Count >= 2) tv.OpenPetDecisionSheet(pd.Team[1]);
+            yield return null;
+        }
+
+        private IEnumerator OpenTeamPetDecision7x6Routine()
+        {
+            var tv = UnityEngine.Object.FindObjectOfType<TeamView>();
+            if (tv == null) yield break;
+            tv.OpenPetDecisionSheet("pet_010");
             yield return null;
         }
 

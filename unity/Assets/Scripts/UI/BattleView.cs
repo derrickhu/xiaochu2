@@ -177,6 +177,46 @@ namespace PetTower.UI
                     (r, c) => _boardView.CellCenterInBoard(r, c),
                     orb => orb == "heart" || _ctrl.TeamElementSet.Contains(orb));
             }
+
+            // 开战机制提示：7×6 天元大盘明确告知触发灵宠 + 首领/特殊机制开场提示（零遮挡飘字，绝不阻塞操作）
+            StartCoroutine(PlayBattleOpeningCuesRoutine());
+        }
+
+        private IEnumerator PlayBattleOpeningCuesRoutine()
+        {
+            yield return new WaitForSeconds(0.45f);
+            if (_ctrl == null || _fx == null || _resultOpen) yield break;
+
+            if (_ctrl.Use7x6Board)
+            {
+                string triggerPet = Resolve7x6TriggerPetName();
+                string label = !string.IsNullOrEmpty(triggerPet)
+                    ? $"天元大盘 7×6 生效（{triggerPet}）"
+                    : "天元大盘 7×6 生效";
+                _fx.SpawnStatusAnnounceFloat(label, _L.StatusAnnounceX, _L.StatusAnnounceY, UiTheme.Hex(0x7CE8FF));
+                yield return new WaitForSeconds(0.85f);
+            }
+
+            if (_ctrl != null && !_resultOpen && _ctrl.MechanicHints != null && _ctrl.MechanicHints.Count > 0)
+            {
+                _fx?.SpawnStatusAnnounceFloat($"首领特性：{_ctrl.MechanicHints[0]}", _L.StatusAnnounceX, _L.StatusAnnounceY, UiTheme.Hex(0xFFD878));
+            }
+        }
+
+        private string Resolve7x6TriggerPetName()
+        {
+            if (_ctrl == null) return null;
+            bool m = _ctrl.MainLeaderArchetype?.Enables7x6Board ?? false;
+            bool c = _ctrl.CoLeaderArchetype?.Enables7x6Board ?? false;
+            if (m && c)
+            {
+                string mn = _ctrl.MainLeaderArchetype.PetName;
+                string cn = _ctrl.CoLeaderArchetype.PetName;
+                return mn == cn ? mn : $"{mn}/{cn}";
+            }
+            if (m) return _ctrl.MainLeaderArchetype.PetName;
+            if (c) return _ctrl.CoLeaderArchetype.PetName;
+            return null;
         }
 
         private Text _recPillLabel;
@@ -845,6 +885,19 @@ namespace PetTower.UI
             int predictedHp = 0;
             for (int e = 0; e < _ctrl.Enemies.Count; e++) predictedHp += Math.Max(0, _ctrl.Enemies[e].Hp);
 
+            // 高连神威终结连携（7+连 / 10+连：金色震屏脉冲 + 疾速连射节奏加速，爽感直追终局高光！）
+            if (res.Combo >= 7 && res.Attacks.Count > 0)
+            {
+                bool zenith = res.Combo >= 10;
+                _fx.SpawnFloat(zenith ? "十连破天！" : "七连神威！",
+                    BattleLayoutMetrics.LogicW * 0.5f, _L.EnemyCenterY - 96f,
+                    zenith ? UiTheme.Hex(0xF6B4FF) : UiTheme.Hex(0xFFE870), zenith ? 1.42f : 1.28f);
+                _fx.Flash(zenith ? UiTheme.Hex(0xE88AFF) : UiTheme.Hex(0xFFD452), 0.18f, zenith ? 0.30f : 0.22f);
+                _fx.ShakeMedium();
+                PlatformService.VibrateShort("medium");
+            }
+            float comboCadenceScale = res.Combo >= 10 ? 0.65f : (res.Combo >= 7 ? 0.78f : 1.0f);
+
             for (int i = 0; i < res.Attacks.Count; i++)
             {
                 if (enemyDied) break;
@@ -909,7 +962,7 @@ namespace PetTower.UI
                     float stagger = atk.IsSubElement
                         ? BattleLayoutMetrics.AnimPetAttackStagger * 0.65f
                         : BattleLayoutMetrics.AnimPetAttackStagger;
-                    yield return new WaitForSeconds(stagger / AnimSpeed);
+                    yield return new WaitForSeconds((stagger * comboCadenceScale) / AnimSpeed);
                 }
             }
 
