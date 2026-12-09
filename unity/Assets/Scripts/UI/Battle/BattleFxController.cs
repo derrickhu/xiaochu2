@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using PetTower.Core;
+using PetTower.Gameplay;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -38,6 +39,7 @@ namespace PetTower.UI.Battle
             public float MaxLife;
             public float BaseAlpha;
             public Color Color;
+            public float SpinDeg;
         }
 
         private struct DmgMotionPreset
@@ -193,6 +195,15 @@ namespace PetTower.UI.Battle
                 if (_particles[i].Rt != null) UnityEngine.Object.Destroy(_particles[i].Rt.gameObject);
                 _particles.RemoveAt(i);
             }
+            if (_fxLayerRt != null)
+            {
+                for (int i = _fxLayerRt.childCount - 1; i >= 0; i--)
+                {
+                    var child = _fxLayerRt.GetChild(i);
+                    if (child != null && child.name.StartsWith("Tactical", StringComparison.Ordinal))
+                        UnityEngine.Object.Destroy(child.gameObject);
+                }
+            }
             _flashTimeLeft = 0f;
             if (_flashOverlayImg != null) _flashOverlayImg.gameObject.SetActive(false);
             ClearAuditUrCutin();
@@ -301,7 +312,7 @@ namespace PetTower.UI.Battle
 
             for (int i = 0; i < count; i++)
             {
-                if (_particles.Count > 140) break;
+                if (_particles.Count > 160) break;
                 var img = UiKit.CreateImage("P", _fxLayerRt, color);
                 img.sprite = sp;
                 img.preserveAspect = true;
@@ -331,7 +342,224 @@ namespace PetTower.UI.Battle
                     MaxLife = l,
                     BaseAlpha = 0.92f,
                     Color = color,
+                    SpinDeg = 0f,
                 });
+            }
+        }
+
+        /// <summary>
+        /// 五行/心珠专属手绘微粒爆发（PAD 智龙迷城级极度元素区分度）：
+        /// 火=上升朱红火苗、冰(水)=旋舞六角冰晶雪花、木=飘摇翡翠竹叶、金=高速四芒雷电星、土=重重力花岗岩碎块、心=轻扬樱粉治愈花瓣！
+        /// </summary>
+        public void BurstElement(
+            float x750, float y750, string element,
+            int count = 10, float speed = 260f, float size = 18f, float life = 0.44f,
+            float? angleRad = null, float spread = 6.283f, float drag = 0.94f)
+        {
+            if (_fxLayerRt == null) return;
+            var phys = ElementalVfxCatalog.ParticlePhysicsOf(element);
+            var sp = AssetLoader.LoadSpriteSync(phys.MoteSpritePath) ?? MoteSprite();
+            bool useNativeColor = sp != null && !string.Equals(sp.name, "battle_skill_ready_mote", StringComparison.OrdinalIgnoreCase);
+            Color elCol = BattleLayoutMetrics.FxElementColor(element);
+            Color spriteTint = useNativeColor ? Color.white : elCol;
+            Material mat = phys.PreferAdditive ? BattleMaterials.Additive : null;
+
+            float baseSzPx = _L.Px(size * phys.SizeMul);
+            Vector2 startPos = _L.Pos(x750, y750);
+
+            for (int i = 0; i < count; i++)
+            {
+                if (_particles.Count > 180) break;
+                var img = UiKit.CreateImage("PEl", _fxLayerRt, spriteTint);
+                img.sprite = sp;
+                img.preserveAspect = true;
+                if (mat != null) img.material = mat;
+                var rt = (RectTransform)img.transform;
+                rt.anchorMin = rt.anchorMax = new Vector2(0f, 1f);
+                rt.pivot = new Vector2(0.5f, 0.5f);
+                rt.anchoredPosition = startPos;
+                float szJitter = UnityEngine.Random.Range(0.76f, 1.24f);
+                rt.sizeDelta = new Vector2(baseSzPx * szJitter, baseSzPx * szJitter);
+                rt.localEulerAngles = new Vector3(0f, 0f, UnityEngine.Random.Range(0f, 360f));
+
+                float ang = angleRad.HasValue
+                    ? angleRad.Value + UnityEngine.Random.Range(-spread * 0.5f, spread * 0.5f)
+                    : UnityEngine.Random.Range(0f, Mathf.PI * 2f);
+                float spd = _L.Px(speed * phys.SpeedMul * UnityEngine.Random.Range(0.45f, 1.32f));
+                Vector2 vel = new Vector2(Mathf.Cos(ang) * spd, -Mathf.Sin(ang) * spd);
+                float l = life * phys.LifeMul * UnityEngine.Random.Range(0.75f, 1.22f);
+                float spinDir = (i % 2 == 0) ? 1f : -1f;
+                _particles.Add(new ParticleItem
+                {
+                    Rt = rt,
+                    Img = img,
+                    Pos = startPos,
+                    Vel = vel,
+                    Gravity = _L.Px(phys.Gravity750),
+                    Drag = drag,
+                    Life = l,
+                    MaxLife = l,
+                    BaseAlpha = 0.98f,
+                    Color = spriteTint,
+                    SpinDeg = phys.SpinDegPerSec * spinDir * UnityEngine.Random.Range(0.65f, 1.35f),
+                });
+            }
+        }
+
+        /// <summary>
+        /// PAD 智龙迷城级五大战术形状专属棋盘视觉演出（横排贯扫 / 十字星斩 / 3×3 九宫棱镜贯通 / L字破封连束 / T字双臂狂斩）。
+        /// </summary>
+        public void PlayTacticalShapeFx(
+            MatchShapeKind shape,
+            string element,
+            IReadOnlyList<Vector2> cellCenters750,
+            Vector2 avgCenter750,
+            IReadOnlyList<Vector2> targetUnsealPoints750 = null)
+        {
+            if (_fxLayerRt == null || shape == MatchShapeKind.Normal) return;
+            Color elCol = BattleLayoutMetrics.FxElementColor(element);
+            var beamSp = AssetLoader.LoadSpriteSync(ElementalVfxCatalog.TacticalBeamSpritePath);
+            var prismSp = AssetLoader.LoadSpriteSync(ElementalVfxCatalog.TacticalVdpPrismSpritePath);
+
+            float minX = avgCenter750.x, maxX = avgCenter750.x, minY = avgCenter750.y, maxY = avgCenter750.y;
+            if (cellCenters750 != null && cellCenters750.Count > 0)
+            {
+                minX = maxX = cellCenters750[0].x;
+                minY = maxY = cellCenters750[0].y;
+                for (int i = 1; i < cellCenters750.Count; i++)
+                {
+                    var pt = cellCenters750[i];
+                    if (pt.x < minX) minX = pt.x;
+                    if (pt.x > maxX) maxX = pt.x;
+                    if (pt.y < minY) minY = pt.y;
+                    if (pt.y > maxY) maxY = pt.y;
+                }
+            }
+            float spanW = Mathf.Max(140f, maxX - minX + 110f);
+            float spanH = Mathf.Max(140f, maxY - minY + 110f);
+            Vector2 boxCenter = new Vector2((minX + maxX) * 0.5f, (minY + maxY) * 0.5f);
+
+            switch (shape)
+            {
+                case MatchShapeKind.RowFull:
+                    SpawnTacticalBeam(beamSp, new Vector2(BattleLayoutMetrics.LogicW * 0.5f, avgCenter750.y), BattleLayoutMetrics.LogicW - 24f, 96f, 0f, elCol, 0.44f);
+                    BurstElement(BattleLayoutMetrics.LogicW * 0.25f, avgCenter750.y, element, 8, 300f, 20f, 0.44f);
+                    BurstElement(BattleLayoutMetrics.LogicW * 0.50f, avgCenter750.y, element, 10, 340f, 22f, 0.46f);
+                    BurstElement(BattleLayoutMetrics.LogicW * 0.75f, avgCenter750.y, element, 8, 300f, 20f, 0.44f);
+                    break;
+
+                case MatchShapeKind.Cross5:
+                    SpawnTacticalBeam(beamSp, boxCenter, spanW * 1.18f, 94f, 0f, elCol, 0.46f);
+                    SpawnTacticalBeam(beamSp, boxCenter, spanH * 1.18f, 94f, 90f, elCol, 0.46f);
+                    SpawnImpactRing(boxCenter.x, boxCenter.y, elCol, 1.65f);
+                    BurstElement(boxCenter.x, boxCenter.y, element, 16, 360f, 22f, 0.48f);
+                    break;
+
+                case MatchShapeKind.VdpBox3x3:
+                    if (prismSp != null)
+                    {
+                        float prismSz = Mathf.Max(spanW, spanH) * 1.08f;
+                        SpawnTacticalPrism(prismSp, boxCenter, prismSz, elCol, 0.56f);
+                    }
+                    SpawnTacticalBeam(beamSp, boxCenter, spanW * 1.12f, 82f, 45f, elCol, 0.44f);
+                    SpawnTacticalBeam(beamSp, boxCenter, spanW * 1.12f, 82f, -45f, elCol, 0.44f);
+                    BurstElement(boxCenter.x, boxCenter.y, element, 20, 420f, 24f, 0.52f);
+                    break;
+
+                case MatchShapeKind.LShape:
+                    SpawnTacticalBeam(beamSp, new Vector2(boxCenter.x, maxY), spanW * 1.06f, 76f, 0f, elCol, 0.40f);
+                    SpawnTacticalBeam(beamSp, new Vector2(minX, boxCenter.y), spanH * 1.06f, 76f, 90f, elCol, 0.40f);
+                    BurstElement(avgCenter750.x, avgCenter750.y, element, 14, 320f, 20f, 0.44f);
+                    if (targetUnsealPoints750 != null)
+                    {
+                        for (int i = 0; i < targetUnsealPoints750.Count; i++)
+                        {
+                            Vector2 dst = targetUnsealPoints750[i];
+                            Vector2 delta = dst - avgCenter750;
+                            float dist = Mathf.Max(60f, delta.magnitude);
+                            float deg = -Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg;
+                            SpawnTacticalBeam(beamSp, (avgCenter750 + dst) * 0.5f, dist + 42f, 62f, deg, UiTheme.Hex(0x7CF4FF), 0.36f);
+                            BurstElement(dst.x, dst.y, "water", 8, 280f, 18f, 0.38f);
+                        }
+                    }
+                    break;
+
+                case MatchShapeKind.Tpa4:
+                {
+                    // PAD 双体破甲 4 连：双轨并行穿甲光刃沿 4 珠方向呼啸贯通！
+                    bool horiz = spanW >= spanH;
+                    float len = Mathf.Max(spanW, spanH) * 1.15f;
+                    float ang = horiz ? 0f : 90f;
+                    Vector2 perp = horiz ? new Vector2(0f, 18f) : new Vector2(18f, 0f);
+                    SpawnTacticalBeam(beamSp, boxCenter - perp, len, 58f, ang, elCol, 0.40f);
+                    SpawnTacticalBeam(beamSp, boxCenter + perp, len, 58f, ang, Color.Lerp(elCol, Color.white, 0.35f), 0.40f);
+                    BurstElement(avgCenter750.x, avgCenter750.y, element, 14, 340f, 20f, 0.44f);
+                    break;
+                }
+            }
+        }
+
+        private void SpawnTacticalBeam(Sprite beamSp, Vector2 center750, float length750, float thickness750, float angleDeg, Color tint, float dur)
+        {
+            if (_fxLayerRt == null) return;
+            var addMat = BattleMaterials.Additive;
+            var outer = UiKit.CreateImage("TacticalBeamOuter", _fxLayerRt, new Color(tint.r, tint.g, tint.b, 0.94f));
+            outer.sprite = beamSp ?? UiKit.WhiteSprite;
+            var ort = (RectTransform)outer.transform;
+            _L.SetCenter(ort, center750.x, center750.y, length750, thickness750);
+            ort.localEulerAngles = new Vector3(0f, 0f, angleDeg);
+            _host.StartCoroutine(AnimateTacticalBeamRoutine(outer, ort, dur));
+
+            if (beamSp != null)
+            {
+                var core = UiKit.CreateImage("TacticalBeamCore", _fxLayerRt, Color.Lerp(tint, Color.white, 0.55f));
+                core.sprite = beamSp;
+                if (addMat != null) core.material = addMat;
+                var crt = (RectTransform)core.transform;
+                _L.SetCenter(crt, center750.x, center750.y, length750 * 0.96f, thickness750 * 0.62f);
+                crt.localEulerAngles = new Vector3(0f, 0f, angleDeg);
+                _host.StartCoroutine(AnimateTacticalBeamRoutine(core, crt, dur * 0.88f));
+            }
+        }
+
+        private static IEnumerator AnimateTacticalBeamRoutine(Image img, RectTransform rt, float dur)
+        {
+            float t = 0f;
+            float baseA = img.color.a;
+            while (t < dur && img != null && rt != null)
+            {
+                t += Time.deltaTime;
+                float u = Mathf.Clamp01(t / dur);
+                float sx = u < 0.22f ? Mathf.Lerp(0.18f, 1.06f, BattleEasings.OutCubic(u / 0.22f)) : Mathf.Lerp(1.06f, 1.14f, (u - 0.22f) / 0.78f);
+                float sy = u < 0.22f ? Mathf.Lerp(0.45f, 1.18f, BattleEasings.OutBack(u / 0.22f)) : Mathf.Lerp(1.18f, 0.14f, (u - 0.22f) / 0.78f);
+                rt.localScale = new Vector3(sx, Mathf.Max(0.05f, sy), 1f);
+                var c = img.color;
+                c.a = baseA * (u < 0.35f ? 1f : 1f - Mathf.Pow((u - 0.35f) / 0.65f, 1.35f));
+                img.color = c;
+                yield return null;
+            }
+            if (rt != null) UnityEngine.Object.Destroy(rt.gameObject);
+        }
+
+        private void SpawnTacticalPrism(Sprite prismSp, Vector2 center750, float size750, Color tint, float dur)
+        {
+            if (_fxLayerRt == null || prismSp == null) return;
+            var img = UiKit.CreateImage("TacticalVdpPrism", _fxLayerRt, Color.Lerp(tint, Color.white, 0.24f));
+            img.sprite = prismSp;
+            img.preserveAspect = true;
+            var rt = (RectTransform)img.transform;
+            _L.SetCenter(rt, center750.x, center750.y, size750, size750);
+            _host.StartCoroutine(FadeExpandAndDestroy(img, rt, 0.56f, 1.32f, dur, 14f));
+
+            if (BattleMaterials.Additive != null)
+            {
+                var glow = UiKit.CreateImage("TacticalVdpPrismGlow", _fxLayerRt, new Color(tint.r, tint.g, tint.b, 0.72f));
+                glow.sprite = prismSp;
+                glow.preserveAspect = true;
+                glow.material = BattleMaterials.Additive;
+                var grt = (RectTransform)glow.transform;
+                _L.SetCenter(grt, center750.x, center750.y, size750 * 1.12f, size750 * 1.12f);
+                _host.StartCoroutine(FadeExpandAndDestroy(glow, grt, 0.62f, 1.44f, dur * 0.92f, -12f));
             }
         }
 
@@ -352,6 +580,10 @@ namespace PetTower.UI.Battle
                 p.Vel.y -= p.Gravity * dt; // 正重力向下
                 p.Pos += p.Vel * dt;
                 p.Rt.anchoredPosition = p.Pos;
+                if (Mathf.Abs(p.SpinDeg) > 0.1f)
+                {
+                    p.Rt.Rotate(0f, 0f, p.SpinDeg * dt);
+                }
                 float u = Mathf.Clamp01(p.Life / p.MaxLife);
                 var c = p.Color;
                 c.a = p.BaseAlpha * u;
@@ -863,19 +1095,28 @@ namespace PetTower.UI.Battle
             string skillName,
             string portraitPath,
             Color elColor,
-            float animSpeed = 1f)
+            float animSpeed = 1f,
+            string element = null)
         {
             if (_floatLayerRt == null) yield break;
             float speed = Mathf.Max(0.5f, animSpeed);
-            BuildUrSkillCutinNode(petName, skillName, portraitPath, elColor,
+            BuildUrSkillCutinNode(petName, skillName, portraitPath, elColor, element,
                 out var rootRt, out var cg, out var bandRt, out var portraitRt, out var textGroupRt,
                 out Vector2 portraitTarget, out Vector2 textTarget);
             if (rootRt == null) yield break;
 
             ShakeLight();
             float cutinY = ComputeUrCutinY750();
-            Burst(BattleLayoutMetrics.LogicW * 0.30f, cutinY, UiTheme.Hex(0xFFE680), 14, 340f, 14f, 0.36f, gravity: 30f, additive: true);
-            Burst(BattleLayoutMetrics.LogicW * 0.70f, cutinY, elColor, 12, 320f, 13f, 0.34f, gravity: 20f, additive: true);
+            if (!string.IsNullOrEmpty(element))
+            {
+                BurstElement(BattleLayoutMetrics.LogicW * 0.28f, cutinY, element, 12, 360f, 22f, 0.44f);
+                BurstElement(BattleLayoutMetrics.LogicW * 0.72f, cutinY, element, 12, 340f, 22f, 0.44f);
+            }
+            else
+            {
+                Burst(BattleLayoutMetrics.LogicW * 0.30f, cutinY, UiTheme.Hex(0xFFE680), 14, 340f, 14f, 0.36f, gravity: 30f, additive: true);
+                Burst(BattleLayoutMetrics.LogicW * 0.70f, cutinY, elColor, 12, 320f, 13f, 0.34f, gravity: 20f, additive: true);
+            }
 
             // 1. 0.14s 急速斜切砸入
             float inDur = 0.14f / speed;
@@ -926,11 +1167,11 @@ namespace PetTower.UI.Battle
         }
 
         /// <summary>供自动化双分辨率 GPU 巡检抓取 UR 动漫奥义 Cut-in 定格帧。</summary>
-        public GameObject ShowAuditUrCutinPreview(string petName, string skillName, string portraitPath, Color elColor)
+        public GameObject ShowAuditUrCutinPreview(string petName, string skillName, string portraitPath, Color elColor, string element = null)
         {
             ClearAuditUrCutin();
             if (_floatLayerRt == null) return null;
-            BuildUrSkillCutinNode(petName, skillName, portraitPath, elColor,
+            BuildUrSkillCutinNode(petName, skillName, portraitPath, elColor, element,
                 out var rootRt, out var cg, out var bandRt, out var portraitRt, out var textGroupRt,
                 out Vector2 portraitTarget, out Vector2 textTarget);
             if (rootRt == null) return null;
@@ -954,6 +1195,7 @@ namespace PetTower.UI.Battle
             string skillName,
             string portraitPath,
             Color elColor,
+            string element,
             out RectTransform rootRt,
             out CanvasGroup cg,
             out RectTransform bandRt,
@@ -998,11 +1240,23 @@ namespace PetTower.UI.Battle
             }
             UiKit.Stretch((RectTransform)slashImg.transform);
 
-            // 左侧立绘背后的元素圣光（Additive 叠亮）
+            // 左侧立绘背后的元素圣光 + 专属手绘属性徽阵（火涡/冰环/木莲/金阵/岩裂，一眼区分五行奥义！）
             var aura = UiKit.CreateImage("PortraitAura", bandRt, new Color(elColor.r, elColor.g, elColor.b, 0.56f));
             aura.sprite = UiSprites.SoftRadialAura();
             if (BattleMaterials.Additive != null) aura.material = BattleMaterials.Additive;
             UiKit.AnchorCenter((RectTransform)aura.transform, -_L.Px(196f), 0f, _L.Px(310f), _L.Px(210f));
+
+            if (!string.IsNullOrEmpty(element))
+            {
+                var elBackdropSp = AssetLoader.LoadSpriteSync(ElementalVfxCatalog.ShowcaseBackdropSpritePath(element));
+                if (elBackdropSp != null)
+                {
+                    var elBg = UiKit.CreateImage("PortraitElementEmblem", bandRt, new Color(1f, 1f, 1f, 0.52f));
+                    elBg.sprite = elBackdropSp;
+                    elBg.preserveAspect = true;
+                    UiKit.AnchorCenter((RectTransform)elBg.transform, -_L.Px(196f), 0f, _L.Px(220f), _L.Px(220f));
+                }
+            }
 
             // 左侧灵宠特写切入窗（RectMask2D 精准裁切，放大上半身呈现日漫大招特写）
             portraitRt = UiKit.CreateRect("PortraitFrame", bandRt);

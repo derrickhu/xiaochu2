@@ -449,6 +449,9 @@ namespace PetTower.UI
             UiKit.AnchorCenter((RectTransform)aura.transform, 0f, 18f, 540f, 440f);
             _showcaseAuraImg = aura;
 
+            // 五行专属实机灵宠舞台背景法阵 + 8 枚环绕手绘微粒（火烬升腾 / 雪片飘旋 / 翠叶翻飞 / 雷星电闪 / 岩晶悬浮，严守立绘后层零遮挡！）
+            PetElementShowcaseFx.Attach(stageArea, pet.Element, backdropSize: 416f, backdropOffset: new Vector2(0f, 14f), moteSpreadX: 215f, moteSpreadY: 146f, moteCount: 8);
+
             // 脚下柔和接地影（贴合白玉莲台，杜绝悬浮感）
             var footShadow = UiKit.CreateImage("FootShadow", stageArea, new Color(0.04f, 0.12f, 0.14f, 0.32f));
             footShadow.sprite = UiSprites.SoftRadialAura();
@@ -1019,7 +1022,7 @@ namespace PetTower.UI
                     PlatformService.VibrateShort("medium");
                     UiKit.ShowToast($"{pet.Name} 升至 ★{pd.PetStar(pet.Id)}！");
                     BuildScene();
-                    if (_fxOverlayRt != null) SceneFx.SpawnSparkBurst(_fxOverlayRt, new Vector2(0f, 340f), UiTheme.Gold, 18);
+                    if (_fxOverlayRt != null) SceneFx.SpawnElementalBurst(_fxOverlayRt, new Vector2(0f, 340f), pet.Element, 18);
                 }, enabled: canStar, fontSize: 40, playDefaultClick: false);
             var starBtnRt = UiKit.AnchorBottom((RectTransform)starBtn.transform, btnY, btnW, btnH, -(btnW * 0.5f + gap * 0.5f));
             if (canStar)
@@ -1104,7 +1107,7 @@ namespace PetTower.UI
             _statPulseT = 1f;
             if (_fxOverlayRt != null)
             {
-                SceneFx.SpawnSparkBurst(_fxOverlayRt, new Vector2(0f, 340f), UiTheme.Hex(0x76F2C6), isHoldTick ? 7 : 12);
+                SceneFx.SpawnElementalBurst(_fxOverlayRt, new Vector2(0f, 340f), pet.Element, isHoldTick ? 7 : 12);
                 SpawnUpgradeStatPop(newHp - prevHp, newAtk - prevAtk, newRcv - prevRcv, newLv);
             }
 
@@ -1304,6 +1307,10 @@ namespace PetTower.UI
             aura.sprite = UiSprites.SoftRadialAura();
             UiKit.AnchorTop((RectTransform)aura.transform, stageTop + 40f, 860f, stageH * 0.82f);
 
+            var fullFxStage = UiKit.CreateRect("FullElementStage", _fullscreenRoot);
+            UiKit.AnchorTop(fullFxStage, stageTop + 20f, 920f, stageH * 0.88f);
+            PetElementShowcaseFx.Attach(fullFxStage, pet.Element, backdropSize: 700f, backdropOffset: Vector2.zero, moteSpreadX: 340f, moteSpreadY: stageH * 0.36f, moteCount: 12);
+
             Image art;
             if (_showcaseArtImg != null && _showcaseArtImg.sprite != null)
             {
@@ -1363,6 +1370,8 @@ namespace PetTower.UI
             float stageH = Mathf.Clamp(PortraitViewport.DesignH - stageTop - 274f, 680f, 1260f);
             var (stageRoot, artRoot) = UiKit.CreateMoonStage(_fullscreenRoot, 892f, stageH, radius: 40, rich: true);
             UiKit.AnchorTop(stageRoot, stageTop, 892f, stageH);
+
+            PetElementShowcaseFx.Attach(artRoot, pet.Element, backdropSize: 660f, backdropOffset: new Vector2(0f, -12f), moteSpreadX: 330f, moteSpreadY: stageH * 0.34f, moteCount: 12);
 
             var art = UiKit.CreateSpriteImage("Art", artRoot, AssetLoader.PetShowcasePath(sk.PetId, 1, sk.Id), preserveAspect: true);
             UiKit.AnchorCenter((RectTransform)art.transform, 0f, -12f, 800f, stageH * 0.88f);
@@ -1545,6 +1554,179 @@ namespace PetTower.UI
                 case "healBonus": return "心珠回复强化";
                 case "teamDamageBonus": return "全队增伤";
                 default: return a ?? "属性";
+            }
+        }
+    }
+
+    /// <summary>
+    /// 灵宠详情/鉴赏界面零 GC 五行专属实时特效舞台：
+    /// - 后层按五行展示专属手绘元素背景光阵（炎漩涡 / 寒冰环 / 翠玉莲阵 / 金雷剑环 / 岩石古印），带呼吸旋转
+    /// - 环绕立绘两侧按五行物理规律持续飘动专属手绘微粒（火烬升腾 / 六角雪片旋转飘落 / 翠竹叶轻舞 / 雷星电闪 / 岩晶悬浮）
+    /// - 全程 raycastTarget = false 且位于立绘后层，100% 零遮挡、零 GC、零点击拦截
+    /// </summary>
+    internal sealed class PetElementShowcaseFx : MonoBehaviour
+    {
+        private struct MoteSlot
+        {
+            public RectTransform Rt;
+            public Image Img;
+            public float BaseX;
+            public float Phase;
+            public float Speed;
+            public float AmpX;
+            public float SpinDeg;
+            public float BaseSize;
+        }
+
+        private RectTransform _backdropRt;
+        private Image _backdropImg;
+        private float _backdropSpinDeg;
+        private float _backdropBaseAlpha;
+        private string _element;
+        private float _spreadY;
+        private float _t;
+        private MoteSlot[] _motes;
+
+        public static PetElementShowcaseFx Attach(
+            RectTransform stageParent,
+            string element,
+            float backdropSize,
+            Vector2 backdropOffset,
+            float moteSpreadX,
+            float moteSpreadY,
+            int moteCount = 8)
+        {
+            if (stageParent == null) return null;
+            string el = ElementalVfxCatalog.NormalizeElement(element);
+            var layer = UiKit.CreateRect("ElementShowcaseFx", stageParent);
+            UiKit.Stretch(layer);
+
+            var comp = layer.gameObject.AddComponent<PetElementShowcaseFx>();
+            comp._element = el;
+            comp._spreadY = Mathf.Max(80f, moteSpreadY);
+
+            // 1. 元素专属手绘后景法阵/光环（AlphaBlend 原色饱和度，绝不发白泛灰）
+            var backSp = AssetLoader.LoadSpriteSync(ElementalVfxCatalog.ShowcaseBackdropSpritePath(el));
+            if (backSp != null)
+            {
+                float backAlpha = el == "water" ? 0.58f : (el == "fire" ? 0.54f : (el == "metal" ? 0.54f : (el == "wood" ? 0.52f : 0.50f)));
+                var backImg = UiKit.CreateImage("ElementBackdrop", layer, new Color(1f, 1f, 1f, backAlpha));
+                backImg.sprite = backSp;
+                backImg.preserveAspect = true;
+                backImg.raycastTarget = false;
+                var brt = UiKit.AnchorCenter((RectTransform)backImg.transform, backdropOffset.x, backdropOffset.y, backdropSize, backdropSize);
+                comp._backdropRt = brt;
+                comp._backdropImg = backImg;
+                comp._backdropBaseAlpha = backAlpha;
+                comp._backdropSpinDeg = el == "fire" ? 18f : (el == "water" ? -12f : (el == "metal" ? 26f : (el == "wood" ? 10f : -6f)));
+            }
+
+            // 2. 环绕立绘左右两翼的元素专属手绘微粒（首帧即均匀分布呈现，动静皆有极高区分度！）
+            var moteSp = AssetLoader.LoadSpriteSync(ElementalVfxCatalog.MoteSpritePath(el));
+            if (moteSp != null && moteCount > 0)
+            {
+                var phys = ElementalVfxCatalog.ParticlePhysicsOf(el);
+                comp._motes = new MoteSlot[moteCount];
+                for (int i = 0; i < moteCount; i++)
+                {
+                    float side = (i % 2 == 0) ? -1f : 1f;
+                    int lane = i / 2;
+                    int lanes = Mathf.Max(1, (moteCount + 1) / 2);
+                    float laneFrac = lanes > 1 ? lane / (float)(lanes - 1) : 0.5f;
+                    float baseX = side * Mathf.Lerp(moteSpreadX * 0.62f, moteSpreadX, (i * 0.37f) % 1f);
+                    float phase = (laneFrac + (i % 2) * 0.24f) % 1f;
+                    float sz = Mathf.Lerp(24f, 34f, (i * 0.53f) % 1f) * phys.SizeMul;
+
+                    var mImg = UiKit.CreateImage($"ElMote_{i}", layer, new Color(1f, 1f, 1f, 0.86f));
+                    mImg.sprite = moteSp;
+                    mImg.preserveAspect = true;
+                    mImg.raycastTarget = false;
+                    var mrt = UiKit.AnchorCenter((RectTransform)mImg.transform, baseX, 0f, sz, sz);
+                    comp._motes[i] = new MoteSlot
+                    {
+                        Rt = mrt,
+                        Img = mImg,
+                        BaseX = baseX,
+                        Phase = phase,
+                        Speed = Mathf.Lerp(0.16f, 0.28f, (i * 0.41f) % 1f) * phys.SpeedMul,
+                        AmpX = el == "wood" ? 24f : (el == "water" ? 16f : (el == "fire" ? 12f : 9f)),
+                        SpinDeg = side * (el == "wood" ? 95f : (el == "water" ? 62f : (el == "earth" ? 32f : (el == "metal" ? 44f : 18f)))),
+                        BaseSize = sz,
+                    };
+                }
+                comp.ApplyFrame(0f);
+            }
+            return comp;
+        }
+
+        private void Update()
+        {
+            _t += Time.unscaledDeltaTime;
+            ApplyFrame(_t);
+        }
+
+        private void ApplyFrame(float t)
+        {
+            if (_backdropRt != null && _backdropImg != null)
+            {
+                _backdropRt.localEulerAngles = new Vector3(0f, 0f, t * _backdropSpinDeg);
+                float pulse = 1f + 0.035f * Mathf.Sin(t * 2.1f);
+                _backdropRt.localScale = new Vector3(pulse, pulse, 1f);
+                var bc = _backdropImg.color;
+                bc.a = _backdropBaseAlpha * (0.90f + 0.10f * Mathf.Sin(t * 2.6f));
+                _backdropImg.color = bc;
+            }
+
+            if (_motes == null) return;
+            bool falling = _element == "water";
+            bool twinkle = _element == "metal";
+            bool bobbing = _element == "earth";
+
+            for (int i = 0; i < _motes.Length; i++)
+            {
+                var m = _motes[i];
+                if (m.Rt == null || m.Img == null) continue;
+                float u = (m.Phase + t * m.Speed) % 1f;
+                float y;
+                float x;
+                float alpha;
+                float scale = 1f;
+
+                if (bobbing)
+                {
+                    // 土系岩晶：稳重悬浮上下缓震
+                    float baseY = Mathf.Lerp(-_spreadY * 0.78f, _spreadY * 0.78f, m.Phase);
+                    y = baseY + Mathf.Sin(t * 1.9f + m.Phase * 6.28f) * 18f;
+                    x = m.BaseX + Mathf.Cos(t * 1.1f + m.Phase * 6.28f) * m.AmpX;
+                    alpha = 0.76f + 0.16f * Mathf.Sin(t * 2.2f + i);
+                }
+                else
+                {
+                    // 火/木/金升腾或飘浮，水/冰雪花旋落
+                    y = falling
+                        ? Mathf.Lerp(_spreadY, -_spreadY, u)
+                        : Mathf.Lerp(-_spreadY, _spreadY, u);
+                    x = m.BaseX + Mathf.Sin(t * 2.3f + m.Phase * 6.28f) * m.AmpX;
+                    float edgeFade = u < 0.12f ? (u / 0.12f) : (u > 0.84f ? (1f - u) / 0.16f : 1f);
+                    if (twinkle)
+                    {
+                        float snap = 0.55f + 0.45f * Mathf.Abs(Mathf.Sin(t * 5.2f + i * 1.7f));
+                        alpha = Mathf.Clamp01(edgeFade * snap * 0.94f);
+                        scale = 0.82f + 0.34f * snap;
+                    }
+                    else
+                    {
+                        alpha = Mathf.Clamp01(edgeFade * 0.88f);
+                        scale = _element == "fire" ? Mathf.Lerp(1.12f, 0.76f, u) : (0.90f + 0.14f * Mathf.Sin(t * 3.0f + i));
+                    }
+                }
+
+                m.Rt.anchoredPosition = new Vector2(x, y);
+                m.Rt.localScale = new Vector3(scale, scale, 1f);
+                m.Rt.localEulerAngles = new Vector3(0f, 0f, t * m.SpinDeg + i * 47f);
+                var c = m.Img.color;
+                c.a = alpha;
+                m.Img.color = c;
             }
         }
     }

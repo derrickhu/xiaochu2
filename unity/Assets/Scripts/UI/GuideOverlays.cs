@@ -243,7 +243,16 @@ namespace PetTower.UI
             var scrim = UiKit.CreateImage("Scrim", rt, new Color(0.05f, 0.04f, 0.08f, 0.88f), raycast: true);
             UiKit.Stretch((RectTransform)scrim.transform);
 
-            // 背景旋转灵阵光环 + 柔和金光晕
+            // 背景旋转灵阵光环 + 五行专属手绘光阵 + 柔和金光晕
+            var elBackSp = AssetLoader.LoadSpriteSync(ElementalVfxCatalog.ShowcaseBackdropSpritePath(pet.Element));
+            if (elBackSp != null)
+            {
+                var elBack = UiKit.CreateImage("ElementBackdrop", rt, new Color(1f, 1f, 1f, 0.52f));
+                elBack.sprite = elBackSp;
+                elBack.preserveAspect = true;
+                var ebrt = UiKit.AnchorCenter((RectTransform)elBack.transform, 0f, 80f, 740f, 740f);
+                ebrt.gameObject.AddComponent<GuideSpinTicker>().SpeedDeg = -14f;
+            }
             var circle = UiKit.CreateImage("Circle", rt, new Color(1f, 0.90f, 0.56f, 0.78f));
             circle.sprite = UiSprites.Circle(new Color(1f, 0.88f, 0.45f, 0.08f), UiTheme.Gold, 6f, 160);
             var crt = UiKit.AnchorCenter((RectTransform)circle.transform, 0f, 80f, 760f, 760f);
@@ -282,8 +291,9 @@ namespace PetTower.UI
             var sub = UiKit.CreateText("Sub", rt, "已加入灵宠图鉴，可在编队中上阵并肩作战！", 34, UiTheme.Hex(0xFFEBC2), TextAnchor.MiddleCenter, false, true);
             UiKit.AnchorCenter((RectTransform)sub.transform, 0f, -402f, 820f, 44f);
 
-            // 粒子爆发
-            SceneFx.SpawnSparkBurst(rt, new Vector2(0f, 80f), UiTheme.Gold, 20);
+            // 金色粒子 + 五行专属手绘微粒爆发
+            SceneFx.SpawnSparkBurst(rt, new Vector2(0f, 80f), UiTheme.Gold, 16);
+            SceneFx.SpawnElementalBurst(rt, new Vector2(0f, 80f), pet.Element, 16);
 
             var okBtn = UiKit.CreateActionButton("AcceptPet", rt, "收入囊中", null, 420f, 108f, "gold", () =>
             {
@@ -726,6 +736,34 @@ namespace PetTower.UI
                 sp.Init(new Vector2(Mathf.Cos(ang) * spd, Mathf.Sin(ang) * spd), UnityEngine.Random.Range(0.45f, 0.78f));
             }
         }
+
+        /// <summary>
+        /// 局外灵宠养成/升星/收服五行专属手绘微粒爆发（火苗升腾 / 雪片飘旋 / 翠叶翻飞 / 雷星疾闪 / 岩晶坠落）。
+        /// </summary>
+        public static void SpawnElementalBurst(RectTransform parent, Vector2 center, string element, int count = 14)
+        {
+            if (parent == null) return;
+            var phys = ElementalVfxCatalog.ParticlePhysicsOf(element);
+            var moteSp = AssetLoader.LoadSpriteSync(phys.MoteSpritePath);
+            bool handPainted = moteSp != null;
+            Color tint = handPainted ? Color.white : UiTheme.ElementColor(element);
+            // UI 坐标 Y 向上，物理向下重力对应 -Gravity750
+            float uiGravY = -phys.Gravity750 * 1.15f;
+            for (int i = 0; i < count; i++)
+            {
+                var p = UiKit.CreateImage($"ElMote_{i}", parent, tint);
+                p.sprite = handPainted ? moteSp : UiSprites.SoftGoldHalo();
+                p.preserveAspect = true;
+                float sz = UnityEngine.Random.Range(24f, 44f) * phys.SizeMul;
+                var rt = UiKit.AnchorCenter((RectTransform)p.transform, center.x, center.y, sz, sz);
+                rt.localEulerAngles = new Vector3(0f, 0f, UnityEngine.Random.Range(0f, 360f));
+                var sp = p.gameObject.AddComponent<SparkParticleItem>();
+                float ang = (i / (float)Mathf.Max(1, count)) * Mathf.PI * 2f + UnityEngine.Random.Range(-0.28f, 0.28f);
+                float spd = UnityEngine.Random.Range(200f, 480f) * phys.SpeedMul;
+                float spin = (i % 2 == 0 ? 1f : -1f) * phys.SpinDegPerSec * UnityEngine.Random.Range(0.65f, 1.25f);
+                sp.Init(new Vector2(Mathf.Cos(ang) * spd, Mathf.Sin(ang) * spd), UnityEngine.Random.Range(0.52f, 0.88f), uiGravY, spin);
+            }
+        }
     }
 
     internal sealed class GuidePulseTicker : MonoBehaviour
@@ -808,15 +846,30 @@ namespace PetTower.UI
     {
         private Vector2 _vel;
         private float _life, _t;
+        private float _gravityY;
+        private float _spinDeg;
         private Image _img;
-        public void Init(Vector2 vel, float life) { _vel = vel; _life = life; _img = GetComponent<Image>(); }
+        public void Init(Vector2 vel, float life, float gravityY = 0f, float spinDeg = 0f)
+        {
+            _vel = vel;
+            _life = life;
+            _gravityY = gravityY;
+            _spinDeg = spinDeg;
+            _img = GetComponent<Image>();
+        }
         private void Update()
         {
-            _t += Time.unscaledDeltaTime;
+            float dt = Time.unscaledDeltaTime;
+            _t += dt;
             if (_t >= _life) { Destroy(gameObject); return; }
             var rt = (RectTransform)transform;
-            rt.anchoredPosition += _vel * Time.unscaledDeltaTime;
+            _vel.y += _gravityY * dt;
+            rt.anchoredPosition += _vel * dt;
             _vel *= 0.94f;
+            if (Mathf.Abs(_spinDeg) > 0.1f)
+            {
+                rt.Rotate(0f, 0f, _spinDeg * dt);
+            }
             if (_img != null)
             {
                 var c = _img.color;

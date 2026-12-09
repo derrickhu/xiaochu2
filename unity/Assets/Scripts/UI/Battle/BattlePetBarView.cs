@@ -100,6 +100,8 @@ namespace PetTower.UI.Battle
             public float ReadyAnimT;
             public float ReadyFlashT;
             public Color ElementColor;
+            public string Element;
+            public bool UseHandPaintedMote;
 
             // PAD 级消珠实时滚涨真实攻击力跳数（仅消珠/攻击态显隐，默认关闭零干扰）
             public GameObject RollingMultGo;
@@ -388,21 +390,23 @@ namespace PetTower.UI.Battle
                 UiKit.AnchorCenter((RectTransform)flashImg.transform, 0f, 0f, _L.Px(petSize), _L.Px(petSize));
                 flashImg.gameObject.SetActive(false);
 
+                var elMoteSp = AssetLoader.LoadSpriteSync(ElementalVfxCatalog.MoteSpritePath(pet.Def.Element));
+                bool useHandPaintedMote = elMoteSp != null;
                 var motes = new List<MoteState>(MoteCount);
                 for (int m = 0; m < MoteCount; m++)
                 {
-                    var mImg = UiKit.CreateImage($"Mote_{m}", readyRt, fxCol);
-                    mImg.sprite = moteSp != null ? moteSp : UiSprites.Circle(Color.white, Color.clear, 0f, 24);
+                    var mImg = UiKit.CreateImage($"Mote_{m}", readyRt, useHandPaintedMote ? Color.white : fxCol);
+                    mImg.sprite = useHandPaintedMote ? elMoteSp : (moteSp != null ? moteSp : UiSprites.Circle(Color.white, Color.clear, 0f, 24));
                     mImg.preserveAspect = true;
-                    if (addMat != null) mImg.material = addMat;
-                    var mRt = UiKit.AnchorCenter((RectTransform)mImg.transform, 0f, 0f, _L.Px(16f), _L.Px(16f));
+                    if (!useHandPaintedMote && addMat != null) mImg.material = addMat;
+                    var mRt = UiKit.AnchorCenter((RectTransform)mImg.transform, 0f, 0f, _L.Px(18f), _L.Px(18f));
                     motes.Add(new MoteState
                     {
                         Rt = mRt,
                         Img = mImg,
-                        Lane = 0.10f + (m / (float)(MoteCount - 1)) * 0.80f,
+                        Lane = 0.08f + (m / (float)(MoteCount - 1)) * 0.84f,
                         Phase = (m * 0.37f) % 1f,
-                        SizeFrac = 0.11f * (0.88f + (m % 3) * 0.10f),
+                        SizeFrac = (useHandPaintedMote ? 0.165f : 0.11f) * (0.86f + (m % 3) * 0.11f),
                         Drift = m * 1.3f,
                     });
                 }
@@ -448,6 +452,8 @@ namespace PetTower.UI.Battle
                     ReadyArrowImg = arrowImg,
                     Motes = motes,
                     ElementColor = fxCol,
+                    Element = ElementalVfxCatalog.NormalizeElement(pet.Def.Element),
+                    UseHandPaintedMote = useHandPaintedMote,
                     RollingMultGo = rollBg.gameObject,
                     RollingMultRt = rollRt,
                     RollingMultBg = rollBg,
@@ -659,19 +665,36 @@ namespace PetTower.UI.Battle
                 sv.ReadyArrowImg.color = ac;
 
                 float riseHz = canAct ? MoteRiseHz : MoteRiseHz * 0.45f;
+                bool isIceFall = sv.Element == "water";
+                bool isWoodFlutter = sv.Element == "wood";
+                bool isMetalTwinkle = sv.Element == "metal";
                 for (int m = 0; m < sv.Motes.Count; m++)
                 {
                     var mote = sv.Motes[m];
                     float phase = (sv.ReadyAnimT * riseHz + mote.Phase) % 1f;
-                    float px = -halfPx + petPx * mote.Lane + Mathf.Sin(phase * Mathf.PI * 2f + mote.Drift) * petPx * 0.035f;
-                    float py = -halfPx + phase * petPx;
-                    float fade = phase < 0.12f ? phase / 0.12f : (phase > 0.72f ? Mathf.Max(0f, (1f - phase) / 0.28f) : 1f);
+                    float swayAmp = isWoodFlutter ? 0.085f : (isIceFall ? 0.055f : 0.038f);
+                    float px = -halfPx + petPx * mote.Lane + Mathf.Sin(phase * Mathf.PI * 2f + mote.Drift) * petPx * swayAmp;
+                    float py = isIceFall ? (halfPx - phase * petPx) : (-halfPx + phase * petPx);
+                    float fade = phase < 0.12f ? phase / 0.12f : (phase > 0.76f ? Mathf.Max(0f, (1f - phase) / 0.24f) : 1f);
+                    if (isMetalTwinkle)
+                    {
+                        fade *= 0.62f + 0.38f * Mathf.Abs(Mathf.Sin(sv.ReadyAnimT * 9f + m * 1.7f));
+                    }
                     float sz = petPx * mote.SizeFrac * (canAct ? 1f : 0.88f);
                     mote.Rt.anchoredPosition = new Vector2(px, py);
                     mote.Rt.sizeDelta = new Vector2(sz, sz);
-                    var mc = sv.ElementColor;
-                    mc.a = fade * (canAct ? 0.72f : 0.34f);
-                    mote.Img.color = mc;
+                    if (sv.UseHandPaintedMote)
+                    {
+                        float spin = isWoodFlutter ? 140f : (isIceFall ? 86f : (sv.Element == "earth" ? 45f : (isMetalTwinkle ? 60f : 18f)));
+                        mote.Rt.localEulerAngles = new Vector3(0f, 0f, (m % 2 == 0 ? 1f : -1f) * sv.ReadyAnimT * spin + m * 37f);
+                        mote.Img.color = new Color(1f, 1f, 1f, fade * (canAct ? 0.90f : 0.46f));
+                    }
+                    else
+                    {
+                        var mc = sv.ElementColor;
+                        mc.a = fade * (canAct ? 0.72f : 0.34f);
+                        mote.Img.color = mc;
+                    }
                 }
 
                 if (canAct && !isSwipingThis)

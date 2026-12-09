@@ -25,6 +25,8 @@ namespace PetTower.UI.Battle
             public float Speed;
             public float Phase;
             public float Scale;
+            public float SpinDeg;
+            public bool Rising;
         }
 
         private sealed class EnemySquadHud
@@ -611,8 +613,11 @@ namespace PetTower.UI.Battle
             }
             for (int i = 0; i < _ctrl.Team.Count && i < _petRigs.Count; i++)
             {
-                bool match = string.Equals(_ctrl.Team[i].Def.Element, orbElement, StringComparison.OrdinalIgnoreCase);
-                if (!match) continue;
+                var teamPet = _ctrl.Team[i];
+                bool matchMain = string.Equals(teamPet.Def.Element, orbElement, StringComparison.OrdinalIgnoreCase);
+                bool matchSub = !string.IsNullOrEmpty(teamPet.SubElement) &&
+                    string.Equals(teamPet.SubElement, orbElement, StringComparison.OrdinalIgnoreCase);
+                if (!matchMain && !matchSub) continue;
                 int idx = i;
                 _fxUber.PlayEnergyConduit(boardPos750, _petRigs[idx].CenterWorld750, orbElement, () =>
                 {
@@ -621,8 +626,10 @@ namespace PetTower.UI.Battle
             }
         }
 
-        /// <summary>执行宠物专属骨骼普攻 + 专属定制普攻特效（冲锋金刃/三连翠箭/双发冰矛/双发火球/连锁石刺）。</summary>
-        public IEnumerator PlayPetNormalAttackRoutine(int petIndex, string element, bool isCrit, BattleFxController fx, Action onImpact)
+        /// <summary>执行宠物专属骨骼普攻 + 五行×定位顶级差异化普攻特效（火龙息/赤炎爪柱/极寒冰矛/冰爪冰锥/雷霆剑气/雷枪/翠箭风刃/荆棘藤/岩浪岩柱，副属性真实切系）。</summary>
+        public IEnumerator PlayPetNormalAttackRoutine(
+            int petIndex, string element, bool isCrit, BattleFxController fx, Action onImpact,
+            string petRole = null, bool isSubElement = false)
         {
             Vector2 targetCenter = GetEnemyImpactPos750();
             Vector2 targetGround = GetEnemyGroundPos750();
@@ -649,7 +656,9 @@ namespace PetTower.UI.Battle
                         {
                             if (!impactCalled) { impactCalled = true; onImpact?.Invoke(); }
                         },
-                        (hitPos, heavyPulse) => TriggerEnemyMiniHit(element, hitPos, heavyPulse, fx)),
+                        (hitPos, heavyPulse) => TriggerEnemyMiniHit(element, hitPos, heavyPulse, fx),
+                        petRole: petRole,
+                        isSubElement: isSubElement),
                         () => vfxDone = true));
                 }
                 else
@@ -914,24 +923,31 @@ namespace PetTower.UI.Battle
             yield return _enemyRig.PlaySquashRoutine();
         }
 
-        // ════════════ 环境漂浮灵瓣/五行微粒 ════════════
+        // ════════════ 环境漂浮五行专属微粒（火烬升腾 / 冰霜雪片 / 翠叶翻飞 / 雷星闪烁 / 岩尘浮沉） ════════════
 
         private void BuildAmbientPetals()
         {
             _petals.Clear();
-            var sp = _fxUber?.PetalSprite;
-            if (sp == null || _ambientLayerRt == null) return;
+            if (_ambientLayerRt == null) return;
+            string stageEl = ElementalVfxCatalog.NormalizeElement(_ctrl.Stage.Element);
+            var moteSp = AssetLoader.LoadSpriteSync(ElementalVfxCatalog.MoteSpritePath(stageEl));
+            var sp = moteSp != null ? moteSp : _fxUber?.PetalSprite;
+            if (sp == null) return;
 
-            Color tint = AmbientColorOf(_ctrl.Stage.Element);
-            var addMat = BattleMaterials.Additive;
+            bool useHandPainted = moteSp != null;
+            bool rising = stageEl == "fire";
+            Color tint = useHandPainted ? new Color(1f, 1f, 1f, 0.56f) : AmbientColorOf(stageEl);
+            var addMat = useHandPainted ? null : BattleMaterials.Additive;
+            float baseSpin = stageEl == "water" ? 54f : (stageEl == "wood" ? 82f : (stageEl == "metal" ? 28f : (stageEl == "earth" ? 36f : 18f)));
 
             for (int i = 0; i < 12; i++)
             {
                 var img = UiKit.CreateImage($"AmbientMote_{i}", _ambientLayerRt, tint);
                 img.sprite = sp;
+                img.preserveAspect = true;
                 if (addMat != null) img.material = addMat;
                 var rt = (RectTransform)img.transform;
-                float sc = UnityEngine.Random.Range(0.55f, 1.05f);
+                float sc = UnityEngine.Random.Range(0.60f, 1.08f);
                 float x = UnityEngine.Random.Range(20f, BattleLayoutMetrics.LogicW - 20f);
                 float y = UnityEngine.Random.Range(_zoneTop750 + 10f, _zoneBottom750 - 20f);
                 _L.SetCenter(rt, x, y, 22f * sc, 22f * sc);
@@ -941,9 +957,11 @@ namespace PetTower.UI.Battle
                     Img = img,
                     X750 = x,
                     Y750 = y,
-                    Speed = UnityEngine.Random.Range(22f, 44f),
+                    Speed = UnityEngine.Random.Range(18f, 38f),
                     Phase = UnityEngine.Random.Range(0f, Mathf.PI * 2f),
                     Scale = sc,
+                    SpinDeg = (i % 2 == 0 ? 1f : -1f) * baseSpin * UnityEngine.Random.Range(0.75f, 1.25f),
+                    Rising = rising,
                 });
             }
         }
@@ -955,13 +973,22 @@ namespace PetTower.UI.Battle
             {
                 var p = _petals[i];
                 if (p.Rt == null) continue;
-                p.X750 += p.Speed * dt;
-                p.Y750 += p.Speed * 0.25f * dt;
-                if (p.X750 > BattleLayoutMetrics.LogicW + 24f) p.X750 = -24f;
-                if (p.Y750 > _zoneBottom750 - 12f) p.Y750 = _zoneTop750 + 8f;
-                float sway = Mathf.Sin(_stageTime * 2.1f + p.Phase) * 14f;
+                if (p.Rising)
+                {
+                    p.X750 += Mathf.Sin(_stageTime * 1.8f + p.Phase) * 16f * dt;
+                    p.Y750 -= p.Speed * 0.72f * dt;
+                    if (p.Y750 < _zoneTop750 + 8f) { p.Y750 = _zoneBottom750 - 14f; p.X750 = UnityEngine.Random.Range(24f, BattleLayoutMetrics.LogicW - 24f); }
+                }
+                else
+                {
+                    p.X750 += p.Speed * 0.85f * dt;
+                    p.Y750 += p.Speed * 0.28f * dt;
+                    if (p.X750 > BattleLayoutMetrics.LogicW + 24f) p.X750 = -24f;
+                    if (p.Y750 > _zoneBottom750 - 12f) p.Y750 = _zoneTop750 + 8f;
+                }
+                float sway = Mathf.Sin(_stageTime * 2.1f + p.Phase) * 12f;
                 p.Rt.anchoredPosition = _L.Pos(p.X750, Mathf.Clamp(p.Y750 + sway, _zoneTop750, _zoneBottom750 - 8f));
-                p.Rt.localEulerAngles = new Vector3(0f, 0f, _stageTime * 42f + p.Phase * 57f);
+                p.Rt.localEulerAngles = new Vector3(0f, 0f, _stageTime * p.SpinDeg + p.Phase * 57f);
             }
         }
 

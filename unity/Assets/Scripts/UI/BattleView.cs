@@ -529,21 +529,22 @@ namespace PetTower.UI
                         _fx.Flash(BattleLayoutMetrics.FxElementColor(group.Orb), 0.16f + tier * 0.02f, Mathf.Min(0.32f, 0.14f + tier * 0.03f));
                     }
 
-                    // 消珠粒子爆发（数量/速度/体积随 Combo 放大）+ 灵力导流飞向左侧对应活态灵宠！
-                    Color orbCol = BattleLayoutMetrics.FxElementColor(group.Orb);
+                    // 消珠元素专属手绘微粒爆发（火苗升腾 / 雪片飘旋 / 翠叶翻飞 / 雷星电闪 / 岩晶坠落 / 樱瓣浮起）+ 灵力导流！
                     float cBoost = 1f + Mathf.Min(0.8f, (runningCombo - 1) * 0.10f);
                     Vector2 groupCenter = Vector2.zero;
+                    var groupCellWorldPts = new List<Vector2>(group.Cells.Count);
                     for (int k = 0; k < group.Cells.Count; k++)
                     {
                         var cell = group.Cells[k];
                         waveClearedCells.Add(cell);
                         Vector2 wp = _boardView.WorldPos750Of(cell);
+                        groupCellWorldPts.Add(wp);
                         groupCenter += wp;
-                        _fx.Burst(wp.x, wp.y, orbCol,
-                            count: Mathf.RoundToInt(6 * cBoost),
+                        _fx.BurstElement(wp.x, wp.y, group.Orb,
+                            count: Mathf.RoundToInt(5 * cBoost),
                             speed: 240f * cBoost,
-                            size: 13f * Mathf.Min(1.35f, cBoost),
-                            life: 0.36f, gravity: 240f, additive: true);
+                            size: 17f * Mathf.Min(1.30f, cBoost),
+                            life: 0.42f);
                     }
                     Vector2 avgCenter = group.Cells.Count > 0 ? groupCenter / group.Cells.Count : new Vector2(BattleLayoutMetrics.LogicW * 0.5f, _L.BoardY + _L.BoardH * 0.5f);
                     if (group.Cells.Count > 0 && group.Orb != "poison" && _arenaStage != null)
@@ -554,7 +555,7 @@ namespace PetTower.UI
                             group.Orb == "heart" ? (Vector2?)_hud.GetHeroHpFillEdge750() : null);
                     }
 
-                    // ── 五大战术形状即时印章 + L 字隔空解封 + 十字破暗全盘驱散 ──
+                    // ── 五大战术形状 PAD 专属光刃/棱镜特效 + 即时印章 + L 字隔空解封 + 十字破暗全盘驱散 ──
                     if (group.Shape != MatchShapeKind.Normal && group.Orb != "poison")
                     {
                         string shapeLbl = Formulas.MatchShapeShortLabel(group.Shape, group.Orb);
@@ -567,23 +568,27 @@ namespace PetTower.UI
                             : (group.Shape == MatchShapeKind.LShape ? "L字破封!"
                             : $"{shapeLbl} ×{Formulas.MatchShapeDamageMultiplier(group.Shape):0.00}!"));
                         _fx.SpawnFloat(stampText, BattleLayoutMetrics.LogicW * 0.5f, _L.EnemyCenterY - 12f, shapeCol, 1.32f);
-                        _fx.Burst(avgCenter.x, avgCenter.y, shapeCol, 14, 300f, 15f, 0.42f, gravity: 80f, additive: true);
                         _fx.ShakeLight();
 
+                        List<Vector2> unsealWorldPts = null;
                         if (group.Shape == MatchShapeKind.LShape && _board.HasLocked())
                         {
                             var unsealed = _board.UnsealRandom(Formulas.LShapeExtraUnsealCount);
                             if (unsealed.Count > 0)
                             {
                                 _boardView.RefreshOrbStates();
+                                unsealWorldPts = new List<Vector2>(unsealed.Count);
                                 for (int u = 0; u < unsealed.Count; u++)
                                 {
                                     Vector2 up = _boardView.WorldPos750Of(unsealed[u]);
-                                    _fx.Burst(up.x, up.y, UiTheme.Hex(0x7CF4FF), 10, 260f, 13f, 0.36f, gravity: 40f, additive: true);
+                                    unsealWorldPts.Add(up);
+                                    _fx.BurstElement(up.x, up.y, "water", 8, 250f, 17f, 0.38f);
                                 }
                                 _fx.SpawnStatusAnnounceFloat($"L字破封！隔空解除 {unsealed.Count} 颗封印珠", _L.StatusAnnounceX, _L.StatusAnnounceY, UiTheme.Hex(0x7CF4FF));
                             }
                         }
+
+                        _fx.PlayTacticalShapeFx(group.Shape, group.Orb, groupCellWorldPts, avgCenter, unsealWorldPts);
 
                         if (group.Shape == MatchShapeKind.Cross5 && _board.HasShrouded())
                         {
@@ -594,7 +599,7 @@ namespace PetTower.UI
                                 for (int u = 0; u < unshrouded.Count; u++)
                                 {
                                     Vector2 up = _boardView.WorldPos750Of(unshrouded[u]);
-                                    _fx.Burst(up.x, up.y, UiTheme.Hex(0xF0A6FF), 10, 260f, 13f, 0.38f, gravity: 40f, additive: true);
+                                    _fx.BurstElement(up.x, up.y, "metal", 9, 270f, 18f, 0.40f);
                                 }
                                 _fx.SpawnStatusAnnounceFloat($"十字破暗！驱散全盘 {unshrouded.Count} 处暗黑盖布", _L.StatusAnnounceX, _L.StatusAnnounceY, UiTheme.Hex(0xFFE566));
                             }
@@ -905,7 +910,10 @@ namespace PetTower.UI
                 _hud.PlayEnemyHit(_fx, "metal", fuaDmg, forceStrong: true);
                 _arenaStage?.SyncEnemySquadState(punchReticle: false);
                 _hud.RefreshEnemyHp();
-                _fx.Burst(hitPt.x, hitPt.y, UiTheme.Hex(0xFFE066), 16, 340f, 15f, 0.42f, gravity: 60f, additive: true);
+                if (_arenaStage?.FxUber != null)
+                    _arenaStage.FxUber.PlayFollowUpThunderStrike(hitPt, _fx);
+                else
+                    _fx.BurstElement(hitPt.x, hitPt.y, "metal", 16, 360f, 20f, 0.44f);
                 _fx.SpawnFloat($"追打真伤 -{fuaDmg}!", BattleLayoutMetrics.LogicW * 0.5f, _L.EnemyCenterY - 24f, UiTheme.Hex(0xFFE866), 1.32f);
                 yield return new WaitForSeconds(0.24f / AnimSpeed);
             }
@@ -960,7 +968,10 @@ namespace PetTower.UI
 
             if (_arenaStage != null)
             {
-                // 直接驱动每只灵宠专属精准锁敌普攻 + 连贯受击冲击 + 上板区爆裂伤害字！
+                string petRole = (atk.PetIndex >= 0 && atk.PetIndex < _ctrl.Team.Count)
+                    ? _ctrl.Team[atk.PetIndex].Def.Role
+                    : null;
+                // 直接驱动每只灵宠专属精准锁敌普攻（五行×定位 10 大差异化招式 + UR 副属性真实切系特效）！
                 yield return _arenaStage.PlayPetNormalAttackRoutine(atk.PetIndex, atk.Element, atk.IsCrit, _fx, () =>
                 {
                     onImpact?.Invoke();
@@ -973,7 +984,7 @@ namespace PetTower.UI
                     _hud.PlayEnemyHit(_fx, atk.Element, atk.Damage, atk.IsCrit);
                     _hud.RefreshEnemyHp();
                     _fx.SpawnEnemyHitDamage(hitPt.x, hitPt.y, atk.Element, atk.Damage, atk.IsCrit, atk.Counter, orderIdx, hitCount, combo: combo);
-                });
+                }, petRole: petRole, isSubElement: atk.IsSubElement);
             }
             else
             {
@@ -1435,7 +1446,7 @@ namespace PetTower.UI
             if (pet.Def.Rarity >= 4)
             {
                 string portraitPath = AssetLoader.PetShowcasePath(pet.Def.Id, pet.Star, castSkinId);
-                yield return _fx.PlayUrSkillCutinRoutine(pet.Def.Name, bannerTitle, portraitPath, elColor, AnimSpeed);
+                yield return _fx.PlayUrSkillCutinRoutine(pet.Def.Name, bannerTitle, portraitPath, elColor, AnimSpeed, element: pet.Def.Element);
             }
             else
             {
@@ -3273,7 +3284,7 @@ namespace PetTower.UI
             string skinId = PlayerData.Instance.EffectiveSkinOf(urPet.Id);
             string portrait = AssetLoader.PetShowcasePath(urPet.Id, star, skinId);
             Color elCol = BattleLayoutMetrics.FxElementColor(urPet.Element);
-            _fx.ShowAuditUrCutinPreview(urPet.Name, skillName, portrait, elCol);
+            _fx.ShowAuditUrCutinPreview(urPet.Name, skillName, portrait, elCol, element: urPet.Element);
         }
 
         /// <summary>Milestone 3A 灵耀增伤珠「从棋盘一路向上飞射灌注」满帧视觉实拍态（金焰彗星弧线 + 升腾光柱 + 宠栏/翼冠爆裂）。</summary>

@@ -1100,31 +1100,38 @@ namespace PetTower.UI
                 onTapContinue?.Invoke();
             });
 
-            // 双层旋转光阵 + 灵涡
-            var vortex = UiKit.CreateSpriteImage("SpotVortex", spotRoot, FxVortexPath, preserveAspect: true);
-            vortex.color = new Color(sc.r, sc.g, sc.b, 0.34f);
+            // 双层旋转光阵：后层采用该灵宠五行专属手绘元素背景光阵，外层叠品质曼荼罗
+            string elBackPath = ElementalVfxCatalog.ShowcaseBackdropSpritePath(pet.Element);
+            var elBackSp = AssetLoader.LoadSpriteSync(elBackPath);
+            var vortex = UiKit.CreateSpriteImage("SpotVortex", spotRoot, elBackSp != null ? elBackPath : FxVortexPath, preserveAspect: true);
+            vortex.color = elBackSp != null ? new Color(1f, 1f, 1f, 0.50f) : new Color(sc.r, sc.g, sc.b, 0.34f);
             var vortexRt = UiKit.AnchorCenter((RectTransform)vortex.transform, 0f, 100f, 880f, 880f);
 
             var mandala = UiKit.CreateSpriteImage("SpotMandala", spotRoot, FxMandalaPath, preserveAspect: true);
-            mandala.color = new Color(tc.r, tc.g, tc.b, 0.72f);
+            mandala.color = new Color(tc.r, tc.g, tc.b, 0.68f);
             var mandalaRt = UiKit.AnchorCenter((RectTransform)mandala.transform, 0f, 100f, 800f, 800f);
 
             var fx = spotRoot.gameObject.AddComponent<GachaFxTicker>();
             fx.Rays = mandalaRt;
             fx.SecondaryRing = vortexRt;
 
-            // 16 枚环绕漂浮金碧灵瓣
+            // 16 枚该灵宠五行专属手绘微粒（火烬升腾 / 雪片飘落 / 翠叶翻飞 / 雷星电闪 / 岩晶悬浮）
+            string elMotePath = ElementalVfxCatalog.MoteSpritePath(pet.Element);
+            bool hasElMote = AssetLoader.LoadSpriteSync(elMotePath) != null;
+            bool elFalling = string.Equals(pet.Element, "water", StringComparison.OrdinalIgnoreCase);
             for (int i = 0; i < 16; i++)
             {
-                var pt = UiKit.CreateSpriteImage($"SPetal_{i}", spotRoot, FxPetalMotePath, preserveAspect: true);
-                pt.color = i % 2 == 0
-                    ? new Color(tc.r, tc.g, tc.b, 0.78f)
-                    : new Color(sc.r, sc.g, sc.b, 0.72f);
-                float sz = 22f + (i % 4) * 9f;
+                var pt = UiKit.CreateSpriteImage($"SPetal_{i}", spotRoot, hasElMote ? elMotePath : FxPetalMotePath, preserveAspect: true);
+                pt.color = hasElMote
+                    ? new Color(1f, 1f, 1f, 0.86f)
+                    : (i % 2 == 0 ? new Color(tc.r, tc.g, tc.b, 0.78f) : new Color(sc.r, sc.g, sc.b, 0.72f));
+                float sz = (hasElMote ? 30f : 22f) + (i % 4) * 9f;
                 float px = ((i * 193) % 960) - 480f;
                 float py = ((i * 227) % 1560) - 780f;
                 var prt = UiKit.AnchorCenter((RectTransform)pt.transform, px, py, sz, sz);
-                fx.Petals.Add((prt, -(52f + (i % 5) * 20f), 26f + (i % 3) * 12f, ((i % 2 == 0) ? 1f : -1f) * 42f, -920f, 920f));
+                // GachaFxTicker.Update 用 pos.y -= vy * dt：水/冰为正(落雪)，火/木/金/土为负(升腾)
+                float vy = (elFalling ? 1f : -1f) * (52f + (i % 5) * 20f);
+                fx.Petals.Add((prt, vy, 26f + (i % 3) * 12f, ((i % 2 == 0) ? 1f : -1f) * 48f, -920f, 920f));
             }
 
             // 顶部品质御匾条
