@@ -2350,6 +2350,17 @@ namespace PetTower.UI.Battle
                 padding: new RectOffset(20, 20, 18, 22));
             float contentInnerW = innerW - 40f;
 
+            // 0) 战术破局攻略（存在不灭/无效/阵盾/多怪/先制机关时自动高亮破局解法）
+            var tacticalTips = _ctrl.BuildTacticalCounterTips();
+            if (tacticalTips != null && tacticalTips.Count > 0)
+            {
+                UiTooltipKit.AddSectionHeader(content, "破局攻略", TooltipTheme.Obsidian, UiTheme.Hex(0x6AF2C8), $"{tacticalTips.Count} 条");
+                for (int i = 0; i < tacticalTips.Count; i++)
+                {
+                    AddDetailHintCard(content, contentInnerW, tacticalTips[i]);
+                }
+            }
+
             // 1) 技能列表
             UiTooltipKit.AddSectionHeader(content, "技能列表", TooltipTheme.Obsidian, UiTheme.PlaqueGoldText,
                 validSkillCount > 0 ? $"{validSkillCount} 项" : "普攻型");

@@ -594,6 +594,29 @@ namespace PetTower.Data
             return true;
         }
 
+        /// <summary>一键应用智能推荐流派编队（严格校验已拥有、去重、不超过队伍上限，安全落盘）。</summary>
+        public bool ApplyTeamPreset(IReadOnlyList<string> petIds)
+        {
+            if (petIds == null || petIds.Count == 0) return false;
+            var db = BalanceDatabase.Instance;
+            int maxSize = Math.Max(1, db?.Root?.Defaults?.TeamSize ?? 5);
+            var next = new List<string>(maxSize);
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            for (int i = 0; i < petIds.Count && next.Count < maxSize; i++)
+            {
+                string pid = petIds[i];
+                if (string.IsNullOrEmpty(pid) || !seen.Add(pid)) continue;
+                if (!IsOwned(pid)) continue;
+                if (db != null && db.GetPet(pid) == null) continue;
+                next.Add(pid);
+            }
+            if (next.Count == 0) return false;
+            _data.Team.Clear();
+            _data.Team.AddRange(next);
+            SaveDeferred(0.35f);
+            return true;
+        }
+
         public enum TeamPlaceKind
         {
             None,

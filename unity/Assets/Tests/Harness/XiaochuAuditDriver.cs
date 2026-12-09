@@ -269,6 +269,21 @@ namespace PetTower.TestHarness
                     SettleFrames = 12,
                     ExtraWaitSec = 0.25f,
                 },
+                // 4b4. 编队顶栏「一键配队」流派推荐浮窗（4 套双队长方案 + 5 宠头像预览 + 4× 立体雕金「立即换阵」按钮）
+                new AuditScenario
+                {
+                    Id = "team_preset_sheet",
+                    Label = "编队一键流派配队推荐浮窗",
+                    EnterRoutine = OpenTeamPresetSheetRoutine,
+                    ExitRoutine = () =>
+                    {
+                        var tv = UnityEngine.Object.FindObjectOfType<TeamView>();
+                        tv?.ClosePetDecisionSheet();
+                        return Empty();
+                    },
+                    SettleFrames = 12,
+                    ExtraWaitSec = 0.25f,
+                },
                 // 4c. 编队界面（仙友助战挂载 + 通天塔赛季共鸣保底）
                 new AuditScenario
                 {
@@ -1025,6 +1040,14 @@ namespace PetTower.TestHarness
             var tv = UnityEngine.Object.FindObjectOfType<TeamView>();
             if (tv == null) yield break;
             tv.OpenPetDecisionSheet("pet_010");
+            yield return null;
+        }
+
+        private IEnumerator OpenTeamPresetSheetRoutine()
+        {
+            var tv = UnityEngine.Object.FindObjectOfType<TeamView>();
+            if (tv == null) yield break;
+            tv.OpenTeamPresetSheet();
             yield return null;
         }
 

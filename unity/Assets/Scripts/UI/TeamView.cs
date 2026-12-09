@@ -538,6 +538,20 @@ namespace PetTower.UI
             var plaque = UiKit.CreateNamePlaque("HeaderPlaque", _rootRt, "出战编队", plate: "scene", width: 480f, height: 98f, fontSize: 40);
             UiKit.AnchorTop(plaque, headerCenterY - 49f, 480f, 98f);
 
+            // 顶栏右侧对称放置「一键配队」4× 立体雕金钮（与左侧返回玉佩完全对称，安全避让微信胶囊）
+            var autoTeamBtn = UiKit.CreateActionButton(
+                "AutoTeamPresetBtn",
+                _rootRt,
+                "一键配队",
+                null,
+                196f,
+                72f,
+                "gold",
+                OpenTeamPresetSheet,
+                enabled: true,
+                fontSize: 30);
+            UiKit.AnchorTopRight((RectTransform)autoTeamBtn.transform, 22f, headerCenterY - 36f, 196f, 72f);
+
             string subStage;
             if (_ctx.Mode == "tower")
             {
@@ -1895,6 +1909,31 @@ namespace PetTower.UI
                 UiKit.ClearChildren(_skillBubbleLayer);
                 _skillBubbleLayer.gameObject.SetActive(false);
             }
+        }
+
+        public void OpenTeamPresetSheet()
+        {
+            if (_skillBubbleLayer == null) return;
+            CancelPetDrag();
+            CancelTapReplaceMode();
+            _inspectedPetId = null;
+            SetSelectedPoolMark(null);
+            TeamPresetSheet.Show(
+                _skillBubbleLayer,
+                ResolveCurrentWaveEnemy()?.Element,
+                onApply: preset =>
+                {
+                    if (preset == null || !preset.Available) return;
+                    if (PlayerData.Instance.ApplyTeamPreset(preset.PetIds))
+                    {
+                        AudioManager.PlayTeamEquip();
+                        PlatformService.VibrateShort("medium");
+                        ClosePetDecisionSheet();
+                        RefreshAfterTeamMutation(0);
+                        UiKit.ShowToast($"已切换【{preset.Title}】流派阵型！");
+                    }
+                },
+                onClose: ClosePetDecisionSheet);
         }
 
         private void BeginTapReplaceMode(string petId)

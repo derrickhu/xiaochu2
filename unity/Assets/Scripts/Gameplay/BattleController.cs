@@ -162,6 +162,18 @@ namespace PetTower.Gameplay
         public List<string> BossDropPets = new List<string>();
     }
 
+    /// <summary>第 3 章起与通天塔首领波次专属「开场先制机关」定义（100% 可用 PAD 形状/流派破解）。</summary>
+    public sealed class BossPreemptiveSpec
+    {
+        public string Title;
+        public string CounterTip;
+        public int ShroudCount;
+        public int SealCount;
+        public int RouletteCount;
+        public int PoisonCount;
+        public bool GrantUndying;
+    }
+
     /// <summary>
     /// 战斗状态机与回合结算控制器（1:1 对齐 src/game/battle/BattleController.ts）。
     /// </summary>
@@ -1091,6 +1103,114 @@ namespace PetTower.Gameplay
             SpawnWaveSquad(WaveIndex);
             ApplyCompPenaltyToEnemy();
             return Enemy;
+        }
+
+        /// <summary>
+        /// 解析当前波次的首领开场先制机关（仅第 3 章起首领关 / 通天塔首领层的终极首领波生效，不干扰第 1~2 章新手期）：
+        /// 每个先制机关严格对应一套可破局的 PAD 形状或双队长流派，将首领战升级为高爽感解谜博弈！
+        /// </summary>
+        public BossPreemptiveSpec ResolveWaveBossPreemptive()
+        {
+            if (Enemy?.Def == null) return null;
+            bool isBossWave = WaveIndex == TotalWaves - 1
+                && (Stage.IsBoss || string.Equals(Enemy.Def.DisplayTier, "boss", StringComparison.OrdinalIgnoreCase));
+            if (!isBossWave) return null;
+            if (!IsTowerSeason && Stage.EffectiveChapter < 3) return null;
+
+            switch (Enemy.Def.Element)
+            {
+                case "wood":
+                    return new BossPreemptiveSpec
+                    {
+                        Title = "幽暗结界",
+                        ShroudCount = 2,
+                        CounterTip = "十字消可一键驱散全盘暗黑！",
+                    };
+                case "fire":
+                    return new BossPreemptiveSpec
+                    {
+                        Title = "炎锁封阵",
+                        SealCount = 2,
+                        CounterTip = "L字消可额外破除 2 颗封印！",
+                    };
+                case "water":
+                    return new BossPreemptiveSpec
+                    {
+                        Title = "沧澜轮转",
+                        RouletteCount = 1,
+                        CounterTip = "借轮盘变色抓准时机凑高连！",
+                    };
+                case "metal":
+                    return new BossPreemptiveSpec
+                    {
+                        Title = "金身不灭",
+                        GrantUndying = true,
+                        PoisonCount = 2,
+                        CounterTip = "五行追打可直斩 1 血不灭根性！",
+                    };
+                default: // earth / fallback
+                    return new BossPreemptiveSpec
+                    {
+                        Title = "岩盾绝壁",
+                        SealCount = 1,
+                        ShroudCount = 1,
+                        CounterTip = "L字破封 + 十字破暗双管齐下！",
+                    };
+            }
+        }
+
+        public void ApplyBossPreemptiveStatus(BossPreemptiveSpec spec)
+        {
+            if (spec == null) return;
+            if (spec.GrantUndying)
+            {
+                Statuses.Add(new StatusInstance
+                {
+                    Id = "enemy_undying",
+                    Kind = "undying",
+                    Owner = "enemy",
+                    Value = 0.5,
+                    SourceSkillId = "boss_preemptive_undying",
+                    Stack = "ignoreIfPresent",
+                });
+                SyncEnemyStatusMirrors();
+            }
+        }
+
+        /// <summary>基于当前敌方状态、多怪阵列与先制机制生成简明中文「破局攻略」（供敌情侦察弹窗直读）。</summary>
+        public List<string> BuildTacticalCounterTips()
+        {
+            var tips = new List<string>(4);
+            var gates = Statuses.GetGateSnapshot();
+            if (Statuses.UndyingThreshold() > 0)
+            {
+                tips.Add("不灭根性：用【五行追打】主/副队长固定真伤直斩 1 血残血！");
+            }
+            if (gates.VoidThreshold > 0)
+            {
+                tips.Add("伤害无效：凑 3×3 九宫格消除即可直接贯通无效护盾！");
+            }
+            if (gates.ElementNeed > 0)
+            {
+                tips.Add($"五行阵盾：首消凑齐 {gates.ElementNeed} 种上阵属性即可破盾！");
+            }
+            if (gates.ComboNeed > 0)
+            {
+                tips.Add($"连锁盾：首消达 {gates.ComboNeed} 连击即可击穿减伤！");
+            }
+            if (IsMultiEnemyWave)
+            {
+                bool hasHealer = Enemies.Exists(e => e.Hp > 0 && e.RoleTag == "愈灵");
+                tips.Add(hasHealer
+                    ? "多怪阵列：点击【愈灵】或【急袭】切换锁敌集火，5+消触发群体齐射！"
+                    : "多怪阵列：点击目标切换单体锁敌，5+消或横排触发群体齐射！");
+            }
+            var pre = ResolveWaveBossPreemptive();
+            if (pre != null && !string.IsNullOrEmpty(pre.CounterTip) && tips.Count < 3)
+            {
+                tips.Add($"首领先制【{pre.Title}】：{pre.CounterTip}");
+            }
+            return tips;
         }
 
         public void BeginEnemyTurn() => State = BattleState.EnemyTurn;

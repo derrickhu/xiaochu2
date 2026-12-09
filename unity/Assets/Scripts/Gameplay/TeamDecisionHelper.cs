@@ -40,6 +40,20 @@ namespace PetTower.Gameplay
         public bool Changed;
     }
 
+    public sealed class TeamPresetRecommendation
+    {
+        public string StyleKey;       // "counter" | "rainbow" | "board7x6" | "burst"
+        public string Title;
+        public string Badge;
+        public string Summary;
+        public List<string> PetIds = new List<string>();
+        public bool Available = true;
+        public string UnavailableHint = "";
+        public double DualLeaderPeak = 1.0;
+        public int TotalPower;
+        public bool Enables7x6;
+    }
+
     /// <summary>
     /// 编队决策纯逻辑计算层（零 UI 副作用，100% 确定性单测覆盖）：
     /// - 评估灵宠相对当前敌方波次的五行克制与增减伤百分比
@@ -191,6 +205,278 @@ namespace PetTower.Gameplay
             if (delta > 0) return $"+{delta}";
             if (delta < 0) return delta.ToString();
             return "";
+        }
+
+        private sealed class ScoredCandidate
+        {
+            public PetDef Def;
+            public int Level;
+            public int Star;
+            public int Power;
+            public int Atk;
+            public int CounterRel;
+            public LeaderArchetypeProfile Arch;
+        }
+
+        /// <summary>
+        /// 一键流派智能配队引擎（零副作用，100% 确定性单测）：
+        /// 基于玩家已拥有灵宠与当前敌方属性，一次生成 4 套高协同双队长方案：
+        /// 1. 本关克制（counter）  2. 五行追打（rainbow）  3. 天元7×6（board7x6）  4. 极连爆发（burst）
+        /// 槽位 0 自动落主队长、末槽自动落副队长，直接最大化双队长流派乘算峰值！
+        /// </summary>
+        public static List<TeamPresetRecommendation> BuildAllPresets(
+            IReadOnlyList<string> ownedPetIds,
+            string enemyElement,
+            Func<string, int> levelOf,
+            Func<string, int> starOf,
+            BalanceDatabase db = null)
+        {
+            db = db ?? BalanceDatabase.Instance;
+            var results = new List<TeamPresetRecommendation>(4);
+            if (db == null) return results;
+
+            int maxSize = Math.Max(1, db.Root?.Defaults?.TeamSize ?? 5);
+            var pool = new List<ScoredCandidate>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            if (ownedPetIds != null)
+            {
+                for (int i = 0; i < ownedPetIds.Count; i++)
+                {
+                    string pid = ownedPetIds[i];
+                    if (string.IsNullOrEmpty(pid) || !seen.Add(pid)) continue;
+                    var def = db.GetPet(pid);
+                    if (def == null) continue;
+                    int lv = levelOf != null ? Math.Max(1, levelOf(pid)) : 1;
+                    int st = starOf != null ? Math.Max(1, starOf(pid)) : 1;
+                    int hp = Formulas.PetHp(def, lv, st, db);
+                    int atk = Formulas.PetAtk(def, lv, st, db);
+                    int rcv = Formulas.PetRcv(def, lv, st, db);
+                    int power = Formulas.PetPowerRating(atk, hp, rcv);
+                    int rel = string.IsNullOrEmpty(enemyElement) ? 0 : Formulas.CounterRelation(def.Element, enemyElement, db);
+                    pool.Add(new ScoredCandidate
+                    {
+                        Def = def,
+                        Level = lv,
+                        Star = st,
+                        Power = power,
+                        Atk = atk,
+                        CounterRel = rel,
+                        Arch = LeaderArchetypeEngine.ResolveProfile(def),
+                    });
+                }
+            }
+
+            results.Add(BuildCounterPreset(pool, enemyElement, maxSize, db));
+            results.Add(BuildRainbowPreset(pool, maxSize, db));
+            results.Add(Build7x6Preset(pool, maxSize, db));
+            results.Add(BuildBurstPreset(pool, maxSize, db));
+            return results;
+        }
+
+        private static TeamPresetRecommendation BuildCounterPreset(List<ScoredCandidate> pool, string enemyElement, int maxSize, BalanceDatabase db)
+        {
+            string ctrEl = !string.IsNullOrEmpty(enemyElement) ? db.CounterElementOf(enemyElement) : null;
+            string ctrName = !string.IsNullOrEmpty(ctrEl) ? BalanceDatabase.ElementName(ctrEl) : "最优";
+            var ranked = new List<ScoredCandidate>(pool);
+            ranked.Sort((a, b) =>
+            {
+                double sa = a.Power * (a.CounterRel > 0 ? 1.55 : (a.CounterRel < 0 ? 0.65 : 1.0));
+                double sb = b.Power * (b.CounterRel > 0 ? 1.55 : (b.CounterRel < 0 ? 0.65 : 1.0));
+                int cmp = sb.CompareTo(sa);
+                return cmp != 0 ? cmp : string.CompareOrdinal(a.Def.Id, b.Def.Id);
+            });
+            var squad = ArrangeMainAndCoLeader(TakeTop(ranked, maxSize), prefer7x6: false);
+            return FinalizePreset("counter", "本关克制", "克制",
+                !string.IsNullOrEmpty(ctrEl) ? $"优先上阵【{ctrName}】克制主力，兼顾高战力双队长乘算" : "按综合战力与双队长峰值智能组阵",
+                squad, available: squad.Count > 0, unavailableHint: "暂无可用灵宠");
+        }
+
+        private static TeamPresetRecommendation BuildRainbowPreset(List<ScoredCandidate> pool, int maxSize, BalanceDatabase db)
+        {
+            var picked = new List<ScoredCandidate>(maxSize);
+            var usedIds = new HashSet<string>(StringComparer.Ordinal);
+            var usedEls = new HashSet<string>(StringComparer.Ordinal);
+
+            // 1. 优先锁定最强五行追打流主队长
+            ScoredCandidate bestRainbow = null;
+            for (int i = 0; i < pool.Count; i++)
+            {
+                var c = pool[i];
+                if (c.Arch?.Kind != LeaderArchetypeKind.RainbowChase) continue;
+                if (bestRainbow == null || c.Power > bestRainbow.Power) bestRainbow = c;
+            }
+            if (bestRainbow != null)
+            {
+                picked.Add(bestRainbow);
+                usedIds.Add(bestRainbow.Def.Id);
+                usedEls.Add(bestRainbow.Def.Element);
+            }
+
+            // 2. 按战力降序优先补齐不同属性，确保首消轻松凑齐 4~5 色触发追打真伤
+            var byPower = new List<ScoredCandidate>(pool);
+            byPower.Sort((a, b) => b.Power != a.Power ? b.Power.CompareTo(a.Power) : string.CompareOrdinal(a.Def.Id, b.Def.Id));
+            for (int i = 0; i < byPower.Count && picked.Count < maxSize; i++)
+            {
+                var c = byPower[i];
+                if (usedIds.Contains(c.Def.Id) || usedEls.Contains(c.Def.Element)) continue;
+                picked.Add(c);
+                usedIds.Add(c.Def.Id);
+                usedEls.Add(c.Def.Element);
+            }
+            for (int i = 0; i < byPower.Count && picked.Count < maxSize; i++)
+            {
+                var c = byPower[i];
+                if (usedIds.Contains(c.Def.Id)) continue;
+                picked.Add(c);
+                usedIds.Add(c.Def.Id);
+            }
+
+            var squad = ArrangeMainAndCoLeader(picked, prefer7x6: false, preferKind: LeaderArchetypeKind.RainbowChase);
+            return FinalizePreset("rainbow", "五行追打", "多色",
+                $"覆盖 {usedEls.Count} 系属性，首消 3/4 色稳触发真伤追打破不灭根性",
+                squad, available: squad.Count > 0, unavailableHint: "暂无可用灵宠");
+        }
+
+        private static TeamPresetRecommendation Build7x6Preset(List<ScoredCandidate> pool, int maxSize, BalanceDatabase db)
+        {
+            ScoredCandidate best7x6 = null;
+            for (int i = 0; i < pool.Count; i++)
+            {
+                var c = pool[i];
+                if (c.Arch == null || !c.Arch.Enables7x6Board) continue;
+                if (best7x6 == null || c.Power > best7x6.Power) best7x6 = c;
+            }
+            if (best7x6 == null)
+            {
+                return new TeamPresetRecommendation
+                {
+                    StyleKey = "board7x6",
+                    Title = "天元 7×6",
+                    Badge = "7×6",
+                    Summary = "盘面扩至 7×6=42 格，高连击与全屏爆发天花板",
+                    Available = false,
+                    UnavailableHint = "拥有厚土娘娘/雷纹玉蝉/混沌骨狐/星轮机关兽后解锁",
+                };
+            }
+
+            var picked = new List<ScoredCandidate>(maxSize) { best7x6 };
+            var byPower = new List<ScoredCandidate>(pool);
+            byPower.Sort((a, b) => b.Power != a.Power ? b.Power.CompareTo(a.Power) : string.CompareOrdinal(a.Def.Id, b.Def.Id));
+            for (int i = 0; i < byPower.Count && picked.Count < maxSize; i++)
+            {
+                if (byPower[i].Def.Id == best7x6.Def.Id) continue;
+                picked.Add(byPower[i]);
+            }
+
+            var squad = ArrangeMainAndCoLeader(picked, prefer7x6: true);
+            return FinalizePreset("board7x6", "天元 7×6", "7×6",
+                $"由【{best7x6.Def.Name}】开启 7×6=42 格大盘，轻松冲 8~10+ 连击",
+                squad, available: true, unavailableHint: "");
+        }
+
+        private static TeamPresetRecommendation BuildBurstPreset(List<ScoredCandidate> pool, int maxSize, BalanceDatabase db)
+        {
+            var ranked = new List<ScoredCandidate>(pool);
+            ranked.Sort((a, b) =>
+            {
+                double ma = a.Atk * (a.Arch != null ? a.Arch.PeakMult : 1.0) * (a.Def.Rarity >= 4 ? 1.25 : 1.0);
+                double mb = b.Atk * (b.Arch != null ? b.Arch.PeakMult : 1.0) * (b.Def.Rarity >= 4 ? 1.25 : 1.0);
+                int cmp = mb.CompareTo(ma);
+                return cmp != 0 ? cmp : string.CompareOrdinal(a.Def.Id, b.Def.Id);
+            });
+            var squad = ArrangeMainAndCoLeader(TakeTop(ranked, maxSize), prefer7x6: false);
+            return FinalizePreset("burst", "极连爆发", "爆发",
+                "高攻主力配高倍双队长，UR 副属性 + 5连速充极限爆发",
+                squad, available: squad.Count > 0, unavailableHint: "暂无可用灵宠");
+        }
+
+        private static List<ScoredCandidate> TakeTop(List<ScoredCandidate> sorted, int maxSize)
+        {
+            int n = Math.Min(maxSize, sorted.Count);
+            var list = new List<ScoredCandidate>(n);
+            for (int i = 0; i < n; i++) list.Add(sorted[i]);
+            return list;
+        }
+
+        /// <summary>将最适合做主队长与副队长的 2 只宠分别落位到槽位 0 与末槽，确保双队长乘算最大化。</summary>
+        private static List<ScoredCandidate> ArrangeMainAndCoLeader(
+            List<ScoredCandidate> picked,
+            bool prefer7x6,
+            LeaderArchetypeKind? preferKind = null)
+        {
+            if (picked == null || picked.Count <= 1) return picked ?? new List<ScoredCandidate>();
+
+            double LeaderScore(ScoredCandidate c, bool forCo)
+            {
+                double peak = c.Arch != null ? c.Arch.PeakMult : 1.0;
+                double bonus = 1.0;
+                if (preferKind.HasValue && c.Arch != null && c.Arch.Kind == preferKind.Value) bonus += 1.4;
+                if (prefer7x6 && c.Arch != null && c.Arch.Enables7x6Board) bonus += forCo ? 2.5 : 1.8;
+                return peak * bonus + c.Def.Rarity * 0.12 + c.Power * 1e-6;
+            }
+
+            // 选主队长（槽位 0）
+            int mainIdx = 0;
+            double bestMain = double.NegativeInfinity;
+            for (int i = 0; i < picked.Count; i++)
+            {
+                double s = LeaderScore(picked[i], forCo: false);
+                if (s > bestMain) { bestMain = s; mainIdx = i; }
+            }
+            var main = picked[mainIdx];
+
+            // 选副队长（末槽）
+            int coIdx = -1;
+            double bestCo = double.NegativeInfinity;
+            for (int i = 0; i < picked.Count; i++)
+            {
+                if (i == mainIdx) continue;
+                bool need7x6Here = prefer7x6 && !(main.Arch?.Enables7x6Board ?? false);
+                double s = LeaderScore(picked[i], forCo: need7x6Here);
+                if (need7x6Here && (picked[i].Arch?.Enables7x6Board ?? false)) s += 50.0;
+                if (s > bestCo) { bestCo = s; coIdx = i; }
+            }
+
+            var arranged = new List<ScoredCandidate>(picked.Count) { main };
+            for (int i = 0; i < picked.Count; i++)
+            {
+                if (i == mainIdx || i == coIdx) continue;
+                arranged.Add(picked[i]);
+            }
+            if (coIdx >= 0) arranged.Add(picked[coIdx]);
+            return arranged;
+        }
+
+        private static TeamPresetRecommendation FinalizePreset(
+            string key,
+            string title,
+            string badge,
+            string summary,
+            List<ScoredCandidate> squad,
+            bool available,
+            string unavailableHint)
+        {
+            var rec = new TeamPresetRecommendation
+            {
+                StyleKey = key,
+                Title = title,
+                Badge = badge,
+                Summary = summary,
+                Available = available,
+                UnavailableHint = unavailableHint,
+            };
+            int powerSum = 0;
+            for (int i = 0; i < squad.Count; i++)
+            {
+                rec.PetIds.Add(squad[i].Def.Id);
+                powerSum += squad[i].Power;
+            }
+            rec.TotalPower = powerSum;
+            var mainProf = squad.Count > 0 ? squad[0].Arch : null;
+            var coProf = squad.Count >= 2 ? squad[squad.Count - 1].Arch : null;
+            rec.DualLeaderPeak = LeaderArchetypeEngine.EstimateDualLeaderPeakMultiplier(mainProf, coProf);
+            rec.Enables7x6 = (mainProf?.Enables7x6Board ?? false) || (coProf?.Enables7x6Board ?? false);
+            return rec;
         }
 
         private static TeamPreviewSnapshot BuildDeltaSnapshot(

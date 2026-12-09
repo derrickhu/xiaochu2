@@ -184,7 +184,7 @@ namespace PetTower.UI
 
         private IEnumerator PlayBattleOpeningCuesRoutine()
         {
-            yield return new WaitForSeconds(0.45f);
+            yield return new WaitForSeconds(0.50f);
             if (_ctrl == null || _fx == null || _resultOpen) yield break;
 
             if (_ctrl.Use7x6Board)
@@ -197,9 +197,36 @@ namespace PetTower.UI
                 yield return new WaitForSeconds(0.85f);
             }
 
+            yield return ApplyBossPreemptiveIfAnyRoutine();
+
             if (_ctrl != null && !_resultOpen && _ctrl.MechanicHints != null && _ctrl.MechanicHints.Count > 0)
             {
                 _fx?.SpawnStatusAnnounceFloat($"首领特性：{_ctrl.MechanicHints[0]}", _L.StatusAnnounceX, _L.StatusAnnounceY, UiTheme.Hex(0xFFD878));
+            }
+        }
+
+        private IEnumerator ApplyBossPreemptiveIfAnyRoutine()
+        {
+            if (_ctrl == null || _board == null || _boardView == null || _fx == null || _resultOpen) yield break;
+            var spec = _ctrl.ResolveWaveBossPreemptive();
+            if (spec == null) yield break;
+
+            if (spec.ShroudCount > 0) _board.ShroudRandom(spec.ShroudCount);
+            if (spec.SealCount > 0) _board.SealRandom(spec.SealCount);
+            if (spec.RouletteCount > 0) _board.AddRouletteRandom(spec.RouletteCount);
+            if (spec.PoisonCount > 0) _board.SpawnPoison(spec.PoisonCount);
+            _ctrl.ApplyBossPreemptiveStatus(spec);
+            _boardView.RefreshOrbStates();
+            _hud?.RefreshStatusIcons();
+
+            AudioManager.PlaySfx("boss", 0.68f);
+            _fx.Flash(UiTheme.Hex(0xFF6644), 0.22f, 0.28f);
+            _fx.ShakeLight();
+            _fx.SpawnStatusAnnounceFloat($"首领先制 · {spec.Title}", _L.StatusAnnounceX, _L.StatusAnnounceY, UiTheme.Hex(0xFF9872));
+            yield return new WaitForSeconds(0.75f);
+            if (_ctrl != null && !_resultOpen && !string.IsNullOrEmpty(spec.CounterTip))
+            {
+                _fx.SpawnStatusAnnounceFloat(spec.CounterTip, _L.StatusAnnounceX, _L.StatusAnnounceY, UiTheme.Hex(0x88F8D4));
             }
         }
 
@@ -1478,6 +1505,7 @@ namespace PetTower.UI
                 SyncBattleBgm(playEntranceSfx: false);
                 yield return _hud.PlayWaveEnterRoutine();
                 _hud.SyncEnemyHitZoneBounds();
+                yield return ApplyBossPreemptiveIfAnyRoutine();
                 _ctrl.BeginPlayerTurn();
                 _hud.RefreshStageHeader();
                 _hud.RefreshStatusIcons();
