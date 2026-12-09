@@ -53,9 +53,9 @@ namespace PetTower.Editor
             if (path.EndsWith("/images/ui/shop/shop_tab_on.png")) return new Vector4(48, 48, 48, 48);
             if (path.EndsWith("/images/ui/shop/shop_tab_off.png")) return new Vector4(36, 48, 36, 48);
             if (path.EndsWith("/images/ui/frame/gacha_result_compare_panel.png")) return new Vector4(72, 72, 72, 72);
-            if (path.EndsWith("/images/ui/button/plate_cream.png")) return new Vector4(86, 20, 86, 20);
-            if (path.EndsWith("/images/ui/button/plate_gold.png")) return new Vector4(92, 24, 92, 24);
-            if (path.EndsWith("/images/ui/button/plate_success.png")) return new Vector4(136, 28, 136, 28);
+            if (path.EndsWith("/images/ui/button/plate_cream.png")) return new Vector4(48, 26, 48, 26);
+            if (path.EndsWith("/images/ui/button/plate_gold.png")) return new Vector4(48, 26, 48, 26);
+            if (path.EndsWith("/images/ui/button/plate_success.png")) return new Vector4(48, 26, 48, 26);
             if (path.EndsWith("/images/ui/bar/progress_frame.png")) return new Vector4(136, 0, 136, 0);
             if (path.EndsWith("/images/ui/battle/battle_hp_frame_enemy.png")) return new Vector4(114, 0, 114, 0);
             if (path.EndsWith("/images/ui/battle/battle_hp_frame_hero.png")) return new Vector4(136, 0, 136, 0);
@@ -86,6 +86,21 @@ namespace PetTower.Editor
                 || path.EndsWith("/images/ui/shop/battle_skin_frame_moon.png")
                 || path.EndsWith("/images/ui/shop/battle_skin_frame_jade.png")
                 || path.EndsWith("/images/ui/shop/battle_skin_frame_inkgold.png")) return new Vector4(34, 34, 34, 34);
+            if (path.EndsWith("/images/ui/modal/ui_modal_frame_jade.png")
+                || path.EndsWith("/images/ui/modal/ui_modal_frame_victory.png")
+                || path.EndsWith("/images/ui/modal/ui_modal_frame_elite.png")) return new Vector4(72, 72, 72, 72);
+            if (path.EndsWith("/images/ui/modal/ui_modal_hdr_jade.png")
+                || path.EndsWith("/images/ui/modal/ui_modal_hdr_elite.png")) return new Vector4(164, 34, 164, 34);
+            if (path.EndsWith("/images/ui/modal/ui_modal_hdr_victory.png")) return new Vector4(184, 38, 184, 38);
+            if (path.EndsWith("/images/ui/modal/ui_well_porcelain.png")
+                || path.EndsWith("/images/ui/modal/ui_card_porcelain.png")
+                || path.EndsWith("/images/ui/modal/ui_card_obsidian.png")
+                || path.EndsWith("/images/ui/modal/ui_card_crimson.png")) return new Vector4(44, 44, 44, 44);
+            if (path.EndsWith("/images/ui/modal/ui_loot_card.png")
+                || path.EndsWith("/images/ui/modal/ui_loot_card_gold.png")) return new Vector4(36, 36, 36, 36);
+            if (path.EndsWith("/images/ui/modal/ui_note_jade.png")) return new Vector4(36, 28, 36, 28);
+            if (path.EndsWith("/images/ui/modal/ui_btn_crimson.png")
+                || path.EndsWith("/images/ui/modal/ui_btn_obsidian.png")) return new Vector4(48, 26, 48, 26);
             return Vector4.zero;
         }
 

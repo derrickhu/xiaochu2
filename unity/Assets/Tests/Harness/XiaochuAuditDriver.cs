@@ -790,6 +790,18 @@ namespace PetTower.TestHarness
                         return Empty();
                     },
                 },
+                // 28. 路标选关精英试炼态（真实点击路标节点 + 切换精英试炼赤金朱砂主题）
+                new AuditScenario
+                {
+                    Id = "stage_dialog_elite",
+                    Label = "选关详情弹窗（精英试炼赤金态）",
+                    EnterRoutine = OpenStageDialogEliteRoutine,
+                    ExitRoutine = () =>
+                    {
+                        _boot.OpenHome(3);
+                        return Empty();
+                    },
+                },
             };
             return list;
         }
@@ -1059,6 +1071,39 @@ namespace PetTower.TestHarness
                 for (int i = 0; i < btns.Length; i++)
                 {
                     if (btns[i].name.StartsWith("Stage_", StringComparison.Ordinal) && btns[i].interactable)
+                    {
+                        btns[i].onClick.Invoke();
+                        break;
+                    }
+                }
+            }
+        }
+
+        private IEnumerator OpenStageDialogEliteRoutine()
+        {
+            SeedMidgameState();
+            _boot.OpenHome(3);
+            yield return null;
+            yield return null;
+
+            var title = UnityEngine.Object.FindObjectOfType<TitleView>();
+            if (title != null)
+            {
+                var btns = title.GetComponentsInChildren<Button>(false);
+                for (int i = 0; i < btns.Length; i++)
+                {
+                    if (btns[i].name.StartsWith("Stage_", StringComparison.Ordinal) && btns[i].interactable)
+                    {
+                        btns[i].onClick.Invoke();
+                        break;
+                    }
+                }
+                yield return null;
+                yield return null;
+                btns = title.GetComponentsInChildren<Button>(false);
+                for (int i = 0; i < btns.Length; i++)
+                {
+                    if (btns[i].name == "ElitePill" && btns[i].interactable)
                     {
                         btns[i].onClick.Invoke();
                         break;

@@ -50,29 +50,21 @@ namespace PetTower.UI
             float modalH = Mathf.Clamp(actualH - PortraitViewport.TopSafeInsetDesign - 210f, 1320f, 1480f);
             const float modalW = 972f;
 
-            // 外壳：Style A 宣白玉瓷 + 鎏金边 + 「微信游戏圈」牌匾 + 关闭钮
-            var card = UiKit.CreateRoundedPanel("Card", holder, UiTheme.PanelBg, UiTheme.PanelBorder, 32, 4.5f, raycast: true);
+            // 外壳：旗舰 4× 超采青玉鎏金弹窗框 + 雕金卷轴牌匾 + 翡翠圆牌关闭钮
+            var card = UiKit.CreateFlagshipModalFrame("Card", holder, "jade", raycast: true);
             var crt = UiKit.AnchorCenter((RectTransform)card.transform, 0f, 0f, modalW, modalH);
-            UiKit.AddShadow(card, new Color(0.08f, 0.14f, 0.16f, 0.46f), 0f, -10f);
 
-            var plaque = UiKit.CreateNamePlaque("Title", crt, "微信游戏圈", plate: "modal", width: 640f, height: 152f, fontSize: 52);
-            UiKit.AnchorTop(plaque, -54f, 640f, 152f);
+            var plaque = UiKit.CreateNamePlaque("Title", crt, "微信游戏圈", plate: "modal", width: 640f, height: 150f, fontSize: 50);
+            UiKit.AnchorTop(plaque, -54f, 640f, 150f);
 
             var closeBtn = UiKit.CreateCloseButton(crt, onClose);
-            UiKit.AnchorTopRight((RectTransform)closeBtn.transform, 12f, 14f, 80f, 80f);
+            UiKit.AnchorTopRight((RectTransform)closeBtn.transform, 16f, 16f, 82f, 82f);
 
             // 1. 顶部深墨青玉主题横幅 + 「前往游戏圈」原生热区宿主
             const float heroW = 908f;
             const float heroH = 264f;
             const float heroTop = 108f;
-            var hero = UiKit.CreateRoundedPanel(
-                "ClubHero",
-                crt,
-                UiTheme.ObsidianBg,
-                UiTheme.ChampagneGold,
-                26,
-                3.2f,
-                raycast: false);
+            var hero = UiKit.CreateFlagshipPanel("ClubHero", crt, "obsidian", raycast: false);
             var hrt = UiKit.AnchorTop((RectTransform)hero.transform, heroTop, heroW, heroH);
 
             // 横幅内部裁切画布 + 云巅青玉柔光底图

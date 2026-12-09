@@ -514,7 +514,7 @@ namespace PetTower.UI
             }
         }
 
-        // ═══════════ 1:1 复刻 StageEntryDialog.ts（无 enemy_portrait，固定「关卡详情」匾，单一「出战编队」CTA） ═══════════
+        // ═══════════ 旗舰路标选关 / 精英试炼双主题战术卷轴弹窗 ═══════════
 
         private void OpenStageDialog(StageDef baseStage)
         {
@@ -524,7 +524,8 @@ namespace PetTower.UI
 
             bool canElite = !baseStage.IsBoss && baseStage.Type == "normal" && !pd.IsEliteStageId(baseStage.Id);
             bool eliteUnlocked = canElite && pd.IsEliteUnlocked(baseStage);
-            var activeStage = (_dialogEliteMode && eliteUnlocked)
+            bool isElite = _dialogEliteMode && eliteUnlocked;
+            var activeStage = isElite
                 ? (db.GetOrBuildEliteStage(baseStage) ?? baseStage)
                 : baseStage;
 
@@ -534,64 +535,166 @@ namespace PetTower.UI
             UiKit.ClearChildren(_dialogRoot);
             _dialogRoot.gameObject.SetActive(true);
 
-            var scrim = UiKit.CreateButton("Scrim", _dialogRoot, "", new Color(0.08f, 0.06f, 0.04f, 0.55f), Color.white, 30, CloseDialog);
+            var scrim = UiKit.CreateButton("Scrim", _dialogRoot, "", UiTheme.Hex(0x051016, 0.78f), Color.white, 30, CloseDialog);
             UiKit.Stretch((RectTransform)scrim.transform);
 
             const float panelW = 988f;
-            const float innerW = 892f;
-            // 按是否含精英双胶囊与敌情对策动态计算高度（杜绝 Boss 关留大白或精英关拥挤）
+            const float innerW = 900f;
             var mechPreview = Formulas.ResolveMechanics(activeStage.Mechanics, db);
-            float enemyBoxH = mechPreview.CounterTags.Count > 0 ? 244f : 194f;
-            float panelH = (canElite ? 1234f : 1084f) + enemyBoxH;
-            Color boxBg = UiTheme.RankRowBg;
+            float modeBlockH = canElite ? 168f : 56f;
+            float enemyBoxH = mechPreview.CounterTags.Count > 0 ? 202f : 152f;
+            const float heroH = 258f;
+            const float starStripH = 98f;
+            const float lootBoxH = 250f;
+            const float ctaBlockH = 178f;
+            float panelH = 104f + heroH + 16f + modeBlockH + 14f + starStripH + 16f + enemyBoxH + 16f + lootBoxH + ctaBlockH;
 
-            var card = UiKit.CreateRoundedPanel("Card", _dialogRoot, UiTheme.PanelBg, UiTheme.PanelBorder, 32, 4.5f, raycast: true);
-            var crt = UiKit.AnchorCenter((RectTransform)card.transform, 0f, 0f, panelW, panelH);
-            UiKit.AddShadow(card, new Color(0.12f, 0.08f, 0.04f, 0.45f), 0, -10);
+            // 外壳：普通=青玉鎏金 / 精英=赤金朱砂（切换瞬间整体氛围升级）
+            var card = UiKit.CreateFlagshipModalFrame("Card", _dialogRoot, isElite ? "elite" : "jade", raycast: true);
+            var crt = UiKit.AnchorCenter((RectTransform)card.transform, 0f, -12f, panelW, panelH);
 
-            // 固定「关卡详情」顶匾（骑上沿）+ 清雅无框关闭 ×
-            var plaque = UiKit.CreateNamePlaque("ModalTitle", crt, "关卡详情", plate: "modal", width: 720f, height: 164f, fontSize: 58);
-            UiKit.AnchorTop(plaque, -56f, 720f, 164f);
+            var plaque = UiKit.CreateNamePlaque(
+                "ModalTitle",
+                crt,
+                isElite ? "精英试炼" : "关卡详情",
+                plate: isElite ? "elite" : "modal",
+                width: 680f,
+                height: 152f,
+                fontSize: 52);
+            UiKit.AnchorTop(plaque, -56f, 680f, 152f);
 
             var closeBtn = UiKit.CreateCloseButton(crt, CloseDialog);
-            UiKit.AnchorTopRight((RectTransform)closeBtn.transform, 14f, 14f, 84f, 84f);
+            UiKit.AnchorTopRight((RectTransform)closeBtn.transform, 16f, 16f, 82f, 82f);
 
-            float y = 114f;
+            float y = 104f;
+            int curStars = pd.StarsOf(activeStage.Id);
+            int stamCost = StaminaService.StageStaminaCost(activeStage, false, false, db);
+            string counterElKey = db.CounterElementOf(activeStage.Element);
+            string counterElName = BalanceDatabase.ElementName(counterElKey);
+            double ctrMul = db.Root.Combat.CounterMultiplier;
 
-            // 关卡名 + 真居中「章 · 属性 + 元素珠」行
+            // ── 1. 顶部玄玉/赤金战术主展台（左侧实机首领/压轴敌将立绘 + 右侧关名/属性克制/已获星级/体力） ──
+            var heroDome = UiKit.CreateFlagshipPanel("StageHeroDome", crt, isElite ? "crimson" : "obsidian");
+            var hrt = UiKit.AnchorTop((RectTransform)heroDome.transform, y, innerW, heroH);
+
+            // 左侧立绘展台（218×218）
+            EnemyDef heroEnemy = activeStage.Waves != null && activeStage.Waves.Count > 0
+                ? activeStage.Waves[activeStage.Waves.Count - 1].Def
+                : null;
+            Color elCol = UiTheme.ElementColor(activeStage.Element);
+            var portFrame = UiKit.CreateRoundedPanel(
+                "EnemyPortraitFrame",
+                hrt,
+                isElite ? UiTheme.Hex(0x280810, 0.96f) : UiTheme.Hex(0x0B1E26, 0.96f),
+                UiTheme.ChampagneGold,
+                22,
+                2.6f);
+            var pfrt = UiKit.AnchorTopLeft((RectTransform)portFrame.transform, 20f, 20f, 218f, 218f);
+
+            var portAura = UiKit.CreateImage("EnemyAura", pfrt, new Color(elCol.r, elCol.g, elCol.b, 0.46f));
+            portAura.sprite = UiSprites.SoftRadialAura();
+            UiKit.Stretch((RectTransform)portAura.transform, 4, 4, 4, 4);
+
+            var portShadow = UiKit.CreateImage("EnemyGround", pfrt, new Color(0.02f, 0.03f, 0.05f, 0.56f));
+            portShadow.sprite = UiSprites.GroundShadowOval();
+            UiKit.AnchorBottom((RectTransform)portShadow.transform, 18f, 148f, 24f);
+
+            if (heroEnemy != null)
+            {
+                var enemyArt = UiKit.CreateSpriteImage("EnemyPortrait", pfrt, AssetLoader.EnemyImagePath(heroEnemy.Id, heroEnemy.Image), preserveAspect: true);
+                UiKit.Stretch((RectTransform)enemyArt.transform, 12, 22, 12, 12);
+            }
+
+            var portOrb = UiKit.CreateSpriteImage("StageElOrb", pfrt, AssetLoader.OrbImagePath(activeStage.Element), preserveAspect: true);
+            UiKit.AnchorTopLeft((RectTransform)portOrb.transform, 8f, 8f, 46f, 46f);
+
+            string badgeTag = baseStage.IsBoss ? "首领" : (isElite ? "精英" : $"{activeStage.Waves.Count} 波");
+            var wavePill = UiKit.CreatePill(
+                "WaveTag",
+                pfrt,
+                isElite || baseStage.IsBoss ? UiTheme.Hex(0x9C1B1E, 0.96f) : UiTheme.Hex(0x10323C, 0.96f),
+                UiTheme.ChampagneGold,
+                1.8f);
+            var wprt = UiKit.AnchorBottom((RectTransform)wavePill.transform, 8f, 110f, 38f);
+            var wpTxt = UiKit.CreateText("T", wprt, badgeTag, 30, UiTheme.Hex(0xFFF6D6), TextAnchor.MiddleCenter, bold: true);
+            UiKit.Stretch((RectTransform)wpTxt.transform, 6, 0, 6, 0);
+
+            // 右侧战术头栏信息（x=256, w=624；精英难度倍率做成右上独立赤金铭牌，绝不换行压字！）
             string shortLabel = $"{baseStage.Chapter}-{baseStage.Index} {baseStage.Name}";
-            var stageTitle = UiKit.CreateText("StageName", crt, shortLabel, 50, UiTheme.TextMain, TextAnchor.MiddleCenter, false, true);
-            UiKit.AnchorTop((RectTransform)stageTitle.transform, y, innerW, 62f);
-            UiKit.AddOutline(stageTitle, UiTheme.Hex(0xFFF8EC), 2.5f);
-            y += 68f;
+            var stageTitle = UiKit.CreateText("StageName", hrt, shortLabel, 44, UiTheme.Hex(0xFFF9E6), TextAnchor.MiddleLeft, useTitleFont: true, bold: false);
+            UiKit.AnchorTopLeft((RectTransform)stageTitle.transform, 256f, 18f, isElite ? 416f : 622f, 54f);
+            UiKit.AddOutline(stageTitle, isElite ? UiTheme.Hex(0x28060A) : UiTheme.Hex(0x06161C), 2.4f);
 
-            string metaStr = $"{db.GetChapterName(baseStage.Chapter)} · {BalanceDatabase.ElementName(baseStage.Element)}";
-            float metaTextW = metaStr.Length * 32f + 22f;
-            float metaTotalW = metaTextW + 56f;
-            var metaRow = UiKit.CreateRect("MetaRow", crt);
-            UiKit.AnchorTop(metaRow, y, metaTotalW, 50f);
-            var metaTxt = UiKit.CreateText("MetaTxt", metaRow, metaStr, 32, UiTheme.TextSub, TextAnchor.MiddleLeft, false, true);
-            UiKit.AnchorTopLeft((RectTransform)metaTxt.transform, 0f, 2f, metaTextW, 46f);
-            var metaOrb = UiKit.CreateSpriteImage("MetaOrb", metaRow, AssetLoader.OrbImagePath(baseStage.Element), preserveAspect: true);
-            UiKit.AnchorTopRight((RectTransform)metaOrb.transform, 0f, 1f, 48f, 48f);
-            y += 62f;
+            if (isElite)
+            {
+                var diffPill = UiKit.CreatePill("EliteDiffPill", hrt, UiTheme.Hex(0x9C1B1E, 0.96f), UiTheme.Hex(0xFFE08C), 1.8f);
+                var dprt = UiKit.AnchorTopRight((RectTransform)diffPill.transform, 22f, 22f, 188f, 44f);
+                var dpTxt = UiKit.CreateText("DT", dprt, $"难度 ×{db.Root.EliteMode?.DifficultyMult ?? 1.35:0.##}", 30, UiTheme.Hex(0xFFF6D6), TextAnchor.MiddleCenter, bold: true);
+                UiKit.Stretch((RectTransform)dpTxt.transform, 8, 0, 8, 0);
+            }
 
-            // 普通 | 精英 双胶囊（凡普通非 Boss 关始终展示，未三星显示「精英 · 锁」）
+            string metaStr = $"{db.GetChapterName(baseStage.Chapter)}  ·  {BalanceDatabase.ElementName(activeStage.Element)}属性";
+            var metaTxt = UiKit.CreateText("MetaTxt", hrt, metaStr, 30,
+                isElite ? UiTheme.Hex(0xFFD6BE) : UiTheme.Hex(0xC2DFDC), TextAnchor.MiddleLeft, bold: true);
+            UiKit.AnchorTopLeft((RectTransform)metaTxt.transform, 256f, 74f, 622f, 38f);
+
+            // 克制推荐胶囊（配克制属性灵珠）
+            var ctrPill = UiKit.CreatePill(
+                "CounterPill",
+                hrt,
+                isElite ? UiTheme.Hex(0x460D16, 0.96f) : UiTheme.Hex(0x0A1F26, 0.96f),
+                UiTheme.ChampagneGold,
+                1.8f);
+            var cprt = UiKit.AnchorTopLeft((RectTransform)ctrPill.transform, 256f, 120f, 456f, 50f);
+            var ctrOrb = UiKit.CreateSpriteImage("CtrOrb", cprt, AssetLoader.OrbImagePath(counterElKey), preserveAspect: true);
+            UiKit.AnchorTopLeft((RectTransform)ctrOrb.transform, 14f, 7f, 36f, 36f);
+            var ctrTxt = UiKit.CreateText("CtrTxt", cprt, $"推荐【{counterElName}】系克制 ×{ctrMul:0.##}", 30, UiTheme.PlaqueGoldText, TextAnchor.MiddleLeft, bold: true);
+            UiKit.AnchorTopLeft((RectTransform)ctrTxt.transform, 58f, 3f, 388f, 44f);
+
+            // 底部双元条：左=已获切面三星 / 右=体力消耗胶囊
+            var starLitSp = AssetLoader.LoadSpriteSync("images/ui/modal/ui_star_lit.png");
+            var starDimSp = AssetLoader.LoadSpriteSync("images/ui/modal/ui_star_dim.png");
+            var starChip = UiKit.CreatePill("HeroStarChip", hrt, UiTheme.Hex(0x091920, 0.92f), UiTheme.Hex(0xD9B66B, 0.65f), 1.6f);
+            var scrt = UiKit.AnchorBottomLeft((RectTransform)starChip.transform, 256f, 20f, 292f, 54f);
+            for (int i = 0; i < 3; i++)
+            {
+                bool earned = i < curStars;
+                if (starLitSp != null && starDimSp != null)
+                {
+                    var stImg = UiKit.CreateImage($"HeroStar_{i}", scrt, Color.white);
+                    stImg.sprite = earned ? starLitSp : starDimSp;
+                    stImg.preserveAspect = true;
+                    UiKit.AnchorTopLeft((RectTransform)stImg.transform, 16f + i * 44f, 6f, 42f, 42f);
+                }
+            }
+            var starNumTxt = UiKit.CreateText("StarNum", scrt, $"{curStars}/3 星", 30, UiTheme.PlaqueGoldText, TextAnchor.MiddleRight, bold: true);
+            UiKit.AnchorTopRight((RectTransform)starNumTxt.transform, 18f, 5f, 120f, 44f);
+
+            var stamChip = UiKit.CreatePill("HeroStamChip", hrt, UiTheme.Hex(0x091920, 0.92f), UiTheme.Hex(0xD9B66B, 0.65f), 1.6f);
+            var stcrt = UiKit.AnchorBottomRight((RectTransform)stamChip.transform, 22f, 20f, 304f, 54f);
+            var stamIc = UiKit.CreateSpriteImage("StamIc", stcrt, "images/ui/icon/currency_stamina.png", preserveAspect: true);
+            UiKit.AnchorTopLeft((RectTransform)stamIc.transform, 14f, 8f, 38f, 38f);
+            var stamTxt = UiKit.CreateText("StamVal", stcrt, $"消耗 {stamCost} 体力", 30, UiTheme.Hex(0xFFF6DE), TextAnchor.MiddleLeft, bold: true);
+            UiKit.AnchorTopLeft((RectTransform)stamTxt.transform, 58f, 5f, 234f, 44f);
+
+            y += heroH + 16f;
+
+            // ── 2. 立体雕金「普通 | 精英」双模式切换牌（选中赤金/翠玉琉璃，未选宣白玉瓷） ──
             if (canElite)
             {
                 string eliteSuffix = db.Root.EliteMode?.IdSuffix ?? "_elite";
                 int normStars = pd.StarsOf(baseStage.Id);
                 int elStars = pd.StarsOf(baseStage.Id + eliteSuffix);
-                float segW = (innerW - 20f) * 0.5f;
-                const float segH = 140f;
+                float segW = (innerW - 22f) * 0.5f;
+                const float segH = 114f;
 
-                BuildDifficultyPill(crt, "NormalPill", -(segW * 0.5f + 10f), y, segW, segH, "普通", normStars, !_dialogEliteMode, false, () =>
+                BuildDifficultyPill(crt, "NormalPill", -(segW * 0.5f + 11f), y, segW, segH, "普通模式", normStars, !isElite, false, isEliteStyle: false, () =>
                 {
                     if (!_dialogEliteMode) return;
                     _dialogEliteMode = false;
                     OpenStageDialog(baseStage);
                 });
-                BuildDifficultyPill(crt, "ElitePill", segW * 0.5f + 10f, y, segW, segH, eliteUnlocked ? "精英" : "精英 · 锁", elStars, _dialogEliteMode, !eliteUnlocked, () =>
+                BuildDifficultyPill(crt, "ElitePill", segW * 0.5f + 11f, y, segW, segH, eliteUnlocked ? "精英试炼" : "精英 · 锁", elStars, isElite, !eliteUnlocked, isEliteStyle: true, () =>
                 {
                     if (!eliteUnlocked)
                     {
@@ -602,66 +705,54 @@ namespace PetTower.UI
                     _dialogEliteMode = true;
                     OpenStageDialog(baseStage);
                 });
-                y += segH + 14f;
+                y += segH + 12f;
 
-                string hintLine = _dialogEliteMode
-                    ? $"难度 ×{db.Root.EliteMode?.DifficultyMult ?? 1.35:0.##} · 掉通用碎片"
-                    : (eliteUnlocked ? "默认难度 · 标准奖励" : $"{db.Root.EliteMode?.UnlockStars ?? 3} 星通关本关后解锁精英");
-                Color hintCol = _dialogEliteMode ? UiTheme.Recruit : UiTheme.TextSub;
+                string hintLine = isElite
+                    ? $"◆ 精英挑战：敌军更强 · 必掉通用碎片与高额经验"
+                    : (eliteUnlocked ? "普通难度 · 3 星已开启一键扫荡与精英试炼" : $"{db.Root.EliteMode?.UnlockStars ?? 3} 星通关本关后解锁一键扫荡与精英试炼");
+                Color hintCol = isElite ? UiTheme.Hex(0xA62022) : UiTheme.TextSub;
                 var mHint = UiKit.CreateText("ModeHint", crt, hintLine, 30, hintCol, TextAnchor.MiddleCenter, false, true);
                 UiKit.AnchorTop((RectTransform)mHint.transform, y, innerW, 42f);
-                y += 54f;
+                y += 42f + 14f;
             }
             else
             {
                 string typeName = db.GetStageType(baseStage.Type)?.Name ?? "首领";
-                var tLine = UiKit.CreateText("TypeLine", crt, $"关卡类型 · {typeName}", 32, UiTheme.TextSub, TextAnchor.MiddleCenter, false, true);
-                UiKit.AnchorTop((RectTransform)tLine.transform, y, innerW, 44f);
-                y += 56f;
+                var bossBar = UiKit.CreateFlagshipPanel("BossBanner", crt, "note_jade");
+                var bbrt = UiKit.AnchorTop((RectTransform)bossBar.transform, y, innerW, 54f);
+                var tLine = UiKit.CreateText("TypeLine", bbrt, $"◆ 章节首领决战 · {typeName}关（通关赢取首领豪礼）", 30, UiTheme.TextTitle, TextAnchor.MiddleCenter, false, true);
+                UiKit.Stretch((RectTransform)tLine.transform, 16, 4, 16, 4);
+                y += 56f + 14f;
             }
 
-            // 已获星级 | 体力消耗 双并排浅奶油框
-            int curStars = pd.StarsOf(activeStage.Id);
-            int stamCost = StaminaService.StageStaminaCost(activeStage, false, false, db);
-            float halfW = (innerW - 20f) * 0.5f;
-            const float statH = 128f;
-
-            var leftStat = UiKit.CreateRoundedPanel("StarBox", crt, boxBg, UiTheme.PanelBorder, 18, 2.4f);
-            var lsrt = UiKit.AnchorTop((RectTransform)leftStat.transform, y, halfW, statH, -(halfW * 0.5f + 10f));
-            var lsLbl = UiKit.CreateText("L", lsrt, "已获星级", 30, UiTheme.TextSub, TextAnchor.MiddleCenter, false, true);
-            UiKit.AnchorTop((RectTransform)lsLbl.transform, 10f, halfW, 40f);
-            var lsStars = UiKit.CreateStarRow(lsrt, curStars, 3, starSize: 48f, gap: 6f);
-            UiKit.AnchorBottom(lsStars, 18f, lsStars.sizeDelta.x, lsStars.sizeDelta.y);
-
-            var rightStat = UiKit.CreateRoundedPanel("StamBox", crt, boxBg, UiTheme.PanelBorder, 18, 2.4f);
-            var rsrt = UiKit.AnchorTop((RectTransform)rightStat.transform, y, halfW, statH, halfW * 0.5f + 10f);
-            var rsLbl = UiKit.CreateText("L", rsrt, "体力消耗", 30, UiTheme.TextSub, TextAnchor.MiddleCenter, false, true);
-            UiKit.AnchorTop((RectTransform)rsLbl.transform, 10f, halfW, 40f);
-            var rsVal = UiKit.CreateText("V", rsrt, stamCost.ToString(), 52, UiTheme.TextMain, TextAnchor.MiddleCenter, true, false);
-            UiKit.AnchorBottom((RectTransform)rsVal.transform, 10f, halfW, 60f);
-            y += statH + 24f;
-
-            // 1. 星级回合门槛
+            // ── 3. 单行紧凑「三星回合评价门槛」玉瓷雕槽（告别 228px 巨大空白表格，0.2 秒扫读） ──
             var (star2, star3) = Formulas.StarTurnThresholds(activeStage.StarTurnLimit);
-            var threshBox = CreateDiamondHeaderBox(crt, "ThreshBox", "星级回合门槛", y, innerW, 228f, boxBg);
+            var threshWell = UiKit.CreateFlagshipPanel("ThreshBox", crt, "well");
+            var twrt = UiKit.AnchorTop((RectTransform)threshWell.transform, y, innerW, starStripH);
             string[] tTexts = { $"≤ {star3} 回合", $"≤ {star2} 回合", "通关即可" };
             int[] tStars = { 3, 2, 1 };
+            float colW = (innerW - 44f) / 3f;
             for (int r = 0; r < 3; r++)
             {
-                float ry = 42f + r * 58f;
-                if (r > 0)
+                var cell = UiKit.CreateFlagshipPanel($"Thresh_{r}", twrt, "porcelain");
+                var cellRt = UiKit.AnchorTopLeft((RectTransform)cell.transform, 14f + r * (colW + 8f), 11f, colW, 76f);
+                int sc = tStars[r];
+                float stSz = 30f;
+                float stRowW = sc * stSz + (sc - 1) * 2f;
+                float stStartX = 16f;
+                for (int k = 0; k < sc; k++)
                 {
-                    var sep = UiKit.CreateImage($"Sep_{r}", threshBox, new Color(0.79f, 0.63f, 0.39f, 0.35f));
-                    UiKit.AnchorTop((RectTransform)sep.transform, ry - 4f, innerW - 56f, 2f);
+                    var sIc = UiKit.CreateImage($"S_{k}", cellRt, Color.white);
+                    sIc.sprite = starLitSp ?? AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/battle_pet_star.png");
+                    sIc.preserveAspect = true;
+                    UiKit.AnchorTopLeft((RectTransform)sIc.transform, stStartX + k * (stSz + 2f), 23f, stSz, stSz);
                 }
-                var sr = UiKit.CreateStarRow(threshBox, tStars[r], tStars[r], starSize: 38f, gap: 4f);
-                UiKit.AnchorTopLeft(sr, 36f, ry + 8f, sr.sizeDelta.x, sr.sizeDelta.y);
-                var vt = UiKit.CreateText($"V_{r}", threshBox, tTexts[r], 32, UiTheme.TextMain, TextAnchor.MiddleRight, false, true);
-                UiKit.AnchorTopRight((RectTransform)vt.transform, 36f, ry + 4f, 300f, 48f);
+                var vt = UiKit.CreateText($"V_{r}", cellRt, tTexts[r], 30, UiTheme.TextMain, TextAnchor.MiddleRight, false, true);
+                UiKit.AnchorTopRight((RectTransform)vt.transform, 16f, 14f, colW - stRowW - 36f, 48f);
             }
-            y += 228f + 24f;
+            y += starStripH + 16f;
 
-            // 2. 敌情摘要（分层排版：大字波次 + 清晰提示 + 琥珀色必带对策）
+            // ── 4. 敌军阵容与战术对策卡（宣白玉瓷浮雕卡） ──
             var waveNames = new List<string>();
             var seenNames = new HashSet<string>();
             for (int i = 0; i < activeStage.Waves.Count; i++)
@@ -669,44 +760,101 @@ namespace PetTower.UI
                 string wn = activeStage.Waves[i].Def?.Name ?? "敌方";
                 if (seenNames.Add(wn)) waveNames.Add(wn);
             }
-            string summaryLine = $"{activeStage.Waves.Count} 波 · {string.Join(" / ", waveNames)}";
+            string summaryLine = $"{activeStage.Waves.Count} 波出战：{string.Join(" / ", waveNames)}";
             string hintPart = !string.IsNullOrEmpty(activeStage.HintText)
                 ? activeStage.HintText
-                : (mechPreview.Hints.Count > 0 ? string.Join("；", mechPreview.Hints) : $"推荐【{BalanceDatabase.ElementName(db.CounterElementOf(activeStage.Element))}】系克制 ×1.75");
+                : (mechPreview.Hints.Count > 0 ? string.Join("；", mechPreview.Hints) : $"多消【{counterElName}】系灵珠触发克制，快速抢回合冲三星！");
 
-            var enemyBox = CreateDiamondHeaderBox(crt, "EnemyBox", "敌情摘要", y, innerW, enemyBoxH, boxBg);
-            var eSum = UiKit.CreateText("ESum", enemyBox, summaryLine, 35, UiTheme.TextMain, TextAnchor.MiddleCenter, false, true);
-            UiKit.AnchorTop((RectTransform)eSum.transform, 34f, innerW - 44f, 48f);
+            var enemyBox = UiKit.CreateFlagshipPanel("EnemyBox", crt, "porcelain");
+            var ebrt = UiKit.AnchorTop((RectTransform)enemyBox.transform, y, innerW, enemyBoxH);
+            var eAccent = UiKit.CreateImage("EnemyAccent", ebrt, isElite ? UiTheme.Hex(0xB82026) : UiTheme.JadeAccent);
+            UiKit.AnchorTopLeft((RectTransform)eAccent.transform, 18f, 20f, 7f, enemyBoxH - 40f);
 
-            var eHint = UiKit.CreateText("EHint", enemyBox, hintPart, 30, UiTheme.TextSub, TextAnchor.MiddleCenter, false, false);
-            UiKit.AnchorTop((RectTransform)eHint.transform, 88f, innerW - 44f, 80f);
+            var eHdr = UiKit.CreateText("EHdr", ebrt, "◆ 敌军阵容与战术提示", 31, isElite ? UiTheme.Hex(0x961A1E) : UiTheme.TextTitle, TextAnchor.MiddleLeft, useTitleFont: true, bold: false);
+            UiKit.AnchorTopLeft((RectTransform)eHdr.transform, 38f, 14f, 460f, 40f);
+
+            var eSum = UiKit.CreateText("ESum", ebrt, summaryLine, 32, UiTheme.TextMain, TextAnchor.MiddleLeft, false, true);
+            UiKit.AnchorTopLeft((RectTransform)eSum.transform, 38f, 56f, innerW - 60f, 40f);
+
+            var eHint = UiKit.CreateText("EHint", ebrt, hintPart, 30, UiTheme.TextSub, TextAnchor.UpperLeft, false, false);
+            UiKit.AnchorTopLeft((RectTransform)eHint.transform, 38f, 98f, innerW - 60f, 48f);
 
             if (mechPreview.CounterTags.Count > 0)
             {
-                var eCtr = UiKit.CreateText("ECtr", enemyBox, $"必带对策：{string.Join(" / ", mechPreview.CounterTags)}", 30, UiTheme.Hex(0xB0722C), TextAnchor.MiddleCenter, false, true);
-                UiKit.AnchorBottom((RectTransform)eCtr.transform, 16f, innerW - 44f, 44f);
+                var ctrBand = UiKit.CreatePill("CounterTagBand", ebrt, UiTheme.Hex(0xFFF1CF), UiTheme.Gold, 1.8f);
+                var cbrt = UiKit.AnchorBottomLeft((RectTransform)ctrBand.transform, 36f, 14f, innerW - 62f, 46f);
+                var eCtr = UiKit.CreateText("ECtr", cbrt, $"必带对策：{string.Join(" / ", mechPreview.CounterTags)}", 30, UiTheme.Hex(0x8C4A08), TextAnchor.MiddleLeft, false, true);
+                UiKit.Stretch((RectTransform)eCtr.transform, 18, 2, 18, 2);
             }
-            y += enemyBoxH + 24f;
+            y += enemyBoxH + 16f;
 
-            // 3. 通关奖励（居中对称）
-            var rewardBox = UiKit.CreateRoundedPanel("RewardBox", crt, boxBg, UiTheme.PanelBorder, 18, 2.4f);
-            var rbrt = UiKit.AnchorTop((RectTransform)rewardBox.transform, y, innerW, 102f);
-            var rGroup = UiKit.CreateRect("RGroup", rbrt);
-            UiKit.AnchorCenter(rGroup, 0f, 0f, 820f, 62f);
-            var rLbl = UiKit.CreateText("RLbl", rGroup, "通关奖励：", 32, UiTheme.TextMain, TextAnchor.MiddleLeft, false, true);
-            UiKit.AnchorTopLeft((RectTransform)rLbl.transform, 0f, 7f, 174f, 48f);
+            // ── 5. 实体雕金战利品掉落预展陈列槽（真实数值，稀有首通/精英碎片用鎏金稀世卡！） ──
+            var rewardWell = UiKit.CreateFlagshipPanel("RewardBox", crt, "well");
+            var rbrt = UiKit.AnchorTop((RectTransform)rewardWell.transform, y, innerW, lootBoxH);
 
-            var rIc1 = UiKit.CreateSpriteImage("RIc1", rGroup, "images/ui/icon/currency_exp.png", preserveAspect: true);
-            UiKit.AnchorTopLeft((RectTransform)rIc1.transform, 178f, 3f, 56f, 56f);
-            var rT1 = UiKit.CreateText("RT1", rGroup, _dialogEliteMode ? "更高经验  /" : "标准经验  /", 31, UiTheme.TextMain, TextAnchor.MiddleLeft, false, true);
-            UiKit.AnchorTopLeft((RectTransform)rT1.transform, 242f, 7f, 232f, 48f);
+            var rHdr = UiKit.CreateText("RHdr", rbrt, isElite ? "◆ 精英通关预计掉落" : "◆ 通关预计掉落", 31,
+                isElite ? UiTheme.Hex(0x961A1E) : UiTheme.TextTitle, TextAnchor.MiddleCenter, useTitleFont: true, bold: false);
+            UiKit.AnchorTop((RectTransform)rHdr.transform, 10f, innerW - 40f, 40f);
 
-            var rIc2 = UiKit.CreateSpriteImage("RIc2", rGroup, _dialogEliteMode ? "images/ui/icon/currency_shard.png" : "images/ui/icon/currency_coin.png", preserveAspect: true);
-            UiKit.AnchorTopLeft((RectTransform)rIc2.transform, 482f, 3f, 56f, 56f);
-            var rT2 = UiKit.CreateText("RT2", rGroup, _dialogEliteMode ? "通用碎片" : "灵宠币", 31, UiTheme.TextMain, TextAnchor.MiddleLeft, false, true);
-            UiKit.AnchorTopLeft((RectTransform)rT2.transform, 546f, 7f, 240f, 48f);
+            var dropPreview = Formulas.StageDrops(activeStage.DropTableId, activeStage.EffectiveChapter, 3, activeStage.Type, db);
+            int coinPreview = Formulas.StageCoinReward(activeStage.EffectiveChapter, 3, activeStage.Type, db);
+            int firstLingyu = curStars == 0
+                ? (baseStage.IsBoss ? db.Root.Economy.Milestone.BossFirstClearLingyu : db.Root.Economy.Milestone.FirstClearLingyu)
+                : 0;
 
-            // 底部 CTA 区：已三星通关开放「一键扫荡 + 出战编队」双键并排；未满三星保持单一绿色「出战编队」大键
+            var lootList = new List<(string icon, string val, string label, string tag, bool rare)>();
+            if (isElite)
+            {
+                int univAmt = Math.Max(1, dropPreview.Universal);
+                lootList.Add(("images/ui/icon/currency_shard.png", $"+{univAmt}", "通用碎片", "精英", true));
+            }
+            if (firstLingyu > 0)
+            {
+                lootList.Add(("images/ui/icon/currency_lingyu.png", $"+{firstLingyu}", "首通灵玉", "首通", true));
+            }
+            lootList.Add(("images/ui/icon/currency_coin.png", $"+{coinPreview}", "灵宠币", "", false));
+            lootList.Add(("images/ui/icon/currency_exp.png", $"+{dropPreview.Exp}", isElite ? "高额经验" : "历练经验", "", false));
+
+            int lc = lootList.Count;
+            float lGap = 18f;
+            float lCardW = Mathf.Min(232f, (innerW - 56f - lGap * (lc - 1)) / Math.Max(1, lc));
+            const float lCardH = 178f;
+            float lTotalW = lc * lCardW + (lc - 1) * lGap;
+            float lStartX = (innerW - lTotalW) * 0.5f;
+
+            for (int i = 0; i < lc; i++)
+            {
+                var item = lootList[i];
+                var lCard = UiKit.CreateFlagshipPanel($"Loot_{i}", rbrt, item.rare ? "loot_gold" : "loot");
+                var lrt = UiKit.AnchorTopLeft((RectTransform)lCard.transform, lStartX + i * (lCardW + lGap), 56f, lCardW, lCardH);
+
+                var icCircle = UiKit.CreateImage("IcPlate", lrt, Color.white);
+                icCircle.sprite = UiSprites.Circle(
+                    item.rare ? UiTheme.Hex(0xFFF6D6, 0.94f) : UiTheme.Hex(0x162C34, 0.09f),
+                    item.rare ? UiTheme.Hex(0xE8AA34, 0.85f) : UiTheme.Hex(0xD9B66B, 0.52f),
+                    2.0f, 84);
+                UiKit.AnchorTop((RectTransform)icCircle.transform, 14f, 78f, 78f);
+
+                var ic = UiKit.CreateSpriteImage("Ic", lrt, item.icon, preserveAspect: true);
+                UiKit.AnchorTop((RectTransform)ic.transform, 20f, 66f, 66f);
+
+                if (!string.IsNullOrEmpty(item.tag))
+                {
+                    var tagBg = UiKit.CreateRoundedPanel("Tag", lrt, UiTheme.Hex(0xB82024), UiTheme.Hex(0xFFE08C), 10, 1.6f);
+                    var trt = UiKit.AnchorTopLeft((RectTransform)tagBg.transform, 6f, 6f, 76f, 34f);
+                    var tt = UiKit.CreateText("T", trt, item.tag, 30, UiTheme.Hex(0xFFFBF0), TextAnchor.MiddleCenter, bold: true);
+                    UiKit.Stretch((RectTransform)tt.transform);
+                }
+
+                var vTxt = UiKit.CreateText("Val", lrt, item.val, 34, UiTheme.Hex(0x944F08), TextAnchor.MiddleCenter, bold: true);
+                UiKit.AnchorTop((RectTransform)vTxt.transform, 96f, lCardW - 10f, 40f);
+                var nTxt = UiKit.CreateText("Lbl", lrt, item.label, 30, UiTheme.TextMain, TextAnchor.MiddleCenter, bold: true);
+                UiKit.AnchorBottom((RectTransform)nTxt.transform, 10f, lCardW - 10f, 36f);
+            }
+
+            // ── 6. 底部 100% 统一轮廓立体琉璃雕金 CTA 区（普通=翡翠玉，精英=赤金朱砂，扫荡=琥珀鎏金） ──
+            string battleBtnVariant = isElite ? "crimson" : "success";
+            string battleBtnTitle = isElite ? "精英出战" : "出战编队";
             if (curStars >= 3)
             {
                 int sweepStamCost = Math.Max(stamCost, Math.Max(1, db.GetStageType(activeStage.Type).StaminaCost));
@@ -715,8 +863,8 @@ namespace PetTower.UI
                     crt,
                     "一键扫荡",
                     $"体力 {sweepStamCost} · 秒领三星",
-                    404f,
-                    148f,
+                    426f,
+                    128f,
                     "gold",
                     () =>
                     {
@@ -747,78 +895,97 @@ namespace PetTower.UI
                         OpenStageDialog(baseStage);
                     },
                     enabled: true,
-                    fontSize: 40);
-                UiKit.AnchorBottom((RectTransform)sweepBtn.transform, 38f, 404f, 148f, -212f);
+                    fontSize: 38);
+                UiKit.AnchorBottom((RectTransform)sweepBtn.transform, 34f, 426f, 128f, -224f);
 
                 var teamBtn = UiKit.CreateActionButton(
                     "TeamCta",
                     crt,
-                    "出战编队",
+                    battleBtnTitle,
                     $"当前体力 {pd.Stamina}/{pd.StaminaCap}",
-                    404f,
-                    148f,
-                    "success",
+                    426f,
+                    128f,
+                    battleBtnVariant,
                     () =>
                     {
                         CloseDialog();
                         _router.OpenTeam(activeStage.Id, new BattleLaunchContext
                         {
-                            Mode = _dialogEliteMode && eliteUnlocked ? "elite" : "mainline",
+                            Mode = isElite ? "elite" : "mainline",
                             StageId = activeStage.Id,
                         });
                     },
                     enabled: true,
-                    fontSize: 40);
-                UiKit.AnchorBottom((RectTransform)teamBtn.transform, 38f, 404f, 148f, 212f);
+                    fontSize: 38);
+                UiKit.AnchorBottom((RectTransform)teamBtn.transform, 34f, 426f, 128f, 224f);
             }
             else
             {
                 var cta = UiKit.CreateActionButton(
                     "TeamCta",
                     crt,
-                    "出战编队",
+                    battleBtnTitle,
                     $"体力 {stamCost} · 当前 {pd.Stamina}/{pd.StaminaCap}",
-                    820f,
-                    148f,
-                    "success",
+                    864f,
+                    128f,
+                    battleBtnVariant,
                     () =>
                     {
                         CloseDialog();
                         _router.OpenTeam(activeStage.Id, new BattleLaunchContext
                         {
-                            Mode = _dialogEliteMode && eliteUnlocked ? "elite" : "mainline",
+                            Mode = isElite ? "elite" : "mainline",
                             StageId = activeStage.Id,
                         });
                     },
                     enabled: true,
-                    fontSize: 44);
-                UiKit.AnchorBottom((RectTransform)cta.transform, 38f, 820f, 148f);
+                    fontSize: 42);
+                UiKit.AnchorBottom((RectTransform)cta.transform, 34f, 864f, 128f);
             }
         }
 
         private static void BuildDifficultyPill(
             Transform parent, string name, float xOff, float yTop, float w, float h,
-            string title, int stars, bool selected, bool locked, Action onTap)
+            string title, int stars, bool selected, bool locked, bool isEliteStyle, Action onTap)
         {
-            var outer = UiKit.CreatePill(name, parent, UiTheme.RankRowBg, locked ? UiTheme.PanelBorderSoft : UiTheme.ChampagneGold, 3f, raycast: true);
+            string platePath = selected
+                ? (isEliteStyle ? "images/ui/modal/ui_btn_crimson.png" : "images/ui/button/plate_success.png")
+                : (locked ? "images/ui/modal/ui_well_porcelain.png" : "images/ui/button/plate_cream.png");
+            var sp = AssetLoader.LoadSpriteSync(platePath);
+            Image outer;
+            if (sp != null)
+            {
+                outer = UiKit.CreateImage(name, parent, locked ? new Color(0.88f, 0.85f, 0.80f, 0.90f) : Color.white, raycast: true);
+                outer.sprite = sp;
+                if (sp.border != Vector4.zero) UiKit.ApplySmartNineSlice(outer, h, w);
+                else outer.type = Image.Type.Simple;
+            }
+            else
+            {
+                outer = UiKit.CreatePill(name, parent, selected ? UiTheme.Success : UiTheme.PanelBg, UiTheme.ChampagneGold, 3f, raycast: true);
+            }
             var ort = UiKit.AnchorTop((RectTransform)outer.transform, yTop, w, h, xOff);
 
-            Color coreFill = selected ? UiTheme.Success : (locked ? new Color(0.92f, 0.90f, 0.85f, 0.78f) : UiTheme.PanelBg);
-            Color coreBorder = selected ? UiTheme.SuccessBorder : UiTheme.PanelBorder;
-            var core = UiKit.CreatePill("Core", ort, coreFill, coreBorder, 2.4f);
-            UiKit.Stretch((RectTransform)core.transform, 7, 7, 7, 7);
+            Color titleCol = selected ? UiTheme.Hex(0xFFFBF0) : (locked ? UiTheme.TextDisabled : UiTheme.TextMain);
+            Color outlineCol = isEliteStyle ? UiTheme.Hex(0x2E060A) : UiTheme.Hex(0x092922);
+            var t = UiKit.CreateText("Title", ort, title, 38, titleCol, TextAnchor.MiddleCenter, true, false);
+            UiKit.AnchorTop((RectTransform)t.transform, 10f, w - 32f, 48f);
+            if (selected) UiKit.AddOutline(t, outlineCol, 2.2f);
 
-            Color titleCol = selected ? Color.white : (locked ? UiTheme.TextDisabled : UiTheme.TextMain);
-            var t = UiKit.CreateText("Title", ort, title, 42, titleCol, TextAnchor.MiddleCenter, true, false);
-            UiKit.AnchorTop((RectTransform)t.transform, 14f, w - 24f, 58f);
-            if (selected) UiKit.AddOutline(t, UiTheme.Hex(0x164215), 2.4f);
-
-            var starIcon = UiKit.CreateStarRow(ort, 1, 1, starSize: 38f, gap: 0f);
-            UiKit.AnchorBottom(starIcon, 22f, 38f, 38f, -42f);
-            Color starCol = selected ? Color.white : (locked ? UiTheme.TextDisabled : UiTheme.Hex(0x2A63AD));
-            var stTxt = UiKit.CreateText("Stars", ort, $"{stars}/3", 32, starCol, TextAnchor.MiddleLeft, false, true);
-            UiKit.AnchorBottom((RectTransform)stTxt.transform, 18f, 108f, 42f, 32f);
-            if (selected) UiKit.AddOutline(stTxt, UiTheme.Hex(0x164215), 1.8f);
+            var starSp = AssetLoader.LoadSpriteSync("images/ui/modal/ui_star_lit.png");
+            var starRow = UiKit.CreateRect("StarBadge", ort);
+            UiKit.AnchorBottom(starRow, 14f, 152f, 38f);
+            if (starSp != null)
+            {
+                var sIc = UiKit.CreateImage("S", starRow, locked ? new Color(0.75f, 0.75f, 0.75f, 0.55f) : Color.white);
+                sIc.sprite = starSp;
+                sIc.preserveAspect = true;
+                UiKit.AnchorTopLeft((RectTransform)sIc.transform, 16f, 1f, 36f, 36f);
+            }
+            Color starCol = selected ? UiTheme.Hex(0xFFF2C8) : (locked ? UiTheme.TextDisabled : UiTheme.TextSub);
+            var stTxt = UiKit.CreateText("Stars", starRow, $"{stars}/3 星", 30, starCol, TextAnchor.MiddleLeft, false, true);
+            UiKit.AnchorTopLeft((RectTransform)stTxt.transform, 58f, 0f, 94f, 38f);
+            if (selected) UiKit.AddOutline(stTxt, outlineCol, 1.6f);
 
             var btn = outer.gameObject.AddComponent<Button>();
             btn.targetGraphic = outer;
@@ -829,20 +996,6 @@ namespace PetTower.UI
                 AudioManager.PlaySfx("ui_click", 0.7f);
                 onTap?.Invoke();
             });
-        }
-
-        private static RectTransform CreateDiamondHeaderBox(Transform parent, string name, string title, float yTop, float w, float h, Color boxBg)
-        {
-            var box = UiKit.CreateRoundedPanel(name, parent, boxBg, UiTheme.PanelBorder, 18, 2.4f);
-            var rt = UiKit.AnchorTop((RectTransform)box.transform, yTop, w, h);
-
-            float capW = title.Length * 36f + 72f;
-            var cap = UiKit.CreateImage("TitleCap", rt, boxBg);
-            UiKit.AnchorTop((RectTransform)cap.transform, -18f, capW, 38f);
-
-            var t = UiKit.CreateText("BoxTitle", rt, $"◆  {title}  ◆", 31, UiTheme.TextTitle, TextAnchor.MiddleCenter, false, true);
-            UiKit.AnchorTop((RectTransform)t.transform, -22f, capW + 32f, 44f);
-            return rt;
         }
 
         private void CloseDialog()

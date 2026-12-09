@@ -165,19 +165,20 @@ namespace PetTower.UI
             Action onClose,
             Color? bg = null,
             Color? border = null,
-            float plaqueTopOffset = -56f)
+            float plaqueTopOffset = -56f,
+            string frameVariant = "jade",
+            string plaqueVariant = "modal")
         {
-            var card = UiKit.CreateRoundedPanel("Card", root, bg ?? UiTheme.PanelBg, border ?? UiTheme.PanelBorder, 32, 4.5f, raycast: true);
+            var card = UiKit.CreateFlagshipModalFrame("Card", root, frameVariant, raycast: true);
             var crt = UiKit.AnchorCenter((RectTransform)card.transform, 0f, 0f, w, h);
-            UiKit.AddShadow(card, new Color(0.12f, 0.08f, 0.04f, 0.45f), 0, -10);
 
-            // 标题牌匾左右留足空间，确保右侧金色云纹与右上关闭 × 彻底零碰撞（宽卡上限 680，窄卡 w-210）
-            float pw = Mathf.Clamp(w - 210f, 440f, 680f);
-            var plaque = UiKit.CreateNamePlaque("Title", crt, title, plate: "modal", width: pw, height: 156f, fontSize: 54);
-            UiKit.AnchorTop(plaque, plaqueTopOffset, pw, 156f);
+            // 标题牌匾左右留足空间，确保右侧雕金折耳与右上翡翠圆牌关闭钮彻底零碰撞
+            float pw = Mathf.Clamp(w - 224f, 440f, 680f);
+            var plaque = UiKit.CreateNamePlaque("Title", crt, title, plate: plaqueVariant, width: pw, height: 150f, fontSize: 50);
+            UiKit.AnchorTop(plaque, plaqueTopOffset, pw, 150f);
 
             var closeBtn = UiKit.CreateCloseButton(crt, onClose);
-            UiKit.AnchorTopRight((RectTransform)closeBtn.transform, 10f, 12f, 80f, 80f);
+            UiKit.AnchorTopRight((RectTransform)closeBtn.transform, 16f, 16f, 82f, 82f);
 
             return crt;
         }
@@ -200,12 +201,8 @@ namespace PetTower.UI
             var crt = CreateModalShell(root, "个人中心", 936f, 1120f, close, plaqueTopOffset: -36f);
 
             // ── 1. 顶部深青玉鎏金「玩家名片 + 微信授权 + 战绩概览」卡 ──
-            var profileCard = UiKit.CreateRoundedPanel("ProfileHeaderCard", crt,
-                UiTheme.Hex(0x132832, 0.96f), UiTheme.ChampagneGold, 24, 2.6f);
+            var profileCard = UiKit.CreateFlagshipPanel("ProfileHeaderCard", crt, "obsidian");
             var prt = UiKit.AnchorTop((RectTransform)profileCard.transform, 126f, 852f, 290f);
-            var pInner = UiKit.CreateRoundedPanel("InnerRim", prt, Color.clear,
-                new Color(UiTheme.JadeAccent.r, UiTheme.JadeAccent.g, UiTheme.JadeAccent.b, 0.36f), 19, 1.4f);
-            UiKit.Stretch((RectTransform)pInner.transform, 5, 5, 5, 5);
 
             // 左侧三环描金大头像
             var ring = UiKit.CreateImage("ProfileAvatarRing", prt, Color.white);
@@ -336,7 +333,7 @@ namespace PetTower.UI
             }
 
             // ── 2. 声音与手感设置卡（背景音乐 / 游戏音效 / 触感震动开关） ──
-            var audioCard = UiKit.CreateRoundedPanel("AudioHapticCard", crt, UiTheme.Hex(0xF7F1E3), UiTheme.PanelBorderSoft, 22, 2.2f);
+            var audioCard = UiKit.CreateFlagshipPanel("AudioHapticCard", crt, "porcelain");
             var acrt = UiKit.AnchorTop((RectTransform)audioCard.transform, 434f, 852f, 404f);
 
             var accentBar = UiKit.CreateImage("Accent", acrt, UiTheme.ChampagneGold);
@@ -374,7 +371,7 @@ namespace PetTower.UI
             UiKit.AnchorTopRight((RectTransform)hapticBtn.transform, 28f, 326f, 174f, 62f);
 
             // ── 3. 隐私保护与好友分享基础服务卡（云存档在后台默认自动静默同步，不打扰玩家） ──
-            var svcCard = UiKit.CreateRoundedPanel("AccountServiceCard", crt, UiTheme.Hex(0xF7F1E3), UiTheme.PanelBorderSoft, 22, 2.2f);
+            var svcCard = UiKit.CreateFlagshipPanel("AccountServiceCard", crt, "porcelain");
             var scrt = UiKit.AnchorTop((RectTransform)svcCard.transform, 856f, 852f, 122f);
 
             string privacyLabel = WxPrivacyGate.PrivacyAgreed ? "隐私授权 · 已同意" : "隐私保护授权";
@@ -404,7 +401,7 @@ namespace PetTower.UI
 
             // ── 4. 底部纯净动态版本号条（不外露任何调试/GM 按钮；保留 3 秒 5 连点隐式弹出中性「账号诊断信息」窗） ──
             string verLabel = AppVersionInfo.FormatFooter("灵宠消消塔2");
-            var verCard = UiKit.CreateRoundedPanel("VersionRow", crt, UiTheme.Hex(0xF2E8D4), UiTheme.PanelBorderSoft, 18, 2f, raycast: true);
+            var verCard = UiKit.CreateFlagshipPanel("VersionRow", crt, "well", raycast: true);
             var vrt = UiKit.AnchorBottom((RectTransform)verCard.transform, 36f, 852f, 76f);
             var vTxt = UiKit.CreateText("VerTxt", vrt, verLabel, 30, UiTheme.TextSub, TextAnchor.MiddleCenter, false, true);
             UiKit.Stretch((RectTransform)vTxt.transform);
@@ -445,7 +442,7 @@ namespace PetTower.UI
                         ? $"{latest.ClaimCode}（{Math.Max(1, latest.ExpiresInSec / 60)} 分钟内有效）"
                         : (!string.IsNullOrEmpty(latest?.Error) ? latest.Error : "暂不可用"));
 
-                var box = UiKit.CreateRoundedPanel("DiagCard", crt, UiTheme.Hex(0xF7F1E3), UiTheme.PanelBorderSoft, 22, 2.2f);
+                var box = UiKit.CreateFlagshipPanel("DiagCard", crt, "well");
                 var brt = UiKit.AnchorTop((RectTransform)box.transform, 144f, 816f, 520f);
                 string channelDiag = (PlatformService.Platform == MinigamePlatform.Douyin || PlatformService.Platform == MinigamePlatform.Kuaishou)
                     ? $"侧边栏支持：{(PlatformService.IsSidebarSupported() ? "是" : "否")} · 侧边栏进入：{(PlatformService.IsLaunchedFromSidebar() ? "是" : "否")} · 桌面：{(PlatformService.IsDesktopShortcutAdded() ? "已添加" : "未添加")}"
@@ -689,8 +686,8 @@ namespace PetTower.UI
             var refreshSub = UiKit.CreateText("RefreshSub", crt, "每日 0 点刷新", 30, UiTheme.TextSub, TextAnchor.MiddleCenter, false, true);
             UiKit.AnchorTop((RectTransform)refreshSub.transform, 100f, 420f, 38f);
 
-            // 活跃度卡（温润玉瓷柔白，彻底消除纯白过曝 P2）
-            var actCard = UiKit.CreateRoundedPanel("ActCard", crt, UiTheme.Parchment, UiTheme.PanelBorder, 22, 2.4f);
+            // 活跃度卡（旗舰宣白玉瓷浮雕卡）
+            var actCard = UiKit.CreateFlagshipPanel("ActCard", crt, "porcelain");
             var acrt = UiKit.AnchorTop((RectTransform)actCard.transform, 144f, 908f, 214f);
 
             var actTxt = UiKit.CreateText("ActTxt", acrt, $"今日活跃度  {dispAct} / {cap}", 32, UiTheme.TextTitle, TextAnchor.MiddleLeft, false, true);
@@ -793,11 +790,10 @@ namespace PetTower.UI
                     bool canDouble = claimed && pd.CanDoubleQuest(q.Id);
                     bool dimmed = claimed && !canDouble;
 
-                    var row = UiKit.CreateRoundedPanel(
-                        $"Q_{q.Id}", contentRt,
-                        dimmed ? UiTheme.Hex(0xE2DCC8) : UiTheme.Parchment,
-                        ready ? UiTheme.Gold : UiTheme.PanelBorder,
-                        18, ready ? 3f : 2.2f);
+                    var row = dimmed
+                        ? UiKit.CreateFlagshipPanel($"Q_{q.Id}", contentRt, "well")
+                        : UiKit.CreateFlagshipPanel($"Q_{q.Id}", contentRt, ready ? "loot_gold" : "porcelain");
+                    if (dimmed) row.color = new Color(0.92f, 0.90f, 0.86f, 0.95f);
                     UiKit.SetLayoutHeight(row, 168f);
                     var rrt = (RectTransform)row.transform;
 
@@ -1029,7 +1025,7 @@ namespace PetTower.UI
             UiKit.AnchorTop(bar, 266f, 720f, 54f);
 
             // 三行恢复信息卡（恢复节奏 / 下一点 / 全部回满）
-            var infoCard = UiKit.CreateRoundedPanel("InfoCard", crt, UiTheme.Hex(0xFFF8EC), UiTheme.PanelBorderSoft, 22, 2.4f);
+            var infoCard = UiKit.CreateFlagshipPanel("InfoCard", crt, "porcelain");
             var icrt = UiKit.AnchorTop((RectTransform)infoCard.transform, 344f, 766f, 190f);
 
             int mins = Mathf.Max(1, Mathf.RoundToInt(pd.EffectiveStaminaRegenSeconds / 60f));
@@ -1118,7 +1114,7 @@ namespace PetTower.UI
             for (int i = 0; i < sources.Count; i++)
             {
                 var src = sources[i];
-                var row = UiKit.CreateRoundedPanel($"Src_{i}", crt, UiTheme.Hex(0xF7F3E9), UiTheme.PanelBorderSoft, 18, 2.2f);
+                var row = UiKit.CreateFlagshipPanel($"Src_{i}", crt, "porcelain");
                 var rrt = UiKit.AnchorTop((RectTransform)row.transform, 136f + i * (rowH + rowGap), 852f, rowH);
 
                 var ic = UiKit.CreateSpriteImage("Ic", rrt, src.icon, preserveAspect: true);
@@ -1621,12 +1617,8 @@ namespace PetTower.UI
             bool claimed = pd.DesktopShortcutRewardClaimed;
 
             // 1. 顶部深青玉展台（图大于文：手机桌面精绘图标 + 首次添加灵玉奖励芯片 + 快捷亮点）
-            var heroCard = UiKit.CreateRoundedPanel("DesktopHero", crt,
-                UiTheme.Hex(0x132832, 0.96f), UiTheme.ChampagneGold, 24, 2.6f);
+            var heroCard = UiKit.CreateFlagshipPanel("DesktopHero", crt, "obsidian");
             var hrt = UiKit.AnchorTop((RectTransform)heroCard.transform, 126f, 852f, 244f);
-            var hInner = UiKit.CreateRoundedPanel("InnerRim", hrt, Color.clear,
-                new Color(UiTheme.JadeAccent.r, UiTheme.JadeAccent.g, UiTheme.JadeAccent.b, 0.34f), 19, 1.4f);
-            UiKit.Stretch((RectTransform)hInner.transform, 5, 5, 5, 5);
 
             var heroAura = UiKit.CreateImage("HeroAura", hrt, new Color(0.42f, 0.94f, 0.78f, 0.32f));
             heroAura.sprite = UiSprites.SoftRadialAura();
@@ -1801,22 +1793,10 @@ namespace PetTower.UI
                 968f,
                 1310f,
                 close,
-                bg: UiTheme.PanelBg,
-                border: UiTheme.ChampagneGold,
                 plaqueTopOffset: -52f);
 
-            var innerHairline = UiKit.CreateRoundedPanel("InnerRim", crt, Color.clear,
-                new Color(UiTheme.ChampagneGold.r, UiTheme.ChampagneGold.g, UiTheme.ChampagneGold.b, 0.34f), 26, 1.5f);
-            UiKit.Stretch((RectTransform)innerHairline.transform, 10, 10, 10, 10);
-
             // ── 1. 顶部玄玉宝箱总览横幅（宝箱主视觉 + 全章通关进度 + 8 关里程碑珠串） ──
-            var banner = UiKit.CreateRoundedPanel(
-                "ChestBanner",
-                crt,
-                UiTheme.ObsidianBg,
-                allCleared ? UiTheme.JadeAccent : UiTheme.ChampagneGold,
-                24,
-                2.8f);
+            var banner = UiKit.CreateFlagshipPanel("ChestBanner", crt, "obsidian");
             var brt = UiKit.AnchorTop((RectTransform)banner.transform, 114f, 896f, 218f);
             UiKit.AddShadow(banner, new Color(0.03f, 0.08f, 0.11f, 0.36f), 0f, -5f);
 
@@ -1922,13 +1902,10 @@ namespace PetTower.UI
             if (pet != null)
             {
                 Color rarCol = UiTheme.RarityColor(pet.Rarity);
-                var grandCard = UiKit.CreateRoundedPanel(
+                var grandCard = UiKit.CreateFlagshipPanel(
                     "GrandPetCard",
                     crt,
-                    petOwned ? UiTheme.Hex(0xE8F3EC) : UiTheme.Hex(0xFAF6EB),
-                    petOwned ? UiTheme.Success : Color.Lerp(rarCol, UiTheme.ChampagneGold, 0.35f),
-                    22,
-                    3.0f);
+                    petOwned ? "note_jade" : (canClaimPet ? "loot_gold" : "porcelain"));
                 var gcrt = UiKit.AnchorTop((RectTransform)grandCard.transform, 388f, 896f, 320f);
                 UiKit.AddShadow(grandCard, new Color(0.10f, 0.08f, 0.04f, 0.16f), 0f, -4f);
 
@@ -2078,13 +2055,10 @@ namespace PetTower.UI
             {
                 var t = resourceTiles[i];
                 float tx = tileStartX + i * (tileW + tileGap);
-                var tile = UiKit.CreateRoundedPanel(
+                var tile = UiKit.CreateFlagshipPanel(
                     $"ChestTile_{i}",
                     crt,
-                    t.fullDone ? UiTheme.Hex(0xE8F3EC) : UiTheme.Hex(0xFAF6EB),
-                    t.fullDone ? UiTheme.Hex(0x3CA684) : UiTheme.PanelBorder,
-                    20,
-                    2.6f);
+                    t.fullDone ? "note_jade" : (i == 0 ? "loot_gold" : "loot"));
                 var tileRt = UiKit.AnchorTopLeft((RectTransform)tile.transform, tx, 768f, tileW, tileH);
                 UiKit.AddShadow(tile, new Color(0.10f, 0.08f, 0.04f, 0.14f), 0f, -4f);
 

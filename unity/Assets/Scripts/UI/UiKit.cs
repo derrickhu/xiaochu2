@@ -1132,11 +1132,11 @@ namespace PetTower.UI
         }
 
         /// <summary>
-        /// 1:1 复刻 src/ui/ActionButton.ts：
-        /// - variant = "success" | "gold" | "cream"
-        /// - 直接整图平铺 plate_*.png（Image.Type.Simple，零九宫格切缝）
-        /// - success 绿钮白字配 #2F6A28 描边；gold 金钮白字配 #A85A18 描边；cream 米钮深棕 #5C3D24 无重描边
-        /// - 原生支持单行与双行（主标题 + 副标题）排版与禁用灰态
+        /// <summary>
+        /// 旗舰全游统一立体琉璃雕金按钮：
+        /// - variant = "success" | "gold" | "cream" | "crimson" | "obsidian"
+        /// - 全部共享 100% 统一 4× 超采 3D 琉璃轮廓（320×112, border=48,26,48,26），彻底消除方框/胶囊混排
+        /// - 支持可选左配图标（iconPath）与单行/双行（主标题 + 副标题）排版及禁用灰态
         /// </summary>
         public static Button CreateActionButton(
             string name,
@@ -1149,11 +1149,18 @@ namespace PetTower.UI
             Action onClick,
             bool enabled = true,
             int? fontSize = null,
-            bool playDefaultClick = true)
+            bool playDefaultClick = true,
+            string iconPath = null)
         {
-            string platePath = variant == "success"
-                ? "images/ui/button/plate_success.png"
-                : (variant == "gold" ? "images/ui/button/plate_gold.png" : "images/ui/button/plate_cream.png");
+            string platePath;
+            switch (variant)
+            {
+                case "success": platePath = "images/ui/button/plate_success.png"; break;
+                case "gold": platePath = "images/ui/button/plate_gold.png"; break;
+                case "crimson": platePath = "images/ui/modal/ui_btn_crimson.png"; break;
+                case "obsidian": platePath = "images/ui/modal/ui_btn_obsidian.png"; break;
+                default: platePath = "images/ui/button/plate_cream.png"; break;
+            }
 
             var img = CreateImage(name, parent, enabled ? Color.white : new Color(0.86f, 0.83f, 0.78f, 0.62f), raycast: true);
             var sp = AssetLoader.LoadSpriteSync(platePath);
@@ -1165,8 +1172,11 @@ namespace PetTower.UI
             }
             else
             {
-                Color fallback = variant == "success" ? UiTheme.Success : (variant == "gold" ? UiTheme.Gold : UiTheme.PanelBg);
-                img.sprite = UiSprites.Pill(fallback, UiTheme.PanelBorder, 3f);
+                Color fallback = variant == "success" ? UiTheme.Success
+                    : (variant == "gold" ? UiTheme.Gold
+                    : (variant == "crimson" ? UiTheme.Hex(0xB01E24)
+                    : (variant == "obsidian" ? UiTheme.ObsidianCard : UiTheme.PanelBg)));
+                img.sprite = UiSprites.Pill(fallback, UiTheme.ChampagneGold, 3f);
                 img.type = Image.Type.Sliced;
             }
             var rt = (RectTransform)img.transform;
@@ -1187,21 +1197,58 @@ namespace PetTower.UI
                 onClick?.Invoke();
             });
 
-            bool isCream = variant == "cream";
+            bool isCream = variant == "cream" || (variant != "success" && variant != "gold" && variant != "crimson" && variant != "obsidian");
             bool isGold = variant == "gold";
+            bool isCrimson = variant == "crimson";
+            bool isObsidian = variant == "obsidian";
             Color disabledTitle = UiTheme.Hex(0x637276);
             Color disabledSub = UiTheme.Hex(0x738286);
-            // 新版丝缎按钮高对比配色：朱金 CTA / 翡翠玉 CTA 均配暖白字+深墨描边 (CR>7.5)；宣白玉瓷次钮配墨青深字 (CR>12)
+            // 全游旗舰高对比文字配色：翠玉/烧金/赤金配暖白字+深描边；玄玉配鎏金字+墨描边；玉瓷配墨青深字 (WCAG AA+)
             Color titleCol = !enabled
                 ? disabledTitle
-                : (isCream ? UiTheme.TextMain : UiTheme.Hex(0xFFFBF0));
+                : (isCream ? UiTheme.TextMain : (isObsidian ? UiTheme.PlaqueGoldText : UiTheme.Hex(0xFFFBF0)));
             Color strokeCol = variant == "success"
-                ? UiTheme.Hex(0x0B2B25)
-                : (isGold ? UiTheme.Hex(0x42160C) : UiTheme.Hex(0xF7F5EE));
+                ? UiTheme.Hex(0x092922)
+                : (isGold ? UiTheme.Hex(0x42160C)
+                : (isCrimson ? UiTheme.Hex(0x2E060A)
+                : (isObsidian ? UiTheme.Hex(0x061419) : UiTheme.Hex(0xF7F5EE))));
             bool hasSub = !string.IsNullOrEmpty(subtitle);
             int tSize = fontSize ?? (hasSub ? 40 : 44);
 
-            if (!hasSub)
+            if (!hasSub && !string.IsNullOrEmpty(iconPath))
+            {
+                var rowGo = new GameObject("Row", typeof(RectTransform), typeof(HorizontalLayoutGroup));
+                rowGo.transform.SetParent(rt, false);
+                var rrt = (RectTransform)rowGo.transform;
+                Stretch(rrt, 18f, 4f, 18f, 6f);
+                var hl = rowGo.GetComponent<HorizontalLayoutGroup>();
+                hl.childAlignment = TextAnchor.MiddleCenter;
+                hl.spacing = 10f;
+                hl.childControlWidth = true;
+                hl.childControlHeight = false;
+                hl.childForceExpandWidth = false;
+                hl.childForceExpandHeight = false;
+
+                float icSz = Mathf.Clamp(height * 0.56f, 38f, 52f);
+                var ic = CreateSpriteImage("Ic", rrt, iconPath, preserveAspect: true, raycast: false);
+                var icLe = ic.gameObject.AddComponent<LayoutElement>();
+                icLe.minWidth = icSz;
+                icLe.preferredWidth = icSz;
+                icLe.minHeight = icSz;
+                icLe.preferredHeight = icSz;
+                ((RectTransform)ic.transform).sizeDelta = new Vector2(icSz, icSz);
+
+                var t = CreateText("Title", rrt, title, tSize, titleCol, TextAnchor.MiddleLeft, useTitleFont: true, bold: false);
+                ((RectTransform)t.transform).sizeDelta = new Vector2(0f, height - 12f);
+                t.horizontalOverflow = HorizontalWrapMode.Overflow;
+                if (enabled && !isCream)
+                {
+                    AddOutline(t, strokeCol, 2.0f);
+                    AddShadow(t, new Color(0f, 0f, 0f, 0.42f), 0f, -2f);
+                }
+                LayoutRebuilder.ForceRebuildLayoutImmediate(rrt);
+            }
+            else if (!hasSub)
             {
                 var t = CreateText("Title", rt, title, tSize, titleCol, TextAnchor.MiddleCenter, useTitleFont: true, bold: false);
                 Stretch((RectTransform)t.transform, 24, 4, 24, 4);
@@ -1397,6 +1444,8 @@ namespace PetTower.UI
 
         /// <summary>
         /// 1:1 复刻 src/ui/CloseButton.ts：无外框红方块的清雅墨褐 #7A6A52 细线叉号（大方触控区 84×84）。
+        /// <summary>
+        /// 旗舰雕金翡翠圆牌关闭钮（84×84 触控热区 + 4× 超采 ui_btn_close.png 圆章，彻底替代廉价灰色裸叉）。
         /// </summary>
         public static Button CreateCloseButton(Transform parent, Action onClick)
         {
@@ -1404,19 +1453,30 @@ namespace PetTower.UI
             var rt = (RectTransform)hit.transform;
             rt.sizeDelta = new Vector2(84f, 84f);
 
-            const float armLen = 36f;
-            const float thickness = 5.5f;
-            Color ink = UiTheme.TextSub;
+            var medallionSp = AssetLoader.LoadSpriteSync("images/ui/modal/ui_btn_close.png");
+            if (medallionSp != null)
+            {
+                var med = CreateImage("Medallion", rt, Color.white, raycast: false);
+                med.sprite = medallionSp;
+                med.preserveAspect = true;
+                AnchorCenter((RectTransform)med.transform, 0f, 0f, 76f, 76f);
+            }
+            else
+            {
+                const float armLen = 36f;
+                const float thickness = 5.5f;
+                Color ink = UiTheme.TextSub;
 
-            var bar1 = CreateImage("Arm1", rt, ink, raycast: false);
-            bar1.sprite = WhiteSprite;
-            var r1 = AnchorCenter((RectTransform)bar1.transform, 0f, 0f, armLen, thickness);
-            r1.localEulerAngles = new Vector3(0f, 0f, 45f);
+                var bar1 = CreateImage("Arm1", rt, ink, raycast: false);
+                bar1.sprite = WhiteSprite;
+                var r1 = AnchorCenter((RectTransform)bar1.transform, 0f, 0f, armLen, thickness);
+                r1.localEulerAngles = new Vector3(0f, 0f, 45f);
 
-            var bar2 = CreateImage("Arm2", rt, ink, raycast: false);
-            bar2.sprite = WhiteSprite;
-            var r2 = AnchorCenter((RectTransform)bar2.transform, 0f, 0f, armLen, thickness);
-            r2.localEulerAngles = new Vector3(0f, 0f, -45f);
+                var bar2 = CreateImage("Arm2", rt, ink, raycast: false);
+                bar2.sprite = WhiteSprite;
+                var r2 = AnchorCenter((RectTransform)bar2.transform, 0f, 0f, armLen, thickness);
+                r2.localEulerAngles = new Vector3(0f, 0f, -45f);
+            }
 
             var btn = hit.gameObject.AddComponent<Button>();
             btn.targetGraphic = hit;
@@ -1476,19 +1536,43 @@ namespace PetTower.UI
         {
             string path;
             Color textCol;
+            Color outlineCol = UiTheme.Hex(0x09161C);
             bool stroke;
             float defW;
             float defH;
             int defFs;
+            bool isFlagshipRibbon = false;
             switch (plate)
             {
                 case "modal":
-                    path = "subpackages/pkg-scene/images/ui/plaque/modal_title.png";
+                    path = "images/ui/modal/ui_modal_hdr_jade.png";
                     textCol = UiTheme.PlaqueGoldText;
+                    outlineCol = UiTheme.Hex(0x07161C);
                     stroke = true;
                     defW = 680f;
                     defH = 152f;
                     defFs = 50;
+                    isFlagshipRibbon = true;
+                    break;
+                case "victory":
+                    path = "images/ui/modal/ui_modal_hdr_victory.png";
+                    textCol = UiTheme.Hex(0xFFF9DD);
+                    outlineCol = UiTheme.Hex(0x3C0A06);
+                    stroke = true;
+                    defW = 736f;
+                    defH = 168f;
+                    defFs = 58;
+                    isFlagshipRibbon = true;
+                    break;
+                case "elite":
+                    path = "images/ui/modal/ui_modal_hdr_elite.png";
+                    textCol = UiTheme.Hex(0xFFF4C8);
+                    outlineCol = UiTheme.Hex(0x260509);
+                    stroke = true;
+                    defW = 680f;
+                    defH = 152f;
+                    defFs = 50;
+                    isFlagshipRibbon = true;
                     break;
                 case "scene":
                     path = "subpackages/pkg-scene/images/ui/plaque/scene_title.png";
@@ -1528,15 +1612,119 @@ namespace PetTower.UI
             if (disabled) img.color = new Color(0.75f, 0.72f, 0.68f, 0.88f);
             var rt = (RectTransform)img.transform;
             rt.sizeDelta = new Vector2(w, h);
+            if (img.sprite != null && img.sprite.border != Vector4.zero) ApplySmartNineSlice(img, h, w);
 
+            float padX = isFlagshipRibbon ? Mathf.Min(122f, w * 0.185f) : 48f;
+            float padTop = isFlagshipRibbon ? 10f : 8f;
+            float padBot = isFlagshipRibbon ? 14f : 8f;
             var txt = CreateText("TitleText", rt, title, fs, disabled ? UiTheme.TextDisabled : textCol, TextAnchor.MiddleCenter, useTitleFont: true, bold: false);
-            Stretch((RectTransform)txt.transform, 48, 8, 48, 8);
+            Stretch((RectTransform)txt.transform, padX, padBot, padX, padTop);
             if (stroke)
             {
-                AddOutline(txt, UiTheme.Hex(0x09161C), 2.2f);
-                AddShadow(txt, new Color(0f, 0f, 0f, 0.45f), 0f, -2f);
+                AddOutline(txt, outlineCol, 2.3f);
+                AddShadow(txt, new Color(0f, 0f, 0f, 0.48f), 0f, -2.5f);
             }
             return rt;
+        }
+
+        /// <summary>
+        /// 旗舰 4× 超采新国风雕金弹窗主框架（jade=青玉鎏金 / victory=凯旋赤金 / elite=精英朱砂赤金）。
+        /// </summary>
+        public static Image CreateFlagshipModalFrame(string name, Transform parent, string variant = "jade", bool raycast = true)
+        {
+            string v = (variant == "victory" || variant == "elite") ? variant : "jade";
+            string path = $"images/ui/modal/ui_modal_frame_{v}.png";
+            var sp = AssetLoader.LoadSpriteSync(path);
+            Image img;
+            if (sp != null)
+            {
+                img = CreateImage(name, parent, Color.white, raycast: raycast);
+                img.sprite = sp;
+                if (sp.border != Vector4.zero) ApplySmartNineSlice(img);
+                else img.type = Image.Type.Simple;
+            }
+            else
+            {
+                Color bdr = v == "elite" ? UiTheme.Hex(0xE29A36) : UiTheme.ChampagneGold;
+                img = CreateRoundedPanel(name, parent, UiTheme.PanelBg, bdr, 32, 4.2f, raycast: raycast, doubleBorder: true);
+            }
+            AddShadow(img, new Color(0.03f, 0.08f, 0.11f, 0.56f), 0f, -12f);
+            return img;
+        }
+
+        /// <summary>
+        /// 旗舰 4× 超采内置面板/托盘/卡片（well / porcelain / obsidian / crimson / loot / loot_gold / note_jade）。
+        /// </summary>
+        public static Image CreateFlagshipPanel(string name, Transform parent, string style, bool raycast = false)
+        {
+            string path;
+            Color fallbackBg;
+            Color fallbackBorder;
+            switch (style)
+            {
+                case "well":
+                    path = "images/ui/modal/ui_well_porcelain.png";
+                    fallbackBg = UiTheme.RankRowBg;
+                    fallbackBorder = UiTheme.PanelBorder;
+                    break;
+                case "obsidian":
+                    path = "images/ui/modal/ui_card_obsidian.png";
+                    fallbackBg = UiTheme.ObsidianBg;
+                    fallbackBorder = UiTheme.ChampagneGold;
+                    break;
+                case "crimson":
+                    path = "images/ui/modal/ui_card_crimson.png";
+                    fallbackBg = UiTheme.Hex(0x3A0B14);
+                    fallbackBorder = UiTheme.ChampagneGold;
+                    break;
+                case "loot":
+                    path = "images/ui/modal/ui_loot_card.png";
+                    fallbackBg = UiTheme.Hex(0xFAF8F1);
+                    fallbackBorder = UiTheme.ChampagneGold;
+                    break;
+                case "loot_gold":
+                    path = "images/ui/modal/ui_loot_card_gold.png";
+                    fallbackBg = UiTheme.Hex(0xFBF0CA);
+                    fallbackBorder = UiTheme.Gold;
+                    break;
+                case "note_jade":
+                    path = "images/ui/modal/ui_note_jade.png";
+                    fallbackBg = UiTheme.Hex(0xE4EFEA);
+                    fallbackBorder = UiTheme.Hex(0x8CC4B2);
+                    break;
+                default:
+                    path = "images/ui/modal/ui_card_porcelain.png";
+                    fallbackBg = UiTheme.Hex(0xFAF6EB);
+                    fallbackBorder = UiTheme.PanelBorderSoft;
+                    break;
+            }
+
+            var sp = AssetLoader.LoadSpriteSync(path);
+            if (sp != null)
+            {
+                var img = CreateImage(name, parent, Color.white, raycast: raycast);
+                img.sprite = sp;
+                if (sp.border != Vector4.zero) ApplySmartNineSlice(img);
+                else img.type = Image.Type.Simple;
+                return img;
+            }
+            return CreateRoundedPanel(name, parent, fallbackBg, fallbackBorder, 20, 2.4f, raycast: raycast);
+        }
+
+        /// <summary>
+        /// 旗舰对称鎏金菱晶分隔饰纹（640×32，preserveAspect=true 零畸变）。
+        /// </summary>
+        public static Image CreateGoldDivider(string name, Transform parent)
+        {
+            var sp = AssetLoader.LoadSpriteSync("images/ui/modal/ui_divider_gold.png");
+            if (sp != null)
+            {
+                var img = CreateImage(name, parent, Color.white, raycast: false);
+                img.sprite = sp;
+                img.preserveAspect = true;
+                return img;
+            }
+            return CreateImage(name, parent, UiTheme.Hex(0xC5B38B, 0.72f), raycast: false);
         }
 
         /// <summary>

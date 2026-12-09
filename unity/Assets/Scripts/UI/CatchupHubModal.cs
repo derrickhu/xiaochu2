@@ -48,19 +48,15 @@ namespace PetTower.UI
             float panelH = Mathf.Min(1420f, actualH - PortraitViewport.TopSafeInsetDesign - PortraitViewport.BottomSafeInsetDesign - 164f);
             const float panelW = 980f;
 
-            var panel = UiKit.CreateRoundedPanel("CatchupHubPanel", root, UiTheme.PanelBg, UiTheme.ChampagneGold, 30, 3.2f, raycast: true);
+            var panel = UiKit.CreateFlagshipModalFrame("CatchupHubPanel", root, "jade", raycast: true);
             var prt = UiKit.AnchorCenter((RectTransform)panel.transform, 0f, 8f, panelW, panelH);
-            UiKit.AddShadow(panel, new Color(0.03f, 0.08f, 0.10f, 0.50f), 0f, -10f);
 
-            // 1. 顶部双折耳卷轴标题 + 关闭按钮
-            var titleBar = UiKit.CreateSpriteImage("CatchupTitleBar", prt, "images/ui/rank/rank_scroll_hdr.png", preserveAspect: true);
-            var titleBarRt = UiKit.AnchorTop((RectTransform)titleBar.transform, -36f, 464f, 94f);
-            var titleTxt = UiKit.CreateText("T", titleBarRt, "新秀加速", 38, UiTheme.PlaqueGoldText, TextAnchor.MiddleCenter, true, false);
-            UiKit.Stretch((RectTransform)titleTxt.transform, 36, 12, 36, 12);
-            UiKit.AddOutline(titleTxt, UiTheme.Hex(0x09161C), 2.4f);
+            // 1. 顶部旗舰雕金卷轴标题 + 翡翠圆牌关闭按钮
+            var titleBarRt = UiKit.CreateNamePlaque("CatchupTitleBar", prt, "新秀加速", plate: "modal", width: 620f, height: 146f, fontSize: 50);
+            UiKit.AnchorTop(titleBarRt, -52f, 620f, 146f);
 
-            var closeBtn = UiKit.CreateButton("CloseCatchupBtn", prt, "×", UiTheme.Hex(0x16333C), UiTheme.PlaqueGoldText, 36, close, cornerRadius: 22, addLabelOutline: false);
-            UiKit.AnchorTopRight((RectTransform)closeBtn.transform, 20f, 18f, 64f, 64f);
+            var closeBtn = UiKit.CreateCloseButton(prt, close);
+            UiKit.AnchorTopRight((RectTransform)closeBtn.transform, 16f, 16f, 82f, 82f);
 
             // 2. 顶部图形化加速状态卡（3 枚图标 Buff 徽章 + 紧凑毕业进度条，零长句堆砌）
             bool active = pd.IsCatchupActive;
@@ -68,8 +64,8 @@ namespace PetTower.UI
             int cleared = pd.NormalStagesClearedCount();
             int gradTarget = CatchupLiveOpsService.GraduateNormalStages;
 
-            var statusCard = UiKit.CreateRoundedPanel("CatchupStatusCard", prt, UiTheme.ObsidianCard, UiTheme.ChampagneGold, 22, 2.4f);
-            var scrt = UiKit.AnchorTop((RectTransform)statusCard.transform, 90f, 916f, 194f);
+            var statusCard = UiKit.CreateFlagshipPanel("CatchupStatusCard", prt, "obsidian");
+            var scrt = UiKit.AnchorTop((RectTransform)statusCard.transform, 96f, 916f, 194f);
 
             if (canGrad)
             {
@@ -146,14 +142,14 @@ namespace PetTower.UI
 
             // 3. 精炼区标题 + 7 步三槽扫描卡列表（左图标圆章 + 中短标/进度/货币图标胶囊 + 右操作钮）
             var secHdr = UiKit.CreateText("GoalSecHdr", prt, "◆  7 步成长礼  ◆", 30, UiTheme.TextTitle, TextAnchor.MiddleCenter, false, true);
-            UiKit.AnchorTop((RectTransform)secHdr.transform, 294f, 600f, 38f);
+            UiKit.AnchorTop((RectTransform)secHdr.transform, 298f, 600f, 38f);
 
-            var listWell = UiKit.CreateRoundedPanel("GoalListWell", prt, UiTheme.Hex(0xDFDAC8), UiTheme.PanelBorder, 20, 1.8f);
+            var listWell = UiKit.CreateFlagshipPanel("GoalListWell", prt, "well");
             var lwRt = (RectTransform)listWell.transform;
             lwRt.anchorMin = Vector2.zero;
             lwRt.anchorMax = Vector2.one;
             lwRt.offsetMin = new Vector2(32f, 124f);
-            lwRt.offsetMax = new Vector2(-32f, -340f);
+            lwRt.offsetMax = new Vector2(-32f, -346f);
 
             var goals = CatchupLiveOpsService.EvaluateAllGoals(pd);
             const float rowH = 160f;
@@ -167,10 +163,8 @@ namespace PetTower.UI
             {
                 var g = goals[i];
                 var def = g.Def;
-                Color bg = g.CanClaim ? UiTheme.Hex(0xFFF3D4) : (g.Claimed ? UiTheme.Hex(0xE8E4D8) : UiTheme.Hex(0xFAF7EE));
-                Color bd = g.CanClaim ? UiTheme.Gold : UiTheme.PanelBorderSoft;
-
-                var row = UiKit.CreateRoundedPanel($"GoalRow_{i}", content, bg, bd, 18, g.CanClaim ? 2.6f : 1.6f);
+                var row = UiKit.CreateFlagshipPanel($"GoalRow_{i}", content, g.CanClaim ? "loot_gold" : (g.Claimed ? "well" : "porcelain"));
+                if (g.Claimed) row.color = new Color(0.92f, 0.90f, 0.86f, 0.96f);
                 var rrt = (RectTransform)row.transform;
                 rrt.anchorMin = new Vector2(0.5f, 1f);
                 rrt.anchorMax = new Vector2(0.5f, 1f);
@@ -240,14 +234,14 @@ namespace PetTower.UI
                 }
                 else if (g.CanClaim)
                 {
-                    var btn = UiKit.CreateWarmGoldCtaButton($"ClaimGoal_{i}", rrt, "领取", 158f, 70f, () =>
+                    var btn = UiKit.CreateActionButton($"ClaimGoal_{i}", rrt, "领取", null, 158f, 70f, "gold", () =>
                     {
                         var got = pd.ClaimCatchupGoal(capIdx);
                         if (!got.Any) return;
                         AudioManager.PlayRewardGet();
                         UiKit.ShowToast($"领取成功：{FormatBundle(got)}");
                         rebuild?.Invoke();
-                    });
+                    }, fontSize: 32);
                     UiKit.AnchorTopRight((RectTransform)btn.transform, 18f, 44f, 158f, 70f);
                 }
                 else
@@ -261,19 +255,19 @@ namespace PetTower.UI
             }
 
             // 4. 底部双快捷入口（统一导回全游唯一「仙灵荣光榜」：左本境分层 / 右仙尊境借灵宠）
-            var cohortBtn = UiKit.CreateWarmGoldCtaButton("GoCohortRankBtn", prt, "查看本境排行", 420f, 78f, () =>
+            var cohortBtn = UiKit.CreateActionButton("GoCohortRankBtn", prt, "查看本境排行", null, 420f, 82f, "gold", () =>
             {
                 close?.Invoke();
                 router?.OpenOverlay(OverlayKind.Rank, "tier");
-            }, fontSize: 32);
-            UiKit.AnchorBottom((RectTransform)cohortBtn.transform, 24f, 420f, 78f, -226f);
+            }, fontSize: 33);
+            UiKit.AnchorBottom((RectTransform)cohortBtn.transform, 22f, 420f, 82f, -226f);
 
-            var assistBtn = UiKit.CreateButton("GoAssistRankBtn", prt, "仙尊榜借灵宠", UiTheme.Hex(0x1B6D5B), Color.white, 30, () =>
+            var assistBtn = UiKit.CreateActionButton("GoAssistRankBtn", prt, "仙尊榜借灵宠", null, 420f, 82f, "success", () =>
             {
                 close?.Invoke();
                 router?.OpenOverlay(OverlayKind.Rank, "tier:4");
-            }, cornerRadius: 22, addLabelOutline: true);
-            UiKit.AnchorBottom((RectTransform)assistBtn.transform, 24f, 420f, 78f, 226f);
+            }, fontSize: 33);
+            UiKit.AnchorBottom((RectTransform)assistBtn.transform, 22f, 420f, 82f, 226f);
         }
 
         private static void BuildBuffTile(RectTransform parent, int colIdx, string iconPath, string metric, string label)
