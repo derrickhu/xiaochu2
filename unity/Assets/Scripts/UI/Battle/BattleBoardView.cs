@@ -52,6 +52,7 @@ namespace PetTower.UI.Battle
         private RectTransform _boardRootRt;
         private RectTransform _gridRt;
         private RectTransform _orbsLayerRt;
+        private RectTransform _previewRingsLayerRt;
         private Image _feverGlowImg;
         private int _feverLevel;
         private float _feverPulseT;
@@ -70,6 +71,7 @@ namespace PetTower.UI.Battle
         private RectTransform[,] _enhancedAuraRts;
         private Image[,] _enhancedImgs;
         private RectTransform[,] _enhancedRts;
+        private readonly Dictionary<string, Sprite> _orbSpriteByEl = new Dictionary<string, Sprite>(StringComparer.Ordinal);
         private readonly Dictionary<string, Sprite> _enhancedAuraByEl = new Dictionary<string, Sprite>(StringComparer.Ordinal);
         private readonly Dictionary<string, Sprite> _enhancedBadgeByEl = new Dictionary<string, Sprite>(StringComparer.Ordinal);
         private Sprite _fallbackEnhancedAuraSp;
@@ -84,7 +86,16 @@ namespace PetTower.UI.Battle
         private bool[,] _previewMatched;
         private bool[,] _previewSpecial;
         private bool[,] _previewMass;
-        private Coroutine[,] _slideTweens;
+        private bool[,] _cellEnhancedVisible;
+        private bool[,] _cellEnhancedAuraVisible;
+        private bool[,] _cellOrbActive;
+        private int _enhancedVisibleCount;
+        // 零 GC 邻珠平滑滑位状态表（彻底替代每次换珠 StartCoroutine 分配状态机）
+        private bool[,] _slideActive;
+        private float[,] _slideT;
+        private Vector2[,] _slideFrom;
+        private Vector2[,] _slideTo;
+        private int _activeSlideCount;
         private float _rouletteTickAccum;
         private float _rouletteSpinDeg;
         private const float RouletteTickIntervalSec = 1.20f;
@@ -212,41 +223,38 @@ namespace PetTower.UI.Battle
             fvrt.sizeDelta = new Vector2(_L.Px(containerW + (pad + 6f) * 2f), _L.Px(containerH + (pad + 6f) * 2f));
             _feverGlowImg.gameObject.SetActive(false);
 
-            // 2. 深墨青玉棋盘格内区（居中承载 6×5 或 7×6 网格 + 浅金格线）
+            // 2. 深墨青玉棋盘格内区（静态 Sub-Canvas + 1 DrawCall BoardGridGraphic 替代 60~84 独立 Tile+Line 节点！）
             _gridRt = UiKit.CreateRect("BoardGrid", _boardRootRt);
             UiKit.Stretch(_gridRt);
+            BattleSubCanvas.Attach(_gridRt, interactive: false);
             _gridRt.gameObject.AddComponent<RectMask2D>();
             var recessBg = UiKit.CreateImage("BoardRecess", _gridRt, UiTheme.Hex(0x0F2028, 0.96f));
             UiKit.Stretch((RectTransform)recessBg.transform);
 
             var tilesLayer = UiKit.CreateRect("TilesLayer", _gridRt);
             UiKit.Stretch(tilesLayer);
-            for (int r = 0; r < rows; r++)
-            {
-                for (int c = 0; c < cols; c++)
-                {
-                    bool isA = (r + c) % 2 == 0;
-                    var tile = UiKit.CreateImage($"Tile_{r}_{c}", tilesLayer, isA ? TileA : TileB);
-                    var trt = (RectTransform)tile.transform;
-                    trt.anchorMin = trt.anchorMax = new Vector2(0f, 1f);
-                    trt.pivot = new Vector2(0f, 1f);
-                    trt.anchoredPosition = new Vector2(_L.Px(_gridOffsetX750 + c * cell), -_L.Px(_gridOffsetY750 + r * cell));
-                    trt.sizeDelta = new Vector2(_L.Px(cell), _L.Px(cell));
+            var gridGo = new GameObject("BoardGridMesh", typeof(RectTransform), typeof(CanvasRenderer), typeof(BoardGridGraphic));
+            gridGo.transform.SetParent(tilesLayer, false);
+            UiKit.Stretch((RectTransform)gridGo.transform);
+            var gridGraphic = gridGo.GetComponent<BoardGridGraphic>();
+            gridGraphic.Configure(
+                rows, cols,
+                _L.Px(_gridOffsetX750), _L.Px(_gridOffsetY750), _L.Px(cell), Mathf.Max(1f, _L.Px(1.2f)),
+                TileA, TileB, TileBorder);
 
-                    var bdr = UiKit.CreateImage("Line", trt, Color.white);
-                    bdr.sprite = UiSprites.RoundedPanel(Color.clear, TileBorder, 2, 1.2f);
-                    bdr.type = Image.Type.Sliced;
-                    UiKit.Stretch((RectTransform)bdr.transform);
-                }
-            }
-
-            // 2b. 灵耀增伤珠同色外发光晕层（位于珠体正下方，使用纯白高斯漫射 + Additive 混合，100% 呈现对应珠子本色辉光而不冲淡中心图腾！）
+            // 2b. 灵耀增伤珠同色外发光晕层（独立 Sub-Canvas 1 DrawCall 集中合批，位于珠体正下方，100% 呈现对应珠子本色辉光！）
             _enhancedGlowLayerRt = UiKit.CreateRect("EnhancedGlowLayer", _boardRootRt);
             UiKit.Stretch(_enhancedGlowLayerRt);
+            BattleSubCanvas.Attach(_enhancedGlowLayerRt, interactive: false);
 
-            // 3. 珠子层（预分配全部 6 大机制覆盖层：强化+ / 轮盘旋转环 / 暗黑盖布 / 封印锁链 / 实时连消高光环）
+            // 3. 珠子层（独立 Sub-Canvas 隔离棋盘珠重绘）+ 独立连消高光环层（Additive 环集中合批 1 DrawCall，绝不打断珠子合批！）
             _orbsLayerRt = UiKit.CreateRect("OrbsLayer", _boardRootRt);
             UiKit.Stretch(_orbsLayerRt);
+            BattleSubCanvas.Attach(_orbsLayerRt, interactive: false);
+
+            _previewRingsLayerRt = UiKit.CreateRect("PreviewRingsLayer", _boardRootRt);
+            UiKit.Stretch(_previewRingsLayerRt);
+            BattleSubCanvas.Attach(_previewRingsLayerRt, interactive: false);
 
             _orbImgs = new Image[rows, cols];
             _orbRts = new RectTransform[rows, cols];
@@ -266,22 +274,35 @@ namespace PetTower.UI.Battle
             _previewMatched = new bool[rows, cols];
             _previewSpecial = new bool[rows, cols];
             _previewMass = new bool[rows, cols];
-            _slideTweens = new Coroutine[rows, cols];
+            _cellEnhancedVisible = new bool[rows, cols];
+            _cellEnhancedAuraVisible = new bool[rows, cols];
+            _cellOrbActive = new bool[rows, cols];
+            _enhancedVisibleCount = 0;
+            _slideActive = new bool[rows, cols];
+            _slideT = new float[rows, cols];
+            _slideFrom = new Vector2[rows, cols];
+            _slideTo = new Vector2[rows, cols];
+            _activeSlideCount = 0;
 
             var sealSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/battle_orb_seal.png");
             _fallbackEnhancedAuraSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/orb_enhanced_aura.png");
             _fallbackEnhancedBadgeSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/orb_enhanced_badge.png");
+            _orbSpriteByEl.Clear();
             _enhancedAuraByEl.Clear();
             _enhancedBadgeByEl.Clear();
             for (int ei = 0; ei < ElementalVfxCatalog.AllOrbElements.Length; ei++)
             {
                 string el = ElementalVfxCatalog.AllOrbElements[ei];
+                var orbSp = AssetLoader.LoadSpriteSync(AssetLoader.OrbImagePath(el));
+                if (orbSp != null) _orbSpriteByEl[el] = orbSp;
                 var prof = ElementalVfxCatalog.EnhancedOrbRingOf(el);
                 var spAura = AssetLoader.LoadSpriteSync(prof.AuraSpritePath) ?? _fallbackEnhancedAuraSp;
                 var spBadge = AssetLoader.LoadSpriteSync(prof.BadgeSpritePath) ?? _fallbackEnhancedBadgeSp;
                 if (spAura != null) _enhancedAuraByEl[el] = spAura;
                 if (spBadge != null) _enhancedBadgeByEl[el] = spBadge;
             }
+            var poisonSp = AssetLoader.LoadSpriteSync(AssetLoader.OrbImagePath("poison"));
+            if (poisonSp != null) _orbSpriteByEl["poison"] = poisonSp;
             var enhancedAuraSp = _fallbackEnhancedAuraSp;
             var enhancedSp = _fallbackEnhancedBadgeSp;
             var shroudSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/orb_blind_shroud.png");
@@ -325,10 +346,14 @@ namespace PetTower.UI.Battle
                     _orbImgs[r, c] = img;
                     _orbRts[r, c] = ort;
 
-                    var pRing = UiKit.CreateImage($"PreviewRing_{r}_{c}", ort, UiTheme.Hex(0xFFE57F, 0.92f));
+                    var pRing = UiKit.CreateImage($"PreviewRing_{r}_{c}", _previewRingsLayerRt, UiTheme.Hex(0xFFE57F, 0.92f));
                     pRing.sprite = ringSp;
                     if (addMat != null) pRing.material = addMat;
-                    var prt = UiKit.AnchorCenter((RectTransform)pRing.transform, 0f, 0f, ringSzPx, ringSzPx);
+                    var prt = (RectTransform)pRing.transform;
+                    prt.anchorMin = prt.anchorMax = new Vector2(0f, 1f);
+                    prt.pivot = new Vector2(0.5f, 0.5f);
+                    prt.anchoredPosition = CellLocalPos(r, c);
+                    prt.sizeDelta = new Vector2(ringSzPx, ringSzPx);
                     pRing.gameObject.SetActive(false);
                     _previewRingImgs[r, c] = pRing;
                     _previewRingRts[r, c] = prt;
@@ -379,9 +404,10 @@ namespace PetTower.UI.Battle
                 }
             }
 
-            // 3b. 零 GC 灵力拖尾光带池（24 槽）+ 换珠/机关脉冲涟漪池（10 槽），位于浮珠之下、棋盘之上（使用纯白高斯漫射保证六色零偏黄）
+            // 3b. 零 GC 灵力拖尾光带池（24 槽）+ 换珠涟漪池（10 槽）+ 跟手浮珠（同驻 DragTrailLayer 独立 Sub-Canvas，纯白高斯漫射保六色零偏黄！）
             var trailLayer = UiKit.CreateRect("DragTrailLayer", _boardRootRt);
             UiKit.Stretch(trailLayer);
+            BattleSubCanvas.Attach(trailLayer, interactive: false);
             var haloSp = radialGlowSp;
             float beadSzPx = _L.Px(cell * 0.78f);
             for (int i = 0; i < TrailPoolSize; i++)
@@ -423,8 +449,8 @@ namespace PetTower.UI.Battle
                 };
             }
 
-            // 4. 拎起跟手浮珠光晕 + 浮珠本体（1.15x 放大，始终在最顶）
-            _dragFloatHaloImg = UiKit.CreateImage("DragFloatHalo", _boardRootRt, Color.white);
+            // 4. 拎起跟手浮珠光晕 + 浮珠本体（1.15x 放大，驻留 DragTrailLayer 顶层，高频拖拽零波及下方棋盘与上舞台！）
+            _dragFloatHaloImg = UiKit.CreateImage("DragFloatHalo", trailLayer, Color.white);
             _dragFloatHaloImg.sprite = haloSp;
             if (addMat != null) _dragFloatHaloImg.material = addMat;
             _dragFloatHaloRt = (RectTransform)_dragFloatHaloImg.transform;
@@ -434,7 +460,7 @@ namespace PetTower.UI.Battle
             _dragFloatHaloRt.sizeDelta = new Vector2(haloSzPx, haloSzPx);
             _dragFloatHaloImg.gameObject.SetActive(false);
 
-            _dragFloatImg = UiKit.CreateImage("DragFloatOrb", _boardRootRt, Color.white);
+            _dragFloatImg = UiKit.CreateImage("DragFloatOrb", trailLayer, Color.white);
             _dragFloatImg.preserveAspect = true;
             _dragFloatRt = (RectTransform)_dragFloatImg.transform;
             _dragFloatRt.anchorMin = _dragFloatRt.anchorMax = new Vector2(0f, 1f);
@@ -482,6 +508,15 @@ namespace PetTower.UI.Battle
             return new Vector2(
                 _L.Px(_gridOffsetX750 + c * csz + csz * 0.5f),
                 -_L.Px(_gridOffsetY750 + r * csz + csz * 0.5f));
+        }
+
+        private Sprite ResolveOrbSprite(string orb)
+        {
+            if (string.IsNullOrEmpty(orb)) return null;
+            if (_orbSpriteByEl.TryGetValue(orb, out var cached) && cached != null) return cached;
+            var loaded = AssetLoader.LoadSpriteSync(AssetLoader.OrbImagePath(orb));
+            if (loaded != null) _orbSpriteByEl[orb] = loaded;
+            return loaded;
         }
 
         private Sprite ResolveEnhancedAuraSprite(string orb)
@@ -550,17 +585,20 @@ namespace PetTower.UI.Battle
             var roul = _rouletteImgs != null ? _rouletteImgs[r, c] : null;
             if (string.IsNullOrEmpty(orb))
             {
-                img.enabled = false;
-                seal.gameObject.SetActive(false);
-                if (enhAura != null) enhAura.gameObject.SetActive(false);
-                if (enh != null) enh.gameObject.SetActive(false);
-                if (shroud != null) shroud.gameObject.SetActive(false);
-                if (roul != null) roul.gameObject.SetActive(false);
+                if (img.enabled) img.enabled = false;
+                if (seal.gameObject.activeSelf) seal.gameObject.SetActive(false);
+                if (_enhancedGlowImgs != null && _enhancedGlowImgs[r, c] != null && _enhancedGlowImgs[r, c].gameObject.activeSelf)
+                    _enhancedGlowImgs[r, c].gameObject.SetActive(false);
+                if (enhAura != null && enhAura.gameObject.activeSelf) enhAura.gameObject.SetActive(false);
+                if (enh != null && enh.gameObject.activeSelf) enh.gameObject.SetActive(false);
+                if (shroud != null && shroud.gameObject.activeSelf) shroud.gameObject.SetActive(false);
+                if (roul != null && roul.gameObject.activeSelf) roul.gameObject.SetActive(false);
+                UpdateCellEnhancedTracking(r, c, false, false, false);
                 return;
             }
-            img.enabled = true;
-            var sp = AssetLoader.LoadSpriteSync(AssetLoader.OrbImagePath(orb));
-            img.sprite = sp;
+            if (!img.enabled) img.enabled = true;
+            var sp = ResolveOrbSprite(orb);
+            if (img.sprite != sp) img.sprite = sp;
 
             bool locked = _board.IsLocked(r, c);
             bool enhanced = _board.IsEnhanced(r, c);
@@ -569,29 +607,20 @@ namespace PetTower.UI.Battle
             bool active = _isOrbActive == null || _isOrbActive(orb);
             bool isDraggedCell = _dragging && r == _dragR && c == _dragC;
 
-            if (isDraggedCell)
-            {
-                img.color = new Color(1f, 1f, 1f, 0.35f);
-            }
-            else if (locked)
-            {
-                img.color = SealedTint;
-            }
-            else if (!active)
-            {
-                img.color = new Color(1f, 1f, 1f, 0.42f);
-            }
-            else
-            {
-                img.color = sp != null ? Color.white : UiTheme.ElementColor(orb);
-            }
-            seal.gameObject.SetActive(locked);
+            Color targetCol;
+            if (isDraggedCell) targetCol = new Color(1f, 1f, 1f, 0.35f);
+            else if (locked) targetCol = SealedTint;
+            else if (!active) targetCol = new Color(1f, 1f, 1f, 0.42f);
+            else targetCol = sp != null ? Color.white : UiTheme.ElementColor(orb);
+            if (img.color != targetCol) img.color = targetCol;
+
+            if (seal.gameObject.activeSelf != locked) seal.gameObject.SetActive(locked);
             bool showEnhanced = enhanced && !shrouded && !isDraggedCell;
+            bool showAura = showEnhanced && !roulette;
             var enhGlow = _enhancedGlowImgs != null ? _enhancedGlowImgs[r, c] : null;
             if (enhGlow != null)
             {
-                bool showGlow = showEnhanced && !roulette;
-                if (showGlow)
+                if (showAura)
                 {
                     var prof = ElementalVfxCatalog.EnhancedOrbRingOf(orb);
                     Color gc = UiTheme.Hex(prof.SurgeGlowHex, active ? 0.68f : 0.34f);
@@ -601,11 +630,10 @@ namespace PetTower.UI.Battle
                         _enhancedGlowRts[r, c].anchoredPosition = _orbRts[r, c].anchoredPosition;
                     }
                 }
-                enhGlow.gameObject.SetActive(showGlow);
+                if (enhGlow.gameObject.activeSelf != showAura) enhGlow.gameObject.SetActive(showAura);
             }
             if (enhAura != null)
             {
-                bool showAura = showEnhanced && !roulette;
                 if (showAura)
                 {
                     var elAuraSp = ResolveEnhancedAuraSprite(orb);
@@ -613,7 +641,7 @@ namespace PetTower.UI.Battle
                     // 若队伍该属性未上场，灵环同步适度降明，保持与珠体层级一致
                     enhAura.color = new Color(1f, 1f, 1f, active ? 0.88f : 0.48f);
                 }
-                enhAura.gameObject.SetActive(showAura);
+                if (enhAura.gameObject.activeSelf != showAura) enhAura.gameObject.SetActive(showAura);
             }
             if (enh != null)
             {
@@ -623,10 +651,13 @@ namespace PetTower.UI.Battle
                     if (enh.sprite != elBadgeSp) enh.sprite = elBadgeSp;
                     enh.color = active ? Color.white : new Color(1f, 1f, 1f, 0.56f);
                 }
-                enh.gameObject.SetActive(showEnhanced);
+                if (enh.gameObject.activeSelf != showEnhanced) enh.gameObject.SetActive(showEnhanced);
             }
-            if (shroud != null) shroud.gameObject.SetActive(shrouded && !isDraggedCell);
-            if (roul != null) roul.gameObject.SetActive(roulette);
+            UpdateCellEnhancedTracking(r, c, showEnhanced, showAura, active);
+
+            bool showShroud = shrouded && !isDraggedCell;
+            if (shroud != null && shroud.gameObject.activeSelf != showShroud) shroud.gameObject.SetActive(showShroud);
+            if (roul != null && roul.gameObject.activeSelf != roulette) roul.gameObject.SetActive(roulette);
             var cb = _colorblindLabels != null ? _colorblindLabels[r, c] : null;
             if (cb != null)
             {
@@ -640,10 +671,25 @@ namespace PetTower.UI.Battle
             }
         }
 
+        private void UpdateCellEnhancedTracking(int r, int c, bool showEnhanced, bool showAura, bool active)
+        {
+            if (_cellEnhancedVisible == null) return;
+            bool prev = _cellEnhancedVisible[r, c];
+            if (prev != showEnhanced)
+            {
+                _cellEnhancedVisible[r, c] = showEnhanced;
+                _enhancedVisibleCount += showEnhanced ? 1 : -1;
+                if (_enhancedVisibleCount < 0) _enhancedVisibleCount = 0;
+            }
+            _cellEnhancedAuraVisible[r, c] = showAura;
+            _cellOrbActive[r, c] = active;
+        }
+
         public void Update(float dt)
         {
             UpdateTrailPool(dt);
             UpdateSwapRipplePool(dt);
+            if (_activeSlideCount > 0) UpdateNeighborSlides(dt);
             _feverPulseT += dt;
 
             if (_feverLevel > 0 && _feverGlowImg != null && _feverGlowImg.gameObject.activeSelf)
@@ -656,8 +702,8 @@ namespace PetTower.UI.Battle
                 _feverGlowImg.color = c;
             }
 
-            // 灵耀增伤珠：分色宝石双翼徽记呼吸微闪 + 对应元素色流光灵环缓慢旋动（拖拽连成消除时爆燃提亮！）
-            if (_enhancedRts != null)
+            // 灵耀增伤珠：仅遍历可见增伤珠槽位（盘面无增伤珠时 0 循环开销；免 84 次 C++ activeSelf 查询与 42 次委托调用！）
+            if (_enhancedVisibleCount > 0 && _enhancedRts != null)
             {
                 int rows = _board.Rows;
                 int cols = _board.Cols;
@@ -665,38 +711,36 @@ namespace PetTower.UI.Battle
                 {
                     for (int c = 0; c < cols; c++)
                     {
+                        if (!_cellEnhancedVisible[r, c]) continue;
                         bool matchedLive = _previewMatched != null && _previewMatched[r, c];
-                        if (_enhancedImgs[r, c] != null && _enhancedImgs[r, c].gameObject.activeSelf)
+                        float wave = 0.5f + 0.5f * Mathf.Sin(_feverPulseT * (matchedLive ? 8.5f : 3.8f) + r * 1.1f + c * 0.7f);
+                        float tw = matchedLive ? (1.02f + 0.16f * wave) : (0.94f + 0.12f * wave);
+                        _enhancedRts[r, c].localScale = Vector3.one * tw;
+
+                        if (_cellEnhancedAuraVisible[r, c] && _enhancedAuraImgs != null && _enhancedAuraImgs[r, c] != null)
                         {
-                            float wave = 0.5f + 0.5f * Mathf.Sin(_feverPulseT * (matchedLive ? 8.5f : 3.8f) + r * 1.1f + c * 0.7f);
-                            float tw = matchedLive ? (1.02f + 0.16f * wave) : (0.94f + 0.12f * wave);
-                            _enhancedRts[r, c].localScale = Vector3.one * tw;
-                        }
-                        if (_enhancedAuraImgs != null && _enhancedAuraImgs[r, c] != null && _enhancedAuraImgs[r, c].gameObject.activeSelf)
-                        {
-                            float wave = 0.5f + 0.5f * Mathf.Sin(_feverPulseT * 4.2f + r * 0.9f + c * 1.3f);
+                            float auraWave = 0.5f + 0.5f * Mathf.Sin(_feverPulseT * 4.2f + r * 0.9f + c * 1.3f);
                             float rotDeg = -(_feverPulseT * (matchedLive ? 110f : 38f) + (r * 7 + c) * 23f) % 360f;
                             _enhancedAuraRts[r, c].localEulerAngles = new Vector3(0f, 0f, rotDeg);
-                            _enhancedAuraRts[r, c].localScale = Vector3.one * (matchedLive ? (1.06f + 0.08f * wave) : (0.98f + 0.05f * wave));
-                            string cellOrb = _board.Get(r, c);
-                            bool cellActive = _isOrbActive == null || _isOrbActive(cellOrb);
-                            float baseAlpha = matchedLive ? 1.0f : (cellActive ? (0.76f + 0.20f * wave) : (0.42f + 0.12f * wave));
+                            _enhancedAuraRts[r, c].localScale = Vector3.one * (matchedLive ? (1.06f + 0.08f * auraWave) : (0.98f + 0.05f * auraWave));
+                            bool cellActive = _cellOrbActive[r, c];
+                            float baseAlpha = matchedLive ? 1.0f : (cellActive ? (0.76f + 0.20f * auraWave) : (0.42f + 0.12f * auraWave));
                             // 保持纯白乘法（1,1,1,a），完整呈现六色独立手绘元素灵环本色，杜绝统一偏黄染色！
                             _enhancedAuraImgs[r, c].color = new Color(1f, 1f, 1f, baseAlpha);
                         }
-                        if (_enhancedGlowImgs != null && _enhancedGlowImgs[r, c] != null && _enhancedGlowImgs[r, c].gameObject.activeSelf)
+                        if (_cellEnhancedAuraVisible[r, c] && _enhancedGlowImgs != null && _enhancedGlowImgs[r, c] != null)
                         {
-                            float wave = 0.5f + 0.5f * Mathf.Sin(_feverPulseT * (matchedLive ? 8.0f : 3.6f) + r * 0.9f + c * 1.3f);
+                            float gWave = 0.5f + 0.5f * Mathf.Sin(_feverPulseT * (matchedLive ? 8.0f : 3.6f) + r * 0.9f + c * 1.3f);
                             string cellOrb = _board.Get(r, c);
-                            bool cellActive = _isOrbActive == null || _isOrbActive(cellOrb);
+                            bool cellActive = _cellOrbActive[r, c];
                             var prof = ElementalVfxCatalog.EnhancedOrbRingOf(cellOrb);
-                            float glowAlpha = matchedLive ? (0.76f + 0.20f * wave) : (cellActive ? (0.52f + 0.24f * wave) : (0.24f + 0.10f * wave));
+                            float glowAlpha = matchedLive ? (0.76f + 0.20f * gWave) : (cellActive ? (0.52f + 0.24f * gWave) : (0.24f + 0.10f * gWave));
                             _enhancedGlowImgs[r, c].color = UiTheme.Hex(prof.SurgeGlowHex, glowAlpha);
                             var grt = _enhancedGlowRts[r, c];
                             if (grt != null && _orbRts != null && _orbRts[r, c] != null)
                             {
                                 grt.anchoredPosition = _orbRts[r, c].anchoredPosition;
-                                float gSc = matchedLive ? (1.08f + 0.12f * wave) : (0.96f + 0.10f * wave);
+                                float gSc = matchedLive ? (1.08f + 0.12f * gWave) : (0.96f + 0.10f * gWave);
                                 grt.localScale = _orbRts[r, c].localScale * gSc;
                             }
                         }
@@ -817,7 +861,7 @@ namespace PetTower.UI.Battle
             PlatformService.VibrateShort("light");
             _onDragStart?.Invoke();
 
-            _dragFloatImg.sprite = AssetLoader.LoadSpriteSync(AssetLoader.OrbImagePath(orb));
+            _dragFloatImg.sprite = ResolveOrbSprite(orb);
             _dragFloatImg.color = Color.white;
             bool dragEnhanced = _board.IsEnhanced(row, col);
             if (_dragFloatEnhancedAuraImg != null)
@@ -1147,33 +1191,55 @@ namespace PetTower.UI.Battle
 
         private void StartNeighborSlide(int r, int c, Vector2 fromPos, Vector2 toPos)
         {
-            StopSlideTween(r, c);
-            _slideTweens[r, c] = _host.StartCoroutine(SlideOrbRoutine(r, c, fromPos, toPos));
+            if (_slideActive == null || _orbRts == null) return;
+            if (!_slideActive[r, c])
+            {
+                _slideActive[r, c] = true;
+                _activeSlideCount++;
+            }
+            _slideT[r, c] = 0f;
+            _slideFrom[r, c] = fromPos;
+            _slideTo[r, c] = toPos;
+            if (_orbRts[r, c] != null) _orbRts[r, c].anchoredPosition = fromPos;
         }
 
         private void StopSlideTween(int r, int c)
         {
-            if (_slideTweens != null && _slideTweens[r, c] != null)
+            if (_slideActive != null && _slideActive[r, c])
             {
-                _host.StopCoroutine(_slideTweens[r, c]);
-                _slideTweens[r, c] = null;
+                _slideActive[r, c] = false;
+                _activeSlideCount = Mathf.Max(0, _activeSlideCount - 1);
             }
         }
 
-        private IEnumerator SlideOrbRoutine(int r, int c, Vector2 fromPos, Vector2 toPos)
+        private void UpdateNeighborSlides(float dt)
         {
-            var rt = _orbRts[r, c];
-            float dur = BattleLayoutMetrics.AnimOrbSwapVisual;
-            float t = 0f;
-            rt.anchoredPosition = fromPos;
-            while (t < dur && rt != null)
+            if (_slideActive == null || _orbRts == null) return;
+            float dur = Mathf.Max(0.01f, BattleLayoutMetrics.AnimOrbSwapVisual);
+            int rows = _board.Rows;
+            int cols = _board.Cols;
+            int remaining = 0;
+            for (int r = 0; r < rows; r++)
             {
-                t += Time.deltaTime;
-                rt.anchoredPosition = Vector2.Lerp(fromPos, toPos, BattleEasings.OutQuad(t / dur));
-                yield return null;
+                for (int c = 0; c < cols; c++)
+                {
+                    if (!_slideActive[r, c]) continue;
+                    var rt = _orbRts[r, c];
+                    float t = _slideT[r, c] + dt;
+                    if (t >= dur || rt == null)
+                    {
+                        if (rt != null) rt.anchoredPosition = _slideTo[r, c];
+                        _slideActive[r, c] = false;
+                    }
+                    else
+                    {
+                        _slideT[r, c] = t;
+                        rt.anchoredPosition = Vector2.Lerp(_slideFrom[r, c], _slideTo[r, c], BattleEasings.OutQuad(t / dur));
+                        remaining++;
+                    }
+                }
             }
-            if (rt != null) rt.anchoredPosition = toPos;
-            _slideTweens[r, c] = null;
+            _activeSlideCount = remaining;
         }
 
         // ════════════ 1:1 消除 / 重力回弹 / 转珠动画（boardAnimations.ts） ════════════
@@ -1228,6 +1294,7 @@ namespace PetTower.UI.Battle
                 if (_enhancedGlowImgs != null && _enhancedGlowImgs[cell.R, cell.C] != null) _enhancedGlowImgs[cell.R, cell.C].gameObject.SetActive(false);
                 if (_enhancedAuraImgs != null && _enhancedAuraImgs[cell.R, cell.C] != null) _enhancedAuraImgs[cell.R, cell.C].gameObject.SetActive(false);
                 if (_enhancedImgs != null && _enhancedImgs[cell.R, cell.C] != null) _enhancedImgs[cell.R, cell.C].gameObject.SetActive(false);
+                UpdateCellEnhancedTracking(cell.R, cell.C, false, false, false);
                 if (_shroudImgs != null && _shroudImgs[cell.R, cell.C] != null) _shroudImgs[cell.R, cell.C].gameObject.SetActive(false);
                 if (_sealImgs != null && _sealImgs[cell.R, cell.C] != null) _sealImgs[cell.R, cell.C].gameObject.SetActive(false);
             }

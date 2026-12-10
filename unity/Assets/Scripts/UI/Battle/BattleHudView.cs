@@ -136,11 +136,25 @@ namespace PetTower.UI.Battle
         private float _enemyWhite = 1f;
         private float _enemyTarget = 1f;
         private float _enemyWhiteDelayLeft;
+        private float _lastEnemyBarShown = -1f;
+        private float _lastEnemyBarWhite = -1f;
+        private float _lastEnemyBarTarget = -1f;
 
         private float _heroShown = 1f;
         private float _heroWhite = 1f;
         private float _heroTarget = 1f;
         private float _heroWhiteDelayLeft;
+        private float _lastHeroBarShown = -1f;
+        private float _lastHeroBarWhite = -1f;
+        private float _lastHeroBarTarget = -1f;
+
+        private float _lastDragBarRatio = -1f;
+        private int _lastMultCombo = -1;
+        private double _lastMultTotal = -1.0;
+        private bool _lastMultLive;
+        private string _lastMultBreakdown;
+        private int _lastMultChipCount = -1;
+        private string _lastMultFirstChipLabel;
 
         // Idle & flash timers
         private float _idleTime;
@@ -383,6 +397,7 @@ namespace PetTower.UI.Battle
 
             _dragBarRootRt = UiKit.CreateRect("DragBarRoot", parent);
             _L.SetBox(_dragBarRootRt, barX, barY, barW, barH);
+            BattleSubCanvas.Attach(_dragBarRootRt, interactive: false);
 
             // 顶级 AAA 4× 雕金转珠倒计时灵能条（液态晶玉渐变 + 斜向流动圣光 + 燃烧火星尖端）
             _dragEnergyBar = UiEnergyBar.Create(
@@ -418,6 +433,7 @@ namespace PetTower.UI.Battle
 
             _livePreviewRt = UiKit.CreateRect("MasterMultGroup", parent);
             _L.SetCenter(_livePreviewRt, BattleLayoutMetrics.LogicW * 0.5f, _L.HeroBarY - 86f, 720f, 108f);
+            BattleSubCanvas.Attach(_livePreviewRt, interactive: false);
 
             // 1. 翼冠中心柔和光晕（Additive，高倍时随色阶炽亮）
             _livePreviewGlowImg = UiKit.CreateImage("CrestAura", _livePreviewRt, UiTheme.Hex(0xFFD65E, 0.35f));
@@ -663,8 +679,8 @@ namespace PetTower.UI.Battle
         {
             _idleTime += dt;
 
-            // 敌人轻微呼吸（演出锁定时跳过）
-            if (!_enemyAnimLock && _enemySpriteRt != null)
+            // 敌人轻微呼吸（仅传统单图且容器可见时更新，Style A 活体舞台挂载隐藏后零每帧写操作）
+            if (!_enemyAnimLock && _enemySpriteRt != null && _enemyContainerRt != null && _enemyContainerRt.gameObject.activeSelf)
             {
                 float breath = Mathf.Sin(_idleTime * 2.5f);
                 _enemySpriteRt.localScale = new Vector3(1f - breath * 0.01f, 1f + breath * 0.016f, 1f);
@@ -691,11 +707,27 @@ namespace PetTower.UI.Battle
                 }
             }
 
-            // 血条快速跟随 + 损血白条延迟收缩 + 治疗涌升光浪驱动
+            // 血条快速跟随 + 损血白条延迟收缩 + 脏标门控（静帧零 sizeDelta / color 写入！）
             StepHpDisplay(ref _enemyShown, ref _enemyWhite, _enemyTarget, ref _enemyWhiteDelayLeft, dt);
             StepHpDisplay(ref _heroShown, ref _heroWhite, _heroTarget, ref _heroWhiteDelayLeft, dt);
-            ApplyHpBarVisuals(_enemyHpWhiteRt, _enemyHpHealBandRt, _enemyHpMainRt, _enemyHpMainImg, _enemyHpSheenRt, _enemyHpInnerW, _enemyShown, _enemyWhite, _enemyTarget, true);
-            ApplyHpBarVisuals(_heroHpWhiteRt, _heroHpHealBandRt, _heroHpMainRt, _heroHpMainImg, _heroHpSheenRt, _heroHpInnerW, _heroShown, _heroWhite, _heroTarget, false);
+            if (Mathf.Abs(_enemyShown - _lastEnemyBarShown) > 0.0002f
+                || Mathf.Abs(_enemyWhite - _lastEnemyBarWhite) > 0.0002f
+                || Mathf.Abs(_enemyTarget - _lastEnemyBarTarget) > 0.0002f)
+            {
+                _lastEnemyBarShown = _enemyShown;
+                _lastEnemyBarWhite = _enemyWhite;
+                _lastEnemyBarTarget = _enemyTarget;
+                ApplyHpBarVisuals(_enemyHpWhiteRt, _enemyHpHealBandRt, _enemyHpMainRt, _enemyHpMainImg, _enemyHpSheenRt, _enemyHpInnerW, _enemyShown, _enemyWhite, _enemyTarget, true);
+            }
+            if (Mathf.Abs(_heroShown - _lastHeroBarShown) > 0.0002f
+                || Mathf.Abs(_heroWhite - _lastHeroBarWhite) > 0.0002f
+                || Mathf.Abs(_heroTarget - _lastHeroBarTarget) > 0.0002f)
+            {
+                _lastHeroBarShown = _heroShown;
+                _lastHeroBarWhite = _heroWhite;
+                _lastHeroBarTarget = _heroTarget;
+                ApplyHpBarVisuals(_heroHpWhiteRt, _heroHpHealBandRt, _heroHpMainRt, _heroHpMainImg, _heroHpSheenRt, _heroHpInnerW, _heroShown, _heroWhite, _heroTarget, false);
+            }
 
             StepHealWave(ref _heroHealWaveT, _heroHpHealWaveRt, _heroHpHealWaveImg, _heroHpGlowImg, _heroHpInnerW, _heroTarget, dt);
             StepHealWave(ref _enemyHealWaveT, _enemyHpHealWaveRt, _enemyHpHealWaveImg, null, _enemyHpInnerW, _enemyTarget, dt);
@@ -781,37 +813,46 @@ namespace PetTower.UI.Battle
             float wMain = shown > 0.001f ? Mathf.Clamp(innerW * shown, _L.Px(10f), innerW) : 0f;
             float wTarget = target > 0.001f ? Mathf.Clamp(innerW * target, _L.Px(10f), innerW) : 0f;
 
-            whiteRt.gameObject.SetActive(wWhite > 0.5f && white > shown + 0.002f);
-            whiteRt.sizeDelta = new Vector2(wWhite, whiteRt.sizeDelta.y);
+            bool showWhite = wWhite > 0.5f && white > shown + 0.002f;
+            if (whiteRt.gameObject.activeSelf != showWhite) whiteRt.gameObject.SetActive(showWhite);
+            if (showWhite) whiteRt.sizeDelta = new Vector2(wWhite, whiteRt.sizeDelta.y);
 
             if (healBandRt != null)
             {
                 bool showHealBand = target > shown + 0.003f;
-                healBandRt.gameObject.SetActive(showHealBand);
+                if (healBandRt.gameObject.activeSelf != showHealBand) healBandRt.gameObject.SetActive(showHealBand);
                 if (showHealBand)
                 {
                     healBandRt.sizeDelta = new Vector2(wTarget, healBandRt.sizeDelta.y);
                 }
             }
 
-            mainRt.gameObject.SetActive(wMain > 0.5f);
+            bool showMain = wMain > 0.5f;
+            if (mainRt.gameObject.activeSelf != showMain) mainRt.gameObject.SetActive(showMain);
             mainRt.sizeDelta = new Vector2(wMain, mainRt.sizeDelta.y);
             mainImg.color = isEnemy
                 ? (shown > 0.3f ? UiTheme.Hex(0xE24E43) : UiTheme.Hex(0xB83227))
                 : (shown > 0.3f ? UiTheme.Hex(0x46BE58) : UiTheme.Hex(0xE24E43));
 
-            sheenRt.gameObject.SetActive(wMain > 10f);
-            sheenRt.sizeDelta = new Vector2(Mathf.Max(0f, wMain - 6f), sheenRt.sizeDelta.y);
+            bool showSheen = wMain > 10f;
+            if (sheenRt.gameObject.activeSelf != showSheen) sheenRt.gameObject.SetActive(showSheen);
+            if (showSheen) sheenRt.sizeDelta = new Vector2(Mathf.Max(0f, wMain - 6f), sheenRt.sizeDelta.y);
         }
 
         public void SetDragBar(bool active, float leftRatio)
         {
             if (_dragBarRootRt == null) return;
-            _dragBarRootRt.gameObject.SetActive(active);
-            if (!active) return;
+            if (_dragBarRootRt.gameObject.activeSelf != active) _dragBarRootRt.gameObject.SetActive(active);
+            if (!active)
+            {
+                _lastDragBarRatio = -1f;
+                return;
+            }
 
             float r = Mathf.Clamp01(leftRatio);
             bool low = r <= 0.25f;
+            if (!low && Mathf.Abs(r - _lastDragBarRatio) < 0.001f) return;
+            _lastDragBarRatio = r;
             if (_dragEnergyBar != null)
             {
                 Color col = low
@@ -854,6 +895,26 @@ namespace PetTower.UI.Battle
                 HideMasterMultiplier();
                 return;
             }
+
+            int incomingChipCount = chips != null ? Mathf.Min(chips.Count, _multChips.Length) : 0;
+            string firstChipLbl = incomingChipCount > 0 ? chips[0].Label : null;
+            if (!punch
+                && _livePreviewRt.gameObject.activeSelf
+                && combo == _lastMultCombo
+                && Math.Abs(totalMult - _lastMultTotal) < 0.005
+                && isLiveDrag == _lastMultLive
+                && incomingChipCount == _lastMultChipCount
+                && string.Equals(firstChipLbl, _lastMultFirstChipLabel, StringComparison.Ordinal)
+                && string.Equals(breakdown, _lastMultBreakdown, StringComparison.Ordinal))
+            {
+                return;
+            }
+            _lastMultCombo = combo;
+            _lastMultTotal = totalMult;
+            _lastMultLive = isLiveDrag;
+            _lastMultChipCount = incomingChipCount;
+            _lastMultFirstChipLabel = firstChipLbl;
+            _lastMultBreakdown = breakdown;
 
             string multFmt = totalMult >= 100.0 ? $"×{totalMult:0}" : (totalMult >= 10.0 ? $"×{totalMult:0.#}" : $"×{totalMult:0.##}");
             string comboStr = isLiveDrag ? $"当前 {combo}连" : $"{combo}连击";
@@ -1054,10 +1115,12 @@ namespace PetTower.UI.Battle
         public void HideMasterMultiplier()
         {
             _masterMultPunchT = 0f;
+            _lastMultCombo = -1;
+            _lastMultTotal = -1.0;
             if (_livePreviewRt != null)
             {
                 _livePreviewRt.localScale = Vector3.one;
-                _livePreviewRt.gameObject.SetActive(false);
+                if (_livePreviewRt.gameObject.activeSelf) _livePreviewRt.gameObject.SetActive(false);
             }
         }
 

@@ -7,6 +7,7 @@ using System.Text.RegularExpressions;
 using PetTower.Data;
 using UnityEngine;
 using UnityEngine.Networking;
+using UnityEngine.U2D;
 using Debug = UnityEngine.Debug;
 
 namespace PetTower.Core
@@ -59,6 +60,58 @@ namespace PetTower.Core
         private static readonly LinkedList<PrewarmResItem> PrewarmResQueue = new LinkedList<PrewarmResItem>();
         private static readonly HashSet<string> PrewarmResQueuedKeys = new HashSet<string>(StringComparer.Ordinal);
         private static bool _prewarmResPumpRunning;
+        private static bool _backgroundPrewarmPaused;
+        private static SpriteAtlas[] _battleAtlases;
+        private static bool _battleAtlasesLoaded;
+
+        /// <summary>
+        /// 局内战斗期间暂停低优先级局外静默预热（避免后台加载商店/抽卡/编队大图引起局内 10ms+ 纹理解码卡顿与 Gen0 GC），
+        /// 同时保持 Immediate / Normal 级局内实需资源 0 延迟满速放行；退出战斗后自动无感续传。
+        /// </summary>
+        public static void SetBackgroundPrewarmPaused(bool paused)
+        {
+            if (_backgroundPrewarmPaused == paused) return;
+            _backgroundPrewarmPaused = paused;
+            Scheduler.PausePrewarm = paused;
+            if (!paused)
+            {
+                PumpSpriteDownloadQueue();
+                EnsureDecodePumpRunning();
+                PumpPrewarmResQueue();
+            }
+        }
+
+        private static bool IsBattleAtlasEligiblePath(string norm) =>
+            norm.StartsWith("images/orb/", StringComparison.Ordinal)
+            || norm.StartsWith("images/fx/dmg_num/", StringComparison.Ordinal)
+            || norm.StartsWith("images/fx/status/", StringComparison.Ordinal)
+            || norm.StartsWith("images/fx/fx_mote_", StringComparison.Ordinal)
+            || norm.StartsWith("subpackages/pkg-battle/images/ui/battle/", StringComparison.Ordinal);
+
+        private static Sprite TryLoadFromBattleAtlases(string norm)
+        {
+            if (!Application.isPlaying || !IsBattleAtlasEligiblePath(norm)) return null;
+            if (!_battleAtlasesLoaded)
+            {
+                _battleAtlasesLoaded = true;
+                _battleAtlases = Resources.LoadAll<SpriteAtlas>("Atlases");
+            }
+            if (_battleAtlases == null || _battleAtlases.Length == 0) return null;
+            int slash = norm.LastIndexOf('/');
+            int dot = norm.LastIndexOf('.');
+            int start = slash >= 0 ? slash + 1 : 0;
+            int len = dot > start ? (dot - start) : (norm.Length - start);
+            if (len <= 0) return null;
+            string spriteName = norm.Substring(start, len);
+            for (int i = 0; i < _battleAtlases.Length; i++)
+            {
+                var atlas = _battleAtlases[i];
+                if (atlas == null) continue;
+                var sp = atlas.GetSprite(spriteName);
+                if (sp != null) return sp;
+            }
+            return null;
+        }
 
         private static readonly Dictionary<string, AudioClip> AudioCache = new Dictionary<string, AudioClip>();
         private static readonly Dictionary<string, List<Action<AudioClip>>> InflightAudio = new Dictionary<string, List<Action<AudioClip>>>();
@@ -168,6 +221,14 @@ namespace PetTower.Core
             {
                 TouchDynamicLru(norm);
                 return cached;
+            }
+
+            // 0. 局内高频合图 SpriteAtlas 极速命中（42 珠 + 强化灵环 + 180 元素微粒 + 108 伤害数字坍缩至 1~2 DrawCalls，零降质！）
+            var atlasSp = TryLoadFromBattleAtlases(norm);
+            if (atlasSp != null)
+            {
+                SpriteCache[norm] = atlasSp;
+                return atlasSp;
             }
 
             // 1. 首包 Resources/Art/<path without ext>（对 100% 位于 CDN 的灵宠/敌人路径与已知未命中键直接短路，省去数百次无效 C++ 哈希查找！）
@@ -391,7 +452,7 @@ namespace PetTower.Core
         private static void EnsureDecodePumpRunning()
         {
             if (!Application.isPlaying) return;
-            if (!_decodePumpRunning && Scheduler.PendingDecodeCount > 0)
+            if (!_decodePumpRunning && Scheduler.HasRunnableDecode)
             {
                 _decodePumpRunning = true;
                 GameCoroutineRunner.Run(DecodePumpRoutine());
@@ -401,7 +462,7 @@ namespace PetTower.Core
         private static IEnumerator DecodePumpRoutine()
         {
             var sw = new Stopwatch();
-            while (Scheduler.PendingDecodeCount > 0)
+            while (Scheduler.HasRunnableDecode)
             {
                 sw.Restart();
                 int decodedThisFrame = 0;
@@ -736,7 +797,7 @@ namespace PetTower.Core
 
         private static void PumpPrewarmResQueue()
         {
-            if (!Application.isPlaying) return;
+            if (!Application.isPlaying || _backgroundPrewarmPaused) return;
             if (!_prewarmResPumpRunning && PrewarmResQueue.Count > 0)
             {
                 _prewarmResPumpRunning = true;
@@ -746,7 +807,7 @@ namespace PetTower.Core
 
         private static IEnumerator PrewarmResPumpRoutine()
         {
-            while (PrewarmResQueue.Count > 0)
+            while (PrewarmResQueue.Count > 0 && !_backgroundPrewarmPaused)
             {
                 var item = PrewarmResQueue.First.Value;
                 PrewarmResQueue.RemoveFirst();

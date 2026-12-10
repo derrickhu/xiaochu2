@@ -22,6 +22,10 @@ namespace PetTower.UI.Battle
         private readonly BattleLayoutMetrics _L;
         private readonly MonoBehaviour _host;
         private RectTransform _layerRt;
+        private BattleFxImagePool _imgPool;
+        private BattleFxRawImagePool _rawPool;
+        private Sprite _hitCoreFlashSp;
+        private Sprite _healPlusSp;
 
         // 16-frame volumetric sheets & Uber Shader textures
         private Texture2D _noiseTex;
@@ -141,6 +145,11 @@ namespace PetTower.UI.Battle
         {
             _layerRt = UiKit.CreateRect("StyleAAaaVfxLayer", parent);
             UiKit.Stretch(_layerRt);
+            BattleSubCanvas.Attach(_layerRt, interactive: false);
+            _imgPool = new BattleFxImagePool(_layerRt, prewarmCount: 24, maxCached: 96);
+            _rawPool = new BattleFxRawImagePool(_layerRt, prewarmCount: 4, maxCached: 12);
+            _hitCoreFlashSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/combo/combo_star_flare.png");
+            _healPlusSp = AssetLoader.LoadSpriteSync("images/fx/status/fx_status_heal_plus.png");
 
             if (_cachedNoiseTex == null)
             {
@@ -203,6 +212,23 @@ namespace PetTower.UI.Battle
         // ══════════════════════════════════════════════════════════════
         //  前置蓄力闪耀（让玩家清晰看到「哪只灵宠要出招了！」）
         // ══════════════════════════════════════════════════════════════
+
+        private Image RentImg(string name, Color color, Sprite sprite, Material mat = null, bool preserveAspect = true)
+        {
+            if (_imgPool != null) return _imgPool.Rent(name, color, sprite, mat, preserveAspect);
+            var img = UiKit.CreateImage(name, _layerRt, color);
+            img.sprite = sprite;
+            img.preserveAspect = preserveAspect;
+            if (mat != null) img.material = mat;
+            return img;
+        }
+
+        private void ReturnImg(Image img)
+        {
+            if (img == null) return;
+            if (_imgPool != null) _imgPool.Return(img);
+            else UnityEngine.Object.Destroy(img.gameObject);
+        }
 
         public void PlayCastChargeHalo(Vector2 casterPos750, PetRigArchetype arch, string element)
         {
@@ -379,9 +405,7 @@ namespace PetTower.UI.Battle
             Sprite sp = _waterRing != null ? _waterRing : (_metalRing != null ? _metalRing : _fireVortex);
             if (sp != null)
             {
-                var img = UiKit.CreateImage("GravityCrushOrb", _layerRt, UiTheme.Hex(0xC28CFF, 0.96f));
-                img.sprite = sp;
-                img.preserveAspect = true;
+                var img = RentImg("GravityCrushOrb", UiTheme.Hex(0xC28CFF, 0.96f), sp, null, preserveAspect: true);
                 var rt = (RectTransform)img.transform;
                 _L.SetCenter(rt, targetCenter750.x, targetCenter750.y, 336f, 336f);
 
@@ -410,7 +434,7 @@ namespace PetTower.UI.Battle
                     }
                     yield return null;
                 }
-                if (rt != null) UnityEngine.Object.Destroy(rt.gameObject);
+                ReturnImg(img);
                 if (!impactFired)
                 {
                     onGravitySquash?.Invoke();
@@ -644,12 +668,10 @@ namespace PetTower.UI.Battle
             var addMat = BattleMaterials.Additive;
 
             // 1. 瞬发白热受击核心光斑（0.16s 极速爆发）
-            var flashSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/combo/combo_star_flare.png");
+            var flashSp = _hitCoreFlashSp ?? AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/combo/combo_star_flare.png");
             if (flashSp != null)
             {
-                var core = UiKit.CreateImage("HitCoreFlash", _layerRt, new Color(1f, 0.98f, 0.90f, heavy ? 0.98f : 0.86f));
-                core.sprite = flashSp;
-                if (addMat != null) core.material = addMat;
+                var core = RentImg("HitCoreFlash", new Color(1f, 0.98f, 0.90f, heavy ? 0.98f : 0.86f), flashSp, addMat, preserveAspect: false);
                 var crt = (RectTransform)core.transform;
                 float csz = heavy ? 178f : 126f;
                 _L.SetCenter(crt, hitPos750.x, hitPos750.y, csz, csz);
@@ -658,9 +680,7 @@ namespace PetTower.UI.Battle
             }
 
             // 2. 贴身扩散受击冲击环（与怪物受击后仰同步扩开）
-            var ring = UiKit.CreateImage("HitShockRing", _layerRt, new Color(elCol.r, elCol.g, elCol.b, heavy ? 0.94f : 0.78f));
-            ring.sprite = BattleMaterials.ThinRingSprite();
-            if (addMat != null) ring.material = addMat;
+            var ring = RentImg("HitShockRing", new Color(elCol.r, elCol.g, elCol.b, heavy ? 0.94f : 0.78f), BattleMaterials.ThinRingSprite(), addMat, preserveAspect: false);
             var rrt = (RectTransform)ring.transform;
             float rsz = heavy ? 164f : 118f;
             _L.SetCenter(rrt, hitPos750.x, hitPos750.y, rsz, rsz);
@@ -674,7 +694,7 @@ namespace PetTower.UI.Battle
             }
         }
 
-        private static IEnumerator FadeExpandSprite(Image img, RectTransform rt, float fromSc, float toSc, float dur, float rotDeg)
+        private IEnumerator FadeExpandSprite(Image img, RectTransform rt, float fromSc, float toSc, float dur, float rotDeg)
         {
             float t = 0f;
             float baseA = img.color.a;
@@ -691,7 +711,7 @@ namespace PetTower.UI.Battle
                 img.color = c;
                 yield return null;
             }
-            if (rt != null) UnityEngine.Object.Destroy(rt.gameObject);
+            ReturnImg(img);
         }
 
         private static string ResolveStyleKind(PetRigArchetype arch, string element)
@@ -1216,11 +1236,9 @@ namespace PetTower.UI.Battle
 
         private IEnumerator PlayHealConduitRoutine(Vector2 from750, Vector2 to750, Action onArrive)
         {
-            var plusSp = AssetLoader.LoadSpriteSync("images/fx/status/fx_status_heal_plus.png");
+            var plusSp = _healPlusSp ?? AssetLoader.LoadSpriteSync("images/fx/status/fx_status_heal_plus.png");
             var sp = plusSp != null ? plusSp : (_petalSp != null ? _petalSp : UiSprites.Circle(UiTheme.Hex(0x6CFFA8), Color.white, 1f, 32));
-            var img = UiKit.CreateImage("FxHealConduit", _layerRt, Color.white);
-            img.sprite = sp;
-            img.preserveAspect = true;
+            var img = RentImg("FxHealConduit", Color.white, sp, null, preserveAspect: true);
 
             var rt = (RectTransform)img.transform;
             _L.SetCenter(rt, from750.x, from750.y, 30f, 30f);
@@ -1238,7 +1256,7 @@ namespace PetTower.UI.Battle
                 rt.localScale = Vector3.one * Mathf.Lerp(0.70f, 1.30f, Mathf.Sin(u * Mathf.PI));
                 yield return null;
             }
-            if (rt != null) UnityEngine.Object.Destroy(rt.gameObject);
+            ReturnImg(img);
             onArrive?.Invoke();
         }
 
@@ -1293,16 +1311,11 @@ namespace PetTower.UI.Battle
             if (_layerRt == null || sp == null) yield break;
 
             // 外层加法柔光底 + 主层高饱和反预乘清晰手绘体（在明亮日光青玉地面上既鲜明锐利又自带发光感！）
-            var glowImg = UiKit.CreateImage("AaaProjGlow", _layerRt, new Color(trailColor.r, trailColor.g, trailColor.b, 0.55f));
-            glowImg.sprite = sp;
-            glowImg.preserveAspect = true;
-            if (BattleMaterials.Additive != null) glowImg.material = BattleMaterials.Additive;
+            var glowImg = RentImg("AaaProjGlow", new Color(trailColor.r, trailColor.g, trailColor.b, 0.55f), sp, BattleMaterials.Additive, preserveAspect: true);
             var glowRt = (RectTransform)glowImg.transform;
             _L.SetCenter(glowRt, from750.x, from750.y, w750 * 1.18f, h750 * 1.18f);
 
-            var mainImg = UiKit.CreateImage("AaaProjMain", _layerRt, Color.white);
-            mainImg.sprite = sp;
-            mainImg.preserveAspect = true;
+            var mainImg = RentImg("AaaProjMain", Color.white, sp, null, preserveAspect: true);
             var mainRt = (RectTransform)mainImg.transform;
             _L.SetCenter(mainRt, from750.x, from750.y, w750, h750);
 
@@ -1350,20 +1363,15 @@ namespace PetTower.UI.Battle
                 }
                 yield return null;
             }
-            if (glowRt != null) UnityEngine.Object.Destroy(glowRt.gameObject);
-            if (mainRt != null) UnityEngine.Object.Destroy(mainRt.gameObject);
+            ReturnImg(glowImg);
+            ReturnImg(mainImg);
         }
 
         private IEnumerator FadeGhostRoutine(Sprite sp, Vector2 unityPos, float deg, float w750, float h750, Color tint, float dur)
         {
             if (_layerRt == null || sp == null) yield break;
-            var img = UiKit.CreateImage("AaaGhost", _layerRt, new Color(tint.r, tint.g, tint.b, 0.42f));
-            img.sprite = sp;
-            img.preserveAspect = true;
-            if (BattleMaterials.Additive != null) img.material = BattleMaterials.Additive;
+            var img = RentImg("AaaGhost", new Color(tint.r, tint.g, tint.b, 0.42f), sp, BattleMaterials.Additive, preserveAspect: true);
             var rt = (RectTransform)img.transform;
-            rt.anchorMin = rt.anchorMax = new Vector2(0f, 1f);
-            rt.pivot = new Vector2(0.5f, 0.5f);
             rt.anchoredPosition = unityPos;
             rt.sizeDelta = new Vector2(_L.Px(w750), _L.Px(h750));
             rt.localEulerAngles = new Vector3(0f, 0f, deg);
@@ -1377,15 +1385,13 @@ namespace PetTower.UI.Battle
                 rt.localScale = Vector3.one * Mathf.Lerp(1f, 0.72f, u);
                 yield return null;
             }
-            if (rt != null) UnityEngine.Object.Destroy(rt.gameObject);
+            ReturnImg(img);
         }
 
         private IEnumerator PlayAaaImpactRoutine(Sprite sp, Vector2 pos750, float size750, float dur, float spinDeg, float punchScale)
         {
             if (_layerRt == null || sp == null) yield break;
-            var img = UiKit.CreateImage("AaaImpact", _layerRt, Color.white);
-            img.sprite = sp;
-            img.preserveAspect = true;
+            var img = RentImg("AaaImpact", Color.white, sp, null, preserveAspect: true);
             var rt = (RectTransform)img.transform;
             _L.SetCenter(rt, pos750.x, pos750.y, size750, size750);
 
@@ -1403,15 +1409,13 @@ namespace PetTower.UI.Battle
                 img.color = new Color(1f, 1f, 1f, alpha);
                 yield return null;
             }
-            if (rt != null) UnityEngine.Object.Destroy(rt.gameObject);
+            ReturnImg(img);
         }
 
         private IEnumerator PlayAaaBoltStrikeRoutine(Sprite sp, Vector2 pos750, float w750, float h750, float dur)
         {
             if (_layerRt == null || sp == null) yield break;
-            var img = UiKit.CreateImage("AaaBolt", _layerRt, Color.white);
-            img.sprite = sp;
-            img.preserveAspect = true;
+            var img = RentImg("AaaBolt", Color.white, sp, null, preserveAspect: true);
             var rt = (RectTransform)img.transform;
             _L.SetCenter(rt, pos750.x, pos750.y, w750, h750);
 
@@ -1426,14 +1430,13 @@ namespace PetTower.UI.Battle
                 img.color = new Color(1f, 1f, 1f, Mathf.Clamp01(flicker));
                 yield return null;
             }
-            if (rt != null) UnityEngine.Object.Destroy(rt.gameObject);
+            ReturnImg(img);
         }
 
         private IEnumerator PlayAaaBeamStreamRoutine(Sprite sp, Vector2 from750, Vector2 to750, float height750, float dur)
         {
             if (_layerRt == null || sp == null) yield break;
-            var img = UiKit.CreateImage("AaaBeam", _layerRt, Color.white);
-            img.sprite = sp;
+            var img = RentImg("AaaBeam", Color.white, sp, null, preserveAspect: false);
             var rt = (RectTransform)img.transform;
             Vector2 delta = to750 - from750;
             float dist750 = Mathf.Max(140f, delta.magnitude);
@@ -1456,15 +1459,13 @@ namespace PetTower.UI.Battle
                 img.color = new Color(1f, 1f, 1f, alpha);
                 yield return null;
             }
-            if (rt != null) UnityEngine.Object.Destroy(rt.gameObject);
+            ReturnImg(img);
         }
 
         private IEnumerator PlayAaaSpireEruptRoutine(Sprite sp, Vector2 groundPos750, float height750, float dur)
         {
             if (_layerRt == null || sp == null) yield break;
-            var img = UiKit.CreateImage("AaaEarthSpire", _layerRt, Color.white);
-            img.sprite = sp;
-            img.preserveAspect = true;
+            var img = RentImg("AaaEarthSpire", Color.white, sp, null, preserveAspect: true);
             var rt = (RectTransform)img.transform;
             rt.anchorMin = rt.anchorMax = new Vector2(0f, 1f);
             rt.pivot = new Vector2(0.5f, 0.08f);
@@ -1482,14 +1483,13 @@ namespace PetTower.UI.Battle
                 img.color = new Color(1f, 1f, 1f, alpha);
                 yield return null;
             }
-            if (rt != null) UnityEngine.Object.Destroy(rt.gameObject);
+            ReturnImg(img);
         }
 
         private IEnumerator PlayAaaGroundSealRoutine(Sprite sp, Vector2 groundPos750, float width750, float dur)
         {
             if (_layerRt == null || sp == null) yield break;
-            var img = UiKit.CreateImage("AaaGroundSeal", _layerRt, Color.white);
-            img.sprite = sp;
+            var img = RentImg("AaaGroundSeal", Color.white, sp, null, preserveAspect: false);
             var rt = (RectTransform)img.transform;
             _L.SetCenter(rt, groundPos750.x, groundPos750.y, width750, width750 * 0.56f);
 
@@ -1504,15 +1504,12 @@ namespace PetTower.UI.Battle
                 img.color = new Color(1f, 1f, 1f, alpha);
                 yield return null;
             }
-            if (rt != null) UnityEngine.Object.Destroy(rt.gameObject);
+            ReturnImg(img);
         }
 
         private IEnumerator PlayChargePulseRoutine(Sprite sp, Vector2 pos750, float size750, float dur)
         {
-            var img = UiKit.CreateImage("AaaChargeHalo", _layerRt, Color.white);
-            img.sprite = sp;
-            img.preserveAspect = true;
-            if (BattleMaterials.Additive != null) img.material = BattleMaterials.Additive;
+            var img = RentImg("AaaChargeHalo", Color.white, sp, BattleMaterials.Additive, preserveAspect: true);
             var rt = (RectTransform)img.transform;
             _L.SetCenter(rt, pos750.x, pos750.y, size750, size750);
 
@@ -1529,14 +1526,12 @@ namespace PetTower.UI.Battle
                 img.color = new Color(1f, 1f, 1f, alpha);
                 yield return null;
             }
-            if (rt != null) UnityEngine.Object.Destroy(rt.gameObject);
+            ReturnImg(img);
         }
 
         private IEnumerator PlayExpandingSpriteRoutine(Sprite sp, Vector2 pos750, float w750, float h750, float dur, Color tint, float spinDeg, bool additive)
         {
-            var img = UiKit.CreateImage("FxOverlay", _layerRt, tint);
-            img.sprite = sp;
-            if (additive && BattleMaterials.Additive != null) img.material = BattleMaterials.Additive;
+            var img = RentImg("FxOverlay", tint, sp, additive ? BattleMaterials.Additive : null, preserveAspect: false);
             var rt = (RectTransform)img.transform;
             _L.SetCenter(rt, pos750.x, pos750.y, w750, h750);
 
@@ -1552,20 +1547,26 @@ namespace PetTower.UI.Battle
                 img.color = new Color(tint.r, tint.g, tint.b, fade * 0.92f);
                 yield return null;
             }
-            if (rt != null) UnityEngine.Object.Destroy(rt.gameObject);
+            ReturnImg(img);
         }
 
         private IEnumerator PlaySheet4x4Routine(Texture2D sheet, Vector2 pos750, float size750, float dur, Color tint)
         {
-            var go = new GameObject("FxSheet4x4", typeof(RectTransform), typeof(RawImage));
-            go.transform.SetParent(_layerRt, false);
-            var raw = go.GetComponent<RawImage>();
-            raw.raycastTarget = false;
-            raw.texture = sheet;
-            raw.color = tint;
-            if (BattleMaterials.Additive != null) raw.material = BattleMaterials.Additive;
+            var raw = _rawPool != null
+                ? _rawPool.Rent("FxSheet4x4", sheet, tint, BattleMaterials.Additive)
+                : null;
+            if (raw == null)
+            {
+                var go = new GameObject("FxSheet4x4", typeof(RectTransform), typeof(RawImage));
+                go.transform.SetParent(_layerRt, false);
+                raw = go.GetComponent<RawImage>();
+                raw.raycastTarget = false;
+                raw.texture = sheet;
+                raw.color = tint;
+                if (BattleMaterials.Additive != null) raw.material = BattleMaterials.Additive;
+            }
 
-            var rt = (RectTransform)go.transform;
+            var rt = (RectTransform)raw.transform;
             _L.SetCenter(rt, pos750.x, pos750.y, size750, size750);
 
             float t = 0f;
@@ -1580,7 +1581,8 @@ namespace PetTower.UI.Battle
                 rt.localScale = Vector3.one * Mathf.Lerp(0.84f, 1.15f, u);
                 yield return null;
             }
-            if (go != null) UnityEngine.Object.Destroy(go);
+            if (_rawPool != null) _rawPool.Return(raw);
+            else if (raw != null) UnityEngine.Object.Destroy(raw.gameObject);
         }
 
         private Sprite MoteSpriteForElement(string element)
@@ -1603,16 +1605,11 @@ namespace PetTower.UI.Battle
             bool hasHandPaintedMote = sp != _petalSp;
 
             // 外层柔和光晕 + 内层实色清晰元素手绘微粒（火苗/六角冰晶/翡翠竹叶/雷电星/岩晶块）直飞灵宠！
-            var glowImg = UiKit.CreateImage("FxConduitGlow", _layerRt, new Color(col.r, col.g, col.b, 0.56f));
-            glowImg.sprite = UiSprites.SoftRadialAura();
-            if (BattleMaterials.Additive != null) glowImg.material = BattleMaterials.Additive;
+            var glowImg = RentImg("FxConduitGlow", new Color(col.r, col.g, col.b, 0.56f), UiSprites.SoftRadialAura(), BattleMaterials.Additive, preserveAspect: false);
             var glowRt = (RectTransform)glowImg.transform;
             _L.SetCenter(glowRt, from750.x, from750.y, 44f, 44f);
 
-            var img = UiKit.CreateImage("FxConduit", _layerRt, hasHandPaintedMote ? Color.white : col);
-            img.sprite = sp;
-            img.preserveAspect = true;
-            if (!hasHandPaintedMote && BattleMaterials.Additive != null) img.material = BattleMaterials.Additive;
+            var img = RentImg("FxConduit", hasHandPaintedMote ? Color.white : col, sp, !hasHandPaintedMote ? BattleMaterials.Additive : null, preserveAspect: true);
 
             var rt = (RectTransform)img.transform;
             _L.SetCenter(rt, from750.x, from750.y, 34f, 34f);
@@ -1639,8 +1636,8 @@ namespace PetTower.UI.Battle
                 }
                 yield return null;
             }
-            if (glowRt != null) UnityEngine.Object.Destroy(glowRt.gameObject);
-            if (rt != null) UnityEngine.Object.Destroy(rt.gameObject);
+            ReturnImg(glowImg);
+            ReturnImg(img);
             onArrive?.Invoke();
         }
     }

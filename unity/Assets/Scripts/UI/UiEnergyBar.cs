@@ -51,6 +51,9 @@ namespace PetTower.UI
         private bool _showTipSpark;
         private float _animTime;
         private Color _fillColor = Color.white;
+        private bool _hasState;
+        private bool _sheenColorDirty = true;
+        private float _lastVisW = -1f;
 
         public RectTransform RectTransform => _rootRt != null ? _rootRt : (RectTransform)transform;
         public float Ratio => _ratio;
@@ -255,24 +258,40 @@ namespace PetTower.UI
 
         public void SetState(float ratio, Color fillColor, bool isFull)
         {
-            _ratio = Mathf.Clamp01(ratio);
+            float clamped = Mathf.Clamp01(ratio);
+            if (_hasState
+                && Mathf.Abs(clamped - _ratio) < 0.0005f
+                && isFull == _isFull
+                && Mathf.Abs(fillColor.r - _fillColor.r) < 0.004f
+                && Mathf.Abs(fillColor.g - _fillColor.g) < 0.004f
+                && Mathf.Abs(fillColor.b - _fillColor.b) < 0.004f
+                && Mathf.Abs(fillColor.a - _fillColor.a) < 0.004f)
+            {
+                return;
+            }
+
+            _hasState = true;
+            _sheenColorDirty = true;
+            _ratio = clamped;
             _fillColor = fillColor;
             _isFull = isFull;
 
             float visW = _ratio <= 0.003f ? 0f : Mathf.Clamp(_innerW * _ratio, Mathf.Min(_innerH * 0.85f, _innerW), _innerW);
             bool hasFill = visW > 0.5f;
+            bool widthChanged = Mathf.Abs(visW - _lastVisW) > 0.25f;
+            _lastVisW = visW;
 
             if (_fillRt != null)
             {
-                _fillImg.enabled = hasFill;
-                _fillRt.sizeDelta = new Vector2(visW, _innerH);
+                if (_fillImg.enabled != hasFill) _fillImg.enabled = hasFill;
+                if (widthChanged) _fillRt.sizeDelta = new Vector2(visW, _innerH);
                 // 满充态自动跃升炽烈鎏金，充能期适度提亮保高饱和通透玉髓光泽
                 Color vividFill = Color.Lerp(fillColor, Color.white, 0.14f);
                 Color targetCol = isFull
                     ? UiTheme.Hex(0xFFDC5E)
                     : (_ratio >= 0.85f ? Color.Lerp(vividFill, UiTheme.Hex(0xFFEA90), 0.28f) : vividFill);
                 _fillImg.color = targetCol;
-                if (_fillImg.sprite != null && _fillImg.sprite.border != Vector4.zero && hasFill)
+                if (_fillImg.sprite != null && _fillImg.sprite.border != Vector4.zero && hasFill && widthChanged)
                 {
                     float cap = _fillImg.sprite.border.x + _fillImg.sprite.border.z;
                     float mult = cap > visW * 0.92f ? Mathf.Clamp(cap / Mathf.Max(2f, visW * 0.92f), 1f, 8f) : 1f;
@@ -282,18 +301,18 @@ namespace PetTower.UI
 
             if (_glassRt != null)
             {
-                _glassImg.enabled = hasFill;
-                _glassRt.sizeDelta = new Vector2(visW, _innerH);
+                if (_glassImg.enabled != hasFill) _glassImg.enabled = hasFill;
+                if (widthChanged) _glassRt.sizeDelta = new Vector2(visW, _innerH);
                 _glassImg.color = new Color(1f, 1f, 1f, isFull ? 0.96f : 0.84f);
             }
 
             if (_tipSparkRt != null)
             {
                 bool showTip = hasFill && !isFull && _ratio > 0.04f && _ratio < 0.992f;
-                _tipSparkRt.gameObject.SetActive(showTip);
+                if (_tipSparkRt.gameObject.activeSelf != showTip) _tipSparkRt.gameObject.SetActive(showTip);
                 if (showTip)
                 {
-                    _tipSparkRt.anchoredPosition = new Vector2(_insetX + visW, 0f);
+                    if (widthChanged) _tipSparkRt.anchoredPosition = new Vector2(_insetX + visW, 0f);
                     _tipSparkImg.color = Color.Lerp(fillColor, UiTheme.Hex(0xFFF6D4), 0.65f);
                 }
             }
@@ -309,7 +328,8 @@ namespace PetTower.UI
 
             if (_fullAuraImg != null)
             {
-                _fullAuraImg.gameObject.SetActive(isFull && !_dragStyle);
+                bool showAura = isFull && !_dragStyle;
+                if (_fullAuraImg.gameObject.activeSelf != showAura) _fullAuraImg.gameObject.SetActive(showAura);
             }
         }
 
@@ -330,8 +350,12 @@ namespace PetTower.UI
                 float u = (_animTime % cycle) / cycle;
                 float x = Mathf.Lerp(-sheenW * 0.7f, fillW + sheenW * 0.7f, u);
                 _sheenRt.anchoredPosition = new Vector2(x, 0f);
-                float baseAlpha = _isFull ? 0.62f : (_dragStyle ? 0.45f : 0.34f);
-                _sheenImg.color = new Color(1f, _isFull ? 0.96f : 0.99f, _isFull ? 0.78f : 0.95f, baseAlpha);
+                if (_sheenColorDirty)
+                {
+                    _sheenColorDirty = false;
+                    float baseAlpha = _isFull ? 0.62f : (_dragStyle ? 0.45f : 0.34f);
+                    _sheenImg.color = new Color(1f, _isFull ? 0.96f : 0.99f, _isFull ? 0.78f : 0.95f, baseAlpha);
+                }
             }
 
             // 2. 液面尖端灵能火星轻呼吸

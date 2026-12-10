@@ -292,6 +292,7 @@ namespace PetTower.UI
         private void Awake()
         {
             _activeBattleInstances++;
+            AssetLoader.SetBackgroundPrewarmPaused(true);
             PetTowerHostCallback.RecorderStateChanged += HandleRecorderStateChanged;
         }
 
@@ -307,10 +308,11 @@ namespace PetTower.UI
             AudioManager.StopSettlementSting();
             _arenaStage?.Dispose();
             _hud?.Dispose();
-            // 仅当无新局并发存活时释放战斗动态贴图，彻底杜绝「下一关/重试」同帧销毁新局贴图变白块！
+            // 仅当无新局并发存活时释放战斗动态贴图，并恢复局外后台预热队列
             if (_activeBattleInstances == 0)
             {
                 AssetLoader.ReleaseBattleAssets();
+                AssetLoader.SetBackgroundPrewarmPaused(false);
             }
         }
 
@@ -357,6 +359,7 @@ namespace PetTower.UI
             // 1. Style A 上半核心战斗舞台背景（严格裁切于 [0..ArenaBottom+8]，让青玉桥面精准落于五灵宠与怪物脚下！）
             var arenaBgMask = UiKit.CreateRect("BattleArenaBgViewport", _shakeRoot);
             _L.SetBox(arenaBgMask, 0f, 0f, BattleLayoutMetrics.LogicW, _L.ArenaBottom + 8f);
+            BattleSubCanvas.Attach(arenaBgMask, interactive: false);
             arenaBgMask.gameObject.AddComponent<RectMask2D>();
             UiKit.CreateCoverBackground("BattleBg", arenaBgMask, AssetLoader.BattleBgPath(_ctrl.Stage.Element));
 
@@ -498,14 +501,16 @@ namespace PetTower.UI
             _boardView.AnimSpeedGetter = () => AnimSpeed;
             _boardView.OnLivePreviewChanged = previewGroups =>
             {
-                _hud?.UpdateLiveDragPreview(previewGroups);
                 if (previewGroups == null || previewGroups.Count == 0)
                 {
+                    _hud?.HideMasterMultiplier();
                     _boardView?.SetFeverLevel(0);
                 }
                 else
                 {
+                    // 单次估算实时倍率同时驱动 HUD 翼冠总倍率计与棋盘 Fever 档位（消除每次换珠双倍重复计算！）
                     var prev = _ctrl.EstimateLiveMultiplierPreview(previewGroups);
+                    _hud?.ShowMasterMultiplier(prev.Combo, prev.TotalMultiplier, prev.Breakdown, isLiveDrag: true, punch: false, chips: prev.Chips);
                     int flv = prev.TotalMultiplier >= 8.0 || prev.Combo >= 7 ? 2
                         : (prev.TotalMultiplier >= 3.0 || prev.Combo >= 4 ? 1 : 0);
                     _boardView?.SetFeverLevel(flv);

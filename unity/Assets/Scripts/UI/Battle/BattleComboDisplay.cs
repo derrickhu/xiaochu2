@@ -129,6 +129,7 @@ namespace PetTower.UI.Battle
             var addMat = BattleMaterials.Additive;
             _rootRt = UiKit.CreateRect("ComboDisplayRoot", parent);
             _L.SetCenter(_rootRt, BattleLayoutMetrics.LogicW * 0.5f, _L.BoardY + _L.BoardH * 0.28f, 10f, 10f);
+            BattleSubCanvas.Attach(_rootRt, interactive: false);
             _rootCg = _rootRt.gameObject.AddComponent<CanvasGroup>();
 
             // 1. 全屏泛光（加法白片）

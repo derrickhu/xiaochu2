@@ -85,6 +85,8 @@ namespace PetTower.Core
             _mainCam.orthographic = true;
             _mainCam.clearFlags = CameraClearFlags.SolidColor;
             _mainCam.backgroundColor = worldBgColor;
+            // 全游 100% 渲染于 ScreenSpaceOverlay Canvas，主相机仅清屏两侧暗边，关闭场景剔除省去每帧无效 3D/2D 裁剪遍历
+            _mainCam.cullingMask = 0;
             _mainCam.nearClipPlane = -50f;
             _mainCam.farClipPlane = 50f;
             _mainCam.depth = 10;

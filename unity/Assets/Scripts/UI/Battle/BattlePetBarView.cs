@@ -100,8 +100,11 @@ namespace PetTower.UI.Battle
             public Color FlashOverrideCol;
             public bool UseFlashOverride;
             public Color ElementColor;
+            public Color LiveChargeColor;
             public string Element;
             public bool UseHandPaintedMote;
+            public int LastMoteActState = -1;
+            public bool ScaleDirty;
 
             // PAD 级消珠实时滚涨真实攻击力跳数（仅消珠/攻击态显隐，默认关闭零干扰）
             public GameObject RollingMultGo;
@@ -154,10 +157,12 @@ namespace PetTower.UI.Battle
                 UiTheme.Hex(0x182A36, 0.94f), UiTheme.Hex(0xC6A662, 0.85f), 16, 2.2f);
             _panelRt = (RectTransform)panelImg.transform;
             _L.SetCenter(_panelRt, BattleLayoutMetrics.LogicW * 0.5f, _L.PetBarPanelY, _L.PetBarPanelWVal, _L.PetBarPanelH);
+            BattleSubCanvas.Attach(_panelRt, interactive: false);
 
-            // 2. 宠物槽位层（稍后由 RaiseSlotsLayer 提到英雄血条上方）
+            // 2. 宠物槽位层（独立交互 Sub-Canvas，隔离 5 宠充能与 60 颗就绪微粒，绝不波及棋盘与战区！）
             _slotsLayerRt = UiKit.CreateRect("PetSlotsLayer", parent);
             UiKit.Stretch(_slotsLayerRt);
+            BattleSubCanvas.Attach(_slotsLayerRt, interactive: true);
 
             // 3. 技能预览气泡层（稍后由 RaisePreviewLayer 提到顶栏与名匾之上）
             _previewLayerRt = UiKit.CreateRect("SkillPreviewLayer", parent);
@@ -453,6 +458,7 @@ namespace PetTower.UI.Battle
                     ReadyArrowImg = arrowImg,
                     Motes = motes,
                     ElementColor = fxCol,
+                    LiveChargeColor = Color.Lerp(UiTheme.ElementColor(pet.Def.Element), fxCol, 0.35f),
                     Element = ElementalVfxCatalog.NormalizeElement(pet.Def.Element),
                     UseHandPaintedMote = useHandPaintedMote,
                     RollingMultGo = rollBg.gameObject,
@@ -615,8 +621,7 @@ namespace PetTower.UI.Battle
                 bool full = targetRatio >= 0.999f;
                 if (sv.ChargeBar != null)
                 {
-                    Color liveCol = Color.Lerp(UiTheme.ElementColor(pet.Def.Element), sv.ElementColor, 0.35f);
-                    sv.ChargeBar.SetState(sv.ChargeDisp, liveCol, full);
+                    sv.ChargeBar.SetState(sv.ChargeDisp, sv.LiveChargeColor, full);
                 }
 
                 bool canAct = !busy && _ctrl.CanCastSkill(i);
@@ -643,6 +648,7 @@ namespace PetTower.UI.Battle
                     {
                         float u = 1f - sv.PowerSurgePunchT / 0.24f;
                         sv.RootRt.localScale = Vector3.one * Mathf.LerpUnclamped(1.13f, 1f, BattleEasings.OutBack(u));
+                        sv.ScaleDirty = true;
                     }
                 }
 
@@ -650,7 +656,7 @@ namespace PetTower.UI.Battle
                 {
                     sv.ReadyFlashT = Mathf.Max(0f, sv.ReadyFlashT - dt);
                     float rfP = sv.ReadyFlashT / 0.28f;
-                    sv.ReadyFlashImg.gameObject.SetActive(true);
+                    if (!sv.ReadyFlashImg.gameObject.activeSelf) sv.ReadyFlashImg.gameObject.SetActive(true);
                     var fc = sv.UseFlashOverride ? sv.FlashOverrideCol : sv.ElementColor;
                     fc.a = rfP * 0.78f;
                     sv.ReadyFlashImg.color = fc;
@@ -663,10 +669,14 @@ namespace PetTower.UI.Battle
                     sv.UseFlashOverride = false;
                 }
 
-                sv.ReadyFxGo.SetActive(showReady);
+                if (sv.ReadyFxGo.activeSelf != showReady) sv.ReadyFxGo.SetActive(showReady);
                 if (!showReady)
                 {
-                    if (!isSwipingThis && sv.PowerSurgePunchT <= 0f) sv.RootRt.localScale = Vector3.one;
+                    if (!isSwipingThis && sv.PowerSurgePunchT <= 0f && sv.ScaleDirty)
+                    {
+                        sv.RootRt.localScale = Vector3.one;
+                        sv.ScaleDirty = false;
+                    }
                     continue;
                 }
 
@@ -694,6 +704,10 @@ namespace PetTower.UI.Battle
                 bool isIceFall = sv.Element == "water";
                 bool isWoodFlutter = sv.Element == "wood";
                 bool isMetalTwinkle = sv.Element == "metal";
+                int actState = canAct ? 1 : 0;
+                bool updateMoteSize = sv.LastMoteActState != actState;
+                if (updateMoteSize) sv.LastMoteActState = actState;
+
                 for (int m = 0; m < sv.Motes.Count; m++)
                 {
                     var mote = sv.Motes[m];
@@ -706,9 +720,13 @@ namespace PetTower.UI.Battle
                     {
                         fade *= 0.62f + 0.38f * Mathf.Abs(Mathf.Sin(sv.ReadyAnimT * 9f + m * 1.7f));
                     }
-                    float sz = petPx * mote.SizeFrac * (canAct ? 1f : 0.88f);
                     mote.Rt.anchoredPosition = new Vector2(px, py);
-                    mote.Rt.sizeDelta = new Vector2(sz, sz);
+                    // 仅当可施法态翻转时写入 sizeDelta，消灭 60 颗微粒每帧 3600 次/秒 Layout 标脏！
+                    if (updateMoteSize)
+                    {
+                        float sz = petPx * mote.SizeFrac * (canAct ? 1f : 0.88f);
+                        mote.Rt.sizeDelta = new Vector2(sz, sz);
+                    }
                     if (sv.UseHandPaintedMote)
                     {
                         float spin = isWoodFlutter ? 140f : (isIceFall ? 86f : (sv.Element == "earth" ? 45f : (isMetalTwinkle ? 60f : 18f)));
@@ -726,6 +744,7 @@ namespace PetTower.UI.Battle
                 if (canAct && !isSwipingThis)
                 {
                     sv.RootRt.localScale = Vector3.one * (1f + pulse * 0.02f);
+                    sv.ScaleDirty = true;
                 }
             }
         }

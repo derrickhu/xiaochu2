@@ -77,9 +77,12 @@ namespace PetTower.UI.Battle
         private string _actorElement = "wood";
         private ActorAttackMotionStyle _attackMotionStyle = ActorAttackMotionStyle.RangedSurge;
 
-        // Shared per-actor material (drives luma-preserving colored hit-flash + bend)
+        // Shared per-actor material (lazily allocated & bound ONLY during hit-flash or active status -> idle actors use zero-cost UI/Default!)
         private Material _actorMat;
         private bool _isBendMat;
+        private bool _matBound;
+        private Vector2 _lastContainerPos = new Vector2(float.NaN, float.NaN);
+        private float _lastShadowScale = -1f;
 
         private float _rigScaleUnity = 1f;
         private float _height750 = 180f;
@@ -256,8 +259,26 @@ namespace PetTower.UI.Battle
             _rigRootRt = UiKit.CreateRect("RigRoot", _containerRt);
             UiKit.AnchorCenter(_rigRootRt, 0f, 0f, 10f, 10f);
 
-            // Shared material (SpriteBend preferred -> Flash fallback)
-            if (_actorMat != null) UnityEngine.Object.Destroy(_actorMat);
+            // 延迟材质策略：常态 0 状态/0 闪白时直接使用零开销 UI/Default（省去全队 6~8 个 12KB 片元着色器常驻占用），
+            // 仅当受击闪白或挂载灼烧/破防/中毒/眩晕/狂暴/战意状态时瞬间按需挂载 PetTower/SpriteBend，像素效果 100% 等价！
+            if (_actorMat != null)
+            {
+                UnityEngine.Object.Destroy(_actorMat);
+                _actorMat = null;
+            }
+            _matBound = false;
+            _lastContainerPos = new Vector2(float.NaN, float.NaN);
+            _lastShadowScale = -1f;
+        }
+
+        private bool NeedsCustomMaterial =>
+            _flashLeft > 0f || _hitFreezeLeft > 0f
+            || _burnAmt > 0.005f || _defBreakAmt > 0.005f || _poisonAmt > 0.005f
+            || _stunAmt > 0.005f || _rageAmt > 0.005f || _buffAmt > 0.005f;
+
+        private void EnsureActorMaterialAllocated()
+        {
+            if (_actorMat != null) return;
             _actorMat = BattleMaterials.CreateSpriteBendMaterialInstance();
             if (_actorMat != null)
             {
@@ -272,18 +293,61 @@ namespace PetTower.UI.Battle
             }
         }
 
+        private void SyncActorMaterialBinding()
+        {
+            bool wantCustom = NeedsCustomMaterial;
+            if (wantCustom == _matBound) return;
+            if (wantCustom)
+            {
+                EnsureActorMaterialAllocated();
+                if (_actorMat == null) return;
+                if (_livingMesh != null) _livingMesh.material = _actorMat;
+                for (int i = 0; i < _parts.Count; i++)
+                {
+                    if (_parts[i]?.Img != null) _parts[i].Img.material = _actorMat;
+                }
+                _matBound = true;
+            }
+            else
+            {
+                if (_livingMesh != null) _livingMesh.material = null;
+                for (int i = 0; i < _parts.Count; i++)
+                {
+                    if (_parts[i]?.Img != null) _parts[i].Img.material = null;
+                }
+                _matBound = false;
+            }
+        }
+
         /// <summary>
         /// 实时驱动角色本体全身材质级状态着色（通体灼烧/破防龟裂/紫绿中毒/眩晕失神/狂暴过载/增益战意光边）与物理姿态联动。
         /// </summary>
         public void SetStatusVisuals(float burn, float defBreak, float poison, float stun, float rage, float buff, Color buffColor)
         {
-            _burnAmt = Mathf.Clamp01(burn);
-            _defBreakAmt = Mathf.Clamp01(defBreak);
-            _poisonAmt = Mathf.Clamp01(poison);
-            _stunAmt = Mathf.Clamp01(stun);
-            _rageAmt = Mathf.Clamp01(rage);
-            _buffAmt = Mathf.Clamp01(buff);
+            float nb = Mathf.Clamp01(burn);
+            float nd = Mathf.Clamp01(defBreak);
+            float np = Mathf.Clamp01(poison);
+            float ns = Mathf.Clamp01(stun);
+            float nr = Mathf.Clamp01(rage);
+            float nf = Mathf.Clamp01(buff);
+            if (Mathf.Abs(nb - _burnAmt) < 0.001f
+                && Mathf.Abs(nd - _defBreakAmt) < 0.001f
+                && Mathf.Abs(np - _poisonAmt) < 0.001f
+                && Mathf.Abs(ns - _stunAmt) < 0.001f
+                && Mathf.Abs(nr - _rageAmt) < 0.001f
+                && Mathf.Abs(nf - _buffAmt) < 0.001f
+                && (nf <= 0.005f || buffColor == _buffColor))
+            {
+                return;
+            }
+            _burnAmt = nb;
+            _defBreakAmt = nd;
+            _poisonAmt = np;
+            _stunAmt = ns;
+            _rageAmt = nr;
+            _buffAmt = nf;
             _buffColor = buffColor;
+            SyncActorMaterialBinding();
             ApplyStatusUniforms();
         }
 
@@ -399,7 +463,7 @@ namespace PetTower.UI.Battle
             _inAction = actionU > 0f && actionU < 1f;
             _actionU = Mathf.Clamp01(actionU);
             if (_isMultiPart && _spec != null) ApplyMultiPartPose(_time);
-            else if (_livingMesh != null) ApplyLivingMeshMotion(_time);
+            else if (_livingMesh != null) ApplyLivingMeshMotion(_time, forceImmediate: true);
         }
 
         private void BuildLivingMeshSprite(
@@ -419,7 +483,7 @@ namespace PetTower.UI.Battle
             _livingMesh = go.GetComponent<LivingMeshGraphic>();
             _livingMesh.raycastTarget = false;
             _livingMesh.color = Color.white;
-            if (_actorMat != null) _livingMesh.material = _actorMat;
+            SyncActorMaterialBinding();
 
             _livingRt = (RectTransform)go.transform;
             _livingRt.anchorMin = _livingRt.anchorMax = new Vector2(0.5f, 0.5f);
@@ -537,7 +601,10 @@ namespace PetTower.UI.Battle
             {
                 _hitFreezeLeft = Mathf.Max(0f, _hitFreezeLeft - dt);
                 float shiverX = Mathf.Sin(Time.unscaledTime * 95f) * 6.5f * _hitIntensity;
-                _containerRt.anchoredPosition = _L.Pos(_baseX750 + _worldOffset750.x + shiverX, _baseY750 + _worldOffset750.y);
+                Vector2 freezePos = _L.Pos(_baseX750 + _worldOffset750.x + shiverX, _baseY750 + _worldOffset750.y);
+                _containerRt.anchoredPosition = freezePos;
+                _lastContainerPos = freezePos;
+                SyncActorMaterialBinding();
                 ApplyFlashUniform(0.96f, Color.white);
                 return;
             }
@@ -552,7 +619,17 @@ namespace PetTower.UI.Battle
                 Color c = f > 0.64f
                     ? Color.Lerp(_flashColor, Color.white, (f - 0.64f) / 0.36f)
                     : _flashColor;
+                SyncActorMaterialBinding();
                 ApplyFlashUniform(f * 0.94f, c);
+                if (_flashLeft <= 0f)
+                {
+                    ApplyFlashUniform(0f, c);
+                    SyncActorMaterialBinding();
+                }
+            }
+            else if (_matBound && !NeedsCustomMaterial)
+            {
+                SyncActorMaterialBinding();
             }
 
             // Update hit recoil timer
@@ -575,8 +652,13 @@ namespace PetTower.UI.Battle
                 hopY750 = -Mathf.Sin(hu * Mathf.PI) * 18f;
             }
 
-            // Apply world position (750 logic -> Unity Canvas)
-            _containerRt.anchoredPosition = _L.Pos(_baseX750 + _worldOffset750.x, _baseY750 + _worldOffset750.y + hopY750);
+            // Apply world position only when changed (prevents per-frame RectTransform dirty on stationary actors!)
+            Vector2 targetPos = _L.Pos(_baseX750 + _worldOffset750.x, _baseY750 + _worldOffset750.y + hopY750);
+            if (float.IsNaN(_lastContainerPos.x) || (targetPos - _lastContainerPos).sqrMagnitude > 0.0025f)
+            {
+                _containerRt.anchoredPosition = targetPos;
+                _lastContainerPos = targetPos;
+            }
 
             if (_isMultiPart)
             {
@@ -584,7 +666,7 @@ namespace PetTower.UI.Battle
             }
             else if (_livingMesh != null)
             {
-                ApplyLivingMeshMotion(_time);
+                ApplyLivingMeshMotion(_time, forceImmediate: false);
             }
         }
 
@@ -602,18 +684,22 @@ namespace PetTower.UI.Battle
             }
         }
 
-        private void ApplyLivingMeshMotion(float t)
+        private void ApplyLivingMeshMotion(float t, bool forceImmediate = false)
         {
             if (_livingMesh == null) return;
             float snapNorm = Mathf.Clamp01(_multiStrikeSnapLeft / 0.18f);
-            _livingMesh.SetPoseState(t, _inAction, _actionU, _hitU, _hitIntensity, snapNorm, _stunAmt, _burnAmt, _rageAmt);
+            _livingMesh.SetPoseState(t, _inAction, _actionU, _hitU, _hitIntensity, snapNorm, _stunAmt, _burnAmt, _rageAmt, forceImmediate);
 
             if (_shadowRt != null && _livingProfile.Floating)
             {
                 float freq = _livingProfile.CycleFreq > 0.5f ? _livingProfile.CycleFreq : 4.2f;
                 float lift = Mathf.Sin(t * freq + _phase - 0.48f);
                 float sFact = Mathf.Clamp(0.92f - lift * 0.11f, 0.72f, 1.04f);
-                _shadowRt.localScale = new Vector3(sFact, sFact, 1f);
+                if (Mathf.Abs(sFact - _lastShadowScale) > 0.004f)
+                {
+                    _shadowRt.localScale = new Vector3(sFact, sFact, 1f);
+                    _lastShadowScale = sFact;
+                }
             }
         }
 
@@ -803,6 +889,7 @@ namespace PetTower.UI.Battle
             _flashLeft = _flashDur;
             _hitIntensity = Mathf.Clamp(intensity, 0.45f, 1.5f);
             _hitFreezeLeft = Mathf.Clamp(hitStopSec, 0f, 0.06f);
+            SyncActorMaterialBinding();
             ApplyFlashUniform(0.96f, Color.white);
             _hitDur = Mathf.Max(0.16f, duration);
             _hitU = 0.001f;
@@ -813,6 +900,7 @@ namespace PetTower.UI.Battle
             _flashColor = tint;
             _flashDur = duration;
             _flashLeft = duration;
+            SyncActorMaterialBinding();
             ApplyFlashUniform(0.62f, tint);
         }
 

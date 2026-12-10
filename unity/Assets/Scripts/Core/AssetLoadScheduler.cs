@@ -58,6 +58,7 @@ namespace PetTower.Core
         public int MaxConcurrentTotal { get; }
         public int MaxConcurrentPrewarm { get; }
         public int CurrentEpoch { get; private set; } = 1;
+        public bool PausePrewarm { get; set; }
 
         private readonly LinkedList<ScheduledDownload> _immediateQueue = new LinkedList<ScheduledDownload>();
         private readonly LinkedList<ScheduledDownload> _normalQueue = new LinkedList<ScheduledDownload>();
@@ -81,6 +82,8 @@ namespace PetTower.Core
         public int ActiveDownloadCount => _activeDownloads.Count;
         public int ActivePrewarmCount => _activePrewarmCount;
         public int PendingDecodeCount => _decodeNodes.Count;
+        public bool HasRunnableDecode =>
+            _immediateDecodes.Count > 0 || _normalDecodes.Count > 0 || (!PausePrewarm && _prewarmDecodes.Count > 0);
 
         public static string NormalizePath(string p)
         {
@@ -215,7 +218,7 @@ namespace PetTower.Core
                 _activeDownloads[item.Key] = item;
                 return true;
             }
-            if (_prewarmQueue.Count > 0 && _activePrewarmCount < MaxConcurrentPrewarm)
+            if (!PausePrewarm && _prewarmQueue.Count > 0 && _activePrewarmCount < MaxConcurrentPrewarm)
             {
                 item = PopFrontDownload(_prewarmQueue);
                 _activeDownloads[item.Key] = item;
@@ -270,7 +273,7 @@ namespace PetTower.Core
                 item = PopFrontDecode(_normalDecodes);
                 return true;
             }
-            if (_prewarmDecodes.Count > 0)
+            if (!PausePrewarm && _prewarmDecodes.Count > 0)
             {
                 item = PopFrontDecode(_prewarmDecodes);
                 return true;

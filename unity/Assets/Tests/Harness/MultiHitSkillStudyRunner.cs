@@ -290,6 +290,7 @@ namespace PetTower.TestHarness
                             for (int c = 0; c < vfxLayer.childCount; c++)
                             {
                                 var ch = vfxLayer.GetChild(c);
+                                if (!ch.gameObject.activeSelf) continue;
                                 int id = ch.gameObject.GetInstanceID();
                                 string nm = ch.name;
                                 if (IsAttackVfxName(nm) && seenAttackIds.Add(id))
@@ -421,7 +422,9 @@ namespace PetTower.TestHarness
             if (vfxLayer == null) return false;
             for (int i = 0; i < vfxLayer.childCount; i++)
             {
-                string nm = vfxLayer.GetChild(i).name;
+                var ch = vfxLayer.GetChild(i);
+                if (!ch.gameObject.activeSelf) continue;
+                string nm = ch.name;
                 if (IsAttackVfxName(nm) || IsImpactVfxName(nm)) return true;
             }
             return false;
@@ -432,7 +435,9 @@ namespace PetTower.TestHarness
             if (root == null) return;
             for (int i = 0; i < root.childCount; i++)
             {
-                int id = root.GetChild(i).gameObject.GetInstanceID();
+                var ch = root.GetChild(i);
+                if (!ch.gameObject.activeSelf) continue;
+                int id = ch.gameObject.GetInstanceID();
                 a?.Add(id);
                 b?.Add(id);
             }

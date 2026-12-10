@@ -12,6 +12,13 @@ namespace PetTower.Core
     {
         public const float Deg2Rad = (float)(Math.PI / 180.0);
 
+        /// <summary>预判定高翼魔蝠（供网格渲染器在 Configure 缓存一次，杜绝每帧每顶点重复字符串比较）。</summary>
+        public static bool IsHighWingBatProfile(in LivingRigProfile profile)
+        {
+            return profile.Floating && profile.WingMaxY >= 0.90f && !string.IsNullOrEmpty(profile.Key)
+                && profile.Key.StartsWith("enemy_bat", StringComparison.OrdinalIgnoreCase);
+        }
+
         /// <summary>
         /// 计算角色在解剖坐标系中的 60fps 顶点形变：
         /// 输入 bx ∈ [-1, +1] (+1 朝向敌人, -1 朝向身后), by ∈ [0, 1] (0 脚底, 1 头顶)，
@@ -20,6 +27,37 @@ namespace PetTower.Core
         public static void EvaluateAnatomicalVertex(
             in LivingRigProfile profile,
             float pixelAspect,
+            float t,
+            float phase,
+            float wt,
+            float breath2,
+            float breathLag,
+            float wingLift,
+            float actWindup,
+            float actStrike,
+            float actSmear,
+            float hitK,
+            float hitIntensity,
+            float hitShiver,
+            float stunSway,
+            float burnJitter,
+            float ragePulse,
+            ref float bx,
+            ref float by)
+        {
+            EvaluateAnatomicalVertex(
+                in profile, pixelAspect, IsHighWingBatProfile(in profile),
+                t, phase, wt, breath2, breathLag, wingLift,
+                actWindup, actStrike, actSmear, hitK, hitIntensity, hitShiver,
+                stunSway, burnJitter, ragePulse,
+                ref bx, ref by);
+        }
+
+        /// <summary>高速重载：接收已缓存的 isHighBat 标量，消灭热循环内重复字符串 StartsWith 调用。</summary>
+        public static void EvaluateAnatomicalVertex(
+            in LivingRigProfile profile,
+            float pixelAspect,
+            bool isHighBat,
             float t,
             float phase,
             float wt,
@@ -80,8 +118,6 @@ namespace PetTower.Core
                     float wRight = wingMode == 1 ? 0f : (SmoothStep(ws, wf, bx) * wingFloor * wingCeil * headShield);
 
                     // High-winged demon bats pivot near upper shoulder (0.58); perched dragons/cranes/moths pivot at wing midpoint
-                    bool isHighBat = floating && wingMaxY >= 0.90f && !string.IsNullOrEmpty(profile.Key)
-                        && profile.Key.StartsWith("enemy_bat", StringComparison.OrdinalIgnoreCase);
                     float shoulderY = isHighBat ? 0.58f : Clamp(neckY - 0.14f, 0.30f, 0.44f);
                     float baseAmp = wingMaxY >= 0.90f ? 8.2f : 10.5f;
 
@@ -368,16 +404,21 @@ namespace PetTower.Core
             float minX, float maxX, float minY, float maxY,
             float marginX, float marginY)
         {
+            // 快速短路：头部刚体盒内部零开方零 SmoothStep（覆盖约 35% 顶点）
+            if (bx >= minX && bx <= maxX && by >= minY && by <= maxY) return 0f;
+
             float dx = 0f;
-            if (bx < minX) dx = (minX - bx) / Math.Max(0.04f, marginX);
-            else if (bx > maxX) dx = (bx - maxX) / Math.Max(0.04f, marginX);
+            if (bx < minX) dx = (minX - bx) / (marginX > 0.04f ? marginX : 0.04f);
+            else if (bx > maxX) dx = (bx - maxX) / (marginX > 0.04f ? marginX : 0.04f);
 
             float dy = 0f;
-            if (by < minY) dy = (minY - by) / Math.Max(0.04f, marginY);
-            else if (by > maxY) dy = (by - maxY) / Math.Max(0.04f, marginY);
+            if (by < minY) dy = (minY - by) / (marginY > 0.04f ? marginY : 0.04f);
+            else if (by > maxY) dy = (by - maxY) / (marginY > 0.04f ? marginY : 0.04f);
 
-            float dOut = Sqrt(dx * dx + dy * dy);
-            return SmoothStep(0f, 1f, dOut);
+            float dSq = dx * dx + dy * dy;
+            if (dSq >= 1f) return 1f;
+            float dOut = Sqrt(dSq);
+            return dOut * dOut * (3f - 2f * dOut);
         }
 
         private static float DoubleHarmonicFlap(float rad)

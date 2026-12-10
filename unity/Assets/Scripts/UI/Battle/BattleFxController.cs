@@ -158,8 +158,19 @@ namespace PetTower.UI.Battle
         private Color _flashColor;
         private float _flashMaxAlpha;
 
-        private readonly List<ParticleItem> _particles = new List<ParticleItem>();
-        private readonly List<DmgFloatItem> _floats = new List<DmgFloatItem>();
+        private readonly List<ParticleItem> _particles = new List<ParticleItem>(180);
+        private readonly Stack<ParticleItem> _particleFree = new Stack<ParticleItem>(180);
+        private readonly List<DmgFloatItem> _floats = new List<DmgFloatItem>(24);
+        private BattleFxImagePool _fxPool;
+        private BattleSpriteTweenRunner _tweens;
+        private Sprite _moteSp;
+        private Sprite _flareSp;
+        private Sprite _starFlareSp;
+        private Sprite _raysSp;
+        private Sprite _tacticalBeamSp;
+        private Sprite _tacticalPrismSp;
+        private Sprite _healPlusSp;
+        private readonly Dictionary<string, Sprite> _elMoteSp = new Dictionary<string, Sprite>(StringComparer.Ordinal);
         private GameObject _auditCutinGo;
         private GameObject _auditSurgeGo;
         private GameObject _auditZenithGo;
@@ -177,9 +188,29 @@ namespace PetTower.UI.Battle
 
             _fxLayerRt = UiKit.CreateRect("BattleFxLayer", parent);
             UiKit.Stretch(_fxLayerRt);
+            BattleSubCanvas.Attach(_fxLayerRt, interactive: false);
 
             _floatLayerRt = UiKit.CreateRect("BattleFloatLayer", parent);
             UiKit.Stretch(_floatLayerRt);
+            BattleSubCanvas.Attach(_floatLayerRt, interactive: false);
+
+            _fxPool = new BattleFxImagePool(_fxLayerRt, prewarmCount: 64, maxCached: 240);
+            _tweens = new BattleSpriteTweenRunner();
+            _moteSp = MoteSprite();
+            _flareSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/combo/combo_flare.png") ?? _moteSp;
+            _starFlareSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/combo/combo_star_flare.png") ?? _moteSp;
+            _raysSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/combo/combo_rays.png");
+            _tacticalBeamSp = AssetLoader.LoadSpriteSync(ElementalVfxCatalog.TacticalBeamSpritePath);
+            _tacticalPrismSp = AssetLoader.LoadSpriteSync(ElementalVfxCatalog.TacticalVdpPrismSpritePath);
+            _healPlusSp = AssetLoader.LoadSpriteSync("images/fx/status/fx_status_heal_plus.png");
+            _elMoteSp.Clear();
+            for (int i = 0; i < ElementalVfxCatalog.AllOrbElements.Length; i++)
+            {
+                string el = ElementalVfxCatalog.AllOrbElements[i];
+                var phys = ElementalVfxCatalog.ParticlePhysicsOf(el);
+                var sp = AssetLoader.LoadSpriteSync(phys.MoteSpritePath) ?? _moteSp;
+                if (sp != null) _elMoteSp[el] = sp;
+            }
 
             _flashOverlayImg = UiKit.CreateImage("BattleFlashOverlay", parent, new Color(1, 1, 1, 0));
             UiKit.Stretch((RectTransform)_flashOverlayImg.transform);
@@ -191,11 +222,43 @@ namespace PetTower.UI.Battle
             UpdateShake(dt);
             UpdateFlash(dt);
             UpdateParticles(dt);
+            _tweens?.Update(dt);
             UpdateFloats(dt);
+        }
+
+        private Image RentFxImage(string name, Color color, Sprite sprite, Material mat = null, bool preserveAspect = true)
+        {
+            if (_fxPool != null) return _fxPool.Rent(name, color, sprite, mat, preserveAspect);
+            var img = UiKit.CreateImage(name, _fxLayerRt, color);
+            img.sprite = sprite;
+            img.preserveAspect = preserveAspect;
+            if (mat != null) img.material = mat;
+            return img;
+        }
+
+        private void ReturnFxImage(Image img)
+        {
+            if (img == null) return;
+            if (_fxPool != null) _fxPool.Return(img);
+            else UnityEngine.Object.Destroy(img.gameObject);
+        }
+
+        private ParticleItem RentParticleItem()
+        {
+            return _particleFree.Count > 0 ? _particleFree.Pop() : new ParticleItem();
+        }
+
+        private void RecycleParticleItem(ParticleItem p)
+        {
+            if (p == null) return;
+            p.Rt = null;
+            p.Img = null;
+            if (_particleFree.Count < 220) _particleFree.Push(p);
         }
 
         public void ClearTransient()
         {
+            _tweens?.ClearAll();
             for (int i = _floats.Count - 1; i >= 0; i--)
             {
                 if (_floats[i].PersistUntilDone) continue;
@@ -204,7 +267,10 @@ namespace PetTower.UI.Battle
             }
             for (int i = _particles.Count - 1; i >= 0; i--)
             {
-                if (_particles[i].Rt != null) UnityEngine.Object.Destroy(_particles[i].Rt.gameObject);
+                var p = _particles[i];
+                if (p.Img != null) ReturnFxImage(p.Img);
+                else if (p.Rt != null) UnityEngine.Object.Destroy(p.Rt.gameObject);
+                RecycleParticleItem(p);
                 _particles.RemoveAt(i);
             }
             if (_fxLayerRt != null)
@@ -212,7 +278,7 @@ namespace PetTower.UI.Battle
                 for (int i = _fxLayerRt.childCount - 1; i >= 0; i--)
                 {
                     var child = _fxLayerRt.GetChild(i);
-                    if (child != null && child.name.StartsWith("Tactical", StringComparison.Ordinal))
+                    if (child != null && child.gameObject.activeSelf && child.name.StartsWith("Tactical", StringComparison.Ordinal))
                         UnityEngine.Object.Destroy(child.gameObject);
                 }
             }
@@ -328,7 +394,7 @@ namespace PetTower.UI.Battle
         {
             if (_fxLayerRt == null) return;
             count = CombatPreferences.ScaleBurstCount(count);
-            var sp = MoteSprite();
+            var sp = _moteSp != null ? _moteSp : MoteSprite();
             var addMat = additive ? BattleMaterials.Additive : null;
             float szPx = _L.Px(size);
             Vector2 startPos = _L.Pos(x750, y750);
@@ -336,13 +402,8 @@ namespace PetTower.UI.Battle
             for (int i = 0; i < count; i++)
             {
                 if (_particles.Count > 160) break;
-                var img = UiKit.CreateImage("P", _fxLayerRt, color);
-                img.sprite = sp;
-                img.preserveAspect = true;
-                if (addMat != null) img.material = addMat;
+                var img = RentFxImage("P", color, sp, addMat, preserveAspect: true);
                 var rt = (RectTransform)img.transform;
-                rt.anchorMin = rt.anchorMax = new Vector2(0f, 1f);
-                rt.pivot = new Vector2(0.5f, 0.5f);
                 rt.anchoredPosition = startPos;
                 rt.sizeDelta = new Vector2(szPx, szPx);
 
@@ -353,20 +414,19 @@ namespace PetTower.UI.Battle
                 // 注意：Pixi 中 ang 是 Y 向下角度，Unity anchoredPosition Y 向上，所以 vy 取反
                 Vector2 vel = new Vector2(Mathf.Cos(ang) * spd, -Mathf.Sin(ang) * spd);
                 float l = life * UnityEngine.Random.Range(0.75f, 1.2f);
-                _particles.Add(new ParticleItem
-                {
-                    Rt = rt,
-                    Img = img,
-                    Pos = startPos,
-                    Vel = vel,
-                    Gravity = _L.Px(gravity),
-                    Drag = drag,
-                    Life = l,
-                    MaxLife = l,
-                    BaseAlpha = 0.92f,
-                    Color = color,
-                    SpinDeg = 0f,
-                });
+                var item = RentParticleItem();
+                item.Rt = rt;
+                item.Img = img;
+                item.Pos = startPos;
+                item.Vel = vel;
+                item.Gravity = _L.Px(gravity);
+                item.Drag = drag;
+                item.Life = l;
+                item.MaxLife = l;
+                item.BaseAlpha = 0.92f;
+                item.Color = color;
+                item.SpinDeg = 0f;
+                _particles.Add(item);
             }
         }
 
@@ -382,8 +442,10 @@ namespace PetTower.UI.Battle
             if (_fxLayerRt == null) return;
             count = CombatPreferences.ScaleBurstCount(count);
             var phys = ElementalVfxCatalog.ParticlePhysicsOf(element);
-            var sp = AssetLoader.LoadSpriteSync(phys.MoteSpritePath) ?? MoteSprite();
-            bool useNativeColor = sp != null && !string.Equals(sp.name, "battle_skill_ready_mote", StringComparison.OrdinalIgnoreCase);
+            Sprite sp = null;
+            if (!string.IsNullOrEmpty(element)) _elMoteSp.TryGetValue(element, out sp);
+            if (sp == null) sp = AssetLoader.LoadSpriteSync(phys.MoteSpritePath) ?? (_moteSp ?? MoteSprite());
+            bool useNativeColor = sp != null && sp != _moteSp;
             Color elCol = BattleLayoutMetrics.FxElementColor(element);
             Color spriteTint = useNativeColor ? Color.white : elCol;
             Material mat = phys.PreferAdditive ? BattleMaterials.Additive : null;
@@ -394,13 +456,8 @@ namespace PetTower.UI.Battle
             for (int i = 0; i < count; i++)
             {
                 if (_particles.Count > 180) break;
-                var img = UiKit.CreateImage("PEl", _fxLayerRt, spriteTint);
-                img.sprite = sp;
-                img.preserveAspect = true;
-                if (mat != null) img.material = mat;
+                var img = RentFxImage("PEl", spriteTint, sp, mat, preserveAspect: true);
                 var rt = (RectTransform)img.transform;
-                rt.anchorMin = rt.anchorMax = new Vector2(0f, 1f);
-                rt.pivot = new Vector2(0.5f, 0.5f);
                 rt.anchoredPosition = startPos;
                 float szJitter = UnityEngine.Random.Range(0.76f, 1.24f);
                 rt.sizeDelta = new Vector2(baseSzPx * szJitter, baseSzPx * szJitter);
@@ -413,20 +470,19 @@ namespace PetTower.UI.Battle
                 Vector2 vel = new Vector2(Mathf.Cos(ang) * spd, -Mathf.Sin(ang) * spd);
                 float l = life * phys.LifeMul * UnityEngine.Random.Range(0.75f, 1.22f);
                 float spinDir = (i % 2 == 0) ? 1f : -1f;
-                _particles.Add(new ParticleItem
-                {
-                    Rt = rt,
-                    Img = img,
-                    Pos = startPos,
-                    Vel = vel,
-                    Gravity = _L.Px(phys.Gravity750),
-                    Drag = drag,
-                    Life = l,
-                    MaxLife = l,
-                    BaseAlpha = 0.98f,
-                    Color = spriteTint,
-                    SpinDeg = phys.SpinDegPerSec * spinDir * UnityEngine.Random.Range(0.65f, 1.35f),
-                });
+                var item = RentParticleItem();
+                item.Rt = rt;
+                item.Img = img;
+                item.Pos = startPos;
+                item.Vel = vel;
+                item.Gravity = _L.Px(phys.Gravity750);
+                item.Drag = drag;
+                item.Life = l;
+                item.MaxLife = l;
+                item.BaseAlpha = 0.98f;
+                item.Color = spriteTint;
+                item.SpinDeg = phys.SpinDegPerSec * spinDir * UnityEngine.Random.Range(0.65f, 1.35f);
+                _particles.Add(item);
             }
         }
 
@@ -442,8 +498,8 @@ namespace PetTower.UI.Battle
         {
             if (_fxLayerRt == null || shape == MatchShapeKind.Normal) return;
             Color elCol = BattleLayoutMetrics.FxElementColor(element);
-            var beamSp = AssetLoader.LoadSpriteSync(ElementalVfxCatalog.TacticalBeamSpritePath);
-            var prismSp = AssetLoader.LoadSpriteSync(ElementalVfxCatalog.TacticalVdpPrismSpritePath);
+            var beamSp = _tacticalBeamSp ?? AssetLoader.LoadSpriteSync(ElementalVfxCatalog.TacticalBeamSpritePath);
+            var prismSp = _tacticalPrismSp ?? AssetLoader.LoadSpriteSync(ElementalVfxCatalog.TacticalVdpPrismSpritePath);
 
             float minX = avgCenter750.x, maxX = avgCenter750.x, minY = avgCenter750.y, maxY = avgCenter750.y;
             if (cellCenters750 != null && cellCenters750.Count > 0)
@@ -527,63 +583,36 @@ namespace PetTower.UI.Battle
         {
             if (_fxLayerRt == null) return;
             var addMat = BattleMaterials.Additive;
-            var outer = UiKit.CreateImage("TacticalBeamOuter", _fxLayerRt, new Color(tint.r, tint.g, tint.b, 0.94f));
-            outer.sprite = beamSp ?? UiKit.WhiteSprite;
+            var outer = RentFxImage("TacticalBeamOuter", new Color(tint.r, tint.g, tint.b, 0.94f), beamSp ?? UiKit.WhiteSprite, null, preserveAspect: false);
             var ort = (RectTransform)outer.transform;
             _L.SetCenter(ort, center750.x, center750.y, length750, thickness750);
             ort.localEulerAngles = new Vector3(0f, 0f, angleDeg);
-            _host.StartCoroutine(AnimateTacticalBeamRoutine(outer, ort, dur));
+            _tweens.PlayTacticalBeam(outer, _fxPool, dur);
 
             if (beamSp != null)
             {
-                var core = UiKit.CreateImage("TacticalBeamCore", _fxLayerRt, Color.Lerp(tint, Color.white, 0.55f));
-                core.sprite = beamSp;
-                if (addMat != null) core.material = addMat;
+                var core = RentFxImage("TacticalBeamCore", Color.Lerp(tint, Color.white, 0.55f), beamSp, addMat, preserveAspect: false);
                 var crt = (RectTransform)core.transform;
                 _L.SetCenter(crt, center750.x, center750.y, length750 * 0.96f, thickness750 * 0.62f);
                 crt.localEulerAngles = new Vector3(0f, 0f, angleDeg);
-                _host.StartCoroutine(AnimateTacticalBeamRoutine(core, crt, dur * 0.88f));
+                _tweens.PlayTacticalBeam(core, _fxPool, dur * 0.88f);
             }
-        }
-
-        private static IEnumerator AnimateTacticalBeamRoutine(Image img, RectTransform rt, float dur)
-        {
-            float t = 0f;
-            float baseA = img.color.a;
-            while (t < dur && img != null && rt != null)
-            {
-                t += Time.deltaTime;
-                float u = Mathf.Clamp01(t / dur);
-                float sx = u < 0.22f ? Mathf.Lerp(0.18f, 1.06f, BattleEasings.OutCubic(u / 0.22f)) : Mathf.Lerp(1.06f, 1.14f, (u - 0.22f) / 0.78f);
-                float sy = u < 0.22f ? Mathf.Lerp(0.45f, 1.18f, BattleEasings.OutBack(u / 0.22f)) : Mathf.Lerp(1.18f, 0.14f, (u - 0.22f) / 0.78f);
-                rt.localScale = new Vector3(sx, Mathf.Max(0.05f, sy), 1f);
-                var c = img.color;
-                c.a = baseA * (u < 0.35f ? 1f : 1f - Mathf.Pow((u - 0.35f) / 0.65f, 1.35f));
-                img.color = c;
-                yield return null;
-            }
-            if (rt != null) UnityEngine.Object.Destroy(rt.gameObject);
         }
 
         private void SpawnTacticalPrism(Sprite prismSp, Vector2 center750, float size750, Color tint, float dur)
         {
             if (_fxLayerRt == null || prismSp == null) return;
-            var img = UiKit.CreateImage("TacticalVdpPrism", _fxLayerRt, Color.Lerp(tint, Color.white, 0.24f));
-            img.sprite = prismSp;
-            img.preserveAspect = true;
+            var img = RentFxImage("TacticalVdpPrism", Color.Lerp(tint, Color.white, 0.24f), prismSp, null, preserveAspect: true);
             var rt = (RectTransform)img.transform;
             _L.SetCenter(rt, center750.x, center750.y, size750, size750);
-            _host.StartCoroutine(FadeExpandAndDestroy(img, rt, 0.56f, 1.32f, dur, 14f));
+            _tweens.PlayFadeExpand(img, _fxPool, 0.56f, 1.32f, dur, 14f);
 
             if (BattleMaterials.Additive != null)
             {
-                var glow = UiKit.CreateImage("TacticalVdpPrismGlow", _fxLayerRt, new Color(tint.r, tint.g, tint.b, 0.72f));
-                glow.sprite = prismSp;
-                glow.preserveAspect = true;
-                glow.material = BattleMaterials.Additive;
+                var glow = RentFxImage("TacticalVdpPrismGlow", new Color(tint.r, tint.g, tint.b, 0.72f), prismSp, BattleMaterials.Additive, preserveAspect: true);
                 var grt = (RectTransform)glow.transform;
                 _L.SetCenter(grt, center750.x, center750.y, size750 * 1.12f, size750 * 1.12f);
-                _host.StartCoroutine(FadeExpandAndDestroy(glow, grt, 0.62f, 1.44f, dur * 0.92f, -12f));
+                _tweens.PlayFadeExpand(glow, _fxPool, 0.62f, 1.44f, dur * 0.92f, -12f);
             }
         }
 
@@ -596,7 +625,9 @@ namespace PetTower.UI.Battle
                 p.Life -= dt;
                 if (p.Life <= 0f || p.Rt == null)
                 {
-                    if (p.Rt != null) UnityEngine.Object.Destroy(p.Rt.gameObject);
+                    if (p.Img != null) ReturnFxImage(p.Img);
+                    else if (p.Rt != null) UnityEngine.Object.Destroy(p.Rt.gameObject);
+                    RecycleParticleItem(p);
                     _particles.RemoveAt(i);
                     continue;
                 }
@@ -655,15 +686,11 @@ namespace PetTower.UI.Battle
 
             SpawnMuzzle(fromX750, fromY750, color, weight == "skill" ? 1.25f : 1f);
 
-            var glowImg = UiKit.CreateImage("BladeGlow", _fxLayerRt, new Color(color.r, color.g, color.b, 0.72f));
-            glowImg.sprite = bladeSp;
-            if (addMat != null) glowImg.material = addMat;
+            var glowImg = RentFxImage("BladeGlow", new Color(color.r, color.g, color.b, 0.72f), bladeSp, addMat, preserveAspect: false);
             var glowRt = (RectTransform)glowImg.transform;
             _L.SetCenter(glowRt, fromX750, fromY750, bladeW750 * 1.4f, bladeH750 * 1.22f);
 
-            var coreImg = UiKit.CreateImage("BladeCore", _fxLayerRt, Color.white);
-            coreImg.sprite = bladeSp;
-            if (addMat != null) coreImg.material = addMat;
+            var coreImg = RentFxImage("BladeCore", Color.white, bladeSp, addMat, preserveAspect: false);
             var coreRt = (RectTransform)coreImg.transform;
             _L.SetCenter(coreRt, fromX750, fromY750, bladeW750, bladeH750);
 
@@ -706,8 +733,8 @@ namespace PetTower.UI.Battle
                 yield return null;
             }
 
-            if (glowRt != null) UnityEngine.Object.Destroy(glowRt.gameObject);
-            if (coreRt != null) UnityEngine.Object.Destroy(coreRt.gameObject);
+            ReturnFxImage(glowImg);
+            ReturnFxImage(coreImg);
 
             float wMul = (weight == "skill" ? 1.38f : weight == "heavy" ? 1.22f : 1f) * (crit ? 1.12f : 1f);
             SpawnElementImpact(toX750, toY750, color, impactSp, hitAngle, wMul, crit);
@@ -727,21 +754,17 @@ namespace PetTower.UI.Battle
             float deg = -incomingAngle * Mathf.Rad2Deg;
             float baseSz = 160f * wMul;
 
-            var halo = UiKit.CreateImage("ImpHalo", _fxLayerRt, new Color(color.r, color.g, color.b, 0.7f));
-            halo.sprite = impactSp;
-            if (addMat != null) halo.material = addMat;
+            var halo = RentFxImage("ImpHalo", new Color(color.r, color.g, color.b, 0.7f), impactSp, addMat, preserveAspect: false);
             var hrt = (RectTransform)halo.transform;
             _L.SetCenter(hrt, x750, y750, baseSz * 1.35f, baseSz * 1.35f);
             hrt.localEulerAngles = new Vector3(0, 0, deg);
-            _host.StartCoroutine(FadeExpandAndDestroy(halo, hrt, 1f, 1.15f, BattleLayoutMetrics.AnimBladeImpact));
+            _tweens.PlayFadeExpand(halo, _fxPool, 1f, 1.15f, BattleLayoutMetrics.AnimBladeImpact);
 
-            var core = UiKit.CreateImage("ImpCore", _fxLayerRt, color);
-            core.sprite = impactSp;
-            if (addMat != null) core.material = addMat;
+            var core = RentFxImage("ImpCore", color, impactSp, addMat, preserveAspect: false);
             var crt = (RectTransform)core.transform;
             _L.SetCenter(crt, x750, y750, baseSz, baseSz);
             crt.localEulerAngles = new Vector3(0, 0, deg);
-            _host.StartCoroutine(FadeExpandAndDestroy(core, crt, 1f, 1.18f, BattleLayoutMetrics.AnimBladeImpact));
+            _tweens.PlayFadeExpand(core, _fxPool, 1f, 1.18f, BattleLayoutMetrics.AnimBladeImpact);
         }
 
         // ════════════ 敌人敌对能量矛弹道（1:1 对齐 fireEnemyBolt） ════════════
@@ -767,15 +790,11 @@ namespace PetTower.UI.Battle
 
             SpawnMuzzle(fromX750, fromY750, color, heavy ? 1.25f : 1f);
 
-            var glow = UiKit.CreateImage("EnemyBoltGlow", _fxLayerRt, new Color(color.r, color.g, color.b, 0.78f));
-            glow.sprite = boltSp;
-            if (addMat != null) glow.material = addMat;
+            var glow = RentFxImage("EnemyBoltGlow", new Color(color.r, color.g, color.b, 0.78f), boltSp, addMat, preserveAspect: false);
             var grt = (RectTransform)glow.transform;
             _L.SetCenter(grt, fromX750, fromY750, boltW750 * 1.48f, boltH750 * 1.28f);
 
-            var bolt = UiKit.CreateImage("EnemyBolt", _fxLayerRt, Color.white);
-            bolt.sprite = boltSp;
-            if (addMat != null) bolt.material = addMat;
+            var bolt = RentFxImage("EnemyBolt", Color.white, boltSp, addMat, preserveAspect: false);
             var brt = (RectTransform)bolt.transform;
             _L.SetCenter(brt, fromX750, fromY750, boltW750, boltH750);
 
@@ -819,8 +838,8 @@ namespace PetTower.UI.Battle
                 yield return null;
             }
 
-            if (grt != null) UnityEngine.Object.Destroy(grt.gameObject);
-            if (brt != null) UnityEngine.Object.Destroy(brt.gameObject);
+            ReturnFxImage(glow);
+            ReturnFxImage(bolt);
 
             float wMul = heavy ? 1.25f : 1f;
             Burst(toX750, toY750, color, heavy ? 12 : 8, 260f, 13f, 0.3f, 70f, true, hitAngle, 1.2f, 0.90f);
@@ -828,13 +847,11 @@ namespace PetTower.UI.Battle
             SpawnImpactRing(toX750, toY750, color, wMul);
             if (impSp != null)
             {
-                var imp = UiKit.CreateImage("EnemyImp", _fxLayerRt, Color.white);
-                imp.sprite = impSp;
-                if (addMat != null) imp.material = addMat;
+                var imp = RentFxImage("EnemyImp", Color.white, impSp, addMat, preserveAspect: false);
                 var irt = (RectTransform)imp.transform;
                 _L.SetCenter(irt, toX750, toY750, 170f * wMul, 170f * wMul);
                 irt.localEulerAngles = new Vector3(0, 0, -(hitAngle - Mathf.PI * 0.5f) * Mathf.Rad2Deg);
-                _host.StartCoroutine(FadeExpandAndDestroy(imp, irt, 1.05f, 1.55f, 0.28f));
+                _tweens.PlayFadeExpand(imp, _fxPool, 1.05f, 1.55f, 0.28f);
             }
         }
 
@@ -842,62 +859,50 @@ namespace PetTower.UI.Battle
 
         private void SpawnMuzzle(float x750, float y750, Color color, float mul)
         {
-            var flareSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/combo/combo_flare.png") ?? MoteSprite();
-            var core = UiKit.CreateImage("Muzzle", _fxLayerRt, new Color(color.r, color.g, color.b, 0.95f));
-            core.sprite = flareSp;
-            if (BattleMaterials.Additive != null) core.material = BattleMaterials.Additive;
+            var flareSp = _flareSp ?? MoteSprite();
+            var core = RentFxImage("Muzzle", new Color(color.r, color.g, color.b, 0.95f), flareSp, BattleMaterials.Additive, preserveAspect: false);
             var crt = (RectTransform)core.transform;
             _L.SetCenter(crt, x750, y750, 28f * mul, 28f * mul);
-            _host.StartCoroutine(FadeExpandAndDestroy(core, crt, 1f, 1.7f, 0.12f));
+            _tweens.PlayFadeExpand(core, _fxPool, 1f, 1.7f, 0.12f);
             SpawnImpactRing(x750, y750, color, mul * 0.55f);
             Burst(x750, y750, color, count: mul > 1.1f ? 6 : 4, speed: 90f, size: 10f, life: 0.16f, gravity: 0f, additive: true, drag: 0.84f);
         }
 
         private void SpawnImpactFlash(float x750, float y750, float wMul)
         {
-            var sp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/combo/combo_flare.png") ?? MoteSprite();
-            var img = UiKit.CreateImage("ImpFlash", _fxLayerRt, new Color(1, 1, 1, 0.95f));
-            img.sprite = sp;
-            if (BattleMaterials.Additive != null) img.material = BattleMaterials.Additive;
+            var sp = _flareSp ?? MoteSprite();
+            var img = RentFxImage("ImpFlash", new Color(1, 1, 1, 0.95f), sp, BattleMaterials.Additive, preserveAspect: false);
             var rt = (RectTransform)img.transform;
             _L.SetCenter(rt, x750, y750, 42f * wMul, 42f * wMul);
-            _host.StartCoroutine(FadeExpandAndDestroy(img, rt, 1f, 1.8f, 0.09f));
+            _tweens.PlayFadeExpand(img, _fxPool, 1f, 1.8f, 0.09f);
         }
 
         public void SpawnImpactRing(float x750, float y750, Color color, float wMul)
         {
-            var img = UiKit.CreateImage("ImpRing", _fxLayerRt, new Color(color.r, color.g, color.b, 0.72f));
-            img.sprite = BattleMaterials.ThinRingSprite();
-            if (BattleMaterials.Additive != null) img.material = BattleMaterials.Additive;
+            var img = RentFxImage("ImpRing", new Color(color.r, color.g, color.b, 0.72f), BattleMaterials.ThinRingSprite(), BattleMaterials.Additive, preserveAspect: false);
             var rt = (RectTransform)img.transform;
             _L.SetCenter(rt, x750, y750, 24f * wMul, 24f * wMul);
-            _host.StartCoroutine(FadeExpandAndDestroy(img, rt, 1f, 4.4f, 0.18f));
+            _tweens.PlayImpactRing(img, _fxPool, 1f, 4.4f, 0.18f);
         }
 
         private void SpawnCritStar(float x750, float y750, float angle)
         {
-            var sp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/combo/combo_star_flare.png") ?? MoteSprite();
-            var img = UiKit.CreateImage("CritStar", _fxLayerRt, UiTheme.Hex(0xFFF2C8, 0.95f));
-            img.sprite = sp;
-            if (BattleMaterials.Additive != null) img.material = BattleMaterials.Additive;
+            var sp = _starFlareSp ?? MoteSprite();
+            var img = RentFxImage("CritStar", UiTheme.Hex(0xFFF2C8, 0.95f), sp, BattleMaterials.Additive, preserveAspect: false);
             var rt = (RectTransform)img.transform;
             _L.SetCenter(rt, x750, y750, 72f, 40f);
             rt.localEulerAngles = new Vector3(0, 0, -angle * Mathf.Rad2Deg);
-            _host.StartCoroutine(FadeExpandAndDestroy(img, rt, 1f, 1.55f, 0.16f));
+            _tweens.PlayFadeExpand(img, _fxPool, 1f, 1.55f, 0.16f);
         }
 
         private void SpawnBladeGhost(Sprite sp, Vector2 pos, float degUnity, float wPx, float hPx, Color col, float alpha, float dur)
         {
-            var img = UiKit.CreateImage("Ghost", _fxLayerRt, new Color(col.r, col.g, col.b, alpha));
-            img.sprite = sp;
-            if (BattleMaterials.Additive != null) img.material = BattleMaterials.Additive;
+            var img = RentFxImage("Ghost", new Color(col.r, col.g, col.b, alpha), sp, BattleMaterials.Additive, preserveAspect: false);
             var rt = (RectTransform)img.transform;
-            rt.anchorMin = rt.anchorMax = new Vector2(0f, 1f);
-            rt.pivot = new Vector2(0.5f, 0.5f);
             rt.anchoredPosition = pos;
             rt.sizeDelta = new Vector2(wPx, hPx);
             rt.localEulerAngles = new Vector3(0, 0, degUnity);
-            _host.StartCoroutine(FadeExpandAndDestroy(img, rt, 1f, 1.15f, dur));
+            _tweens.PlayFadeExpand(img, _fxPool, 1f, 1.15f, dur);
         }
 
         public void SpawnAuraRing(float x750, float y750, Color color)
@@ -932,7 +937,7 @@ namespace PetTower.UI.Battle
             float midX = (lo + hi) * 0.5f;
             float span = Mathf.Max(76f, hi - lo);
 
-            var plusSp = AssetLoader.LoadSpriteSync("images/fx/status/fx_status_heal_plus.png");
+            var plusSp = _healPlusSp ?? AssetLoader.LoadSpriteSync("images/fx/status/fx_status_heal_plus.png");
             int count = isHero ? 10 : 7;
             for (int i = 0; i < count; i++)
             {
@@ -971,9 +976,8 @@ namespace PetTower.UI.Battle
             if (delay > 0.001f) yield return new WaitForSeconds(delay);
             if (_fxLayerRt == null) yield break;
 
-            var img = UiKit.CreateImage("HealPlusMote", _fxLayerRt, Color.white);
-            img.sprite = plusSp != null ? plusSp : UiSprites.Circle(UiTheme.Hex(0x6EFFB0), Color.white, 1.5f, 32);
-            img.preserveAspect = true;
+            var spUse = plusSp != null ? plusSp : UiSprites.Circle(UiTheme.Hex(0x6EFFB0), Color.white, 1.5f, 32);
+            var img = RentFxImage("HealPlusMote", Color.white, spUse, null, preserveAspect: true);
             var rt = (RectTransform)img.transform;
             _L.SetCenter(rt, startX750, startY750, size750, size750);
 
@@ -995,19 +999,17 @@ namespace PetTower.UI.Battle
                 img.color = new Color(1f, 1f, 1f, Mathf.Clamp01(a));
                 yield return null;
             }
-            if (rt != null) UnityEngine.Object.Destroy(rt.gameObject);
+            ReturnFxImage(img);
         }
 
         public IEnumerator PlayEnemySkillCastRoutine(float x750, float y750, string name, Color color)
         {
             // 脚下法阵（fx_summon_circle.png）
             var cirSp = AssetLoader.LoadSpriteSync("subpackages/pkg-fx/images/ui/fx/fx_summon_circle.png") ?? BattleMaterials.ThinRingSprite();
-            var cir = UiKit.CreateImage("EnemyCastCircle", _fxLayerRt, new Color(color.r, color.g, color.b, 0.75f));
-            cir.sprite = cirSp;
-            if (BattleMaterials.Additive != null) cir.material = BattleMaterials.Additive;
+            var cir = RentFxImage("EnemyCastCircle", new Color(color.r, color.g, color.b, 0.75f), cirSp, BattleMaterials.Additive, preserveAspect: false);
             var crt = (RectTransform)cir.transform;
             _L.SetCenter(crt, x750, y750 + 70f, 210f, 210f);
-            _host.StartCoroutine(FadeExpandAndDestroy(cir, crt, 0.45f, 1.05f, 0.50f, rotateDeg: 40f));
+            _tweens.PlayFadeExpand(cir, _fxPool, 0.45f, 1.05f, 0.50f, rotateDeg: 40f);
 
             SpawnMuzzle(x750, y750, color, 1.25f);
             Burst(x750, y750, color, 10, 160f, 12f, 0.36f, -80f, true);
@@ -1061,15 +1063,14 @@ namespace PetTower.UI.Battle
                 float dist = delta.magnitude;
                 float angDeg = Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg;
 
-                var line = UiKit.CreateImage("SealBeam", _fxLayerRt, beamCol);
-                if (BattleMaterials.Additive != null) line.material = BattleMaterials.Additive;
+                var line = RentFxImage("SealBeam", beamCol, UiKit.WhiteSprite, BattleMaterials.Additive, preserveAspect: false);
                 var lrt = (RectTransform)line.transform;
                 lrt.anchorMin = lrt.anchorMax = new Vector2(0f, 1f);
                 lrt.pivot = new Vector2(0f, 0.5f);
                 lrt.anchoredPosition = fromP;
                 lrt.sizeDelta = new Vector2(dist, _L.Px(3.6f));
                 lrt.localEulerAngles = new Vector3(0, 0, angDeg);
-                _host.StartCoroutine(FadeExpandAndDestroy(line, lrt, 1f, 1f, 0.28f));
+                _tweens.PlayFadeExpand(line, _fxPool, 1f, 1f, 0.28f);
 
                 Burst(to750.x, to750.y, beamCol, 5, 90f, 11f, 0.22f, 0f, true);
             }
@@ -1638,40 +1639,30 @@ namespace PetTower.UI.Battle
         private void SpawnDualPassStarBurst(float x750, float y750, Sprite burstSp, float size750, float dur, Color? glowTint = null)
         {
             if (_fxLayerRt == null || burstSp == null) return;
-            var core = UiKit.CreateImage("SurgeBurstCore", _fxLayerRt, Color.white);
-            core.sprite = burstSp;
-            core.preserveAspect = true;
+            var core = RentFxImage("SurgeBurstCore", Color.white, burstSp, null, preserveAspect: true);
             var crt = (RectTransform)core.transform;
             _L.SetCenter(crt, x750, y750, size750, size750);
-            _host.StartCoroutine(FadeExpandAndDestroy(core, crt, 0.38f, 1.28f, dur, rotateDeg: 28f));
+            _tweens.PlayFadeExpand(core, _fxPool, 0.38f, 1.28f, dur, rotateDeg: 28f);
 
             Color gc = glowTint.HasValue
                 ? new Color(glowTint.Value.r, glowTint.Value.g, glowTint.Value.b, 0.62f)
                 : new Color(1f, 0.94f, 0.72f, 0.52f);
-            var glow = UiKit.CreateImage("SurgeBurstGlow", _fxLayerRt, gc);
-            glow.sprite = burstSp;
-            glow.preserveAspect = true;
-            if (BattleMaterials.Additive != null) glow.material = BattleMaterials.Additive;
+            var glow = RentFxImage("SurgeBurstGlow", gc, burstSp, BattleMaterials.Additive, preserveAspect: true);
             var grt = (RectTransform)glow.transform;
             _L.SetCenter(grt, x750, y750, size750 * 1.24f, size750 * 1.24f);
-            _host.StartCoroutine(FadeExpandAndDestroy(glow, grt, 0.44f, 1.42f, dur * 1.08f, rotateDeg: -22f));
+            _tweens.PlayFadeExpand(glow, _fxPool, 0.44f, 1.42f, dur * 1.08f, rotateDeg: -22f);
         }
 
         private void SpawnRisingElementPillar(float x750, float y750, Sprite pillarSp, float w750, float h750, float dur, Color glowCol)
         {
             if (_fxLayerRt == null || pillarSp == null) return;
             // 原图已按对应元素色阶手绘，乘纯白(alpha 0.92)保持高饱与炽白核心，并叠加柔光外晕！
-            var img = UiKit.CreateImage("SurgePillar", _fxLayerRt, new Color(1f, 1f, 1f, 0.92f));
-            img.sprite = pillarSp;
-            img.preserveAspect = true;
+            var img = RentFxImage("SurgePillar", new Color(1f, 1f, 1f, 0.92f), pillarSp, null, preserveAspect: true);
             var rt = (RectTransform)img.transform;
             _L.SetCenter(rt, x750, y750, w750, h750);
             _host.StartCoroutine(RiseAndFadeRoutine(img, rt, risePx750: 88f, dur: dur));
 
-            var glowImg = UiKit.CreateImage("SurgePillarGlow", _fxLayerRt, new Color(glowCol.r, glowCol.g, glowCol.b, 0.46f));
-            glowImg.sprite = pillarSp;
-            glowImg.preserveAspect = true;
-            if (BattleMaterials.Additive != null) glowImg.material = BattleMaterials.Additive;
+            var glowImg = RentFxImage("SurgePillarGlow", new Color(glowCol.r, glowCol.g, glowCol.b, 0.46f), pillarSp, BattleMaterials.Additive, preserveAspect: true);
             var grt = (RectTransform)glowImg.transform;
             _L.SetCenter(grt, x750, y750, w750 * 1.32f, h750 * 1.12f);
             _host.StartCoroutine(RiseAndFadeRoutine(glowImg, grt, risePx750: 94f, dur: dur * 1.05f));
@@ -1694,7 +1685,7 @@ namespace PetTower.UI.Battle
                 img.color = c;
                 yield return null;
             }
-            if (rt != null) UnityEngine.Object.Destroy(rt.gameObject);
+            ReturnFxImage(img);
         }
 
         private IEnumerator FlyElementSurgeCometRoutine(
@@ -1717,18 +1708,14 @@ namespace PetTower.UI.Battle
 
             Vector2 mid750 = new Vector2((from750.x + to750.x) * 0.5f + curveOffsetX, (from750.y + to750.y) * 0.5f + 22f);
             var addMat = BattleMaterials.Additive;
+            var useCometSp = cometSp != null ? cometSp : (_moteSp ?? MoteSprite());
 
             // 双通同色元素彗星：主 Core (AlphaBlend 对应元素高饱和原图) + 辅 Glow (Additive 同色炽光外晕)
-            var glowImg = UiKit.CreateImage("SurgeCometGlow", _fxLayerRt, new Color(elGlowCol.r, elGlowCol.g, elGlowCol.b, 0.58f));
-            glowImg.sprite = cometSp != null ? cometSp : MoteSprite();
-            glowImg.preserveAspect = true;
-            if (addMat != null) glowImg.material = addMat;
+            var glowImg = RentFxImage("SurgeCometGlow", new Color(elGlowCol.r, elGlowCol.g, elGlowCol.b, 0.58f), useCometSp, addMat, preserveAspect: true);
             var glowRt = (RectTransform)glowImg.transform;
             _L.SetCenter(glowRt, from750.x, from750.y, cometW750 * 1.26f, cometH750 * 1.26f);
 
-            var coreImg = UiKit.CreateImage("SurgeCometCore", _fxLayerRt, Color.white);
-            coreImg.sprite = cometSp != null ? cometSp : MoteSprite();
-            coreImg.preserveAspect = true;
+            var coreImg = RentFxImage("SurgeCometCore", Color.white, useCometSp, null, preserveAspect: true);
             var coreRt = (RectTransform)coreImg.transform;
             _L.SetCenter(coreRt, from750.x, from750.y, cometW750, cometH750);
 
@@ -1771,8 +1758,8 @@ namespace PetTower.UI.Battle
                 yield return null;
             }
 
-            if (glowRt != null) UnityEngine.Object.Destroy(glowRt.gameObject);
-            if (coreRt != null) UnityEngine.Object.Destroy(coreRt.gameObject);
+            ReturnFxImage(glowImg);
+            ReturnFxImage(coreImg);
 
             // 目标受能命中：采用柔通透 Additive 同色星芒爆闪，让总倍率大字与宠栏实伤跳数穿透光爆依然 100% 锐利可读！
             SpawnHudFriendlyStarBurst(to750.x, to750.y, burstSp, impactBurstSz, 0.30f, elGlowCol);
@@ -1782,13 +1769,10 @@ namespace PetTower.UI.Battle
         private void SpawnHudFriendlyStarBurst(float x750, float y750, Sprite burstSp, float size750, float dur, Color glowCol)
         {
             if (_fxLayerRt == null || burstSp == null) return;
-            var glow = UiKit.CreateImage("SurgeImpactGlow", _fxLayerRt, new Color(glowCol.r, glowCol.g, glowCol.b, 0.66f));
-            glow.sprite = burstSp;
-            glow.preserveAspect = true;
-            if (BattleMaterials.Additive != null) glow.material = BattleMaterials.Additive;
+            var glow = RentFxImage("SurgeImpactGlow", new Color(glowCol.r, glowCol.g, glowCol.b, 0.66f), burstSp, BattleMaterials.Additive, preserveAspect: true);
             var grt = (RectTransform)glow.transform;
             _L.SetCenter(grt, x750, y750, size750, size750);
-            _host.StartCoroutine(FadeExpandAndDestroy(glow, grt, 0.42f, 1.38f, dur, rotateDeg: 26f));
+            _tweens.PlayFadeExpand(glow, _fxPool, 0.42f, 1.38f, dur, rotateDeg: 26f);
         }
 
         /// <summary>供自动化双分辨率 GPU 巡检定格「多色增伤珠各自绽放对应本色星芒/光柱/彗星向上灌注」的满帧实拍。</summary>
@@ -1906,26 +1890,6 @@ namespace PetTower.UI.Battle
                 68f, 0.76f, 184f, 112f, showOrigin: orbPositions750.Count > 2, showArrival: true);
 
             return _auditSurgeGo;
-        }
-
-        private static IEnumerator FadeExpandAndDestroy(Image img, RectTransform rt, float fromScale, float toScale, float dur, float rotateDeg = 0f)
-        {
-            float t = 0f;
-            float baseA = img.color.a;
-            float startZ = rt.localEulerAngles.z;
-            while (t < dur && img != null && rt != null)
-            {
-                t += Time.deltaTime;
-                float u = Mathf.Clamp01(t / dur);
-                float sc = Mathf.Lerp(fromScale, toScale, BattleEasings.OutQuad(u));
-                rt.localScale = Vector3.one * sc;
-                if (Mathf.Abs(rotateDeg) > 0.1f) rt.localEulerAngles = new Vector3(0, 0, startZ + rotateDeg * u);
-                var c = img.color;
-                c.a = baseA * (1f - u * u);
-                img.color = c;
-                yield return null;
-            }
-            if (rt != null) UnityEngine.Object.Destroy(rt.gameObject);
         }
 
         // ════════════ 帧驱动伤害飘字（Tier-0 满屏喷泉扇面 + 2D 防重叠调度 + 宠物槽专属雕刻微匾） ════════════
@@ -2065,25 +2029,21 @@ namespace PetTower.UI.Battle
         {
             if (_fxLayerRt == null) return;
             var addMat = BattleMaterials.Additive;
-            var ring = UiKit.CreateImage("DmgBurstRing", _fxLayerRt, new Color(tint.r, tint.g, tint.b, mega ? 0.92f : 0.72f));
-            ring.sprite = BattleMaterials.ThinRingSprite();
-            if (addMat != null) ring.material = addMat;
+            var ring = RentFxImage("DmgBurstRing", new Color(tint.r, tint.g, tint.b, mega ? 0.92f : 0.72f), BattleMaterials.ThinRingSprite(), addMat, preserveAspect: false);
             var rrt = (RectTransform)ring.transform;
             float sz = mega ? 176f : 124f;
             _L.SetCenter(rrt, pos750.x, pos750.y, sz, sz);
-            _host.StartCoroutine(FadeExpandAndDestroy(ring, rrt, 0.25f, mega ? 1.65f : 1.32f, mega ? 0.30f : 0.22f));
+            _tweens.PlayFadeExpand(ring, _fxPool, 0.25f, mega ? 1.65f : 1.32f, mega ? 0.30f : 0.22f);
 
-            var flareSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/combo/combo_star_flare.png");
+            var flareSp = _starFlareSp;
             if (flareSp != null)
             {
-                var flare = UiKit.CreateImage("DmgBurstStar", _fxLayerRt, new Color(1f, 0.96f, 0.76f, mega ? 0.95f : 0.70f));
-                flare.sprite = flareSp;
-                if (addMat != null) flare.material = addMat;
+                var flare = RentFxImage("DmgBurstStar", new Color(1f, 0.96f, 0.76f, mega ? 0.95f : 0.70f), flareSp, addMat, preserveAspect: false);
                 var frt = (RectTransform)flare.transform;
                 float fsz = mega ? 210f : 145f;
                 _L.SetCenter(frt, pos750.x, pos750.y, fsz, fsz);
                 frt.localEulerAngles = new Vector3(0f, 0f, UnityEngine.Random.Range(0f, 45f));
-                _host.StartCoroutine(FadeExpandAndDestroy(flare, frt, 0.32f, mega ? 1.45f : 1.18f, mega ? 0.28f : 0.20f, 38f));
+                _tweens.PlayFadeExpand(flare, _fxPool, 0.32f, mega ? 1.45f : 1.18f, mega ? 0.28f : 0.20f, 38f);
             }
             Burst(pos750.x, pos750.y, tint, count: mega ? 12 : 6, speed: mega ? 420f : 310f, size: mega ? 15f : 12f, life: 0.36f);
         }
@@ -2094,34 +2054,28 @@ namespace PetTower.UI.Battle
             var addMat = BattleMaterials.Additive;
             Color auraCol = tier >= 3 ? UiTheme.Hex(0xFF9E38) : (tier == 2 ? UiTheme.Hex(0xFFD248) : UiTheme.Hex(0x76F0C4));
 
-            var raysSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/combo/combo_rays.png");
+            var raysSp = _raysSp;
             if (raysSp != null)
             {
-                var rays = UiKit.CreateImage("TotalExplosionRays", _fxLayerRt, new Color(auraCol.r, auraCol.g, auraCol.b, 0.55f + tier * 0.13f));
-                rays.sprite = raysSp;
-                if (addMat != null) rays.material = addMat;
+                var rays = RentFxImage("TotalExplosionRays", new Color(auraCol.r, auraCol.g, auraCol.b, 0.55f + tier * 0.13f), raysSp, addMat, preserveAspect: false);
                 var rrt = (RectTransform)rays.transform;
                 float rsz = 230f + tier * 72f;
                 _L.SetCenter(rrt, pos750.x, pos750.y, rsz, rsz);
-                _host.StartCoroutine(FadeExpandAndDestroy(rays, rrt, 0.35f, 1.38f + tier * 0.12f, 0.42f + tier * 0.08f, 65f));
+                _tweens.PlayFadeExpand(rays, _fxPool, 0.35f, 1.38f + tier * 0.12f, 0.42f + tier * 0.08f, 65f);
             }
 
-            var ring = UiKit.CreateImage("TotalExplosionRing", _fxLayerRt, new Color(1f, 0.94f, 0.68f, 0.88f));
-            ring.sprite = BattleMaterials.ThinRingSprite();
-            if (addMat != null) ring.material = addMat;
+            var ring = RentFxImage("TotalExplosionRing", new Color(1f, 0.94f, 0.68f, 0.88f), BattleMaterials.ThinRingSprite(), addMat, preserveAspect: false);
             var ringRt = (RectTransform)ring.transform;
             float ringSz = 168f + tier * 48f;
             _L.SetCenter(ringRt, pos750.x, pos750.y, ringSz, ringSz);
-            _host.StartCoroutine(FadeExpandAndDestroy(ring, ringRt, 0.22f, 1.85f + tier * 0.16f, 0.34f + tier * 0.04f));
+            _tweens.PlayFadeExpand(ring, _fxPool, 0.22f, 1.85f + tier * 0.16f, 0.34f + tier * 0.04f);
 
             if (tier >= 2)
             {
-                var innerRing = UiKit.CreateImage("TotalExplosionRing2", _fxLayerRt, new Color(auraCol.r, auraCol.g, auraCol.b, 0.92f));
-                innerRing.sprite = BattleMaterials.ThinRingSprite();
-                if (addMat != null) innerRing.material = addMat;
+                var innerRing = RentFxImage("TotalExplosionRing2", new Color(auraCol.r, auraCol.g, auraCol.b, 0.92f), BattleMaterials.ThinRingSprite(), addMat, preserveAspect: false);
                 var irRt = (RectTransform)innerRing.transform;
                 _L.SetCenter(irRt, pos750.x, pos750.y, ringSz * 0.85f, ringSz * 0.85f);
-                _host.StartCoroutine(FadeExpandAndDestroy(innerRing, irRt, 0.18f, 1.48f, 0.28f));
+                _tweens.PlayFadeExpand(innerRing, _fxPool, 0.18f, 1.48f, 0.28f);
             }
             Burst(pos750.x, pos750.y, auraCol, count: 10 + tier * 5, speed: 380f + tier * 60f, size: 14f + tier * 2f, life: 0.44f);
         }

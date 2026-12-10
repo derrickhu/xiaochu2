@@ -103,15 +103,19 @@ namespace PetTower.UI.Battle
 
             _ambientLayerRt = UiKit.CreateRect("AmbientPetalsLayer", _stageRootRt);
             UiKit.Stretch(_ambientLayerRt);
+            BattleSubCanvas.Attach(_ambientLayerRt, interactive: false);
 
             _actorsLayerRt = UiKit.CreateRect("SkeletalActorsLayer", _stageRootRt);
             UiKit.Stretch(_actorsLayerRt);
+            BattleSubCanvas.Attach(_actorsLayerRt, interactive: false);
 
             _frontEnclosureLayerRt = UiKit.CreateRect("FrontShieldAndStatusLayer", _stageRootRt);
             UiKit.Stretch(_frontEnclosureLayerRt);
+            BattleSubCanvas.Attach(_frontEnclosureLayerRt, interactive: false);
 
             _squadHudLayerRt = UiKit.CreateRect("EnemySquadHudLayer", _stageRootRt);
             UiKit.Stretch(_squadHudLayerRt);
+            BattleSubCanvas.Attach(_squadHudLayerRt, interactive: true);
 
             _statusStage = new BattleStatusStageController(_L, _host);
             _statusStage.Build(_groundRingsLayerRt, _backEnclosureLayerRt, _frontEnclosureLayerRt, _yFar, _yMid, _yNear);
