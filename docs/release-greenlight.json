@@ -4,14 +4,14 @@
   "project": "xiaochu2",
   "engine": "unity",
   "appid": "wx53b03390106eff65",
-  "approvedVersion": "2.31.8",
-  "approvedAt": "2026-12-10T09:51:28+08:00",
+  "approvedVersion": "2.31.10",
+  "approvedAt": "2026-12-10T23:05:42+08:00",
   "approvedBy": "game-release-readiness-gate",
   "summary": {
-    "passed": 27,
+    "passed": 32,
     "total": 32,
     "p0Fail": 0,
-    "p1Warn": 4,
+    "p1Warn": 0,
     "uiScreens": 144,
     "audioTracks": 64
   },
@@ -19,10 +19,10 @@
     "D1 基础底座与合规": "PASS",
     "D2 音频完整度（BGM/SFX/声学）": "PASS",
     "D3 美术、字体与动效": "PASS",
-    "D4 4层UI审美与双分辨率实机": "WARN",
-    "D5 核心玩法、FTUE 与手感": "WARN",
-    "D6 工程健康、单测与性能": "WARN",
-    "D7 埋点、活服与商业化": "WARN",
+    "D4 4层UI审美与双分辨率实机": "PASS",
+    "D5 核心玩法、FTUE 与手感": "PASS",
+    "D6 工程健康、单测与性能": "PASS",
+    "D7 埋点、活服与商业化": "PASS",
     "D8 微信出包、CDN 与自动发版": "PASS"
   },
   "autoPublishOnDevIteration": {
