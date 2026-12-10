@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "greenlight": true,
+  "project": "xiaochu2",
+  "engine": "unity",
+  "appid": "wx53b03390106eff65",
+  "approvedVersion": "2.31.8",
+  "approvedAt": "2026-12-10T09:51:28+08:00",
+  "approvedBy": "game-release-readiness-gate",
+  "summary": {
+    "passed": 27,
+    "total": 32,
+    "p0Fail": 0,
+    "p1Warn": 4,
+    "uiScreens": 144,
+    "audioTracks": 64
+  },
+  "pillars": {
+    "D1 基础底座与合规": "PASS",
+    "D2 音频完整度（BGM/SFX/声学）": "PASS",
+    "D3 美术、字体与动效": "PASS",
+    "D4 4层UI审美与双分辨率实机": "WARN",
+    "D5 核心玩法、FTUE 与手感": "WARN",
+    "D6 工程健康、单测与性能": "WARN",
+    "D7 埋点、活服与商业化": "WARN",
+    "D8 微信出包、CDN 与自动发版": "PASS"
+  },
+  "autoPublishOnDevIteration": {
+    "enabled": true,
+    "platform": "wechat",
+    "versionBump": "patch",
+    "steps": [
+      "build_and_unit_tests",
+      "tdd_audit_on_ui_or_art_change",
+      "wx_shadow_export",
+      "cdn_upload_http200",
+      "wx_trial_upload"
+    ],
+    "command": "node \"$DEV_SKILL_ROOT/skills/10-dev/04-platform/wechat-minigame-export/scripts/release_wx.mjs\" --project <project> --desc \"<summary>\""
+  }
+}
