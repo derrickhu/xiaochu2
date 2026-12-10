@@ -18,8 +18,22 @@ namespace PetTower.Gameplay
         public bool Featured;
     }
 
+    public readonly struct GachaPullCostBreakdown
+    {
+        public readonly bool CanAfford;
+        public readonly int TicketsUsed;
+        public readonly int LingyuUsed;
+
+        public GachaPullCostBreakdown(bool canAfford, int ticketsUsed, int lingyuUsed)
+        {
+            CanAfford = canAfford;
+            TicketsUsed = ticketsUsed;
+            LingyuUsed = lingyuUsed;
+        }
+    }
+
     /// <summary>
-    /// 抽卡服务（1:1 对齐 src/game/gacha/Gacha.ts + gachaBanner.ts）：
+    /// 抽卡服务（统一单抽口径：1 张召唤券 = 1 抽 = 100 灵玉；10 张召唤券 = 1 次十连，支持券+灵玉混扣）：
     /// - 动态按 gachaRate 归一抽取
     /// - 独立双保底：50 抽 SSR+ 硬保底（gachaSinceHigh）+ 100 抽 UR 天井（gachaSinceUr）
     /// - 十连至少一只 SR+（tenPullFloorRarity = 2）
@@ -28,6 +42,39 @@ namespace PetTower.Gameplay
     /// </summary>
     public static class GachaService
     {
+        public const int TicketsPerPull = 1;
+        public const int TicketsPerTenPull = 10;
+
+        /// <summary>
+        /// 统一召唤费用解算（1 张召唤券 = 1 抽 = singleCost 灵玉）：
+        /// - 单抽：优先扣 1 张召唤券，不足则扣 singleCost 灵玉；
+        /// - 十连：优先扣满 10 张召唤券；持有 1~9 张时自动支持「全扣召唤券 + 剩余灵玉补差」，杜绝 7/10 张卡手。
+        /// </summary>
+        public static GachaPullCostBreakdown ResolvePullCost(int count, int tickets, int lingyu, int singleCost, int tenCost)
+        {
+            int safeTickets = Math.Max(0, tickets);
+            int safeLingyu = Math.Max(0, lingyu);
+            int sCost = Math.Max(1, singleCost);
+            int tCost = Math.Max(1, tenCost);
+
+            if (count == 10)
+            {
+                if (safeTickets >= TicketsPerTenPull)
+                    return new GachaPullCostBreakdown(true, TicketsPerTenPull, 0);
+                if (safeTickets > 0)
+                {
+                    int remainPulls = TicketsPerTenPull - safeTickets;
+                    int needLingyu = Math.Min(tCost, remainPulls * sCost);
+                    return new GachaPullCostBreakdown(safeLingyu >= needLingyu, safeTickets, needLingyu);
+                }
+                return new GachaPullCostBreakdown(safeLingyu >= tCost, 0, tCost);
+            }
+
+            if (safeTickets >= TicketsPerPull)
+                return new GachaPullCostBreakdown(true, TicketsPerPull, 0);
+            return new GachaPullCostBreakdown(safeLingyu >= sCost, 0, sCost);
+        }
+
         public static List<GachaPullOutcome> Pull(int count, bool free = false, System.Random rng = null, string elementFilter = null)
         {
             var pd = PlayerData.Instance;
@@ -38,14 +85,13 @@ namespace PetTower.Gameplay
 
             if (!free)
             {
-                if (count == 10)
+                var cost = ResolvePullCost(count, pd.Tickets, pd.Lingyu, g.SingleCost, g.TenCost);
+                if (!cost.CanAfford) return null;
+                if (cost.TicketsUsed > 0 && !pd.SpendTickets(cost.TicketsUsed)) return null;
+                if (cost.LingyuUsed > 0 && !pd.SpendLingyu(cost.LingyuUsed))
                 {
-                    if (pd.Tickets >= 1) pd.SpendTickets(1);
-                    else if (!pd.SpendLingyu(g.TenCost)) return null;
-                }
-                else
-                {
-                    if (!pd.SpendLingyu(g.SingleCost)) return null;
+                    if (cost.TicketsUsed > 0) pd.AddTickets(cost.TicketsUsed);
+                    return null;
                 }
             }
 

@@ -1813,7 +1813,7 @@
       {
         "day": 7,
         "reward": {
-          "tickets": 1,
+          "tickets": 10,
           "shards": 20,
           "universal": 20
         },

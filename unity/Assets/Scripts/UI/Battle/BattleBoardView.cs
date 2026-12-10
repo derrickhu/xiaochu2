@@ -67,6 +67,10 @@ namespace PetTower.UI.Battle
         private RectTransform[,] _enhancedAuraRts;
         private Image[,] _enhancedImgs;
         private RectTransform[,] _enhancedRts;
+        private readonly Dictionary<string, Sprite> _enhancedAuraByEl = new Dictionary<string, Sprite>(StringComparer.Ordinal);
+        private readonly Dictionary<string, Sprite> _enhancedBadgeByEl = new Dictionary<string, Sprite>(StringComparer.Ordinal);
+        private Sprite _fallbackEnhancedAuraSp;
+        private Sprite _fallbackEnhancedBadgeSp;
         private Image[,] _shroudImgs;
         private Image[,] _rouletteImgs;
         private RectTransform[,] _rouletteRts;
@@ -117,6 +121,9 @@ namespace PetTower.UI.Battle
         private RectTransform _dragFloatHaloRt;
         private Image _dragFloatImg;
         private RectTransform _dragFloatRt;
+        private Image _dragFloatEnhancedAuraImg;
+        private RectTransform _dragFloatEnhancedAuraRt;
+        private Image _dragFloatEnhancedBadgeImg;
 
         // Drag state (8-way PAD-grade diagonal + orthogonal)
         private bool _dragging;
@@ -253,8 +260,21 @@ namespace PetTower.UI.Battle
             _slideTweens = new Coroutine[rows, cols];
 
             var sealSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/battle_orb_seal.png");
-            var enhancedAuraSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/orb_enhanced_aura.png");
-            var enhancedSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/orb_enhanced_badge.png");
+            _fallbackEnhancedAuraSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/orb_enhanced_aura.png");
+            _fallbackEnhancedBadgeSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/orb_enhanced_badge.png");
+            _enhancedAuraByEl.Clear();
+            _enhancedBadgeByEl.Clear();
+            for (int ei = 0; ei < ElementalVfxCatalog.AllOrbElements.Length; ei++)
+            {
+                string el = ElementalVfxCatalog.AllOrbElements[ei];
+                var prof = ElementalVfxCatalog.EnhancedOrbRingOf(el);
+                var spAura = AssetLoader.LoadSpriteSync(prof.AuraSpritePath) ?? _fallbackEnhancedAuraSp;
+                var spBadge = AssetLoader.LoadSpriteSync(prof.BadgeSpritePath) ?? _fallbackEnhancedBadgeSp;
+                if (spAura != null) _enhancedAuraByEl[el] = spAura;
+                if (spBadge != null) _enhancedBadgeByEl[el] = spBadge;
+            }
+            var enhancedAuraSp = _fallbackEnhancedAuraSp;
+            var enhancedSp = _fallbackEnhancedBadgeSp;
             var shroudSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/orb_blind_shroud.png");
             var rouletteSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/orb_roulette_ring.png");
             var ringSp = BattleMaterials.ThinRingSprite();
@@ -290,7 +310,7 @@ namespace PetTower.UI.Battle
                     _previewRingImgs[r, c] = pRing;
                     _previewRingRts[r, c] = prt;
 
-                    var enhAura = UiKit.CreateImage($"EnhancedAura_{r}_{c}", ort, new Color(1f, 0.95f, 0.80f, 0.72f));
+                    var enhAura = UiKit.CreateImage($"EnhancedAura_{r}_{c}", ort, new Color(1f, 1f, 1f, 0.86f));
                     enhAura.sprite = enhancedAuraSp;
                     enhAura.preserveAspect = true;
                     var eart = UiKit.AnchorCenter((RectTransform)enhAura.transform, 0f, 0f, enhAuraSzPx, enhAuraSzPx);
@@ -400,6 +420,20 @@ namespace PetTower.UI.Battle
             _dragFloatRt.sizeDelta = new Vector2(floatSzPx, floatSzPx);
             _dragFloatImg.gameObject.SetActive(false);
 
+            // 浮珠自带同色灵耀光圈与宝石徽记：拖拽增伤珠时在指尖持续清晰辨识！
+            float dragAuraSzPx = _L.Px(cell * 1.08f * 1.15f);
+            float dragBadgeSzPx = _L.Px(cell * 0.46f * 1.15f);
+            float dragBadgeOffPx = _L.Px(cell * 0.25f * 1.15f);
+            _dragFloatEnhancedAuraImg = UiKit.CreateImage("DragFloatEnhancedAura", _dragFloatRt, new Color(1f, 1f, 1f, 0.95f));
+            _dragFloatEnhancedAuraImg.preserveAspect = true;
+            _dragFloatEnhancedAuraRt = UiKit.AnchorCenter((RectTransform)_dragFloatEnhancedAuraImg.transform, 0f, 0f, dragAuraSzPx, dragAuraSzPx);
+            _dragFloatEnhancedAuraImg.gameObject.SetActive(false);
+
+            _dragFloatEnhancedBadgeImg = UiKit.CreateImage("DragFloatEnhancedBadge", _dragFloatRt, Color.white);
+            _dragFloatEnhancedBadgeImg.preserveAspect = true;
+            UiKit.AnchorCenter((RectTransform)_dragFloatEnhancedBadgeImg.transform, dragBadgeOffPx, -dragBadgeOffPx, dragBadgeSzPx, dragBadgeSzPx);
+            _dragFloatEnhancedBadgeImg.gameObject.SetActive(false);
+
             // 5. 透明触摸接收面（稍向外扩 12px 边缘容错）
             var surfaceImg = UiKit.CreateImage("BoardTouchSurface", _boardRootRt, new Color(0, 0, 0, 0), raycast: true);
             UiKit.Stretch((RectTransform)surfaceImg.transform, -12, -12, -12, -12);
@@ -425,6 +459,20 @@ namespace PetTower.UI.Battle
             return new Vector2(
                 _L.Px(_gridOffsetX750 + c * csz + csz * 0.5f),
                 -_L.Px(_gridOffsetY750 + r * csz + csz * 0.5f));
+        }
+
+        private Sprite ResolveEnhancedAuraSprite(string orb)
+        {
+            if (!string.IsNullOrEmpty(orb) && _enhancedAuraByEl.TryGetValue(orb, out var sp) && sp != null)
+                return sp;
+            return _fallbackEnhancedAuraSp;
+        }
+
+        private Sprite ResolveEnhancedBadgeSprite(string orb)
+        {
+            if (!string.IsNullOrEmpty(orb) && _enhancedBadgeByEl.TryGetValue(orb, out var sp) && sp != null)
+                return sp;
+            return _fallbackEnhancedBadgeSp;
         }
 
         /// <summary>Combo Fever 棋盘边框神威光晕控制（0 关闭 / 1 鎏金暖涌 / 2 烈焰紫金核爆）。</summary>
@@ -516,8 +564,28 @@ namespace PetTower.UI.Battle
             }
             seal.gameObject.SetActive(locked);
             bool showEnhanced = enhanced && !shrouded && !isDraggedCell;
-            if (enhAura != null) enhAura.gameObject.SetActive(showEnhanced && !roulette);
-            if (enh != null) enh.gameObject.SetActive(showEnhanced);
+            if (enhAura != null)
+            {
+                bool showAura = showEnhanced && !roulette;
+                if (showAura)
+                {
+                    var elAuraSp = ResolveEnhancedAuraSprite(orb);
+                    if (enhAura.sprite != elAuraSp) enhAura.sprite = elAuraSp;
+                    // 若队伍该属性未上场，灵环同步适度降明，保持与珠体层级一致
+                    enhAura.color = new Color(1f, 1f, 1f, active ? 0.88f : 0.48f);
+                }
+                enhAura.gameObject.SetActive(showAura);
+            }
+            if (enh != null)
+            {
+                if (showEnhanced)
+                {
+                    var elBadgeSp = ResolveEnhancedBadgeSprite(orb);
+                    if (enh.sprite != elBadgeSp) enh.sprite = elBadgeSp;
+                    enh.color = active ? Color.white : new Color(1f, 1f, 1f, 0.56f);
+                }
+                enh.gameObject.SetActive(showEnhanced);
+            }
             if (shroud != null) shroud.gameObject.SetActive(shrouded && !isDraggedCell);
             if (roul != null) roul.gameObject.SetActive(roulette);
             var cb = _colorblindLabels != null ? _colorblindLabels[r, c] : null;
@@ -549,7 +617,7 @@ namespace PetTower.UI.Battle
                 _feverGlowImg.color = c;
             }
 
-            // 灵耀增伤珠：鎏金双翼晶钻徽记呼吸微闪 + 环绕流金火环缓慢旋动（拖拽连成消除时爆燃提亮，手指下瞬间感知增伤蓄能！）
+            // 灵耀增伤珠：分色宝石双翼徽记呼吸微闪 + 对应元素色流光灵环缓慢旋动（拖拽连成消除时爆燃提亮！）
             if (_enhancedRts != null)
             {
                 int rows = _board.Rows;
@@ -570,12 +638,20 @@ namespace PetTower.UI.Battle
                             float wave = 0.5f + 0.5f * Mathf.Sin(_feverPulseT * 4.2f + r * 0.9f + c * 1.3f);
                             float rotDeg = -(_feverPulseT * (matchedLive ? 110f : 38f) + (r * 7 + c) * 23f) % 360f;
                             _enhancedAuraRts[r, c].localEulerAngles = new Vector3(0f, 0f, rotDeg);
-                            _enhancedAuraRts[r, c].localScale = Vector3.one * (matchedLive ? (1.06f + 0.08f * wave) : (0.97f + 0.06f * wave));
-                            _enhancedAuraImgs[r, c].color = new Color(1f, matchedLive ? 0.98f : 0.94f, matchedLive ? 0.86f : 0.78f,
-                                matchedLive ? 0.98f : (0.62f + 0.18f * wave));
+                            _enhancedAuraRts[r, c].localScale = Vector3.one * (matchedLive ? (1.06f + 0.08f * wave) : (0.98f + 0.05f * wave));
+                            string cellOrb = _board.Get(r, c);
+                            bool cellActive = _isOrbActive == null || _isOrbActive(cellOrb);
+                            float baseAlpha = matchedLive ? 1.0f : (cellActive ? (0.76f + 0.20f * wave) : (0.42f + 0.12f * wave));
+                            // 保持纯白乘法（1,1,1,a），完整呈现六色独立手绘元素灵环本色，杜绝统一偏黄染色！
+                            _enhancedAuraImgs[r, c].color = new Color(1f, 1f, 1f, baseAlpha);
                         }
                     }
                 }
+            }
+            if (_dragging && _dragFloatEnhancedAuraRt != null && _dragFloatEnhancedAuraImg.gameObject.activeSelf)
+            {
+                float dragRot = -(_feverPulseT * 85f) % 360f;
+                _dragFloatEnhancedAuraRt.localEulerAngles = new Vector3(0f, 0f, dragRot);
             }
 
             // 轮盘旋转环平滑自转 & 玩家可操作期间每 1.2s 自动切色（零 GC）
@@ -632,6 +708,8 @@ namespace PetTower.UI.Battle
             _hasSwapped = false;
             _dragFloatImg.gameObject.SetActive(false);
             if (_dragFloatHaloImg != null) _dragFloatHaloImg.gameObject.SetActive(false);
+            if (_dragFloatEnhancedAuraImg != null) _dragFloatEnhancedAuraImg.gameObject.SetActive(false);
+            if (_dragFloatEnhancedBadgeImg != null) _dragFloatEnhancedBadgeImg.gameObject.SetActive(false);
             ClearLiveMatchPreview();
             RefreshOrbStates();
         }
@@ -686,6 +764,17 @@ namespace PetTower.UI.Battle
 
             _dragFloatImg.sprite = AssetLoader.LoadSpriteSync(AssetLoader.OrbImagePath(orb));
             _dragFloatImg.color = Color.white;
+            bool dragEnhanced = _board.IsEnhanced(row, col);
+            if (_dragFloatEnhancedAuraImg != null)
+            {
+                if (dragEnhanced) _dragFloatEnhancedAuraImg.sprite = ResolveEnhancedAuraSprite(orb);
+                _dragFloatEnhancedAuraImg.gameObject.SetActive(dragEnhanced);
+            }
+            if (_dragFloatEnhancedBadgeImg != null)
+            {
+                if (dragEnhanced) _dragFloatEnhancedBadgeImg.sprite = ResolveEnhancedBadgeSprite(orb);
+                _dragFloatEnhancedBadgeImg.gameObject.SetActive(dragEnhanced);
+            }
             if (_dragFloatHaloImg != null)
             {
                 Color hc = BattleLayoutMetrics.FxElementColor(orb);
@@ -768,6 +857,8 @@ namespace PetTower.UI.Battle
             _hasSwapped = false;
             _dragFloatImg.gameObject.SetActive(false);
             if (_dragFloatHaloImg != null) _dragFloatHaloImg.gameObject.SetActive(false);
+            if (_dragFloatEnhancedAuraImg != null) _dragFloatEnhancedAuraImg.gameObject.SetActive(false);
+            if (_dragFloatEnhancedBadgeImg != null) _dragFloatEnhancedBadgeImg.gameObject.SetActive(false);
             ClearLiveMatchPreview();
             AudioManager.PlayDragEnd();
             ApplyCellVisual(_dragR, _dragC);
@@ -1076,6 +1167,7 @@ namespace PetTower.UI.Battle
                 var cell = cells[i];
                 _orbImgs[cell.R, cell.C].enabled = false;
                 _orbRts[cell.R, cell.C].localScale = Vector3.one;
+                if (_enhancedAuraImgs != null && _enhancedAuraImgs[cell.R, cell.C] != null) _enhancedAuraImgs[cell.R, cell.C].gameObject.SetActive(false);
                 if (_enhancedImgs != null && _enhancedImgs[cell.R, cell.C] != null) _enhancedImgs[cell.R, cell.C].gameObject.SetActive(false);
                 if (_shroudImgs != null && _shroudImgs[cell.R, cell.C] != null) _shroudImgs[cell.R, cell.C].gameObject.SetActive(false);
                 if (_sealImgs != null && _sealImgs[cell.R, cell.C] != null) _sealImgs[cell.R, cell.C].gameObject.SetActive(false);

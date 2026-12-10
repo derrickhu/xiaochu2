@@ -1690,46 +1690,47 @@ namespace PetTower.Data
 
         public const int MaxDailyRankLikes = 3;
         public const int RankLikeRewardLingyu = 15;
-        public const int RankLikeRewardCoins = 500;
+        public const int RankLikeRewardCoins = 150;
 
+        // 全四榜里程碑（统一口径：Tickets = 单抽召唤券，1 张 = 1 抽；Coins 对齐 balance.json 主线/碎片坊市梯度）
         private static readonly RankMilestoneDef[] TowerRankMilestones =
         {
-            new RankMilestoneDef { Target = 1,  Name = "初登仙塔", Lingyu = 60,  Coins = 1500, Tickets = 1 },
-            new RankMilestoneDef { Target = 5,  Name = "登云踏雾", Lingyu = 100, Coins = 3000, Tickets = 1 },
-            new RankMilestoneDef { Target = 10, Name = "十重灵境", Lingyu = 160, Coins = 5000, Tickets = 2 },
-            new RankMilestoneDef { Target = 20, Name = "青霄问鼎", Lingyu = 240, Coins = 8000, Tickets = 2 },
-            new RankMilestoneDef { Target = 35, Name = "九天御灵", Lingyu = 360, Coins = 12000, Tickets = 3 },
-            new RankMilestoneDef { Target = 50, Name = "封神镇塔", Lingyu = 520, Coins = 20000, Tickets = 5 },
+            new RankMilestoneDef { Target = 1,  Name = "初登仙塔", Lingyu = 40,  Coins = 400,  Tickets = 1 },
+            new RankMilestoneDef { Target = 5,  Name = "登云踏雾", Lingyu = 60,  Coins = 700,  Tickets = 1 },
+            new RankMilestoneDef { Target = 10, Name = "十重灵境", Lingyu = 100, Coins = 1200, Tickets = 2 },
+            new RankMilestoneDef { Target = 20, Name = "青霄问鼎", Lingyu = 150, Coins = 1800, Tickets = 2 },
+            new RankMilestoneDef { Target = 35, Name = "九天御灵", Lingyu = 220, Coins = 2600, Tickets = 3 },
+            new RankMilestoneDef { Target = 50, Name = "封神镇塔", Lingyu = 320, Coins = 4000, Tickets = 5 },
         };
 
         private static readonly RankMilestoneDef[] StageRankMilestones =
         {
-            new RankMilestoneDef { Target = 4,  Name = "初入灵林", Lingyu = 50,  Coins = 1200, Tickets = 1 },
-            new RankMilestoneDef { Target = 8,  Name = "破关立名", Lingyu = 90,  Coins = 2600, Tickets = 1 },
-            new RankMilestoneDef { Target = 16, Name = "御兽先锋", Lingyu = 150, Coins = 4500, Tickets = 2 },
-            new RankMilestoneDef { Target = 32, Name = "踏破山海", Lingyu = 220, Coins = 7500, Tickets = 2 },
-            new RankMilestoneDef { Target = 64, Name = "横扫八荒", Lingyu = 340, Coins = 12000, Tickets = 3 },
-            new RankMilestoneDef { Target = 96, Name = "九州无双", Lingyu = 500, Coins = 18000, Tickets = 5 },
+            new RankMilestoneDef { Target = 4,  Name = "初入灵林", Lingyu = 40,  Coins = 350,  Tickets = 1 },
+            new RankMilestoneDef { Target = 8,  Name = "破关立名", Lingyu = 60,  Coins = 650,  Tickets = 1 },
+            new RankMilestoneDef { Target = 16, Name = "御兽先锋", Lingyu = 100, Coins = 1100, Tickets = 2 },
+            new RankMilestoneDef { Target = 32, Name = "踏破山海", Lingyu = 140, Coins = 1700, Tickets = 2 },
+            new RankMilestoneDef { Target = 64, Name = "横扫八荒", Lingyu = 220, Coins = 2500, Tickets = 3 },
+            new RankMilestoneDef { Target = 96, Name = "九州无双", Lingyu = 320, Coins = 3800, Tickets = 5 },
         };
 
         private static readonly RankMilestoneDef[] PowerRankMilestones =
         {
-            new RankMilestoneDef { Target = 1500,  Name = "灵气初聚", Lingyu = 50,  Coins = 1500, Exp = 1200 },
-            new RankMilestoneDef { Target = 3500,  Name = "气贯长虹", Lingyu = 100, Coins = 3000, Exp = 2800 },
-            new RankMilestoneDef { Target = 7000,  Name = "灵压惊鸿", Lingyu = 160, Coins = 5500, Exp = 5000, Tickets = 1 },
-            new RankMilestoneDef { Target = 12000, Name = "战魂觉醒", Lingyu = 240, Coins = 9000, Exp = 8500, Tickets = 2 },
-            new RankMilestoneDef { Target = 20000, Name = "万兽臣服", Lingyu = 360, Coins = 14000, Exp = 14000, Tickets = 3 },
-            new RankMilestoneDef { Target = 35000, Name = "太虚仙尊", Lingyu = 540, Coins = 22000, Exp = 24000, Tickets = 5 },
+            new RankMilestoneDef { Target = 1500,  Name = "灵气初聚", Lingyu = 40,  Coins = 400,  Exp = 1200 },
+            new RankMilestoneDef { Target = 3500,  Name = "气贯长虹", Lingyu = 70,  Coins = 700,  Exp = 2800 },
+            new RankMilestoneDef { Target = 7000,  Name = "灵压惊鸿", Lingyu = 110, Coins = 1200, Exp = 5000,  Tickets = 1 },
+            new RankMilestoneDef { Target = 12000, Name = "战魂觉醒", Lingyu = 160, Coins = 1900, Exp = 8500,  Tickets = 2 },
+            new RankMilestoneDef { Target = 20000, Name = "万兽臣服", Lingyu = 240, Coins = 2800, Exp = 14000, Tickets = 3 },
+            new RankMilestoneDef { Target = 35000, Name = "太虚仙尊", Lingyu = 340, Coins = 4200, Exp = 24000, Tickets = 5 },
         };
 
         private static readonly RankMilestoneDef[] CodexRankMilestones =
         {
-            new RankMilestoneDef { Target = 8,  Name = "初识百灵", Lingyu = 60,  UniversalShards = 5,  Tickets = 1 },
-            new RankMilestoneDef { Target = 15, Name = "灵契广结", Lingyu = 100, UniversalShards = 8,  Tickets = 1 },
-            new RankMilestoneDef { Target = 25, Name = "百兽谱录", Lingyu = 160, UniversalShards = 12, Tickets = 2 },
-            new RankMilestoneDef { Target = 40, Name = "万灵博物", Lingyu = 240, UniversalShards = 18, Tickets = 2 },
-            new RankMilestoneDef { Target = 60, Name = "仙录宗师", Lingyu = 360, UniversalShards = 25, Tickets = 3 },
-            new RankMilestoneDef { Target = 80, Name = "山海图主", Lingyu = 520, UniversalShards = 40, Tickets = 5 },
+            new RankMilestoneDef { Target = 8,  Name = "初识百灵", Lingyu = 40,  UniversalShards = 5,  Tickets = 1 },
+            new RankMilestoneDef { Target = 15, Name = "灵契广结", Lingyu = 60,  UniversalShards = 8,  Tickets = 1 },
+            new RankMilestoneDef { Target = 25, Name = "百兽谱录", Lingyu = 100, UniversalShards = 12, Tickets = 2 },
+            new RankMilestoneDef { Target = 40, Name = "万灵博物", Lingyu = 150, UniversalShards = 18, Tickets = 2 },
+            new RankMilestoneDef { Target = 60, Name = "仙录宗师", Lingyu = 220, UniversalShards = 25, Tickets = 3 },
+            new RankMilestoneDef { Target = 80, Name = "山海图主", Lingyu = 320, UniversalShards = 40, Tickets = 5 },
         };
 
         public static string BeijingTodayKey()

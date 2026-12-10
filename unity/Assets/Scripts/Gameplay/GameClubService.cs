@@ -107,7 +107,7 @@ namespace PetTower.Gameplay
                 {
                     new ClubRewardItem(ClubRewardKind.Lingyu, 180),
                     new ClubRewardItem(ClubRewardKind.Tickets, 2),
-                    new ClubRewardItem(ClubRewardKind.Coins, 1500),
+                    new ClubRewardItem(ClubRewardKind.Coins, 500),
                 },
             },
             new ClubTaskDef
@@ -126,7 +126,7 @@ namespace PetTower.Gameplay
                 Rewards = new[]
                 {
                     new ClubRewardItem(ClubRewardKind.Tickets, 1),
-                    new ClubRewardItem(ClubRewardKind.Coins, 1200),
+                    new ClubRewardItem(ClubRewardKind.Coins, 400),
                     new ClubRewardItem(ClubRewardKind.UniversalShards, 3),
                 },
             },
@@ -156,7 +156,7 @@ namespace PetTower.Gameplay
                 Rewards = new[]
                 {
                     new ClubRewardItem(ClubRewardKind.Lingyu, 120),
-                    new ClubRewardItem(ClubRewardKind.Coins, 2000),
+                    new ClubRewardItem(ClubRewardKind.Coins, 800),
                     new ClubRewardItem(ClubRewardKind.UniversalShards, 4),
                 },
             },
@@ -187,7 +187,7 @@ namespace PetTower.Gameplay
                 {
                     new ClubRewardItem(ClubRewardKind.Stamina, 20),
                     new ClubRewardItem(ClubRewardKind.Lingyu, 40),
-                    new ClubRewardItem(ClubRewardKind.Coins, 600),
+                    new ClubRewardItem(ClubRewardKind.Coins, 250),
                 },
             },
             new ClubTaskDef

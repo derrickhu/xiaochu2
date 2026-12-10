@@ -27,6 +27,15 @@ namespace PetTower.Gameplay
         public bool PreferAdditive;
     }
 
+    public struct EnhancedOrbRingProfile
+    {
+        public string Element;
+        public string AuraSpritePath;
+        public string BadgeSpritePath;
+        public int RingHex;
+        public int SurgeGlowHex;
+    }
+
     public struct NormalAttackVfxProfile
     {
         public string Element;
@@ -88,6 +97,71 @@ namespace PetTower.Gameplay
                 case "wood": return "images/fx/fx_aaa_wood_lotus.png";
                 case "earth": return "images/fx/fx_aaa_earth_crack.png";
                 default: return "images/fx/fx_aaa_metal_ring.png";
+            }
+        }
+
+        /// <summary>
+        /// 灵耀增伤珠（+20%）分色元素光圈与宝石徽记配置：
+        /// 火/水/木/金/土/心六色各配独立手绘元素光圈与同色宝石双翼徽记，彻底告别全属性混用单一金色光圈。
+        /// </summary>
+        public static EnhancedOrbRingProfile EnhancedOrbRingOf(string element)
+        {
+            switch (NormalizeElement(element, "metal"))
+            {
+                case "fire":
+                    return new EnhancedOrbRingProfile
+                    {
+                        Element = "fire",
+                        AuraSpritePath = "subpackages/pkg-battle/images/ui/battle/orb_enhanced_aura_fire.png",
+                        BadgeSpritePath = "subpackages/pkg-battle/images/ui/battle/orb_enhanced_badge_fire.png",
+                        RingHex = 0xFF4224,
+                        SurgeGlowHex = 0xFF6B3D,
+                    };
+                case "water":
+                    return new EnhancedOrbRingProfile
+                    {
+                        Element = "water",
+                        AuraSpritePath = "subpackages/pkg-battle/images/ui/battle/orb_enhanced_aura_water.png",
+                        BadgeSpritePath = "subpackages/pkg-battle/images/ui/battle/orb_enhanced_badge_water.png",
+                        RingHex = 0x26C4FF,
+                        SurgeGlowHex = 0x5CE0FF,
+                    };
+                case "wood":
+                    return new EnhancedOrbRingProfile
+                    {
+                        Element = "wood",
+                        AuraSpritePath = "subpackages/pkg-battle/images/ui/battle/orb_enhanced_aura_wood.png",
+                        BadgeSpritePath = "subpackages/pkg-battle/images/ui/battle/orb_enhanced_badge_wood.png",
+                        RingHex = 0x36EB78,
+                        SurgeGlowHex = 0x6EFF9E,
+                    };
+                case "earth":
+                    return new EnhancedOrbRingProfile
+                    {
+                        Element = "earth",
+                        AuraSpritePath = "subpackages/pkg-battle/images/ui/battle/orb_enhanced_aura_earth.png",
+                        BadgeSpritePath = "subpackages/pkg-battle/images/ui/battle/orb_enhanced_badge_earth.png",
+                        RingHex = 0xE68834,
+                        SurgeGlowHex = 0xF5A852,
+                    };
+                case "heart":
+                    return new EnhancedOrbRingProfile
+                    {
+                        Element = "heart",
+                        AuraSpritePath = "subpackages/pkg-battle/images/ui/battle/orb_enhanced_aura_heart.png",
+                        BadgeSpritePath = "subpackages/pkg-battle/images/ui/battle/orb_enhanced_badge_heart.png",
+                        RingHex = 0xFF5EB8,
+                        SurgeGlowHex = 0xFF8CD0,
+                    };
+                default:
+                    return new EnhancedOrbRingProfile
+                    {
+                        Element = "metal",
+                        AuraSpritePath = "subpackages/pkg-battle/images/ui/battle/orb_enhanced_aura_metal.png",
+                        BadgeSpritePath = "subpackages/pkg-battle/images/ui/battle/orb_enhanced_badge_metal.png",
+                        RingHex = 0xFFD83D,
+                        SurgeGlowHex = 0xFFEA7A,
+                    };
             }
         }
 

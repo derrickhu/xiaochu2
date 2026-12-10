@@ -87,11 +87,11 @@ namespace PetTower.Gameplay
 
         public const int GraduationRewardLingyu = 200;
         public const int GraduationRewardTickets = 3;
-        public const int GraduationRewardCoins = 5000;
+        public const int GraduationRewardCoins = 1800;
 
         public const int WeeklyChestLingyu = 120;
         public const int WeeklyChestTickets = 2;
-        public const int WeeklyChestCoins = 3000;
+        public const int WeeklyChestCoins = 1000;
 
         private const long DayMs = 24L * 3600L * 1000L;
 
@@ -108,12 +108,12 @@ namespace PetTower.Gameplay
             new CatchupGoalDef
             {
                 Index = 0, Id = "catchup_d1_stage3", DayTag = "第1步", Title = "初试锋芒",
-                Desc = "主线通关 3 关，熟悉五行克制", Target = 3, Coins = 1500, Exp = 1000,
+                Desc = "主线通关 3 关，熟悉五行克制", Target = 3, Coins = 500, Exp = 1000,
             },
             new CatchupGoalDef
             {
                 Index = 1, Id = "catchup_d2_lv10", DayTag = "第2步", Title = "灵宠淬炼",
-                Desc = "将任意灵宠升级至 10 级", Target = 10, Coins = 2000, Exp = 1800,
+                Desc = "将任意灵宠升级至 10 级", Target = 10, Coins = 700, Exp = 1800,
             },
             new CatchupGoalDef
             {

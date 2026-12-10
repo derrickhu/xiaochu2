@@ -304,7 +304,7 @@ namespace PetTower.UI
 
             // Card 1: 云霞青瓷 · 每日免费
             BuildDailyCard(dailyRow, "DailyFreeBox", "jade", "new", "每日免费",
-                "云霞仙露", "images/ui/icon/currency_stamina.png", "币×800\n体力×20",
+                "云霞仙露", "images/ui/icon/currency_stamina.png", "币×300\n体力×20",
                 ops.DailyFreeClaimed ? "今日已领" : "免费领取", null,
                 ops.DailyFreeClaimed ? "slate" : "jade", !ops.DailyFreeClaimed, col3W, dailyH, () =>
                 {
@@ -312,7 +312,7 @@ namespace PetTower.UI
                     if (!r.Ok) { UiKit.ShowToast("今日仙露已领取"); return; }
                     AnalyticsService.Instance.TrackOfferAction("daily_free", "claim", "free", 0);
                     AudioManager.PlaySfx("shop_purchase", 0.85f);
-                    UiKit.ShowToast("获得灵宠币 +800 · 体力 +20");
+                    UiKit.ShowToast("获得灵宠币 +300 · 体力 +20");
                     BuildScene();
                 });
 
@@ -363,7 +363,7 @@ namespace PetTower.UI
 
             BuildWeeklyCard(wkRow, "WeeklyTenBox", "inkgold", "limit", "周限1次 · 7折",
                 "玄墨召唤锦囊", "images/ui/icon/action_recruit.png",
-                "券×5 · 碎片×20 · 币×4000",
+                "券×5 · 碎片×20 · 币×1500",
                 ops.WeeklyTenPullClaimed ? "本周已购" : "680", ops.WeeklyTenPullClaimed ? null : "images/ui/icon/currency_lingyu.png",
                 ops.WeeklyTenPullClaimed ? "slate" : "gold", !ops.WeeklyTenPullClaimed, col2W, wkH, () =>
                 {
@@ -372,7 +372,7 @@ namespace PetTower.UI
                     if (!r.Ok) { AudioManager.PlayErrorDenied(); UiKit.ShowToast("灵玉不足"); return; }
                     AnalyticsService.Instance.TrackOfferAction("weekly_ten", "buy_lingyu", "lingyu", 680);
                     AudioManager.PlaySfx("shop_purchase", 0.90f);
-                    UiKit.ShowToast("获得召唤券 ×5 · 灵宠币 +4000 · 万能碎片 +20");
+                    UiKit.ShowToast("获得召唤券 ×5 · 灵宠币 +1500 · 万能碎片 +20");
                     BuildScene();
                 });
 
@@ -466,7 +466,7 @@ namespace PetTower.UI
                 {
                     ("subpackages/pkg-shop/images/ui/shop/skin_pet_001_portrait.png", "限定皮肤×1"),
                     ("images/ui/icon/currency_shard.png", "专属碎片×15"),
-                    ("images/ui/icon/currency_coin.png", "灵宠币×2000"),
+                    ("images/ui/icon/currency_coin.png", "灵宠币×800"),
                 }
                 : (isStuck
                     ? new (string ic, string txt)[]
@@ -477,9 +477,9 @@ namespace PetTower.UI
                     }
                     : new (string ic, string txt)[]
                     {
-                        ("images/ui/icon/currency_shard.png", "万能碎片×30"),
+                        ("images/ui/icon/currency_shard.png", "万能碎片×20"),
                         ("images/ui/icon/action_recruit.png", "召唤券×3"),
-                        ("images/ui/icon/currency_coin.png", "灵宠币×5000"),
+                        ("images/ui/icon/currency_coin.png", "灵宠币×1500"),
                     });
             const float chipGap = 16f;
             float chipW = (rw - chipGap * 2f) / 3f; // 214px

@@ -1562,10 +1562,15 @@ namespace PetTower.UI.Battle
             bool showCrestBannerFloat,
             Action<int> onPetImpact = null,
             Action onCrestImpact = null,
-            float animSpeed = 1f)
+            float animSpeed = 1f,
+            string orbElement = null)
         {
             if (_fxLayerRt == null || _host == null || orbPositions750 == null || orbPositions750.Count == 0) return;
             float speed = Mathf.Max(0.5f, animSpeed);
+
+            var ringProf = ElementalVfxCatalog.EnhancedOrbRingOf(orbElement);
+            Color elGlowCol = !string.IsNullOrEmpty(orbElement) ? UiTheme.Hex(ringProf.SurgeGlowHex) : UiTheme.Hex(0xFFE670);
+            Color elFloatCol = !string.IsNullOrEmpty(orbElement) ? Color.Lerp(elGlowCol, Color.white, 0.28f) : UiTheme.Hex(0xFFF39C);
 
             var cometSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/fx_star_surge_comet.png");
             var burstSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/fx_star_surge_burst.png");
@@ -1578,14 +1583,14 @@ namespace PetTower.UI.Battle
                 Vector2 op = orbPositions750[i];
                 avgOrb += op;
 
-                // Stage A: 原地爆开双通鎏金星芒 + 升腾金焰光柱 + 落眼处「+20%」快闪
-                SpawnDualPassStarBurst(op.x, op.y, burstSp, 128f, 0.28f / speed);
+                // Stage A: 原地爆开双通元素星芒 + 升腾光柱 + 落眼处同色「+20%」快闪
+                SpawnDualPassStarBurst(op.x, op.y, burstSp, 128f, 0.28f / speed, elGlowCol);
                 SpawnRisingGoldenPillar(op.x, op.y - 26f, pillarSp, 74f, 164f, 0.32f / speed);
-                Burst(op.x, op.y, UiTheme.Hex(0xFFE670), count: 8, speed: 240f, size: 12f, life: 0.34f,
+                Burst(op.x, op.y, elGlowCol, count: 8, speed: 240f, size: 12f, life: 0.34f,
                     gravity: -160f, additive: true, angleRad: -Mathf.PI * 0.5f, spread: 1.1f, drag: 0.93f);
                 if (i < 3)
                 {
-                    SpawnOrbMicroFloat("+20%", op.x, op.y - 24f, UiTheme.Hex(0xFFF39C), 0.92f);
+                    SpawnOrbMicroFloat("+20%", op.x, op.y - 24f, elFloatCol, 0.92f);
                 }
 
                 // Stage B1: 每颗灵耀珠各发射 1 枚金焰彗星沿弧线向上飞入对应灵宠槽位！
@@ -1626,7 +1631,7 @@ namespace PetTower.UI.Battle
                 }));
         }
 
-        private void SpawnDualPassStarBurst(float x750, float y750, Sprite burstSp, float size750, float dur)
+        private void SpawnDualPassStarBurst(float x750, float y750, Sprite burstSp, float size750, float dur, Color? glowTint = null)
         {
             if (_fxLayerRt == null || burstSp == null) return;
             var core = UiKit.CreateImage("SurgeBurstCore", _fxLayerRt, Color.white);
@@ -1636,7 +1641,10 @@ namespace PetTower.UI.Battle
             _L.SetCenter(crt, x750, y750, size750, size750);
             _host.StartCoroutine(FadeExpandAndDestroy(core, crt, 0.38f, 1.28f, dur, rotateDeg: 28f));
 
-            var glow = UiKit.CreateImage("SurgeBurstGlow", _fxLayerRt, new Color(1f, 0.88f, 0.45f, 0.52f));
+            Color gc = glowTint.HasValue
+                ? new Color(glowTint.Value.r, glowTint.Value.g, glowTint.Value.b, 0.62f)
+                : new Color(1f, 0.88f, 0.45f, 0.52f);
+            var glow = UiKit.CreateImage("SurgeBurstGlow", _fxLayerRt, gc);
             glow.sprite = burstSp;
             glow.preserveAspect = true;
             if (BattleMaterials.Additive != null) glow.material = BattleMaterials.Additive;

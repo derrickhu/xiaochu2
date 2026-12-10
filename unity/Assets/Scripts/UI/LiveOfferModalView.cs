@@ -145,7 +145,7 @@ namespace PetTower.UI
             {
                 (!string.IsNullOrEmpty(sk.PortraitPath) ? sk.PortraitPath : sk.BodyPath, "限定皮肤×1"),
                 ("images/ui/icon/currency_shard.png", "专属碎片×15"),
-                ("images/ui/icon/currency_coin.png", "灵宠币×2000"),
+                ("images/ui/icon/currency_coin.png", "灵宠币×800"),
             };
             const float rGap = 12f;
             float rW = (innerW - rGap * 2f) / 3f; // 291px
@@ -238,7 +238,7 @@ namespace PetTower.UI
                     if (!res.Ok) { AudioManager.PlayErrorDenied(); UiKit.ShowToast("灵玉不足，可右侧看广告免费领"); return; }
                     AnalyticsService.Instance.TrackOfferAction("newbie_skin", "buy_lingyu", "lingyu", price);
                     AudioManager.PlaySfx("shop_purchase", 0.94f);
-                    UiKit.ShowToast($"获得【{sk.Name}】+ 专属碎片×15 + 灵宠币×2000！");
+                    UiKit.ShowToast($"获得【{sk.Name}】+ 专属碎片×15 + 灵宠币×800！");
                     rebuild?.Invoke();
                 }, iconPath: "images/ui/icon/currency_lingyu.png", fontSize: 30);
                 UiKit.AnchorBottomLeft((RectTransform)buyBtn.transform, 276f, 2f, 304f, 76f);
@@ -260,7 +260,7 @@ namespace PetTower.UI
                             {
                                 AnalyticsService.Instance.TrackOfferAction("newbie_skin", "watch_ad", "ad", adNeed);
                                 AudioManager.PlaySfx("shop_purchase", 0.94f);
-                                UiKit.ShowToast($"免费解锁【{sk.Name}】+ 碎片×15 + 币×2000！");
+                                UiKit.ShowToast($"免费解锁【{sk.Name}】+ 碎片×15 + 币×800！");
                             }
                         }
                         else
@@ -436,9 +436,9 @@ namespace PetTower.UI
 
             var items = new (string ic, string txt)[]
             {
-                ("images/ui/icon/currency_shard.png", "万能碎片 ×30"),
-                ("images/ui/icon/action_recruit.png", "高级召唤券 ×3"),
-                ("images/ui/icon/currency_coin.png", "灵宠币 ×5000"),
+                ("images/ui/icon/currency_shard.png", "万能碎片 ×20"),
+                ("images/ui/icon/action_recruit.png", "召唤券 ×3"),
+                ("images/ui/icon/currency_coin.png", "灵宠币 ×1500"),
             };
             BuildThreeGiftCards(prt, 486f, innerW, items);
 
@@ -452,7 +452,7 @@ namespace PetTower.UI
                 if (!r.Ok) { AudioManager.PlayErrorDenied(); UiKit.ShowToast(r.FailReason == "already" ? "本章典藏礼已领取" : "灵玉不足"); return; }
                 AnalyticsService.Instance.TrackOfferAction("milestone_vault", "buy_lingyu", "lingyu", price);
                 AudioManager.PlaySfx("shop_purchase", 0.94f);
-                UiKit.ShowToast("获得万能碎片 ×30 · 高级召唤券 ×3 · 灵宠币 ×5000！");
+                UiKit.ShowToast("获得万能碎片 ×20 · 召唤券 ×3 · 灵宠币 ×1500！");
                 silentClose?.Invoke();
             }, iconPath: "images/ui/icon/currency_lingyu.png", fontSize: 32);
             UiKit.AnchorBottomLeft((RectTransform)buyBtn.transform, 0f, 2f, 420f, 74f);
@@ -469,7 +469,7 @@ namespace PetTower.UI
                     {
                         AnalyticsService.Instance.TrackOfferAction("milestone_vault", "watch_ad", "ad", 1);
                         AudioManager.PlaySfx("shop_purchase", 0.94f);
-                        UiKit.ShowToast("免费领取破境典藏：万能碎片 ×30 · 召唤券 ×3 · 灵宠币 ×5000！");
+                        UiKit.ShowToast("免费领取破境典藏：万能碎片 ×20 · 召唤券 ×3 · 灵宠币 ×1500！");
                     }
                     silentClose?.Invoke();
                 }, () => _adBusy = false));

@@ -165,6 +165,9 @@ namespace PetTower.Gameplay
         public const int DailyAdBundleLimit = 2;
         public const int WeeklyElementBoxLimit = 2;
 
+        /// <summary>破境典藏礼仅在关键大章里程碑触发（共 5 档，避免 16 章反复刷取导致经济失衡）。</summary>
+        public static readonly int[] VaultMilestoneChapters = { 1, 3, 6, 10, 14 };
+
         public static readonly SkinMilestoneDef[] SkinMilestones =
         {
             new SkinMilestoneDef
@@ -493,10 +496,10 @@ namespace PetTower.Gameplay
             var ops = EnsureShopOps(pd.Raw);
             if (ops.DailyFreeClaimed) return new BundleGrantResult { Ok = false, FailReason = "already" };
             ops.DailyFreeClaimed = true;
-            pd.Raw.Coins += 800;
+            pd.Raw.Coins += 300;
             pd.AddStamina(20);
             pd.Save();
-            return new BundleGrantResult { Ok = true, Coins = 800, Stamina = 20 };
+            return new BundleGrantResult { Ok = true, Coins = 300, Stamina = 20 };
         }
 
         public static BundleGrantResult ClaimDailyAdBundle(PlayerData pd)
@@ -536,10 +539,10 @@ namespace PetTower.Gameplay
             pd.Raw.Lingyu -= cost;
             ops.WeeklyTenPullClaimed = true;
             pd.Raw.Tickets += 5;
-            pd.Raw.Coins += 4000;
+            pd.Raw.Coins += 1500;
             pd.Raw.UniversalShards += 20;
             pd.Save();
-            return new BundleGrantResult { Ok = true, Tickets = 5, Coins = 4000, UniversalShards = 20 };
+            return new BundleGrantResult { Ok = true, Tickets = 5, Coins = 1500, UniversalShards = 20 };
         }
 
         public static BundleGrantResult BuyWeeklyElementBox(PlayerData pd, string preferredElement)
@@ -834,12 +837,25 @@ namespace PetTower.Gameplay
         {
             var ops = EnsureShopOps(pd.Raw);
             int ch = pd.ClearedChapterCount;
-            if (ch >= 1)
+            if (ch < 1) return null;
+            // 从高到低匹配已通关的最近关键里程碑章节（1 / 3 / 6 / 10 / 14 章），老玩家若已领当前章则不重复推送低章
+            int targetCh = 0;
+            for (int i = VaultMilestoneChapters.Length - 1; i >= 0; i--)
             {
-                string id = $"vault_ch{ch}";
-                if (!ops.OfferClaimedIds.Contains(id)) return id;
+                if (ch >= VaultMilestoneChapters[i])
+                {
+                    targetCh = VaultMilestoneChapters[i];
+                    break;
+                }
             }
-            return null;
+            if (targetCh <= 0) return null;
+            string id = $"vault_ch{targetCh}";
+            if (ops.OfferClaimedIds.Contains(id)) return null;
+            // 兼容旧版：若老玩家已领取更高章节（如旧版 vault_ch16），则视同已领完前序典藏礼
+            if (targetCh == VaultMilestoneChapters[VaultMilestoneChapters.Length - 1]
+                && ops.OfferClaimedIds.Contains($"vault_ch{ch}"))
+                return null;
+            return id;
         }
 
         public static void MarkOfferAutoShown(PlayerData pd, LiveOfferKind kind, long nowMs)
@@ -881,7 +897,7 @@ namespace PetTower.Gameplay
             pd.Raw.SkinAdWatched.Remove(sk.Id);
             if (ops.SkinTrialId == sk.Id) { ops.SkinTrialId = ""; ops.SkinTrialUses = 0; }
             pd.AddPetShards(sk.PetId, 15);
-            pd.Raw.Coins += 2000;
+            pd.Raw.Coins += 800;
             pd.Save();
             return new BundleGrantResult
             {
@@ -889,7 +905,7 @@ namespace PetTower.Gameplay
                 UnlockedSkinId = sk.Id,
                 PetShardPetId = sk.PetId,
                 PetShards = 15,
-                Coins = 2000,
+                Coins = 800,
             };
         }
 
@@ -944,11 +960,11 @@ namespace PetTower.Gameplay
             }
             ops.OfferClaimedIds.Add(vaultId);
             ops.TriggerCooldowns["milestone_vault"] = NowMs();
-            pd.Raw.UniversalShards += 30;
+            pd.Raw.UniversalShards += 20;
             pd.Raw.Tickets += 3;
-            pd.Raw.Coins += 5000;
+            pd.Raw.Coins += 1500;
             pd.Save();
-            return new BundleGrantResult { Ok = true, UniversalShards = 30, Tickets = 3, Coins = 5000 };
+            return new BundleGrantResult { Ok = true, UniversalShards = 20, Tickets = 3, Coins = 1500 };
         }
     }
 }

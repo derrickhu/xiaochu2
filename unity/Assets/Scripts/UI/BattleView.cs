@@ -757,7 +757,8 @@ namespace PetTower.UI
                             showCrestBannerFloat: showBannerFloat,
                             onPetImpact: idx => _petBar.PulseEnhancedPowerImpact(idx),
                             onCrestImpact: () => _hud.PulseStarSurgeImpact(),
-                            animSpeed: AnimSpeed);
+                            animSpeed: AnimSpeed,
+                            orbElement: group.Orb);
 
                         if (!PlayerData.Instance.IsTutorialDone("starOrbHint") && _guideLayer != null)
                         {
@@ -767,7 +768,7 @@ namespace PetTower.UI
                                 float coachBottom = Mathf.Max(220f, (_L.LogicH - _L.HeroBarY + 26f) * _L.Scale);
                                 GuideOverlays.ShowAutoFadeCoachBubble(
                                     _guideLayer,
-                                    "环绕金焰圣印的【灵耀珠】消除后每颗额外 +20% 伤害并加速充能！",
+                                    "环绕对应元素灵环的【灵耀珠】消除后每颗额外 +20% 伤害并加速充能！",
                                     bottomOffset: coachBottom,
                                     durationSec: 3.6f);
                             }

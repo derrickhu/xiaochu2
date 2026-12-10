@@ -176,7 +176,7 @@ namespace PetTower.UI
             var plaque = UiKit.CreateNamePlaque("HeaderPlaque", root, "灵宠召唤", plate: "scene", width: 480f, height: 102f, fontSize: 42);
             UiKit.AnchorTop(plaque, headerY - 51f, 480f, 102f);
 
-            // 3. 灵玉 / 十连券胶囊
+            // 3. 灵玉 / 召唤券胶囊（统一 1 张召唤券 = 1 抽，10 张 = 1 次十连）
             float chipTop = headerY + 62f;
             if (pd.Tickets > 0)
             {
@@ -268,17 +268,18 @@ namespace PetTower.UI
                 UiKit.AnchorBottom((RectTransform)adBtn.transform, 254f + botSafe, 518f, 114f);
             }
 
-            bool canSingle = pd.Lingyu >= gCfg.SingleCost;
+            var singleCost = GachaService.ResolvePullCost(1, pd.Tickets, pd.Lingyu, gCfg.SingleCost, gCfg.TenCost);
+            string singleSub = FormatPullCostSub(1, singleCost, pd.Tickets, gCfg.SingleCost, gCfg.TenCost);
             var singleBtn = UiKit.CreateActionButton(
-                "SinglePull", root, "单抽", $"{gCfg.SingleCost} 灵玉",
-                460f, 174f, "success", () => DoPull(1, free: false), enabled: canSingle, fontSize: 44, playDefaultClick: false);
+                "SinglePull", root, "单抽", singleSub,
+                460f, 174f, "success", () => DoPull(1, free: false), enabled: singleCost.CanAfford, fontSize: 44, playDefaultClick: false);
             UiKit.AnchorBottom((RectTransform)singleBtn.transform, 48f + botSafe, 460f, 174f, -244f);
 
-            bool canTen = pd.Tickets > 0 || pd.Lingyu >= gCfg.TenCost;
-            string tenSub = pd.Tickets > 0 ? $"十连券 ×1（余 {pd.Tickets}）" : $"{gCfg.TenCost} 灵玉";
+            var tenCost = GachaService.ResolvePullCost(10, pd.Tickets, pd.Lingyu, gCfg.SingleCost, gCfg.TenCost);
+            string tenSub = FormatPullCostSub(10, tenCost, pd.Tickets, gCfg.SingleCost, gCfg.TenCost);
             var tenBtn = UiKit.CreateActionButton(
                 "TenPull", root, "十连", tenSub,
-                460f, 174f, "gold", () => DoPull(10, free: false), enabled: canTen, fontSize: 44, playDefaultClick: false);
+                460f, 174f, "gold", () => DoPull(10, free: false), enabled: tenCost.CanAfford, fontSize: 44, playDefaultClick: false);
             UiKit.AnchorBottom((RectTransform)tenBtn.transform, 48f + botSafe, 460f, 174f, 244f);
 
             // 7. 结算与五幕仪式浮层
@@ -322,29 +323,36 @@ namespace PetTower.UI
             }
         }
 
+        private static string FormatPullCostSub(int count, GachaPullCostBreakdown cost, int ownedTickets, int singleCost, int tenCost)
+        {
+            if (cost.TicketsUsed > 0 && cost.LingyuUsed <= 0)
+            {
+                return $"召唤券 ×{cost.TicketsUsed}（余 {ownedTickets}）";
+            }
+            if (cost.TicketsUsed > 0 && cost.LingyuUsed > 0)
+            {
+                return $"券×{cost.TicketsUsed} + {cost.LingyuUsed}灵玉";
+            }
+            return $"{(count == 10 ? tenCost : singleCost)} 灵玉";
+        }
+
         private void DoPull(int count, bool free)
         {
             var pd = PlayerData.Instance;
             var gCfg = BalanceDatabase.Instance.Root.Economy.Gacha;
-            if (!free)
+            var cost = free
+                ? new GachaPullCostBreakdown(true, 0, 0)
+                : GachaService.ResolvePullCost(count, pd.Tickets, pd.Lingyu, gCfg.SingleCost, gCfg.TenCost);
+            if (!free && !cost.CanAfford)
             {
-                if (count == 10 && pd.Tickets < 1 && pd.Lingyu < gCfg.TenCost)
-                {
-                    AudioManager.PlayErrorDenied();
-                    UiKit.ShowToast($"灵玉不足（需 {gCfg.TenCost}）");
-                    _router.OpenOverlay(OverlayKind.CurrencySource, "lingyu");
-                    return;
-                }
-                if (count == 1 && pd.Lingyu < gCfg.SingleCost)
-                {
-                    AudioManager.PlayErrorDenied();
-                    UiKit.ShowToast($"灵玉不足（需 {gCfg.SingleCost}）");
-                    _router.OpenOverlay(OverlayKind.CurrencySource, "lingyu");
-                    return;
-                }
+                AudioManager.PlayErrorDenied();
+                UiKit.ShowToast(cost.TicketsUsed > 0
+                    ? $"灵玉不足（还需 {cost.LingyuUsed} 灵玉补齐十连）"
+                    : $"灵玉不足（需 {(count == 10 ? gCfg.TenCost : gCfg.SingleCost)}）");
+                _router.OpenOverlay(OverlayKind.CurrencySource, "lingyu");
+                return;
             }
 
-            bool byTicket = !free && count == 10 && pd.Tickets > 0;
             var outcomes = GachaService.Pull(count, free);
             if (outcomes == null || outcomes.Count == 0) return;
 
@@ -357,7 +365,7 @@ namespace PetTower.UI
                 // 开演首帧即并行预热所有中奖宠物的 512×640 全身高清立绘，翻牌与结算零白屏瞬显！
                 AssetLoader.LoadSpriteAsync(AssetLoader.PetShowcasePath(outcomes[i].PetId, 1, null), null);
             }
-            int spent = (free || byTicket) ? 0 : (count == 10 ? gCfg.TenCost : gCfg.SingleCost);
+            int spent = free ? 0 : cost.LingyuUsed;
             Backend.AnalyticsService.Instance.TrackFountainDraw(count == 10 ? "ten" : "single", spent, "all", highCount);
 
             if (_revealCo != null) StopCoroutine(_revealCo);
@@ -1877,11 +1885,11 @@ namespace PetTower.UI
 
             if (!wasFree)
             {
+                int againCount = isTen ? 10 : 1;
+                var againCost = GachaService.ResolvePullCost(againCount, pd.Tickets, pd.Lingyu, gCfg.SingleCost, gCfg.TenCost);
                 string againTitle = isTen ? "再抽十连" : "再抽单抽";
-                string againSub = isTen
-                    ? (pd.Tickets > 0 ? $"十连券 ×1（余 {pd.Tickets}）" : $"{gCfg.TenCost} 灵玉")
-                    : $"{gCfg.SingleCost} 灵玉";
-                bool canAgain = isTen ? (pd.Tickets > 0 || pd.Lingyu >= gCfg.TenCost) : (pd.Lingyu >= gCfg.SingleCost);
+                string againSub = FormatPullCostSub(againCount, againCost, pd.Tickets, gCfg.SingleCost, gCfg.TenCost);
+                bool canAgain = againCost.CanAfford;
 
                 var againBtn = UiKit.CreateActionButton("Again", _resultLayer, againTitle, againSub, btnW, btnH, "gold",
                     () => DoPull(isTen ? 10 : 1, free: false), enabled: canAgain, fontSize: 40, playDefaultClick: false);

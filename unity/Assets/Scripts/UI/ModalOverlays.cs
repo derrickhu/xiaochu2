@@ -1155,7 +1155,7 @@ namespace PetTower.UI
             {
                 sources.Add(("主线闯关", "关卡首通得灵玉，Boss 关更多", "images/ui/icon/nav_home.png", "前往", false, () => { close(); router.OpenHome(); }));
                 sources.Add(("每日任务", "完成日常可领灵玉，活跃度宝箱也有", "images/ui/icon/rail_daily.png", "前往", false, () => { close(); router.OpenOverlay(OverlayKind.DailyQuest); }));
-                sources.Add(("每日签到", "连续签到发放灵玉与十连券", "images/ui/icon/rail_checkin.png", "前往", false, () => { close(); router.OpenOverlay(OverlayKind.Checkin); }));
+                sources.Add(("每日签到", "连续签到发放灵玉与召唤券（7日送10张）", "images/ui/icon/rail_checkin.png", "前往", false, () => { close(); router.OpenOverlay(OverlayKind.Checkin); }));
                 sources.Add(("灵宠图鉴", "收集灵宠可领图鉴灵玉奖励", "images/ui/icon/nav_pet.png", "前往", false, () => { close(); router.OpenCodex(); }));
                 sources.Add(("秘境探索", "通关额外掉落灵玉，难度越高越多", "images/ui/icon/nav_realm.png", "前往", false, () => { close(); if (PlayerData.Instance.IsFeatureUnlocked("realm")) router.OpenSecretRealm(); else UiKit.ShowToast(PlayerData.Instance.FeatureUnlockHint("realm")); }));
                 sources.Add(("通天塔", "里程碑给灵玉，印记也可在商店兑换", "images/ui/icon/rail_tower.png", "前往", false, () => { close(); if (PlayerData.Instance.IsFeatureUnlocked("tower")) router.OpenTower(); else UiKit.ShowToast(PlayerData.Instance.FeatureUnlockHint("tower")); }));
@@ -1327,9 +1327,9 @@ namespace PetTower.UI
             {
                 ("资源补给", new (string, string, Action, GmCmdPostAction)[]
                 {
-                    ("发放测试大礼包", "+5000 灵宠币 · +3000 灵玉 · +5万经验 · +10 十连券 · +500 印记 · +200 体力", () =>
+                    ("发放测试大礼包", "+5000 灵宠币 · +3000 灵玉 · +5万经验 · +100 召唤券 · +500 印记 · +200 体力", () =>
                     {
-                        pd.GmGrantResources(5000, 3000, 50000, 150, 10, 500, 200);
+                        pd.GmGrantResources(5000, 3000, 50000, 150, 100, 500, 200);
                         setResult("测试大礼包已到账！", false);
                     }, GmCmdPostAction.Rebuild),
                     ("补满体力 + 1000 灵玉", "快速测试开战与抽卡流程", () =>
@@ -2324,7 +2324,7 @@ namespace PetTower.UI
         {
             if (r == null) return "";
             var parts = new List<string>();
-            if (r.Tickets > 0) parts.Add($"十连券×{r.Tickets}");
+            if (r.Tickets > 0) parts.Add($"召唤券×{r.Tickets}");
             if (r.Lingyu > 0) parts.Add($"灵玉×{r.Lingyu}");
             if (r.Coins > 0) parts.Add($"灵宠币×{r.Coins}");
             if (r.Exp > 0) parts.Add($"经验×{r.Exp}");
