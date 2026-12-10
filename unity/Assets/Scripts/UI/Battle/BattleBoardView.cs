@@ -63,6 +63,9 @@ namespace PetTower.UI.Battle
 
         private Image[,] _orbImgs;
         private RectTransform[,] _orbRts;
+        private RectTransform _enhancedGlowLayerRt;
+        private Image[,] _enhancedGlowImgs;
+        private RectTransform[,] _enhancedGlowRts;
         private Image[,] _enhancedAuraImgs;
         private RectTransform[,] _enhancedAuraRts;
         private Image[,] _enhancedImgs;
@@ -237,12 +240,18 @@ namespace PetTower.UI.Battle
                 }
             }
 
+            // 2b. 灵耀增伤珠同色外发光晕层（位于珠体正下方，使用纯白高斯漫射 + Additive 混合，100% 呈现对应珠子本色辉光而不冲淡中心图腾！）
+            _enhancedGlowLayerRt = UiKit.CreateRect("EnhancedGlowLayer", _boardRootRt);
+            UiKit.Stretch(_enhancedGlowLayerRt);
+
             // 3. 珠子层（预分配全部 6 大机制覆盖层：强化+ / 轮盘旋转环 / 暗黑盖布 / 封印锁链 / 实时连消高光环）
             _orbsLayerRt = UiKit.CreateRect("OrbsLayer", _boardRootRt);
             UiKit.Stretch(_orbsLayerRt);
 
             _orbImgs = new Image[rows, cols];
             _orbRts = new RectTransform[rows, cols];
+            _enhancedGlowImgs = new Image[rows, cols];
+            _enhancedGlowRts = new RectTransform[rows, cols];
             _enhancedAuraImgs = new Image[rows, cols];
             _enhancedAuraRts = new RectTransform[rows, cols];
             _enhancedImgs = new Image[rows, cols];
@@ -278,8 +287,10 @@ namespace PetTower.UI.Battle
             var shroudSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/orb_blind_shroud.png");
             var rouletteSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/orb_roulette_ring.png");
             var ringSp = BattleMaterials.ThinRingSprite();
+            var radialGlowSp = UiSprites.SoftRadialAura();
             var addMat = BattleMaterials.Additive;
             float orbSzPx = _L.Px(cell * 0.92f);
+            float enhGlowSzPx = _L.Px(cell * 1.38f);
             float sealSzPx = _L.Px(cell * 0.96f);
             float ringSzPx = _L.Px(cell * 1.04f);
             float enhAuraSzPx = _L.Px(cell * 1.08f);
@@ -292,6 +303,18 @@ namespace PetTower.UI.Battle
             {
                 for (int c = 0; c < cols; c++)
                 {
+                    var enhGlow = UiKit.CreateImage($"EnhancedGlow_{r}_{c}", _enhancedGlowLayerRt, Color.clear);
+                    enhGlow.sprite = radialGlowSp;
+                    if (addMat != null) enhGlow.material = addMat;
+                    var egrt = (RectTransform)enhGlow.transform;
+                    egrt.anchorMin = egrt.anchorMax = new Vector2(0f, 1f);
+                    egrt.pivot = new Vector2(0.5f, 0.5f);
+                    egrt.anchoredPosition = CellLocalPos(r, c);
+                    egrt.sizeDelta = new Vector2(enhGlowSzPx, enhGlowSzPx);
+                    enhGlow.gameObject.SetActive(false);
+                    _enhancedGlowImgs[r, c] = enhGlow;
+                    _enhancedGlowRts[r, c] = egrt;
+
                     var img = UiKit.CreateImage($"Orb_{r}_{c}", _orbsLayerRt, Color.white);
                     img.preserveAspect = true;
                     var ort = (RectTransform)img.transform;
@@ -356,10 +379,10 @@ namespace PetTower.UI.Battle
                 }
             }
 
-            // 3b. 零 GC 灵力拖尾光带池（24 槽）+ 换珠/机关脉冲涟漪池（10 槽），位于浮珠之下、棋盘之上
+            // 3b. 零 GC 灵力拖尾光带池（24 槽）+ 换珠/机关脉冲涟漪池（10 槽），位于浮珠之下、棋盘之上（使用纯白高斯漫射保证六色零偏黄）
             var trailLayer = UiKit.CreateRect("DragTrailLayer", _boardRootRt);
             UiKit.Stretch(trailLayer);
-            var haloSp = UiSprites.SoftGoldHalo();
+            var haloSp = radialGlowSp;
             float beadSzPx = _L.Px(cell * 0.78f);
             for (int i = 0; i < TrailPoolSize; i++)
             {
@@ -564,6 +587,22 @@ namespace PetTower.UI.Battle
             }
             seal.gameObject.SetActive(locked);
             bool showEnhanced = enhanced && !shrouded && !isDraggedCell;
+            var enhGlow = _enhancedGlowImgs != null ? _enhancedGlowImgs[r, c] : null;
+            if (enhGlow != null)
+            {
+                bool showGlow = showEnhanced && !roulette;
+                if (showGlow)
+                {
+                    var prof = ElementalVfxCatalog.EnhancedOrbRingOf(orb);
+                    Color gc = UiTheme.Hex(prof.SurgeGlowHex, active ? 0.68f : 0.34f);
+                    enhGlow.color = gc;
+                    if (_enhancedGlowRts != null && _enhancedGlowRts[r, c] != null && _orbRts != null && _orbRts[r, c] != null)
+                    {
+                        _enhancedGlowRts[r, c].anchoredPosition = _orbRts[r, c].anchoredPosition;
+                    }
+                }
+                enhGlow.gameObject.SetActive(showGlow);
+            }
             if (enhAura != null)
             {
                 bool showAura = showEnhanced && !roulette;
@@ -644,6 +683,22 @@ namespace PetTower.UI.Battle
                             float baseAlpha = matchedLive ? 1.0f : (cellActive ? (0.76f + 0.20f * wave) : (0.42f + 0.12f * wave));
                             // 保持纯白乘法（1,1,1,a），完整呈现六色独立手绘元素灵环本色，杜绝统一偏黄染色！
                             _enhancedAuraImgs[r, c].color = new Color(1f, 1f, 1f, baseAlpha);
+                        }
+                        if (_enhancedGlowImgs != null && _enhancedGlowImgs[r, c] != null && _enhancedGlowImgs[r, c].gameObject.activeSelf)
+                        {
+                            float wave = 0.5f + 0.5f * Mathf.Sin(_feverPulseT * (matchedLive ? 8.0f : 3.6f) + r * 0.9f + c * 1.3f);
+                            string cellOrb = _board.Get(r, c);
+                            bool cellActive = _isOrbActive == null || _isOrbActive(cellOrb);
+                            var prof = ElementalVfxCatalog.EnhancedOrbRingOf(cellOrb);
+                            float glowAlpha = matchedLive ? (0.76f + 0.20f * wave) : (cellActive ? (0.52f + 0.24f * wave) : (0.24f + 0.10f * wave));
+                            _enhancedGlowImgs[r, c].color = UiTheme.Hex(prof.SurgeGlowHex, glowAlpha);
+                            var grt = _enhancedGlowRts[r, c];
+                            if (grt != null && _orbRts != null && _orbRts[r, c] != null)
+                            {
+                                grt.anchoredPosition = _orbRts[r, c].anchoredPosition;
+                                float gSc = matchedLive ? (1.08f + 0.12f * wave) : (0.96f + 0.10f * wave);
+                                grt.localScale = _orbRts[r, c].localScale * gSc;
+                            }
                         }
                     }
                 }
@@ -777,8 +832,11 @@ namespace PetTower.UI.Battle
             }
             if (_dragFloatHaloImg != null)
             {
-                Color hc = BattleLayoutMetrics.FxElementColor(orb);
-                _dragFloatHaloImg.color = new Color(hc.r, hc.g, hc.b, 0.62f);
+                Color hc = dragEnhanced
+                    ? UiTheme.Hex(ElementalVfxCatalog.EnhancedOrbRingOf(orb).SurgeGlowHex)
+                    : BattleLayoutMetrics.FxElementColor(orb);
+                _dragFloatHaloImg.color = new Color(hc.r, hc.g, hc.b, dragEnhanced ? 0.88f : 0.62f);
+                if (_dragFloatHaloRt != null) _dragFloatHaloRt.localScale = Vector3.one * (dragEnhanced ? 1.14f : 1f);
                 _dragFloatHaloImg.gameObject.SetActive(true);
             }
             _lastTrailLocal750 = new Vector2(x750, y750);
@@ -1167,6 +1225,7 @@ namespace PetTower.UI.Battle
                 var cell = cells[i];
                 _orbImgs[cell.R, cell.C].enabled = false;
                 _orbRts[cell.R, cell.C].localScale = Vector3.one;
+                if (_enhancedGlowImgs != null && _enhancedGlowImgs[cell.R, cell.C] != null) _enhancedGlowImgs[cell.R, cell.C].gameObject.SetActive(false);
                 if (_enhancedAuraImgs != null && _enhancedAuraImgs[cell.R, cell.C] != null) _enhancedAuraImgs[cell.R, cell.C].gameObject.SetActive(false);
                 if (_enhancedImgs != null && _enhancedImgs[cell.R, cell.C] != null) _enhancedImgs[cell.R, cell.C].gameObject.SetActive(false);
                 if (_shroudImgs != null && _shroudImgs[cell.R, cell.C] != null) _shroudImgs[cell.R, cell.C].gameObject.SetActive(false);

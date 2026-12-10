@@ -218,6 +218,9 @@ namespace PetTower.Tests
 
             var auraPaths = new HashSet<string>(StringComparer.Ordinal);
             var badgePaths = new HashSet<string>(StringComparer.Ordinal);
+            var burstPaths = new HashSet<string>(StringComparer.Ordinal);
+            var pillarPaths = new HashSet<string>(StringComparer.Ordinal);
+            var cometPaths = new HashSet<string>(StringComparer.Ordinal);
             var profiles = new EnhancedOrbRingProfile[elements.Length];
 
             for (int i = 0; i < elements.Length; i++)
@@ -228,25 +231,43 @@ namespace PetTower.Tests
                 Assert.AreEqual(el, p.Element);
                 Assert.IsTrue(auraPaths.Add(p.AuraSpritePath), $"Duplicate aura sprite path for {el}: {p.AuraSpritePath}");
                 Assert.IsTrue(badgePaths.Add(p.BadgeSpritePath), $"Duplicate badge sprite path for {el}: {p.BadgeSpritePath}");
+                Assert.IsTrue(burstPaths.Add(p.BurstSpritePath), $"Duplicate burst sprite path for {el}: {p.BurstSpritePath}");
+                Assert.IsTrue(pillarPaths.Add(p.PillarSpritePath), $"Duplicate pillar sprite path for {el}: {p.PillarSpritePath}");
+                Assert.IsTrue(cometPaths.Add(p.CometSpritePath), $"Duplicate comet sprite path for {el}: {p.CometSpritePath}");
 
-                string auraDisk = Path.Combine(_artRoot, p.AuraSpritePath);
-                string badgeDisk = Path.Combine(_artRoot, p.BadgeSpritePath);
-                Assert.IsTrue(File.Exists(auraDisk), $"Missing element aura PNG on disk: {auraDisk}");
-                Assert.IsTrue(File.Exists(auraDisk + ".meta"), $"Missing Unity .meta for aura PNG: {auraDisk}.meta");
-                Assert.IsTrue(File.Exists(badgeDisk), $"Missing element badge PNG on disk: {badgeDisk}");
-                Assert.IsTrue(File.Exists(badgeDisk + ".meta"), $"Missing Unity .meta for badge PNG: {badgeDisk}.meta");
+                string[] relPaths = { p.AuraSpritePath, p.BadgeSpritePath, p.BurstSpritePath, p.PillarSpritePath, p.CometSpritePath };
+                for (int r = 0; r < relPaths.Length; r++)
+                {
+                    string disk = Path.Combine(_artRoot, relPaths[r]);
+                    Assert.IsTrue(File.Exists(disk), $"Missing element enhanced-orb VFX PNG on disk: {disk}");
+                    Assert.IsTrue(File.Exists(disk + ".meta"), $"Missing Unity .meta for enhanced-orb VFX PNG: {disk}.meta");
+                }
             }
 
-            // Pairwise RGB distance check across all 6 element ring colors (>= 60 ensures clear visual differentiation!)
+            // Pairwise RGB distance check across all 6 element ring & glow colors (>= 60 ensures clear visual differentiation!)
             for (int i = 0; i < profiles.Length; i++)
             {
                 for (int j = i + 1; j < profiles.Length; j++)
                 {
-                    double dist = HexRgbDistance(profiles[i].RingHex, profiles[j].RingHex);
-                    Assert.IsTrue(dist >= 60.0,
-                        $"Enhanced orb ring colors for {profiles[i].Element} (#{profiles[i].RingHex:X6}) and {profiles[j].Element} (#{profiles[j].RingHex:X6}) are too close (dist={dist:F1})");
+                    double distRing = HexRgbDistance(profiles[i].RingHex, profiles[j].RingHex);
+                    Assert.IsTrue(distRing >= 60.0,
+                        $"Enhanced orb ring colors for {profiles[i].Element} (#{profiles[i].RingHex:X6}) and {profiles[j].Element} (#{profiles[j].RingHex:X6}) are too close (dist={distRing:F1})");
+                    double distGlow = HexRgbDistance(profiles[i].SurgeGlowHex, profiles[j].SurgeGlowHex);
+                    Assert.IsTrue(distGlow >= 55.0,
+                        $"Enhanced orb surge glow colors for {profiles[i].Element} (#{profiles[i].SurgeGlowHex:X6}) and {profiles[j].Element} (#{profiles[j].SurgeGlowHex:X6}) are too close (dist={distGlow:F1})");
                 }
             }
+
+            // Source guards: full-pipeline element-colored glow + surge comets/pillars/bursts (never hardcoded uniform gold!)
+            string scriptsRoot = Path.GetFullPath(Path.Combine(_artRoot, "../../Scripts/UI/Battle"));
+            string boardSrc = File.ReadAllText(Path.Combine(scriptsRoot, "BattleBoardView.cs"));
+            string fxSrc = File.ReadAllText(Path.Combine(scriptsRoot, "BattleFxController.cs"));
+            Assert.IsTrue(boardSrc.Contains("_enhancedGlowImgs") && boardSrc.Contains("UiSprites.SoftRadialAura()"),
+                "BattleBoardView 必须使用纯白高斯漫射 SoftRadialAura 驱动每颗增伤珠对应的元素发光外晕");
+            Assert.IsTrue(fxSrc.Contains("ringProf.CometSpritePath") && fxSrc.Contains("ringProf.PillarSpritePath") && fxSrc.Contains("ringProf.BurstSpritePath"),
+                "BattleFxController 消除增伤珠的星芒/光柱/彗星必须 100% 跟随对应珠子元素色");
+            Assert.IsFalse(fxSrc.Contains("FlyGoldenSurgeCometRoutine(") || fxSrc.Contains("SpawnRisingGoldenPillar("),
+                "BattleFxController 不得再保留全属性共用单一金黄色的增伤彗星/光柱旧方法");
         }
 
         private static double HexRgbDistance(int hexA, int hexB)

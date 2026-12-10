@@ -1549,10 +1549,10 @@ namespace PetTower.UI.Battle
         // ════════════ AAA 灵耀增伤珠「从棋盘一路升空灌注」双通光学特效 ════════════
 
         /// <summary>
-        /// 消除灵耀增伤珠时的三段式全视线贯通演出：
-        /// 1. 棋盘珠子原地爆开双通鎏金星芒 + 垂直升腾金焰光柱 + 原地「+20%」瞬闪（紧锁玩家停留在棋盘的目光）
-        /// 2. 每颗灵耀珠发射拖尾金焰彗星，沿优雅贝塞尔弧线一路向上飞射直灌对应灵宠头像（命中爆裂 + 卡片弹跳）
-        /// 3. 主增伤彗星自珠组中心一路冲霄直射顶部「翼冠总倍率计」（命中炸开星芒 + 翼冠弹跳 + 飘出「灵耀增伤 +XX%!」）
+        /// 消除灵耀增伤珠时的三段式全视线同色元素贯通演出（六色共用同一套华丽编排，且每一层发光/星芒/光柱/彗星/尾迹均 100% 跟随对应珠子本色！）：
+        /// 1. 棋盘珠子原地爆开双通同色元素星芒 + 垂直升腾同色光柱 + 原地同色「+20%」瞬闪
+        /// 2. 每颗灵耀珠发射拖尾同色元素彗星，沿优雅贝塞尔弧线一路向上飞射直灌对应灵宠头像（命中同色爆裂 + 卡片弹跳闪光）
+        /// 3. 主增伤彗星自珠组中心一路冲霄直射顶部「翼冠总倍率计」（命中同色星芒爆裂 + 翼冠同色脉动 + 飘出「灵耀增伤 +XX%!」）
         /// </summary>
         public void LaunchEnhancedOrbSurge(
             IReadOnlyList<Vector2> orbPositions750,
@@ -1569,12 +1569,16 @@ namespace PetTower.UI.Battle
             float speed = Mathf.Max(0.5f, animSpeed);
 
             var ringProf = ElementalVfxCatalog.EnhancedOrbRingOf(orbElement);
-            Color elGlowCol = !string.IsNullOrEmpty(orbElement) ? UiTheme.Hex(ringProf.SurgeGlowHex) : UiTheme.Hex(0xFFE670);
-            Color elFloatCol = !string.IsNullOrEmpty(orbElement) ? Color.Lerp(elGlowCol, Color.white, 0.28f) : UiTheme.Hex(0xFFF39C);
+            Color elGlowCol = UiTheme.Hex(ringProf.SurgeGlowHex);
+            Color elRingCol = UiTheme.Hex(ringProf.RingHex);
+            Color elFloatCol = Color.Lerp(elGlowCol, Color.white, 0.34f);
 
-            var cometSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/fx_star_surge_comet.png");
-            var burstSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/fx_star_surge_burst.png");
-            var pillarSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/fx_star_surge_pillar.png");
+            var cometSp = AssetLoader.LoadSpriteSync(ringProf.CometSpritePath)
+                ?? AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/fx_star_surge_comet.png");
+            var burstSp = AssetLoader.LoadSpriteSync(ringProf.BurstSpritePath)
+                ?? AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/fx_star_surge_burst.png");
+            var pillarSp = AssetLoader.LoadSpriteSync(ringProf.PillarSpritePath)
+                ?? AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/fx_star_surge_pillar.png");
 
             int maxOrbs = Mathf.Min(orbPositions750.Count, 5);
             Vector2 avgOrb = Vector2.zero;
@@ -1583,9 +1587,9 @@ namespace PetTower.UI.Battle
                 Vector2 op = orbPositions750[i];
                 avgOrb += op;
 
-                // Stage A: 原地爆开双通元素星芒 + 升腾光柱 + 落眼处同色「+20%」快闪
+                // Stage A: 原地爆开双通同色元素星芒 + 升腾同色光柱 + 落眼处同色「+20%」快闪
                 SpawnDualPassStarBurst(op.x, op.y, burstSp, 128f, 0.28f / speed, elGlowCol);
-                SpawnRisingGoldenPillar(op.x, op.y - 26f, pillarSp, 74f, 164f, 0.32f / speed);
+                SpawnRisingElementPillar(op.x, op.y - 26f, pillarSp, 74f, 164f, 0.32f / speed, elGlowCol);
                 Burst(op.x, op.y, elGlowCol, count: 8, speed: 240f, size: 12f, life: 0.34f,
                     gravity: -160f, additive: true, angleRad: -Mathf.PI * 0.5f, spread: 1.1f, drag: 0.93f);
                 if (i < 3)
@@ -1593,14 +1597,14 @@ namespace PetTower.UI.Battle
                     SpawnOrbMicroFloat("+20%", op.x, op.y - 24f, elFloatCol, 0.92f);
                 }
 
-                // Stage B1: 每颗灵耀珠各发射 1 枚金焰彗星沿弧线向上飞入对应灵宠槽位！
+                // Stage B1: 每颗灵耀珠各发射 1 枚同色元素彗星沿弧线向上飞入对应灵宠槽位！
                 if (petTargets != null && petTargets.Count > 0)
                 {
                     var tgt = petTargets[i % petTargets.Count];
                     float delay = i * 0.035f / speed;
                     int capturedPetIdx = tgt.petIndex;
-                    _host.StartCoroutine(FlyGoldenSurgeCometRoutine(
-                        op, tgt.slotPos750, cometSp, burstSp,
+                    _host.StartCoroutine(FlyElementSurgeCometRoutine(
+                        op, tgt.slotPos750, cometSp, burstSp, elGlowCol, elRingCol,
                         cometW750: 142f, cometH750: 86f,
                         curveOffsetX: (i % 2 == 0 ? -1f : 1f) * (54f + i * 16f),
                         dur: 0.34f / speed,
@@ -1611,9 +1615,9 @@ namespace PetTower.UI.Battle
             }
             avgOrb /= maxOrbs;
 
-            // Stage B2: 主鎏金凤凰彗星自珠组中心一路贯通全场直射「翼冠总倍率计」！
-            _host.StartCoroutine(FlyGoldenSurgeCometRoutine(
-                avgOrb, crestTarget750, cometSp, burstSp,
+            // Stage B2: 主同色元素彗星自珠组中心一路贯通全场直射「翼冠总倍率计」！
+            _host.StartCoroutine(FlyElementSurgeCometRoutine(
+                avgOrb, crestTarget750, cometSp, burstSp, elGlowCol, elRingCol,
                 cometW750: 184f, cometH750: 112f,
                 curveOffsetX: avgOrb.x >= BattleLayoutMetrics.LogicW * 0.5f ? 78f : -78f,
                 dur: 0.40f / speed,
@@ -1622,11 +1626,11 @@ namespace PetTower.UI.Battle
                 onImpact: () =>
                 {
                     onCrestImpact?.Invoke();
-                    Burst(crestTarget750.x, crestTarget750.y, UiTheme.Hex(0xFFEE7A), count: 14, speed: 320f,
+                    Burst(crestTarget750.x, crestTarget750.y, elGlowCol, count: 14, speed: 320f,
                         size: 14f, life: 0.40f, gravity: 40f, additive: true);
                     if (showCrestBannerFloat && totalBonusPct > 0)
                     {
-                        SpawnFloat($"灵耀增伤 +{totalBonusPct}%!", BattleLayoutMetrics.LogicW * 0.5f, crestTarget750.y - 68f, UiTheme.Hex(0xFFEE7A), 1.24f);
+                        SpawnFloat($"灵耀增伤 +{totalBonusPct}%!", BattleLayoutMetrics.LogicW * 0.5f, crestTarget750.y - 68f, elFloatCol, 1.24f);
                     }
                 }));
         }
@@ -1643,7 +1647,7 @@ namespace PetTower.UI.Battle
 
             Color gc = glowTint.HasValue
                 ? new Color(glowTint.Value.r, glowTint.Value.g, glowTint.Value.b, 0.62f)
-                : new Color(1f, 0.88f, 0.45f, 0.52f);
+                : new Color(1f, 0.94f, 0.72f, 0.52f);
             var glow = UiKit.CreateImage("SurgeBurstGlow", _fxLayerRt, gc);
             glow.sprite = burstSp;
             glow.preserveAspect = true;
@@ -1653,15 +1657,24 @@ namespace PetTower.UI.Battle
             _host.StartCoroutine(FadeExpandAndDestroy(glow, grt, 0.44f, 1.42f, dur * 1.08f, rotateDeg: -22f));
         }
 
-        private void SpawnRisingGoldenPillar(float x750, float y750, Sprite pillarSp, float w750, float h750, float dur)
+        private void SpawnRisingElementPillar(float x750, float y750, Sprite pillarSp, float w750, float h750, float dur, Color glowCol)
         {
             if (_fxLayerRt == null || pillarSp == null) return;
-            var img = UiKit.CreateImage("SurgePillar", _fxLayerRt, new Color(1f, 0.96f, 0.84f, 0.90f));
+            // 原图已按对应元素色阶手绘，乘纯白(alpha 0.92)保持高饱与炽白核心，并叠加柔光外晕！
+            var img = UiKit.CreateImage("SurgePillar", _fxLayerRt, new Color(1f, 1f, 1f, 0.92f));
             img.sprite = pillarSp;
             img.preserveAspect = true;
             var rt = (RectTransform)img.transform;
             _L.SetCenter(rt, x750, y750, w750, h750);
             _host.StartCoroutine(RiseAndFadeRoutine(img, rt, risePx750: 88f, dur: dur));
+
+            var glowImg = UiKit.CreateImage("SurgePillarGlow", _fxLayerRt, new Color(glowCol.r, glowCol.g, glowCol.b, 0.46f));
+            glowImg.sprite = pillarSp;
+            glowImg.preserveAspect = true;
+            if (BattleMaterials.Additive != null) glowImg.material = BattleMaterials.Additive;
+            var grt = (RectTransform)glowImg.transform;
+            _L.SetCenter(grt, x750, y750, w750 * 1.32f, h750 * 1.12f);
+            _host.StartCoroutine(RiseAndFadeRoutine(glowImg, grt, risePx750: 94f, dur: dur * 1.05f));
         }
 
         private IEnumerator RiseAndFadeRoutine(Image img, RectTransform rt, float risePx750, float dur)
@@ -1684,11 +1697,13 @@ namespace PetTower.UI.Battle
             if (rt != null) UnityEngine.Object.Destroy(rt.gameObject);
         }
 
-        private IEnumerator FlyGoldenSurgeCometRoutine(
+        private IEnumerator FlyElementSurgeCometRoutine(
             Vector2 from750,
             Vector2 to750,
             Sprite cometSp,
             Sprite burstSp,
+            Color elGlowCol,
+            Color elRingCol,
             float cometW750,
             float cometH750,
             float curveOffsetX,
@@ -1703,13 +1718,13 @@ namespace PetTower.UI.Battle
             Vector2 mid750 = new Vector2((from750.x + to750.x) * 0.5f + curveOffsetX, (from750.y + to750.y) * 0.5f + 22f);
             var addMat = BattleMaterials.Additive;
 
-            // 双通渲染：主 Core (AlphaBlend 亮底高饱和金焰) + 辅 Glow (Additive 炽光外晕)
-            var glowImg = UiKit.CreateImage("SurgeCometGlow", _fxLayerRt, new Color(1f, 0.85f, 0.36f, 0.54f));
+            // 双通同色元素彗星：主 Core (AlphaBlend 对应元素高饱和原图) + 辅 Glow (Additive 同色炽光外晕)
+            var glowImg = UiKit.CreateImage("SurgeCometGlow", _fxLayerRt, new Color(elGlowCol.r, elGlowCol.g, elGlowCol.b, 0.58f));
             glowImg.sprite = cometSp != null ? cometSp : MoteSprite();
             glowImg.preserveAspect = true;
             if (addMat != null) glowImg.material = addMat;
             var glowRt = (RectTransform)glowImg.transform;
-            _L.SetCenter(glowRt, from750.x, from750.y, cometW750 * 1.24f, cometH750 * 1.24f);
+            _L.SetCenter(glowRt, from750.x, from750.y, cometW750 * 1.26f, cometH750 * 1.26f);
 
             var coreImg = UiKit.CreateImage("SurgeCometCore", _fxLayerRt, Color.white);
             coreImg.sprite = cometSp != null ? cometSp : MoteSprite();
@@ -1745,12 +1760,12 @@ namespace PetTower.UI.Battle
 
                 if (++frame % 2 == 0)
                 {
-                    Burst(x, y, UiTheme.Hex(0xFFD95A), count: 2, speed: 60f, size: 11f, life: 0.18f,
+                    Burst(x, y, elGlowCol, count: 2, speed: 60f, size: 11f, life: 0.18f,
                         gravity: 0f, additive: true, angleRad: angleRad + Mathf.PI, spread: 0.55f, drag: 0.88f);
                     if (cometSp != null)
                     {
                         SpawnBladeGhost(cometSp, pos, degUnity, _L.Px(cometW750 * 0.84f), _L.Px(cometH750 * 0.84f),
-                            UiTheme.Hex(0xFFB838), 0.42f, 0.14f);
+                            elRingCol, 0.44f, 0.14f);
                     }
                 }
                 yield return null;
@@ -1759,15 +1774,15 @@ namespace PetTower.UI.Battle
             if (glowRt != null) UnityEngine.Object.Destroy(glowRt.gameObject);
             if (coreRt != null) UnityEngine.Object.Destroy(coreRt.gameObject);
 
-            // 目标受能命中：采用柔通透 Additive 星芒爆闪，让总倍率大字（×16.8）与宠栏实伤跳数穿透光爆依然 100% 锐利可读！
-            SpawnHudFriendlyStarBurst(to750.x, to750.y, burstSp, impactBurstSz, 0.30f);
+            // 目标受能命中：采用柔通透 Additive 同色星芒爆闪，让总倍率大字与宠栏实伤跳数穿透光爆依然 100% 锐利可读！
+            SpawnHudFriendlyStarBurst(to750.x, to750.y, burstSp, impactBurstSz, 0.30f, elGlowCol);
             onImpact?.Invoke();
         }
 
-        private void SpawnHudFriendlyStarBurst(float x750, float y750, Sprite burstSp, float size750, float dur)
+        private void SpawnHudFriendlyStarBurst(float x750, float y750, Sprite burstSp, float size750, float dur, Color glowCol)
         {
             if (_fxLayerRt == null || burstSp == null) return;
-            var glow = UiKit.CreateImage("SurgeImpactGlow", _fxLayerRt, new Color(1f, 0.90f, 0.46f, 0.62f));
+            var glow = UiKit.CreateImage("SurgeImpactGlow", _fxLayerRt, new Color(glowCol.r, glowCol.g, glowCol.b, 0.66f));
             glow.sprite = burstSp;
             glow.preserveAspect = true;
             if (BattleMaterials.Additive != null) glow.material = BattleMaterials.Additive;
@@ -1776,18 +1791,19 @@ namespace PetTower.UI.Battle
             _host.StartCoroutine(FadeExpandAndDestroy(glow, grt, 0.42f, 1.38f, dur, rotateDeg: 26f));
         }
 
-        /// <summary>供自动化双分辨率 GPU 巡检定格「增伤珠从棋盘一路向上飞入宠栏与翼冠总倍率计」的满帧能量轨迹实拍。</summary>
+        /// <summary>供自动化双分辨率 GPU 巡检定格「多色增伤珠各自绽放对应本色星芒/光柱/彗星向上灌注」的满帧实拍。</summary>
         public GameObject ShowAuditStarSurgePreview(
             IReadOnlyList<Vector2> orbPositions750,
             IReadOnlyList<Vector2> petTargetPositions750,
-            Vector2 crestTarget750)
+            Vector2 crestTarget750,
+            IReadOnlyList<string> orbElements = null)
         {
             ClearAuditStarSurge();
             if (_fxLayerRt == null || orbPositions750 == null || orbPositions750.Count == 0) return null;
 
-            var cometSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/fx_star_surge_comet.png");
-            var burstSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/fx_star_surge_burst.png");
-            var pillarSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/fx_star_surge_pillar.png");
+            var fallbackComet = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/fx_star_surge_comet.png");
+            var fallbackBurst = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/fx_star_surge_burst.png");
+            var fallbackPillar = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/fx_star_surge_pillar.png");
             var moteSp = MoteSprite();
             var addMat = BattleMaterials.Additive;
 
@@ -1795,24 +1811,30 @@ namespace PetTower.UI.Battle
             UiKit.Stretch(rootRt);
             _auditSurgeGo = rootRt.gameObject;
 
-            void PlaceStaticCometArc(Vector2 from, Vector2 to, float curveX, float progressT, float cw, float ch, bool showOrigin, bool showArrival)
+            void PlaceStaticCometArc(Vector2 from, Vector2 to, string el, float curveX, float progressT, float cw, float ch, bool showOrigin, bool showArrival)
             {
+                var prof = ElementalVfxCatalog.EnhancedOrbRingOf(el);
+                Color elCol = UiTheme.Hex(prof.SurgeGlowHex);
+                var cometSp = AssetLoader.LoadSpriteSync(prof.CometSpritePath) ?? fallbackComet;
+                var burstSp = AssetLoader.LoadSpriteSync(prof.BurstSpritePath) ?? fallbackBurst;
+                var pillarSp = AssetLoader.LoadSpriteSync(prof.PillarSpritePath) ?? fallbackPillar;
+
                 Vector2 mid = new Vector2((from.x + to.x) * 0.5f + curveX, (from.y + to.y) * 0.5f + 16f);
                 if (showOrigin && burstSp != null)
                 {
-                    var ob = UiKit.CreateImage("OriginBurst", rootRt, new Color(1f, 0.96f, 0.84f, 0.94f));
+                    var ob = UiKit.CreateImage("OriginBurst", rootRt, new Color(1f, 1f, 1f, 0.94f));
                     ob.sprite = burstSp;
                     ob.preserveAspect = true;
                     _L.SetCenter((RectTransform)ob.transform, from.x, from.y, 122f, 122f);
                 }
                 if (showOrigin && pillarSp != null)
                 {
-                    var pil = UiKit.CreateImage("OriginPillar", rootRt, new Color(1f, 0.94f, 0.78f, 0.88f));
+                    var pil = UiKit.CreateImage("OriginPillar", rootRt, new Color(1f, 1f, 1f, 0.90f));
                     pil.sprite = pillarSp;
                     pil.preserveAspect = true;
                     _L.SetCenter((RectTransform)pil.transform, from.x, from.y - 54f, 76f, 168f);
                 }
-                // 沿贝塞尔弧线布设渐亮金芒星尘珠串，一眼看清能量由下而上飞升轨！
+                // 沿贝塞尔弧线布设渐亮同色元素星尘珠串，一眼看清能量由下而上飞升轨！
                 for (int s = 1; s <= 9; s++)
                 {
                     float st = progressT * (s / 10f);
@@ -1820,13 +1842,13 @@ namespace PetTower.UI.Battle
                     float sx = inv * inv * from.x + 2f * inv * st * mid.x + st * st * to.x;
                     float sy = inv * inv * from.y + 2f * inv * st * mid.y + st * st * to.y;
                     float sz = Mathf.Lerp(14f, 28f, s / 9f);
-                    var bead = UiKit.CreateImage($"TrailBead_{s}", rootRt, new Color(1f, 0.86f, 0.36f, Mathf.Lerp(0.32f, 0.86f, s / 9f)));
+                    var bead = UiKit.CreateImage($"TrailBead_{s}", rootRt, new Color(elCol.r, elCol.g, elCol.b, Mathf.Lerp(0.36f, 0.90f, s / 9f)));
                     bead.sprite = moteSp;
                     bead.preserveAspect = true;
                     if (addMat != null) bead.material = addMat;
                     _L.SetCenter((RectTransform)bead.transform, sx, sy, sz, sz);
                 }
-                // 彗星主体（双通渲染 + 切线朝上）
+                // 同色元素彗星主体（双通渲染 + 切线朝上）
                 float t = progressT;
                 float invT = 1f - t;
                 float cx = invT * invT * from.x + 2f * invT * t * mid.x + t * t * to.x;
@@ -1837,12 +1859,12 @@ namespace PetTower.UI.Battle
 
                 if (cometSp != null)
                 {
-                    var cg = UiKit.CreateImage("CometGlow", rootRt, new Color(1f, 0.84f, 0.34f, 0.56f));
+                    var cg = UiKit.CreateImage("CometGlow", rootRt, new Color(elCol.r, elCol.g, elCol.b, 0.58f));
                     cg.sprite = cometSp;
                     cg.preserveAspect = true;
                     if (addMat != null) cg.material = addMat;
                     var cgrt = (RectTransform)cg.transform;
-                    _L.SetCenter(cgrt, cx, cy, cw * 1.22f, ch * 1.22f);
+                    _L.SetCenter(cgrt, cx, cy, cw * 1.24f, ch * 1.24f);
                     cgrt.localEulerAngles = new Vector3(0f, 0f, deg);
 
                     var cc = UiKit.CreateImage("CometCore", rootRt, Color.white);
@@ -1854,7 +1876,7 @@ namespace PetTower.UI.Battle
                 }
                 if (showArrival && burstSp != null)
                 {
-                    var ab = UiKit.CreateImage("ArrivalBurst", rootRt, new Color(1f, 0.90f, 0.48f, 0.58f));
+                    var ab = UiKit.CreateImage("ArrivalBurst", rootRt, new Color(elCol.r, elCol.g, elCol.b, 0.64f));
                     ab.sprite = burstSp;
                     ab.preserveAspect = true;
                     if (addMat != null) ab.material = addMat;
@@ -1862,18 +1884,26 @@ namespace PetTower.UI.Battle
                 }
             }
 
-            // 1. 左侧与右侧增伤珠 → 飞向对应灵宠槽位（中段定格）
+            string ElemAt(int idx, string defEl) =>
+                (orbElements != null && idx >= 0 && idx < orbElements.Count && !string.IsNullOrEmpty(orbElements[idx]))
+                    ? orbElements[idx]
+                    : defEl;
+
+            // 1. 左侧与右侧增伤珠 → 各自按本色飞向对应灵宠槽位（中段定格）
             int count = Mathf.Min(orbPositions750.Count, 2);
             for (int i = 0; i < count; i++)
             {
                 Vector2 petTgt = petTargetPositions750 != null && petTargetPositions750.Count > 0
                     ? petTargetPositions750[i % petTargetPositions750.Count]
                     : new Vector2(BattleLayoutMetrics.LogicW * 0.5f, _L.PetBarY);
-                PlaceStaticCometArc(orbPositions750[i], petTgt, i == 0 ? -56f : 56f, 0.68f, 148f, 90f, showOrigin: true, showArrival: true);
+                PlaceStaticCometArc(orbPositions750[i], petTgt, ElemAt(i, i == 0 ? "water" : "wood"),
+                    i == 0 ? -56f : 56f, 0.68f, 148f, 90f, showOrigin: true, showArrival: true);
             }
             // 2. 主增伤彗星 → 贯穿全场直冲翼冠总倍率计！
-            Vector2 centerFrom = orbPositions750[orbPositions750.Count - 1];
-            PlaceStaticCometArc(centerFrom, crestTarget750, 68f, 0.76f, 184f, 112f, showOrigin: orbPositions750.Count > 2, showArrival: true);
+            int centerIdx = orbPositions750.Count - 1;
+            Vector2 centerFrom = orbPositions750[centerIdx];
+            PlaceStaticCometArc(centerFrom, crestTarget750, ElemAt(centerIdx, "fire"),
+                68f, 0.76f, 184f, 112f, showOrigin: orbPositions750.Count > 2, showArrival: true);
 
             return _auditSurgeGo;
         }

@@ -1014,8 +1014,8 @@ namespace PetTower.UI.Battle
         /// <summary>返回翼冠总倍率计的 750 逻辑坐标中心（供棋盘增伤珠金焰彗星直飞锁敌命中）。</summary>
         public Vector2 GetMasterMultCenter750() => new Vector2(BattleLayoutMetrics.LogicW * 0.5f, _L.HeroBarY - 86f);
 
-        /// <summary>棋盘灵耀增伤彗星飞入翼冠总倍率计瞬间的受能爆发弹跳与圣光炽亮。</summary>
-        public void PulseStarSurgeImpact()
+        /// <summary>棋盘灵耀增伤同色彗星飞入翼冠总倍率计瞬间的受能爆发弹跳与对应元素圣光炽亮。</summary>
+        public void PulseStarSurgeImpact(string orbElement = null)
         {
             if (_livePreviewRt == null || !_livePreviewRt.gameObject.activeSelf) return;
             _masterMultPunchT = 0.24f;
@@ -1023,7 +1023,10 @@ namespace PetTower.UI.Battle
             _livePreviewRt.localScale = Vector3.one * 1.24f;
             if (_livePreviewGlowImg != null)
             {
-                _livePreviewGlowImg.color = UiTheme.Hex(0xFFE678, 0.72f);
+                Color col = !string.IsNullOrEmpty(orbElement)
+                    ? UiTheme.Hex(ElementalVfxCatalog.EnhancedOrbRingOf(orbElement).SurgeGlowHex, 0.76f)
+                    : UiTheme.Hex(0xFFE678, 0.72f);
+                _livePreviewGlowImg.color = col;
             }
         }
 

@@ -64,11 +64,11 @@ ELEMENT_RAMPS: dict[str, list[tuple[float, tuple[float, float, float]]]] = {
         (1.00, (255, 254, 236)),
     ],
     "earth": [
-        (0.00, (112, 50, 14)),
-        (0.32, (194, 102, 30)),
-        (0.68, (242, 158, 62)),
-        (0.90, (255, 212, 134)),
-        (1.00, (255, 244, 214)),
+        (0.00, (92, 42, 14)),
+        (0.32, (176, 98, 36)),
+        (0.68, (226, 152, 74)),
+        (0.90, (248, 212, 148)),
+        (1.00, (255, 246, 224)),
     ],
     "heart": [
         (0.00, (148, 14, 86)),
@@ -116,6 +116,47 @@ GEM_RAMPS: dict[str, list[tuple[float, tuple[float, float, float]]]] = {
         (0.38, (238, 46, 150)),
         (0.74, (255, 134, 210)),
         (1.00, (255, 246, 252)),
+    ],
+}
+
+# Subtle harmonized metallic enamel glaze for the winged badge frame so the entire crest feels
+# unmistakably unified with its orb color even at 58px mobile size while keeping identical silhouette!
+WING_METAL_RAMPS: dict[str, list[tuple[float, tuple[float, float, float]]]] = {
+    "fire": [
+        (0.00, (72, 14, 10)),
+        (0.42, (176, 48, 28)),
+        (0.78, (246, 128, 72)),
+        (1.00, (255, 232, 198)),
+    ],
+    "water": [
+        (0.00, (12, 36, 96)),
+        (0.42, (36, 118, 214)),
+        (0.78, (118, 212, 255)),
+        (1.00, (234, 252, 255)),
+    ],
+    "wood": [
+        (0.00, (12, 62, 30)),
+        (0.42, (38, 152, 76)),
+        (0.78, (118, 236, 142)),
+        (1.00, (234, 255, 236)),
+    ],
+    "metal": [
+        (0.00, (92, 54, 6)),
+        (0.42, (198, 144, 34)),
+        (0.78, (252, 218, 96)),
+        (1.00, (255, 252, 224)),
+    ],
+    "earth": [
+        (0.00, (58, 30, 14)),
+        (0.42, (142, 86, 42)),
+        (0.78, (214, 154, 92)),
+        (1.00, (248, 228, 194)),
+    ],
+    "heart": [
+        (0.00, (86, 18, 56)),
+        (0.42, (194, 66, 138)),
+        (0.78, (252, 148, 208)),
+        (1.00, (255, 238, 248)),
     ],
 }
 
@@ -244,17 +285,18 @@ def generate_element_badges(src_path: Path) -> dict[str, Path]:
     # Never alter pixels outside alpha
     mask_smooth = np.clip(mask_smooth, 0.0, 1.0) * (alpha > 0.15)
 
-    # Normalize crystal facet value inside gem pixels
+    # Normalize crystal facet value inside gem pixels, and metallic luminance for wing enamel glaze
     gem_val = np.clip((lum - 0.18) / 0.80, 0.0, 1.0)
+    wing_val = np.clip((lum - 0.10) / 0.84, 0.0, 1.0)
 
     outputs: dict[str, Path] = {}
     for el, ramp in GEM_RAMPS.items():
-        if el == "metal":
-            # Keep imperial gold crystal, slightly brightened & purer golden-yellow vs fire orange
-            mapped = eval_ramp(gem_val, ramp)
-        else:
-            mapped = eval_ramp(gem_val, ramp)
-        blended_rgb = arr[..., :3] * (1.0 - mask_smooth[..., None]) + mapped * mask_smooth[..., None]
+        mapped_gem = eval_ramp(gem_val, ramp)
+        mapped_wing = eval_ramp(wing_val, WING_METAL_RAMPS[el])
+        # Harmonize metallic wings (56% elemental enamel sheen + 44% sculpted antique gold relief)
+        # so the entire winged badge unmistakably matches its orb's color at phone size!
+        wing_blend = arr[..., :3] * 0.44 + mapped_wing * 0.56
+        blended_rgb = wing_blend * (1.0 - mask_smooth[..., None]) + mapped_gem * mask_smooth[..., None]
         out = np.zeros_like(arr, dtype=np.uint8)
         out[..., :3] = np.clip(blended_rgb, 0, 255).astype(np.uint8)
         out[..., 3] = np.clip(arr[..., 3], 0, 255).astype(np.uint8)
@@ -266,6 +308,44 @@ def generate_element_badges(src_path: Path) -> dict[str, Path]:
         ensure_sprite_meta(dst, src_path.with_suffix(".png.meta"))
         outputs[el] = dst
         print(f"[BADGE] {dst.relative_to(ROOT)} ({out_im.size[0]}x{out_im.size[1]}, {dst.stat().st_size // 1024} KB)")
+    return outputs
+
+
+def generate_element_surge_fx(kind: str, src_path: Path) -> dict[str, Path]:
+    """
+    Luminance-map golden surge VFX sprite (burst / pillar / comet) into 6 pure, vibrant
+    element-matched 256x256 sprites so every orb's pop starburst, rising energy pillar,
+    and flying infusion comet share the EXACT same choreography in the orb's own color!
+    """
+    im = Image.open(src_path).convert("RGBA")
+    arr = np.asarray(im, dtype=np.float32)
+    rgb = arr[..., :3] / 255.0
+    alpha = arr[..., 3] / 255.0
+
+    lum = 0.299 * rgb[..., 0] + 0.587 * rgb[..., 1] + 0.114 * rgb[..., 2]
+    max_c = rgb.max(axis=2)
+    min_c = rgb.min(axis=2)
+    sat = (max_c - min_c) / np.maximum(max_c, 1e-4)
+
+    # Preserve blinding white-hot energy core while mapping body and outer plasma wisps cleanly
+    core_hot = np.clip((lum - 0.78) / 0.22, 0.0, 1.0) * np.clip(alpha * 1.3, 0.0, 1.0)
+    energy = np.clip(0.10 + 0.62 * np.clip((lum - 0.18) / 0.78, 0.0, 1.0) + 0.28 * core_hot, 0.0, 1.0)
+    clean_alpha = np.clip(alpha * np.clip(0.35 + 0.85 * np.maximum(sat, core_hot), 0.0, 1.0), 0.0, 1.0)
+
+    outputs: dict[str, Path] = {}
+    for el, ramp in ELEMENT_RAMPS.items():
+        mapped = eval_ramp(energy, ramp)
+        out = np.zeros_like(arr, dtype=np.uint8)
+        out[..., :3] = np.clip(mapped, 0, 255).astype(np.uint8)
+        out[..., 3] = np.clip(clean_alpha * 255.0, 0, 255).astype(np.uint8)
+        out_im = Image.fromarray(out)
+        if max(out_im.size) > 256:
+            out_im.thumbnail((256, 256), Image.Resampling.LANCZOS)
+        dst = BATTLE_DST / f"fx_star_surge_{kind}_{el}.png"
+        out_im.save(dst, optimize=True)
+        ensure_sprite_meta(dst, src_path.with_suffix(".png.meta"))
+        outputs[el] = dst
+        print(f"[SURGE:{kind}] {dst.relative_to(ROOT)} ({out_im.size[0]}x{out_im.size[1]}, {dst.stat().st_size // 1024} KB)")
     return outputs
 
 
@@ -362,6 +442,11 @@ def main() -> None:
 
     generate_element_auras(src_aura)
     generate_element_badges(src_badge)
+    for kind in ("burst", "pillar", "comet"):
+        src_fx = BATTLE_DST / f"fx_star_surge_{kind}.png"
+        if not src_fx.exists():
+            raise FileNotFoundError(f"Missing surge VFX source sprite: {src_fx}")
+        generate_element_surge_fx(kind, src_fx)
     if args.preview:
         render_preview_comparison(Path(args.preview))
 

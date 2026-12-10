@@ -749,16 +749,17 @@ namespace PetTower.UI
                         showedStarOrbFloatThisTurn = true;
                         int pct = group.EnhancedCount * 20;
 
+                        string surgeOrbEl = group.Orb;
                         _fx.LaunchEnhancedOrbSurge(
                             enhancedPts,
                             petTargets,
                             _hud.GetMasterMultCenter750(),
                             totalBonusPct: pct,
                             showCrestBannerFloat: showBannerFloat,
-                            onPetImpact: idx => _petBar.PulseEnhancedPowerImpact(idx),
-                            onCrestImpact: () => _hud.PulseStarSurgeImpact(),
+                            onPetImpact: idx => _petBar.PulseEnhancedPowerImpact(idx, surgeOrbEl),
+                            onCrestImpact: () => _hud.PulseStarSurgeImpact(surgeOrbEl),
                             animSpeed: AnimSpeed,
-                            orbElement: group.Orb);
+                            orbElement: surgeOrbEl);
 
                         if (!PlayerData.Instance.IsTutorialDone("starOrbHint") && _guideLayer != null)
                         {
@@ -3546,24 +3547,42 @@ namespace PetTower.UI
             _fx.ShowAuditUrCutinPreview(urPet.Name, skillName, portrait, elCol, element: urPet.Element);
         }
 
-        /// <summary>Milestone 3A 灵耀增伤珠「从棋盘一路向上飞射灌注」满帧视觉实拍态（金焰彗星弧线 + 升腾光柱 + 宠栏/翼冠爆裂）。</summary>
+        /// <summary>Milestone 3A 灵耀增伤珠「六色同款发光与本色元素彗星升空灌注」满帧视觉实拍态（水/木/火三色同屏印证）。</summary>
         public void PrepareAuditStarSurgeShowcase()
         {
             if (_ctrl == null || _hud == null || _petBar == null || _board == null || _boardView == null || _fx == null) return;
             PrepareAuditPadMasteryShowcase();
-            var orbPts = new List<Vector2>
+            // 在棋盘上显式放置 3 颗不同属性（水/木/火）增伤珠并同步刷新棋盘贴图，实拍同款增伤演出在各自珠色下的高度统一与高区分度！
+            var cells = new[]
             {
-                _boardView.WorldPos750Of(new BoardCell(0, 1)),
-                _boardView.WorldPos750Of(new BoardCell(2, 4)),
-                _boardView.WorldPos750Of(new BoardCell(1, 2)),
+                (r: 0, c: 1, el: "water"),
+                (r: 2, c: 4, el: "wood"),
+                (r: 1, c: 2, el: "fire"),
             };
+            var orbPts = new List<Vector2>(cells.Length);
+            var orbEls = new List<string>(cells.Length);
+            for (int i = 0; i < cells.Length; i++)
+            {
+                _board.Set(cells[i].r, cells[i].c, cells[i].el);
+                _board.SetEnhanced(cells[i].r, cells[i].c, true);
+                _board.SetShrouded(cells[i].r, cells[i].c, false);
+                _board.SetRoulette(cells[i].r, cells[i].c, false);
+                orbPts.Add(_boardView.WorldPos750Of(new BoardCell(cells[i].r, cells[i].c)));
+                orbEls.Add(cells[i].el);
+            }
+            // 同屏补齐金/土/心三颗增伤珠，单张实机截图一眼看完六大属性增伤发光全统一！
+            _board.Set(3, 1, "metal"); _board.SetEnhanced(3, 1, true);
+            _board.Set(3, 2, "earth"); _board.SetEnhanced(3, 2, true);
+            _board.Set(3, 3, "heart"); _board.SetEnhanced(3, 3, true);
+            _boardView.SyncAllSprites();
+
             var petPts = new List<Vector2>
             {
-                _petBar.SlotPos750(0),
-                _petBar.SlotPos750(Mathf.Min(3, Mathf.Max(0, _ctrl.Team.Count - 1))),
+                _petBar.SlotPos750(Mathf.Min(4, Mathf.Max(0, _ctrl.Team.Count - 1))),
+                _petBar.SlotPos750(Mathf.Min(2, Mathf.Max(0, _ctrl.Team.Count - 1))),
             };
-            _fx.ShowAuditStarSurgePreview(orbPts, petPts, _hud.GetMasterMultCenter750());
-            _hud.PulseStarSurgeImpact();
+            _fx.ShowAuditStarSurgePreview(orbPts, petPts, _hud.GetMasterMultCenter750(), orbEls);
+            _hud.PulseStarSurgeImpact("fire");
         }
 
         /// <summary>Milestone 5 10连+「天元破界」全屏特写终结技实机巡检态。</summary>

@@ -32,6 +32,9 @@ namespace PetTower.Gameplay
         public string Element;
         public string AuraSpritePath;
         public string BadgeSpritePath;
+        public string BurstSpritePath;
+        public string PillarSpritePath;
+        public string CometSpritePath;
         public int RingHex;
         public int SurgeGlowHex;
     }
@@ -101,8 +104,9 @@ namespace PetTower.Gameplay
         }
 
         /// <summary>
-        /// 灵耀增伤珠（+20%）分色元素光圈与宝石徽记配置：
-        /// 火/水/木/金/土/心六色各配独立手绘元素光圈与同色宝石双翼徽记，彻底告别全属性混用单一金色光圈。
+        /// 灵耀增伤珠（+20%）全链路六色同款元素特效配置：
+        /// 火/水/木/金/土/心六色共用完全一致的「旋转灵环 + 柔和外发光晕 + 宝石翼徽 + 爆裂星芒/冲天光柱/灌注彗星」视觉语法，
+        /// 同时每一层发光与特效颜色均 100% 严格匹配对应灵珠本色！
         /// </summary>
         public static EnhancedOrbRingProfile EnhancedOrbRingOf(string element)
         {
@@ -114,8 +118,11 @@ namespace PetTower.Gameplay
                         Element = "fire",
                         AuraSpritePath = "subpackages/pkg-battle/images/ui/battle/orb_enhanced_aura_fire.png",
                         BadgeSpritePath = "subpackages/pkg-battle/images/ui/battle/orb_enhanced_badge_fire.png",
-                        RingHex = 0xFF4224,
-                        SurgeGlowHex = 0xFF6B3D,
+                        BurstSpritePath = "subpackages/pkg-battle/images/ui/battle/fx_star_surge_burst_fire.png",
+                        PillarSpritePath = "subpackages/pkg-battle/images/ui/battle/fx_star_surge_pillar_fire.png",
+                        CometSpritePath = "subpackages/pkg-battle/images/ui/battle/fx_star_surge_comet_fire.png",
+                        RingHex = 0xFF3E22,
+                        SurgeGlowHex = 0xFF5C36,
                     };
                 case "water":
                     return new EnhancedOrbRingProfile
@@ -123,8 +130,11 @@ namespace PetTower.Gameplay
                         Element = "water",
                         AuraSpritePath = "subpackages/pkg-battle/images/ui/battle/orb_enhanced_aura_water.png",
                         BadgeSpritePath = "subpackages/pkg-battle/images/ui/battle/orb_enhanced_badge_water.png",
+                        BurstSpritePath = "subpackages/pkg-battle/images/ui/battle/fx_star_surge_burst_water.png",
+                        PillarSpritePath = "subpackages/pkg-battle/images/ui/battle/fx_star_surge_pillar_water.png",
+                        CometSpritePath = "subpackages/pkg-battle/images/ui/battle/fx_star_surge_comet_water.png",
                         RingHex = 0x26C4FF,
-                        SurgeGlowHex = 0x5CE0FF,
+                        SurgeGlowHex = 0x4ED8FF,
                     };
                 case "wood":
                     return new EnhancedOrbRingProfile
@@ -132,8 +142,11 @@ namespace PetTower.Gameplay
                         Element = "wood",
                         AuraSpritePath = "subpackages/pkg-battle/images/ui/battle/orb_enhanced_aura_wood.png",
                         BadgeSpritePath = "subpackages/pkg-battle/images/ui/battle/orb_enhanced_badge_wood.png",
-                        RingHex = 0x36EB78,
-                        SurgeGlowHex = 0x6EFF9E,
+                        BurstSpritePath = "subpackages/pkg-battle/images/ui/battle/fx_star_surge_burst_wood.png",
+                        PillarSpritePath = "subpackages/pkg-battle/images/ui/battle/fx_star_surge_pillar_wood.png",
+                        CometSpritePath = "subpackages/pkg-battle/images/ui/battle/fx_star_surge_comet_wood.png",
+                        RingHex = 0x32EB74,
+                        SurgeGlowHex = 0x5AFF92,
                     };
                 case "earth":
                     return new EnhancedOrbRingProfile
@@ -141,8 +154,11 @@ namespace PetTower.Gameplay
                         Element = "earth",
                         AuraSpritePath = "subpackages/pkg-battle/images/ui/battle/orb_enhanced_aura_earth.png",
                         BadgeSpritePath = "subpackages/pkg-battle/images/ui/battle/orb_enhanced_badge_earth.png",
-                        RingHex = 0xE68834,
-                        SurgeGlowHex = 0xF5A852,
+                        BurstSpritePath = "subpackages/pkg-battle/images/ui/battle/fx_star_surge_burst_earth.png",
+                        PillarSpritePath = "subpackages/pkg-battle/images/ui/battle/fx_star_surge_pillar_earth.png",
+                        CometSpritePath = "subpackages/pkg-battle/images/ui/battle/fx_star_surge_comet_earth.png",
+                        RingHex = 0xCC7E36,
+                        SurgeGlowHex = 0xE6A054,
                     };
                 case "heart":
                     return new EnhancedOrbRingProfile
@@ -150,8 +166,11 @@ namespace PetTower.Gameplay
                         Element = "heart",
                         AuraSpritePath = "subpackages/pkg-battle/images/ui/battle/orb_enhanced_aura_heart.png",
                         BadgeSpritePath = "subpackages/pkg-battle/images/ui/battle/orb_enhanced_badge_heart.png",
-                        RingHex = 0xFF5EB8,
-                        SurgeGlowHex = 0xFF8CD0,
+                        BurstSpritePath = "subpackages/pkg-battle/images/ui/battle/fx_star_surge_burst_heart.png",
+                        PillarSpritePath = "subpackages/pkg-battle/images/ui/battle/fx_star_surge_pillar_heart.png",
+                        CometSpritePath = "subpackages/pkg-battle/images/ui/battle/fx_star_surge_comet_heart.png",
+                        RingHex = 0xFF56B4,
+                        SurgeGlowHex = 0xFF82CA,
                     };
                 default:
                     return new EnhancedOrbRingProfile
@@ -159,8 +178,11 @@ namespace PetTower.Gameplay
                         Element = "metal",
                         AuraSpritePath = "subpackages/pkg-battle/images/ui/battle/orb_enhanced_aura_metal.png",
                         BadgeSpritePath = "subpackages/pkg-battle/images/ui/battle/orb_enhanced_badge_metal.png",
+                        BurstSpritePath = "subpackages/pkg-battle/images/ui/battle/fx_star_surge_burst_metal.png",
+                        PillarSpritePath = "subpackages/pkg-battle/images/ui/battle/fx_star_surge_pillar_metal.png",
+                        CometSpritePath = "subpackages/pkg-battle/images/ui/battle/fx_star_surge_comet_metal.png",
                         RingHex = 0xFFD83D,
-                        SurgeGlowHex = 0xFFEA7A,
+                        SurgeGlowHex = 0xFFE86E,
                     };
             }
         }

@@ -97,6 +97,8 @@ namespace PetTower.UI.Battle
             public List<MoteState> Motes = new List<MoteState>();
             public float ReadyAnimT;
             public float ReadyFlashT;
+            public Color FlashOverrideCol;
+            public bool UseFlashOverride;
             public Color ElementColor;
             public string Element;
             public bool UseHandPaintedMote;
@@ -383,7 +385,8 @@ namespace PetTower.UI.Battle
                 ringImg.type = Image.Type.Sliced;
                 UiKit.AnchorCenter((RectTransform)ringImg.transform, 0f, 0f, _L.Px(petSize + 4f), _L.Px(petSize + 4f));
 
-                var flashImg = UiKit.CreateRoundedPanel("ReadyFlash", readyRt, Color.white, Color.clear, 18, 0f);
+                // 挂载到 slotRoot（而非 readyRt），确保未满充灵宠收到增伤珠灌注时同样能绽放对应元素色蓄能闪光！
+                var flashImg = UiKit.CreateRoundedPanel("ReadyFlash", slotRoot, Color.white, Color.clear, 18, 0f);
                 flashImg.color = new Color(fxCol.r, fxCol.g, fxCol.b, 0f);
                 if (addMat != null) flashImg.material = addMat;
                 UiKit.AnchorCenter((RectTransform)flashImg.transform, 0f, 0f, _L.Px(petSize), _L.Px(petSize));
@@ -547,13 +550,18 @@ namespace PetTower.UI.Battle
             }
         }
 
-        /// <summary>棋盘灵耀增伤珠金焰彗星飞入对应灵宠槽瞬间的蓄能闪爆弹跳！</summary>
-        public void PulseEnhancedPowerImpact(int petIndex)
+        /// <summary>棋盘灵耀增伤珠同色元素彗星飞入对应灵宠槽瞬间的蓄能同色闪爆弹跳！</summary>
+        public void PulseEnhancedPowerImpact(int petIndex, string orbElement = null)
         {
             if (petIndex < 0 || petIndex >= _slots.Count) return;
             var sv = _slots[petIndex];
             sv.PowerSurgePunchT = 0.24f;
-            sv.ReadyFlashT = Mathf.Max(sv.ReadyFlashT, 0.24f);
+            sv.ReadyFlashT = Mathf.Max(sv.ReadyFlashT, 0.28f);
+            if (!string.IsNullOrEmpty(orbElement))
+            {
+                sv.FlashOverrideCol = UiTheme.Hex(ElementalVfxCatalog.EnhancedOrbRingOf(orbElement).SurgeGlowHex);
+                sv.UseFlashOverride = true;
+            }
             if (sv.RollingMultGo != null && sv.RollingMultGo.activeSelf && sv.RollingMultRt != null)
             {
                 sv.RollingPunchT = 0.20f;
@@ -638,6 +646,23 @@ namespace PetTower.UI.Battle
                     }
                 }
 
+                if (sv.ReadyFlashT > 0f && sv.ReadyFlashImg != null)
+                {
+                    sv.ReadyFlashT = Mathf.Max(0f, sv.ReadyFlashT - dt);
+                    float rfP = sv.ReadyFlashT / 0.28f;
+                    sv.ReadyFlashImg.gameObject.SetActive(true);
+                    var fc = sv.UseFlashOverride ? sv.FlashOverrideCol : sv.ElementColor;
+                    fc.a = rfP * 0.78f;
+                    sv.ReadyFlashImg.color = fc;
+                    sv.ReadyFlashImg.rectTransform.localScale = Vector3.one * (0.88f + (1f - rfP) * 0.24f);
+                    if (sv.ReadyFlashT <= 0f) sv.UseFlashOverride = false;
+                }
+                else if (sv.ReadyFlashImg != null && sv.ReadyFlashImg.gameObject.activeSelf)
+                {
+                    sv.ReadyFlashImg.gameObject.SetActive(false);
+                    sv.UseFlashOverride = false;
+                }
+
                 sv.ReadyFxGo.SetActive(showReady);
                 if (!showReady)
                 {
@@ -701,21 +726,6 @@ namespace PetTower.UI.Battle
                 if (canAct && !isSwipingThis)
                 {
                     sv.RootRt.localScale = Vector3.one * (1f + pulse * 0.02f);
-                }
-
-                if (sv.ReadyFlashT > 0f)
-                {
-                    sv.ReadyFlashT = Mathf.Max(0f, sv.ReadyFlashT - dt);
-                    float rfP = sv.ReadyFlashT / 0.28f;
-                    sv.ReadyFlashImg.gameObject.SetActive(true);
-                    var fc = sv.ElementColor;
-                    fc.a = rfP * 0.75f;
-                    sv.ReadyFlashImg.color = fc;
-                    sv.ReadyFlashImg.rectTransform.localScale = Vector3.one * (0.85f + (1f - rfP) * 0.25f);
-                }
-                else if (sv.ReadyFlashImg.gameObject.activeSelf)
-                {
-                    sv.ReadyFlashImg.gameObject.SetActive(false);
                 }
             }
         }
