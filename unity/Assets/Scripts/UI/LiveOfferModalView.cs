@@ -508,12 +508,12 @@ namespace PetTower.UI
 
         private static System.Collections.IEnumerator WatchOfferAdRoutine(string placementId, Action onReward, Action onFail)
         {
-            var task = PlatformService.ShowRewardedAdAsync(placementId, placementId);
+            var task = PlatformService.ShowPlacementRewardedAdAsync(placementId);
             while (!task.IsCompleted) yield return null;
             if (!task.IsFaulted && task.Result) onReward?.Invoke();
             else
             {
-                UiKit.ShowToast("广告未完整观看，未发放奖励");
+                UiKit.ShowToast(PlatformService.FormatAdFailureToast());
                 onFail?.Invoke();
             }
         }

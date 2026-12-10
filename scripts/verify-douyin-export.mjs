@@ -392,14 +392,25 @@ async function verifyRuntimeSandbox(outDir, meta, wasmInfo, skipCdn) {
       if ('multiton' in (opts || {})) telemetry.adMultitonViolations++;
       telemetry.adCreateCalls.push(opts?.adUnitId);
       let closeCb = null;
+      let errCb = null;
+      let loaded = false;
       return {
         onClose: (cb) => { closeCb = cb; },
-        onError: () => {},
-        load: () => Promise.resolve(),
+        onError: (cb) => { errCb = cb; },
+        load: () => {
+          loaded = true;
+          return Promise.resolve();
+        },
         show: () => {
+          // 模拟抖音真机冷启首次 show() 未预载：同步触发 onError 并 reject，验证 load()->show() 不被提前熔断！
+          if (!loaded) {
+            if (errCb) errCb({ errCode: 1004, errMsg: 'cold_not_loaded_yet' });
+            return Promise.reject({ errCode: 1004, errMsg: 'cold_not_loaded_yet' });
+          }
           if (closeCb) closeCb({ isEnded: true });
           return Promise.resolve();
         },
+        destroy: () => {},
       };
     },
     createInterstitialAd: () => {
@@ -750,9 +761,15 @@ async function verifyRuntimeSandbox(outDir, meta, wasmInfo, skipCdn) {
     env.PetTowerHost_Login(allocUtf8('login_1'));
     if (typeof env.PetTowerHost_LoginHuawei === 'function') env.PetTowerHost_LoginHuawei(allocUtf8('hw_1'));
     env.PetTowerHost_ShowRewardedAd(allocUtf8('ad_1'), allocUtf8('36c73jd3mll124aei6'));
+    await new Promise((r) => setTimeout(r, 15));
     env.PetTowerHost_ShowRewardedAd(allocUtf8('ad_2'), allocUtf8('36c73jd3mll124aei6'));
+    await new Promise((r) => setTimeout(r, 15));
     if (telemetry.adMultitonViolations > 0) fail('抖音激励视频违规传入了 multiton 参数！');
     if (telemetry.adCreateCalls.length !== 1) fail(`抖音激励视频未按 adUnitId 单例复用: createCalls=${telemetry.adCreateCalls.length}`);
+    const adRes = telemetry.sendMessages.filter((m) => m.fn === 'OnAdResult').map((m) => JSON.parse(m.param));
+    if (!adRes.some((r) => r.id === 'ad_1' && r.ok === true) || !adRes.some((r) => r.id === 'ad_2' && r.ok === true)) {
+      fail(`抖音激励视频冷启 show+onError->load->show 恢复或二次复用失败: ${JSON.stringify(adRes)}`);
+    }
 
     env.PetTowerHost_ShowInterstitialAd(allocUtf8('inter_1'), allocUtf8('1efbornvxlm12dj416'));
     env.PetTowerHost_ConfigureShare(allocUtf8('灵宠消消塔'), allocUtf8('https://cdn/share.jpg'), allocUtf8('from=dy'));

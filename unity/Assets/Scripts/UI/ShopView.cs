@@ -325,7 +325,7 @@ namespace PetTower.UI
                 {
                     if (adLeft <= 0 || _adBusy) return;
                     _adBusy = true;
-                    GameCoroutineRunner.Run(WatchAdRoutine("shop_daily_bundle", "shop_daily_bundle", () =>
+                    GameCoroutineRunner.Run(WatchAdRoutine("shop_daily_bundle", null, () =>
                     {
                         _adBusy = false;
                         var r = ShopLiveOpsService.ClaimDailyAdBundle(pd);
@@ -860,7 +860,7 @@ namespace PetTower.UI
                 {
                     if (_adBusy) return;
                     _adBusy = true;
-                    GameCoroutineRunner.Run(WatchAdRoutine("skin_unlock", sk.Id, () =>
+                    GameCoroutineRunner.Run(WatchAdRoutine("skin_unlock", new Dictionary<string, object> { ["skin_id"] = sk.Id }, () =>
                     {
                         _adBusy = false;
                         string r = pd.NoteSkinAdWatch(sk.Id);
@@ -1437,14 +1437,14 @@ namespace PetTower.UI
             UiKit.AnchorBottom((RectTransform)ok.transform, 30f, 300f, 74f);
         }
 
-        private IEnumerator WatchAdRoutine(string placementId, string adUnit, Action onReward, Action onFail)
+        private IEnumerator WatchAdRoutine(string placementId, Dictionary<string, object> extra, Action onReward, Action onFail)
         {
-            var task = PlatformService.ShowRewardedAdAsync(placementId, adUnit);
+            var task = PlatformService.ShowPlacementRewardedAdAsync(placementId, extra);
             while (!task.IsCompleted) yield return null;
             if (!task.IsFaulted && task.Result) onReward?.Invoke();
             else
             {
-                UiKit.ShowToast("广告未完整观看，未发放奖励");
+                UiKit.ShowToast(PlatformService.FormatAdFailureToast());
                 onFail?.Invoke();
             }
         }

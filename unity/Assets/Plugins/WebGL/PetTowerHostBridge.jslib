@@ -367,7 +367,7 @@ var LibraryPetTowerHost = {
       return;
     }
     if (!h.sdk || !adUnitId || !h.sdk.createRewardedVideoAd) {
-      PetTowerHostState.sendMsg('OnAdResult', JSON.stringify({ id: reqId, ok: false }));
+      PetTowerHostState.sendMsg('OnAdResult', JSON.stringify({ id: reqId, ok: false, errCode: -1, errMsg: 'no_sdk_or_unit' }));
       return;
     }
     try {
@@ -377,50 +377,126 @@ var LibraryPetTowerHost = {
         ad = h.sdk.createRewardedVideoAd({ adUnitId: adUnitId });
         PetTowerHostState.rewardedAds[adUnitId] = ad;
         ad.onClose(function (res) {
-          var cb = PetTowerHostState.activeAdFinish[adUnitId];
-          if (cb) cb(!res || !!res.isEnded);
+          var st = PetTowerHostState.activeAdFinish[adUnitId];
+          if (st && st.finish) {
+            // 抖音始终透传 { isEnded }，空回调不视作完播；其余渠道保留旧版空回调兼容
+            var ended = (h.tag === 'dy') ? !!(res && res.isEnded) : (!res || !!res.isEnded);
+            st.finish(ended, ended ? 0 : -2, ended ? '' : 'closed_early');
+          }
         });
-        ad.onError(function () {
-          var cb = PetTowerHostState.activeAdFinish[adUnitId];
-          if (cb) cb(false);
+        ad.onError(function (err) {
+          var st = PetTowerHostState.activeAdFinish[adUnitId];
+          var code = (err && (err.errCode != null ? err.errCode : err.code)) || 0;
+          var msg = (err && (err.errMsg || err.message)) ? String(err.errMsg || err.message) : '';
+          if (st) {
+            if (code) st.lastErrCode = code;
+            if (msg) st.lastErrMsg = msg;
+            // 关键修复：冷启首次 show() 未预载时抖音 SDK 会立即触发 onError，绝不能在 load()->show() 兜底前提前熔断！
+            if (!st.retrying && !st.didShow && st.finish) {
+              st.finish(false, st.lastErrCode || code, st.lastErrMsg || msg || 'ad_error');
+            }
+          }
         });
       }
       var settled = false;
-      var didShow = false;
-      var finish = function (ok) {
+      var watchdog = null;
+      var state = {
+        didShow: false,
+        retrying: true,
+        lastErrCode: 0,
+        lastErrMsg: '',
+        finish: null
+      };
+      var evictBrokenInstance = function () {
+        try {
+          var cached = PetTowerHostState.rewardedAds[adUnitId];
+          if (cached === ad) {
+            delete PetTowerHostState.rewardedAds[adUnitId];
+            if (cached && typeof cached.destroy === 'function') cached.destroy();
+          }
+        } catch (_) {}
+      };
+      var finish = function (ok, errCode, errMsg) {
         if (settled) return;
         settled = true;
-        if (PetTowerHostState.activeAdFinish[adUnitId] === finish) {
+        state.retrying = false;
+        if (watchdog) {
+          clearTimeout(watchdog);
+          watchdog = null;
+        }
+        if (PetTowerHostState.activeAdFinish[adUnitId] === state) {
           delete PetTowerHostState.activeAdFinish[adUnitId];
         }
-        PetTowerHostState.sendMsg('OnAdResult', JSON.stringify({ id: reqId, ok: !!ok }));
+        PetTowerHostState.sendMsg('OnAdResult', JSON.stringify({
+          id: reqId,
+          ok: !!ok,
+          errCode: errCode || 0,
+          errMsg: errMsg || ''
+        }));
       };
-      PetTowerHostState.activeAdFinish[adUnitId] = finish;
+      state.finish = finish;
+      PetTowerHostState.activeAdFinish[adUnitId] = state;
 
-      // 8 秒拉起防挂死看门狗
-      setTimeout(function () {
-        if (!settled && !didShow) finish(false);
-      }, 8000);
+      // 15 秒拉起防挂死看门狗（兼顾弱网首次 load+show，绝不永久锁死）
+      watchdog = setTimeout(function () {
+        if (!settled && !state.didShow) {
+          evictBrokenInstance();
+          finish(false, state.lastErrCode || -3, state.lastErrMsg || 'show_timeout');
+        }
+      }, 15000);
+
+      var failAfterRetry = function (e) {
+        state.retrying = false;
+        var c = (e && (e.errCode != null ? e.errCode : e.code)) || state.lastErrCode || 0;
+        var m = (e && (e.errMsg || e.message)) ? String(e.errMsg || e.message) : (state.lastErrMsg || 'load_show_fail');
+        evictBrokenInstance();
+        finish(false, c, m);
+      };
 
       var p = ad.show();
       if (p && p.then) {
         p.then(function () {
-          didShow = true;
-        }, function () {
-          var l = ad.load();
-          if (l && l.then) {
-            l.then(function () {
-              ad.show().then(function () { didShow = true; }, function () { finish(false); });
-            }, function () { finish(false); });
-          } else {
-            finish(false);
+          state.didShow = true;
+          state.retrying = false;
+        }, function (showErr) {
+          if (showErr) {
+            if (showErr.errCode != null || showErr.code != null) {
+              state.lastErrCode = showErr.errCode != null ? showErr.errCode : showErr.code;
+            }
+            if (showErr.errMsg || showErr.message) state.lastErrMsg = String(showErr.errMsg || showErr.message);
+          }
+          try {
+            var l = ad.load ? ad.load() : null;
+            if (l && l.then) {
+              l.then(function () {
+                try {
+                  var p2 = ad.show();
+                  if (p2 && p2.then) {
+                    p2.then(function () {
+                      state.didShow = true;
+                      state.retrying = false;
+                    }, failAfterRetry);
+                  } else {
+                    state.didShow = true;
+                    state.retrying = false;
+                  }
+                } catch (e2) {
+                  failAfterRetry(e2);
+                }
+              }, failAfterRetry);
+            } else {
+              failAfterRetry(showErr);
+            }
+          } catch (e1) {
+            failAfterRetry(e1);
           }
         });
       } else {
-        didShow = true;
+        state.didShow = true;
+        state.retrying = false;
       }
     } catch (e) {
-      PetTowerHostState.sendMsg('OnAdResult', JSON.stringify({ id: reqId, ok: false }));
+      PetTowerHostState.sendMsg('OnAdResult', JSON.stringify({ id: reqId, ok: false, errCode: -4, errMsg: String(e) }));
     }
   },
 

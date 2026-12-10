@@ -223,6 +223,64 @@ namespace PetTower.Core
         }
 
         public static bool IsAdShowing { get; private set; }
+        public static int LastAdErrorCode { get; private set; }
+        public static string LastAdErrorMessage { get; private set; } = "";
+
+        /// <summary>
+        /// 统一净化激励视频广告位 ID，防止调用方误将 placementId / skinId（如 "skin_pet_001_charge"、"shop_daily_bundle"、"offer_milestone_vault"）
+        /// 透传给抖音/微信广告 SDK 导致 100% 立即报错失效。
+        /// </summary>
+        public static string SanitizeRewardedAdUnitId(string placementId, string requestedUnitId, string configuredUnitId)
+        {
+            string cfg = (configuredUnitId ?? "").Trim();
+            string req = (requestedUnitId ?? "").Trim();
+            if (string.IsNullOrEmpty(req)) return cfg;
+            if (string.IsNullOrEmpty(cfg)) return req;
+
+            if (string.Equals(req, cfg, StringComparison.Ordinal)) return cfg;
+            if (!string.IsNullOrEmpty(placementId) && string.Equals(req, placementId.Trim(), StringComparison.OrdinalIgnoreCase))
+                return cfg;
+
+            // 任何明显属于业务点位/皮肤/活动键的字符串一律强制映射回当前渠道配置广告位
+            string lower = req.ToLowerInvariant();
+            if (lower.StartsWith("skin_", StringComparison.Ordinal)
+                || lower.StartsWith("offer_", StringComparison.Ordinal)
+                || lower.StartsWith("shop_", StringComparison.Ordinal)
+                || lower.StartsWith("battle_", StringComparison.Ordinal)
+                || lower.StartsWith("realm_", StringComparison.Ordinal)
+                || lower.StartsWith("tower_", StringComparison.Ordinal)
+                || lower.StartsWith("checkin_", StringComparison.Ordinal)
+                || lower.StartsWith("quest_", StringComparison.Ordinal)
+                || lower.StartsWith("stamina_", StringComparison.Ordinal)
+                || lower.StartsWith("free_", StringComparison.Ordinal)
+                || lower.StartsWith("victory_", StringComparison.Ordinal)
+                || lower.StartsWith("catchup_", StringComparison.Ordinal))
+            {
+                return cfg;
+            }
+            return req;
+        }
+
+        /// <summary>根据最近一次广告失败码生成对玩家友好的真实提示，避免广告未拉起却误报“未完整观看”。</summary>
+        public static string FormatAdFailureToast(string fallback = "广告未完整观看，未发放奖励")
+            => FormatAdFailureToast(LastAdErrorCode, LastAdErrorMessage, fallback);
+
+        public static string FormatAdFailureToast(int errCode, string errMsg, string fallback = "广告未完整观看，未发放奖励")
+        {
+            if (errCode == 1004) return "暂无合适广告，请稍后再试";
+            if (errCode == 120002) return "今日广告次数已达上限，明天再来";
+            if (errCode == -3 || string.Equals(errMsg, "show_timeout", StringComparison.OrdinalIgnoreCase))
+                return "广告加载超时，请稍后再试";
+            if (errCode > 0 && errCode != -2)
+                return "广告暂时无法加载，请稍后再试";
+            return fallback;
+        }
+
+        internal static void RecordLastAdError(int errCode, string errMsg)
+        {
+            LastAdErrorCode = errCode;
+            LastAdErrorMessage = errMsg ?? "";
+        }
 
         /// <summary>按当前渠道从 balance.json cloud.adUnits 解析真实激励视频广告位 ID（无跨渠道误回落）。</summary>
         public static string ResolveRewardedAdUnitId()
@@ -282,7 +340,14 @@ namespace PetTower.Core
         public static async Task<bool> ShowRewardedAdAsync(string placementId, string adUnitId, Dictionary<string, object> extra = null)
         {
             if (IsAdShowing) return false;
-            string resolvedUnit = !string.IsNullOrEmpty(adUnitId) ? adUnitId : ResolveRewardedAdUnitId();
+            string configuredUnit = ResolveRewardedAdUnitId();
+            string resolvedUnit = SanitizeRewardedAdUnitId(placementId, adUnitId, configuredUnit);
+            if (!string.IsNullOrEmpty(adUnitId) && !string.Equals(adUnitId.Trim(), resolvedUnit, StringComparison.Ordinal))
+            {
+                Debug.LogWarning($"[Platform] Corrected invalid adUnitId '{adUnitId}' (placement={placementId}) -> '{resolvedUnit}'");
+            }
+            LastAdErrorCode = 0;
+            LastAdErrorMessage = "";
             IsAdShowing = true;
             AudioManager.SetAdMuted(true);
             Backend.AnalyticsService.Instance.TrackAdShow(placementId, "rewarded", resolvedUnit, extra);
@@ -294,7 +359,16 @@ namespace PetTower.Core
             }
             finally
             {
-                Backend.AnalyticsService.Instance.TrackAdClose(placementId, completed, "rewarded", resolvedUnit, extra);
+                Dictionary<string, object> closeExtra = extra;
+                if (!completed && (LastAdErrorCode != 0 || !string.IsNullOrEmpty(LastAdErrorMessage)))
+                {
+                    closeExtra = extra != null
+                        ? new Dictionary<string, object>(extra)
+                        : new Dictionary<string, object>();
+                    if (LastAdErrorCode != 0) closeExtra["ad_err_code"] = LastAdErrorCode;
+                    if (!string.IsNullOrEmpty(LastAdErrorMessage)) closeExtra["ad_err_msg"] = LastAdErrorMessage;
+                }
+                Backend.AnalyticsService.Instance.TrackAdClose(placementId, completed, "rewarded", resolvedUnit, closeExtra);
                 AudioManager.SetAdMuted(false);
                 IsAdShowing = false;
             }
@@ -468,7 +542,31 @@ namespace PetTower.Core
             catch { /* ignore */ }
         }
 
-        public void OnAdResult(string json) => ResolveBool(json, "ok");
+        public void OnAdResult(string json)
+        {
+            try
+            {
+                var jo = JObject.Parse(json);
+                bool ok = jo["ok"]?.Value<bool>() == true;
+                if (!ok)
+                {
+                    int code = jo["errCode"]?.Value<int>() ?? 0;
+                    string msg = jo["errMsg"]?.Value<string>() ?? "";
+                    PlatformService.RecordLastAdError(code, msg);
+                    if (code != 0 || !string.IsNullOrEmpty(msg))
+                    {
+                        Debug.LogWarning($"[Platform] Host RewardedAd failed code={code} msg={msg}");
+                    }
+                }
+                string id = jo["id"]?.Value<string>() ?? "";
+                if (BoolWaiters.TryGetValue(id, out var tcs))
+                {
+                    BoolWaiters.Remove(id);
+                    tcs.TrySetResult(ok);
+                }
+            }
+            catch { /* ignore */ }
+        }
         public void OnInterstitialResult(string json) => ResolveBool(json, "ok");
         public void OnSubscribeResult(string json) => ResolveBool(json, "accepted");
 
@@ -561,6 +659,7 @@ namespace PetTower.Core
         private static readonly Dictionary<string, TaskCompletionSource<bool>> _wxAdPending =
             new Dictionary<string, TaskCompletionSource<bool>>();
         private static readonly Dictionary<string, bool> _wxAdDidShow = new Dictionary<string, bool>();
+        private static readonly Dictionary<string, bool> _wxAdRetrying = new Dictionary<string, bool>();
         private static WeChatWASM.WXInterstitialAd _wxInterstitial;
         private static bool _lifecycleHooked;
         private static bool _wxSdkInited;
@@ -876,6 +975,7 @@ namespace PetTower.Core
             var tcs = new TaskCompletionSource<bool>();
             _wxAdPending[adUnitId] = tcs;
             _wxAdDidShow[adUnitId] = false;
+            _wxAdRetrying[adUnitId] = true;
 
             void Settle(string u, bool ok)
             {
@@ -883,6 +983,7 @@ namespace PetTower.Core
                 {
                     _wxAdPending.Remove(u);
                     _wxAdDidShow.Remove(u);
+                    _wxAdRetrying.Remove(u);
                     pending.TrySetResult(ok);
                 }
             }
@@ -899,32 +1000,43 @@ namespace PetTower.Core
                 {
                     // 微信旧版基础库 res==null 视为完播（对齐 src/core/PlatformService.ts:1005）
                     bool ended = res == null || res.isEnded;
+                    if (!ended) PlatformService.RecordLastAdError(-2, "closed_early");
                     Settle(capUnit, ended);
                 });
                 ad.OnError(err =>
                 {
-                    Debug.LogWarning($"[Platform] RewardedAd error: {err?.errMsg}");
-                    Settle(capUnit, false);
+                    int code = err != null ? (int)err.errCode : 0;
+                    string msg = err?.errMsg ?? "wx_ad_error";
+                    PlatformService.RecordLastAdError(code, msg);
+                    Debug.LogWarning($"[Platform] RewardedAd error code={code}: {msg}");
+                    // 首次 Show 未预载触发 OnError 时不提前熔断，让 Load()->Show() 重试链完成
+                    if (!_wxAdRetrying.TryGetValue(capUnit, out bool retrying) || !retrying)
+                    {
+                        Settle(capUnit, false);
+                    }
                 });
                 _wxAds[adUnitId] = ad;
             }
 
-            // 8 秒防挂死看门狗：若未弹起则自动释放锁与静音
+            // 12 秒防挂死看门狗：若未弹起则自动释放锁与静音
             string watchUnit = adUnitId;
-            GameCoroutineRunner.Delay(8f, () =>
+            GameCoroutineRunner.Delay(12f, () =>
             {
                 if (_wxAdPending.ContainsKey(watchUnit) && (!_wxAdDidShow.TryGetValue(watchUnit, out bool shown) || !shown))
                 {
-                    Debug.LogWarning($"[Platform] RewardedAd show timeout (8s) placement={placementId}");
+                    Debug.LogWarning($"[Platform] RewardedAd show timeout (12s) placement={placementId}");
+                    PlatformService.RecordLastAdError(-3, "show_timeout");
                     Settle(watchUnit, false);
                 }
             });
 
             ad.Show(
-                _ => { _wxAdDidShow[watchUnit] = true; },
+                _ => { _wxAdDidShow[watchUnit] = true; _wxAdRetrying[watchUnit] = false; },
                 _ => ad.Load(
-                    __ => ad.Show(___ => { _wxAdDidShow[watchUnit] = true; }, ___ => Settle(watchUnit, false)),
-                    __ => Settle(watchUnit, false))
+                    __ => ad.Show(
+                        ___ => { _wxAdDidShow[watchUnit] = true; _wxAdRetrying[watchUnit] = false; },
+                        ___ => { _wxAdRetrying[watchUnit] = false; Settle(watchUnit, false); }),
+                    __ => { _wxAdRetrying[watchUnit] = false; Settle(watchUnit, false); })
             );
             return tcs.Task;
 #elif (DOUYIN_MINIGAME || KUAISHOU_MINIGAME || TAPTAP_MINIGAME || HUAWEI_QUICKGAME) && UNITY_WEBGL && !UNITY_EDITOR
