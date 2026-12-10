@@ -43,6 +43,7 @@ namespace PetTower.Gameplay
         public MatchShapeKind Shape = MatchShapeKind.Normal;
         public int FullRowCount;
         public int EnhancedCount;
+        public int ThornCount;
     }
 
     public sealed class FallMove
@@ -69,8 +70,11 @@ namespace PetTower.Gameplay
         private readonly bool[,] _enhanced;
         private readonly bool[,] _shrouded;
         private readonly bool[,] _roulette;
+        private readonly bool[,] _thorn;
+        private readonly bool[,] _cloud;
         private readonly Func<double> _rng;
         private readonly string[] _spawnPool;
+        public int CloudTurnsLeft { get; private set; }
 
         private static readonly string[] RouletteCycle = { "metal", "wood", "water", "fire", "earth", "heart" };
         private static readonly int[] Dr = { 0, 0, 1, -1 };
@@ -99,6 +103,8 @@ namespace PetTower.Gameplay
             _enhanced = new bool[Rows, Cols];
             _shrouded = new bool[Rows, Cols];
             _roulette = new bool[Rows, Cols];
+            _thorn = new bool[Rows, Cols];
+            _cloud = new bool[Rows, Cols];
             for (int r = 0; r < Rows; r++)
             {
                 for (int c = 0; c < Cols; c++)
@@ -121,13 +127,59 @@ namespace PetTower.Gameplay
         public void Set(int r, int c, string orb)
         {
             _grid[r, c] = orb;
-            if (orb == "poison") _enhanced[r, c] = false;
+            if (orb == "poison")
+            {
+                _enhanced[r, c] = false;
+                _thorn[r, c] = false;
+            }
         }
         public bool InBounds(int r, int c) => r >= 0 && r < Rows && c >= 0 && c < Cols;
         public bool IsLocked(int r, int c) => InBounds(r, c) && _locked[r, c];
         public bool IsEnhanced(int r, int c) => InBounds(r, c) && _enhanced[r, c];
         public bool IsShrouded(int r, int c) => InBounds(r, c) && _shrouded[r, c];
         public bool IsRoulette(int r, int c) => InBounds(r, c) && _roulette[r, c];
+        public bool IsThorn(int r, int c) => InBounds(r, c) && _thorn[r, c];
+        public bool IsClouded(int r, int c) => InBounds(r, c) && _cloud[r, c];
+
+        public void SetThorn(int r, int c, bool val)
+        {
+            if (InBounds(r, c) && !string.IsNullOrEmpty(_grid[r, c]) && _grid[r, c] != "poison" && !_locked[r, c])
+                _thorn[r, c] = val;
+        }
+
+        public bool HasThorn()
+        {
+            for (int r = 0; r < Rows; r++)
+                for (int c = 0; c < Cols; c++)
+                    if (_thorn[r, c]) return true;
+            return false;
+        }
+
+        public int ThornCount()
+        {
+            int n = 0;
+            for (int r = 0; r < Rows; r++)
+                for (int c = 0; c < Cols; c++)
+                    if (_thorn[r, c]) n++;
+            return n;
+        }
+
+        public bool HasCloud()
+        {
+            for (int r = 0; r < Rows; r++)
+                for (int c = 0; c < Cols; c++)
+                    if (_cloud[r, c]) return true;
+            return false;
+        }
+
+        public List<BoardCell> CloudCells()
+        {
+            var list = new List<BoardCell>();
+            for (int r = 0; r < Rows; r++)
+                for (int c = 0; c < Cols; c++)
+                    if (_cloud[r, c]) list.Add(new BoardCell(r, c));
+            return list;
+        }
 
         public void SetEnhanced(int r, int c, bool val)
         {
@@ -178,6 +230,10 @@ namespace PetTower.Gameplay
             bool et = _enhanced[r1, c1];
             _enhanced[r1, c1] = _enhanced[r2, c2];
             _enhanced[r2, c2] = et;
+
+            bool tt = _thorn[r1, c1];
+            _thorn[r1, c1] = _thorn[r2, c2];
+            _thorn[r2, c2] = tt;
 
             // 触碰换过的暗黑盖布珠立刻揭露真身（PAD 经典「摸黑解盲」体验）
             _shrouded[r1, c1] = false;
@@ -344,6 +400,7 @@ namespace PetTower.Gameplay
                         var cur = queue.Dequeue();
                         group.Cells.Add(cur);
                         if (_enhanced[cur.R, cur.C]) group.EnhancedCount++;
+                        if (_thorn[cur.R, cur.C]) group.ThornCount++;
                         for (int d = 0; d < 4; d++)
                         {
                             int nr = cur.R + Dr[d];
@@ -523,6 +580,7 @@ namespace PetTower.Gameplay
                 _locked[cell.R, cell.C] = false;
                 _enhanced[cell.R, cell.C] = false;
                 _shrouded[cell.R, cell.C] = false;
+                _thorn[cell.R, cell.C] = false;
             }
             for (int i = 0; i < cells.Count; i++)
             {
@@ -645,6 +703,87 @@ namespace PetTower.Gameplay
                     _roulette[r, c] = false;
         }
 
+        /// <summary>在盘面生成荆棘灵珠（拖拽经过扣 4% 血、成功消除则反哺 +12% 珠威）。</summary>
+        public List<BoardCell> SpawnThorn(int count)
+        {
+            var candidates = new List<BoardCell>();
+            for (int r = 0; r < Rows; r++)
+                for (int c = 0; c < Cols; c++)
+                    if (!string.IsNullOrEmpty(_grid[r, c]) && _grid[r, c] != "poison" && !_locked[r, c] && !_thorn[r, c])
+                        candidates.Add(new BoardCell(r, c));
+            int n = Math.Min(count, candidates.Count);
+            var picked = new List<BoardCell>(n);
+            for (int i = 0; i < n; i++)
+            {
+                int j = i + (int)Math.Floor(_rng() * (candidates.Count - i));
+                if (j >= candidates.Count) j = candidates.Count - 1;
+                var tmp = candidates[i]; candidates[i] = candidates[j]; candidates[j] = tmp;
+                _thorn[candidates[i].R, candidates[i].C] = true;
+                picked.Add(candidates[i]);
+            }
+            return picked;
+        }
+
+        /// <summary>生成指定位置仙雾云团遮蔽（固定落于坐标格，可拖珠穿行，L字或十字消可提前驱散）。</summary>
+        public List<BoardCell> ApplyCloudPatch(int topR, int leftC, int height = 2, int width = 2, int turns = 2)
+        {
+            int h = Math.Max(1, Math.Min(height, Rows));
+            int w = Math.Max(1, Math.Min(width, Cols));
+            int r0 = Math.Max(0, Math.Min(Rows - h, topR));
+            int c0 = Math.Max(0, Math.Min(Cols - w, leftC));
+            var cells = new List<BoardCell>(h * w);
+            for (int r = r0; r < r0 + h; r++)
+            {
+                for (int c = c0; c < c0 + w; c++)
+                {
+                    _cloud[r, c] = true;
+                    cells.Add(new BoardCell(r, c));
+                }
+            }
+            CloudTurnsLeft = Math.Max(CloudTurnsLeft, Math.Max(1, turns));
+            return cells;
+        }
+
+        public List<BoardCell> ApplyRandomCloud2x2(int turns = 2)
+        {
+            int maxR = Math.Max(0, Rows - 2);
+            int maxC = Math.Max(0, Cols - 2);
+            int r0 = maxR > 0 ? Math.Min(maxR, (int)Math.Floor(_rng() * (maxR + 1))) : 0;
+            int c0 = maxC > 0 ? Math.Min(maxC, (int)Math.Floor(_rng() * (maxC + 1))) : 0;
+            return ApplyCloudPatch(r0, c0, 2, 2, turns);
+        }
+
+        public List<BoardCell> ClearCloud()
+        {
+            var cleared = new List<BoardCell>();
+            for (int r = 0; r < Rows; r++)
+            {
+                for (int c = 0; c < Cols; c++)
+                {
+                    if (_cloud[r, c])
+                    {
+                        _cloud[r, c] = false;
+                        cleared.Add(new BoardCell(r, c));
+                    }
+                }
+            }
+            CloudTurnsLeft = 0;
+            return cleared;
+        }
+
+        /// <summary>回合结束推进仙雾剩余回合，归零时自动消散并返回 true。</summary>
+        public bool TickCloudTurn()
+        {
+            if (CloudTurnsLeft <= 0) return false;
+            CloudTurnsLeft--;
+            if (CloudTurnsLeft <= 0)
+            {
+                ClearCloud();
+                return true;
+            }
+            return false;
+        }
+
         /// <summary>推进全部轮盘变色珠格（跳过玩家手中正拎起的格位与封印格）。</summary>
         public List<BoardCell> TickRoulette(int? excludeR = null, int? excludeC = null)
         {
@@ -681,10 +820,12 @@ namespace PetTower.Gameplay
                         _locked[writeRow, c] = _locked[r, c];
                         _enhanced[writeRow, c] = _enhanced[r, c];
                         _shrouded[writeRow, c] = _shrouded[r, c];
+                        _thorn[writeRow, c] = _thorn[r, c];
                         _grid[r, c] = null;
                         _locked[r, c] = false;
                         _enhanced[r, c] = false;
                         _shrouded[r, c] = false;
+                        _thorn[r, c] = false;
                         moves.Add(new FallMove { Col = c, ToRow = writeRow, Orb = orb, FromRow = r, SpawnAbove = 0 });
                     }
                     writeRow--;
@@ -697,6 +838,7 @@ namespace PetTower.Gameplay
                     _locked[r, c] = false;
                     _enhanced[r, c] = RollEnhanced(orb);
                     _shrouded[r, c] = false;
+                    _thorn[r, c] = false;
                     moves.Add(new FallMove { Col = c, ToRow = r, Orb = orb, FromRow = null, SpawnAbove = spawnAbove });
                     spawnAbove++;
                 }

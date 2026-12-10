@@ -865,31 +865,7 @@ namespace PetTower.UI
                     "gold",
                     () =>
                     {
-                        if (!pd.HasStamina(sweepStamCost))
-                        {
-                            _router.OpenOverlay(OverlayKind.Stamina, sweepStamCost.ToString());
-                            return;
-                        }
-                        var sw = pd.SweepStage(activeStage);
-                        if (!sw.Success)
-                        {
-                            if (sw.FailReason == "no_stamina")
-                                _router.OpenOverlay(OverlayKind.Stamina, sweepStamCost.ToString());
-                            else
-                                UiKit.ShowToast("需 3 星通关本关后开启扫荡");
-                            return;
-                        }
-                        AudioManager.PlaySfx("reward_get", 0.90f);
-                        PlatformService.VibrateShort("medium");
-                        string bonusTag = sw.FirstWinApplied ? " · 首胜×1.5" : "";
-                        string univPart = sw.UniversalShards > 0 ? $" · 通用碎片 +{sw.UniversalShards}" : "";
-                        UiKit.ShowToast($"扫荡完成！灵宠币 +{sw.Coins} · 经验 +{sw.Exp}{univPart}{bonusTag}");
-                        _ = CloudSyncManager.Instance.FlushNowAsync("stage-sweep");
-                        bool prevSup = SuppressAutoLiveOffers;
-                        SuppressAutoLiveOffers = true;
-                        BuildScene();
-                        SuppressAutoLiveOffers = prevSup;
-                        OpenStageDialog(baseStage);
+                        ExecuteSweepAndShowModal(baseStage, activeStage, isElite, sweepStamCost, 1);
                     },
                     enabled: true,
                     fontSize: 38);
@@ -995,6 +971,143 @@ namespace PetTower.UI
             });
         }
 
+
+        private void ExecuteSweepAndShowModal(StageDef baseStage, StageDef activeStage, bool isElite, int perStamCost, int count)
+        {
+            var pd = PlayerData.Instance;
+            if (!pd.HasStamina(perStamCost))
+            {
+                _router.OpenOverlay(OverlayKind.Stamina, perStamCost.ToString());
+                return;
+            }
+            var sw = pd.SweepStageBatch(activeStage, count);
+            if (!sw.Success)
+            {
+                if (sw.FailReason == "no_stamina")
+                    _router.OpenOverlay(OverlayKind.Stamina, perStamCost.ToString());
+                else
+                    UiKit.ShowToast("需 3 星通关本关后开启扫荡");
+                return;
+            }
+            AudioManager.PlaySfx("reward_get", 0.92f);
+            PlatformService.VibrateShort("medium");
+            _ = CloudSyncManager.Instance.FlushNowAsync("stage-sweep");
+            bool prevSup = SuppressAutoLiveOffers;
+            SuppressAutoLiveOffers = true;
+            BuildScene();
+            SuppressAutoLiveOffers = prevSup;
+            ShowSweepResultModal(baseStage, activeStage, isElite, perStamCost, sw);
+        }
+
+        /// <summary>Style A 扫荡战利品结算弹窗（展示灵宠币/经验/碎片收益，并支持一键「连扫 ×3」与「收下」）。</summary>
+        public void ShowSweepResultModal(StageDef baseStage, StageDef activeStage, bool isElite, int perStamCost, PlayerData.StageSweepResult sw)
+        {
+            if (_dialogRoot == null || baseStage == null || activeStage == null || sw == null) return;
+            var pd = PlayerData.Instance;
+            UiKit.ClearChildren(_dialogRoot);
+            _dialogRoot.gameObject.SetActive(true);
+
+            var scrim = UiKit.CreateButton("SweepScrim", _dialogRoot, "", UiTheme.Hex(0x051016, 0.80f), Color.white, 30, () => OpenStageDialog(baseStage));
+            UiKit.Stretch((RectTransform)scrim.transform);
+
+            const float panelW = 940f;
+            const float innerW = 852f;
+            const float panelH = 740f;
+            var card = UiKit.CreateFlagshipModalFrame("SweepCard", _dialogRoot, isElite ? "elite" : "jade", raycast: true);
+            var crt = UiKit.AnchorCenter((RectTransform)card.transform, 0f, -10f, panelW, panelH);
+
+            var plaque = UiKit.CreateNamePlaque(
+                "SweepTitle",
+                crt,
+                "扫荡战利品",
+                plate: isElite ? "elite" : "modal",
+                width: 620f,
+                height: 140f,
+                fontSize: 48);
+            UiKit.AnchorTop(plaque, -48f, 620f, 140f);
+
+            string bonusNote = sw.FirstWinApplied ? " · 首胜×1.5" : "";
+            string subLine = $"{activeStage.Name} · 已完成 {sw.SweepCount} 次扫荡（消耗体力 {sw.StaminaCost}）{bonusNote}";
+            var subBar = UiKit.CreateFlagshipPanel("SweepSubBar", crt, "note_jade");
+            var sbrt = UiKit.AnchorTop((RectTransform)subBar.transform, 108f, innerW, 64f);
+            var subTxt = UiKit.CreateText("SubTxt", sbrt, subLine, 30, UiTheme.TextTitle, TextAnchor.MiddleCenter, false, true);
+            UiKit.Stretch((RectTransform)subTxt.transform, 16, 4, 16, 4);
+
+            // 战利品陈列槽
+            var lootWell = UiKit.CreateFlagshipPanel("SweepLootWell", crt, "well");
+            var lwrt = UiKit.AnchorTop((RectTransform)lootWell.transform, 190f, innerW, 296f);
+            var lh = UiKit.CreateText("LHdr", lwrt, $"◆ 本次共获得（当前体力 {pd.Stamina}/{pd.StaminaCap}）", 31, UiTheme.TextTitle, TextAnchor.MiddleCenter, useTitleFont: true, bold: false);
+            UiKit.AnchorTop((RectTransform)lh.transform, 14f, innerW - 40f, 40f);
+
+            var items = new List<(string icon, string val, string label, bool rare)>();
+            if (sw.UniversalShards > 0)
+            {
+                items.Add(("images/ui/icon/currency_shard.png", $"+{sw.UniversalShards}", "通用碎片", true));
+            }
+            items.Add(("images/ui/icon/currency_coin.png", $"+{sw.Coins}", "灵宠币", false));
+            items.Add(("images/ui/icon/currency_exp.png", $"+{sw.Exp}", "历练经验", false));
+
+            int cnt = items.Count;
+            float gap = 22f;
+            float cw = Mathf.Min(252f, (innerW - 60f - gap * (cnt - 1)) / Math.Max(1, cnt));
+            const float ch = 204f;
+            float totalW = cnt * cw + (cnt - 1) * gap;
+            float startX = (innerW - totalW) * 0.5f;
+
+            for (int i = 0; i < cnt; i++)
+            {
+                var it = items[i];
+                var lCard = UiKit.CreateFlagshipPanel($"SLoot_{i}", lwrt, it.rare ? "loot_gold" : "loot");
+                var lrt = UiKit.AnchorTopLeft((RectTransform)lCard.transform, startX + i * (cw + gap), 68f, cw, ch);
+
+                var icPlate = UiKit.CreateImage("IcPlate", lrt, Color.white);
+                icPlate.sprite = UiSprites.Circle(
+                    it.rare ? UiTheme.Hex(0xFFF6D6, 0.94f) : UiTheme.Hex(0x162C34, 0.09f),
+                    it.rare ? UiTheme.Hex(0xE8AA34, 0.85f) : UiTheme.Hex(0xD9B66B, 0.52f),
+                    2.0f, 88);
+                UiKit.AnchorTop((RectTransform)icPlate.transform, 18f, 84f, 84f);
+
+                var ic = UiKit.CreateSpriteImage("Ic", lrt, it.icon, preserveAspect: true);
+                UiKit.AnchorTop((RectTransform)ic.transform, 24f, 72f, 72f);
+
+                var vTxt = UiKit.CreateText("Val", lrt, it.val, 36, UiTheme.Hex(0x944F08), TextAnchor.MiddleCenter, bold: true);
+                UiKit.AnchorTop((RectTransform)vTxt.transform, 110f, cw - 12f, 44f);
+
+                var nTxt = UiKit.CreateText("Lbl", lrt, it.label, 30, UiTheme.TextMain, TextAnchor.MiddleCenter, bold: true);
+                UiKit.AnchorBottom((RectTransform)nTxt.transform, 12f, cw - 12f, 38f);
+            }
+
+            int batchCount = Math.Max(1, Math.Min(3, pd.Stamina / Math.Max(1, perStamCost)));
+            int batchCost = batchCount * perStamCost;
+            string batchTitle = batchCount >= 3 ? "连扫 ×3" : (batchCount == 2 ? "连扫 ×2" : "再扫 ×1");
+            string batchSub = pd.HasStamina(perStamCost) ? $"消耗体力 {batchCost}" : "体力不足 · 补充";
+
+            var againBtn = UiKit.CreateActionButton(
+                "SweepBatchBtn",
+                crt,
+                batchTitle,
+                batchSub,
+                404f,
+                126f,
+                "gold",
+                () => ExecuteSweepAndShowModal(baseStage, activeStage, isElite, perStamCost, batchCount),
+                enabled: true,
+                fontSize: 38);
+            UiKit.AnchorBottom((RectTransform)againBtn.transform, 42f, 404f, 126f, -214f);
+
+            var okBtn = UiKit.CreateActionButton(
+                "SweepConfirmBtn",
+                crt,
+                "收下",
+                "返回关卡详情",
+                404f,
+                126f,
+                "success",
+                () => OpenStageDialog(baseStage),
+                enabled: true,
+                fontSize: 38);
+            UiKit.AnchorBottom((RectTransform)okBtn.transform, 42f, 404f, 126f, 214f);
+        }
 
         private void CloseDialog()
         {

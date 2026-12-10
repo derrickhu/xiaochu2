@@ -96,7 +96,10 @@ namespace PetTower.UI.Battle
         private RectTransform _teamStatusRowRt;
         private RectTransform _gateBarWrapRt;
         private Text _gateBarText;
+        private RectTransform _routeBannerRt;
+        private Text _routeBannerText;
         private RectTransform _stunHaloRt;
+        public bool IsGateBarVisible => _gateBarWrapRt != null && _gateBarWrapRt.gameObject.activeSelf;
         private readonly List<RectTransform> _stunStars = new List<RectTransform>();
         private readonly Dictionary<string, RectTransform> _statusIconMap = new Dictionary<string, RectTransform>();
         private List<GateUnmet> _shortfall = new List<GateUnmet>();
@@ -286,8 +289,8 @@ namespace PetTower.UI.Battle
             }
             else
             {
-                _L.SetBox(_enemyHitZoneRt, BattleLayoutMetrics.LogicW * 0.48f, _L.SpriteZoneTop,
-                    BattleLayoutMetrics.LogicW * 0.52f, Mathf.Max(40f, _L.SpriteZoneBottom - _L.SpriteZoneTop));
+                _L.SetBox(_enemyHitZoneRt, BattleLayoutMetrics.LogicW * 0.58f, _L.SpriteZoneTop,
+                    BattleLayoutMetrics.LogicW * 0.42f, Mathf.Max(40f, _L.SpriteZoneBottom - _L.SpriteZoneTop));
             }
         }
 
@@ -354,6 +357,17 @@ namespace PetTower.UI.Battle
             UiKit.Stretch((RectTransform)_gateBarText.transform, _L.Px(18f), _L.Px(4f), _L.Px(14f), _L.Px(4f));
             UiKit.AddOutline(_gateBarText, UiTheme.Hex(0x160C06), 1.6f);
             _gateBarWrapRt.gameObject.SetActive(false);
+
+            // AI 灵师天机指路摘要横幅（紧贴英雄血条上方、仅展示路径期间显隐，零常驻占位）
+            var routePill = UiKit.CreatePill("RouteGuideBanner", parent,
+                UiTheme.Hex(0x092428, 0.94f), UiTheme.Hex(0xFFE07D, 0.96f), 2.2f);
+            _routeBannerRt = (RectTransform)routePill.transform;
+            _L.SetCenter(_routeBannerRt, BattleLayoutMetrics.LogicW * 0.5f, _L.ArenaBottom - 30f, BattleLayoutMetrics.LogicW - 60f, 46f);
+            _routeBannerText = UiKit.CreateText("RouteTxt", _routeBannerRt, "", _L.FontPx(21f),
+                UiTheme.Hex(0xFFF6D6), TextAnchor.MiddleCenter, bold: true);
+            UiKit.Stretch((RectTransform)_routeBannerText.transform, _L.Px(16f), _L.Px(2f), _L.Px(16f), _L.Px(2f));
+            UiKit.AddOutline(_routeBannerText, UiTheme.Hex(0x061518), 1.8f);
+            _routeBannerRt.gameObject.SetActive(false);
 
             _teamStatusRowRt = UiKit.CreateRect("TeamStatusRow", parent);
             _L.SetBox(_teamStatusRowRt, BattleLayoutMetrics.BoardMarginX + 8f, _L.TeamStatusIconY - 15f,
@@ -1376,12 +1390,35 @@ namespace PetTower.UI.Battle
             if (_enemyPhaseTickRoot == null) return;
             UiKit.ClearChildren(_enemyPhaseTickRoot);
             var phases = _ctrl.Enemy.Def.Phases;
-            if (phases == null || phases.Count == 0) return;
             float curRatio = _ctrl.Enemy.MaxHp > 0 ? (float)_ctrl.Enemy.Hp / _ctrl.Enemy.MaxHp : 0f;
+            bool drew50Lock = false;
+            if (_ctrl.BossSuperResolveArmed)
+            {
+                drew50Lock = true;
+                var lockLine = UiKit.CreateImage("SuperResolve50Line", _enemyPhaseTickRoot, UiTheme.Hex(0xFFE066, 0.98f));
+                var lrt = (RectTransform)lockLine.transform;
+                lrt.anchorMin = new Vector2(0f, 0f);
+                lrt.anchorMax = new Vector2(0f, 1f);
+                lrt.pivot = new Vector2(0.5f, 0.5f);
+                lrt.anchoredPosition = new Vector2(_enemyHpInnerW * 0.5f, 0f);
+                lrt.sizeDelta = new Vector2(_L.Px(5f), 0f);
+
+                var diamond = UiKit.CreateImage("SuperResolve50Gem", _enemyPhaseTickRoot, UiTheme.Hex(0xFFF3B0));
+                diamond.sprite = UiSprites.Circle(UiTheme.Hex(0xFFF099), UiTheme.Hex(0x7A3C00), 2.0f, 40);
+                var drt = (RectTransform)diamond.transform;
+                drt.anchorMin = new Vector2(0f, 0.5f);
+                drt.anchorMax = new Vector2(0f, 0.5f);
+                drt.pivot = new Vector2(0.5f, 0.5f);
+                drt.anchoredPosition = new Vector2(_enemyHpInnerW * 0.5f, 0f);
+                float gSz = _L.Px(14f);
+                drt.sizeDelta = new Vector2(gSz, gSz);
+            }
+            if (phases == null || phases.Count == 0) return;
             for (int i = 0; i < phases.Count; i++)
             {
                 float m = (float)phases[i].HpThreshold;
                 if (m <= 0.01f || m >= 0.99f) continue;
+                if (drew50Lock && Mathf.Abs(m - 0.50f) < 0.03f) continue;
                 bool passed = curRatio <= m;
                 var tick = UiKit.CreateImage($"PhaseTick_{i}", _enemyPhaseTickRoot,
                     passed ? UiTheme.Hex(0x6B5320, 0.55f) : UiTheme.Hex(0xFFD451, 0.95f));
@@ -1392,6 +1429,24 @@ namespace PetTower.UI.Battle
                 trt.anchoredPosition = new Vector2(_enemyHpInnerW * m, 0f);
                 trt.sizeDelta = new Vector2(_L.Px(3f), 0f);
             }
+        }
+
+        public void ShowRouteGuideBanner(string summaryText)
+        {
+            if (_routeBannerRt == null || _routeBannerText == null) return;
+            if (string.IsNullOrEmpty(summaryText))
+            {
+                _routeBannerRt.gameObject.SetActive(false);
+                return;
+            }
+            _routeBannerText.text = summaryText;
+            _routeBannerRt.gameObject.SetActive(true);
+            _routeBannerRt.SetAsLastSibling();
+        }
+
+        public void HideRouteGuideBanner()
+        {
+            if (_routeBannerRt != null) _routeBannerRt.gameObject.SetActive(false);
         }
 
         private void RefreshEnemyElementTags(string element)
@@ -1594,6 +1649,22 @@ namespace PetTower.UI.Battle
             var statuses = _ctrl.Statuses.All;
             float eCursor = 0f;
             float tCursor = 0f;
+
+            // Milestone 8: 首领二阶段晶体护盾 / 破盾易伤徽标优先置于敌方状态行最左侧
+            if (_ctrl.BossCrystalShields > 0)
+            {
+                var shRt = CreateEnemyStatusBadge(_enemyStatusRowRt, "盾", UiTheme.Hex(0x70ECFF), debuff: false, turns: _ctrl.BossCrystalShields);
+                shRt.anchoredPosition = new Vector2(eCursor + shRt.sizeDelta.x * 0.5f, 0f);
+                eCursor += shRt.sizeDelta.x + _L.Px(8f);
+                _statusIconMap["enemy:crystalShield"] = shRt;
+            }
+            else if (_ctrl.BossShieldExposed)
+            {
+                var expRt = CreateEnemyStatusBadge(_enemyStatusRowRt, "脆", UiTheme.Hex(0xFF9D5C), debuff: true, turns: 1);
+                expRt.anchoredPosition = new Vector2(eCursor + expRt.sizeDelta.x * 0.5f, 0f);
+                eCursor += expRt.sizeDelta.x + _L.Px(8f);
+                _statusIconMap["enemy:shieldExposed"] = expRt;
+            }
             var gateLines = new List<string>();
             for (int i = 0; i < _shortfall.Count; i++)
             {

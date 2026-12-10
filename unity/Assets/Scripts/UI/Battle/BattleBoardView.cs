@@ -80,6 +80,19 @@ namespace PetTower.UI.Battle
         private Image[,] _rouletteImgs;
         private RectTransform[,] _rouletteRts;
         private Image[,] _sealImgs;
+        private Image[,] _thornRingImgs;
+        private RectTransform[,] _thornBadgeRts;
+        private RectTransform _cloudLayerRt;
+        private Image[,] _cloudImgs;
+        private RectTransform[,] _cloudRts;
+        private int _thornVisibleCount;
+        private int _cloudVisibleCount;
+        private RectTransform _routeGuideLayerRt;
+        private CanvasGroup _routeGuideGroup;
+        private RectTransform _routeStartBeaconRt;
+        private RectTransform _routeEndBeaconRt;
+        private bool _routeGuideActive;
+        private float _routeGuidePulseT;
         private Text[,] _colorblindLabels;
         private Image[,] _previewRingImgs;
         private RectTransform[,] _previewRingRts;
@@ -156,7 +169,9 @@ namespace PetTower.UI.Battle
         public Action<IReadOnlyList<MatchGroup>> OnLivePreviewChanged;
         public Action<Vector2, Vector2, string> OnDiagonalCut;
         public Action<bool> OnCtwStateChanged;
+        public Action<int, int, Vector2> OnThornTouched;
         public Func<float> AnimSpeedGetter;
+        public bool IsRouteGuideActive => _routeGuideActive;
 
         public RectTransform BoardAreaRt => _boardRootRt;
         public bool CtwActive => _ctwArmed || _ctwRunning;
@@ -314,6 +329,12 @@ namespace PetTower.UI.Battle
             _rouletteImgs = new Image[rows, cols];
             _rouletteRts = new RectTransform[rows, cols];
             _sealImgs = new Image[rows, cols];
+            _thornRingImgs = new Image[rows, cols];
+            _thornBadgeRts = new RectTransform[rows, cols];
+            _cloudImgs = new Image[rows, cols];
+            _cloudRts = new RectTransform[rows, cols];
+            _thornVisibleCount = 0;
+            _cloudVisibleCount = 0;
             _colorblindLabels = new Text[rows, cols];
             _previewRingImgs = new Image[rows, cols];
             _previewRingRts = new RectTransform[rows, cols];
@@ -442,6 +463,25 @@ namespace PetTower.UI.Battle
                     seal.gameObject.SetActive(false);
                     _sealImgs[r, c] = seal;
 
+                    var thornRing = UiKit.CreateImage($"ThornRing_{r}_{c}", ort, UiTheme.Hex(0xFF335C, 0.94f));
+                    thornRing.sprite = ringSp;
+                    var trRt = UiKit.AnchorCenter((RectTransform)thornRing.transform, 0f, 0f, _L.Px(cell * 1.02f), _L.Px(cell * 1.02f));
+                    thornRing.gameObject.SetActive(false);
+                    _thornRingImgs[r, c] = thornRing;
+
+                    float thornBadgeSz = _L.Px(cell * 0.40f);
+                    float thornOff = _L.Px(cell * 0.27f);
+                    var tBadgeImg = UiKit.CreateImage($"ThornBadge_{r}_{c}", ort, Color.white);
+                    tBadgeImg.sprite = UiSprites.Circle(UiTheme.Hex(0x6E0B20, 0.96f), UiTheme.Hex(0xFF8AA0), 2.2f, 64);
+                    var tbrt = UiKit.AnchorCenter((RectTransform)tBadgeImg.transform, -thornOff, thornOff, thornBadgeSz, thornBadgeSz);
+                    var tTxt = UiKit.CreateText("K", tbrt, "棘", _L.FontPx(21f), UiTheme.Hex(0xFFF3F6), TextAnchor.MiddleCenter, false, true);
+                    tTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
+                    tTxt.verticalOverflow = VerticalWrapMode.Overflow;
+                    UiKit.Stretch((RectTransform)tTxt.transform);
+                    UiKit.AddOutline(tTxt, UiTheme.Hex(0x28040C, 0.96f), 1.8f);
+                    tbrt.gameObject.SetActive(false);
+                    _thornBadgeRts[r, c] = tbrt;
+
                     var cbTxt = UiKit.CreateText($"Cb_{r}_{c}", ort, "", _L.FontPx(22f), UiTheme.Hex(0xFFFDF2), TextAnchor.MiddleCenter, false, true);
                     UiKit.AnchorCenter((RectTransform)cbTxt.transform, 0f, 0f, orbSzPx * 0.80f, orbSzPx * 0.80f);
                     UiKit.AddOutline(cbTxt, UiTheme.Hex(0x071218, 0.98f), 2.4f);
@@ -449,6 +489,41 @@ namespace PetTower.UI.Battle
                     _colorblindLabels[r, c] = cbTxt;
                 }
             }
+
+            // 3a. 仙雾云团遮蔽层（位于珠层之上、AI 路径指引之下，独立 Sub-Canvas 零波及珠层合批）
+            _cloudLayerRt = UiKit.CreateRect("CloudHazardLayer", _boardRootRt);
+            UiKit.Stretch(_cloudLayerRt);
+            BattleSubCanvas.Attach(_cloudLayerRt, interactive: false);
+            var cloudSp = UiSprites.RoundedPanel(UiTheme.Hex(0xEAF7FA, 0.92f), UiTheme.Hex(0x9FDCEB, 0.78f), 26, 2.2f);
+            float cloudSzPx = _L.Px(cell * 1.10f);
+            for (int r = 0; r < rows; r++)
+            {
+                for (int c = 0; c < cols; c++)
+                {
+                    var cImg = UiKit.CreateImage($"Cloud_{r}_{c}", _cloudLayerRt, Color.white);
+                    cImg.sprite = cloudSp;
+                    cImg.type = Image.Type.Sliced;
+                    var crt = (RectTransform)cImg.transform;
+                    crt.anchorMin = crt.anchorMax = new Vector2(0f, 1f);
+                    crt.pivot = new Vector2(0.5f, 0.5f);
+                    crt.anchoredPosition = CellLocalPos(r, c);
+                    crt.sizeDelta = new Vector2(cloudSzPx, cloudSzPx);
+                    var mistGlow = UiKit.CreateImage("Mist", crt, new Color(1f, 1f, 1f, 0.55f));
+                    mistGlow.sprite = radialGlowSp;
+                    UiKit.AnchorCenter((RectTransform)mistGlow.transform, 0f, 0f, cloudSzPx * 1.15f, cloudSzPx * 0.85f);
+                    cImg.gameObject.SetActive(false);
+                    _cloudImgs[r, c] = cImg;
+                    _cloudRts[r, c] = crt;
+                }
+            }
+
+            // 3a2. AI 灵师天机指路流光轨迹层（拖拽期间自动淡至 65% 陪跑跟手，松手后清空）
+            _routeGuideLayerRt = UiKit.CreateRect("RouteGuideLayer", _boardRootRt);
+            UiKit.Stretch(_routeGuideLayerRt);
+            _routeGuideGroup = _routeGuideLayerRt.gameObject.AddComponent<CanvasGroup>();
+            _routeGuideGroup.blocksRaycasts = false;
+            _routeGuideGroup.interactable = false;
+            _routeGuideLayerRt.gameObject.SetActive(false);
 
             // 3b. 零 GC 灵力拖尾光带池（24 槽）+ 换珠涟漪池（10 槽）+ 跟手浮珠（同驻 DragTrailLayer 独立 Sub-Canvas，纯白高斯漫射保六色零偏黄！）
             var trailLayer = UiKit.CreateRect("DragTrailLayer", _boardRootRt);
@@ -629,6 +704,15 @@ namespace PetTower.UI.Battle
             var enh = _enhancedImgs != null ? _enhancedImgs[r, c] : null;
             var shroud = _shroudImgs != null ? _shroudImgs[r, c] : null;
             var roul = _rouletteImgs != null ? _rouletteImgs[r, c] : null;
+            var thornRing = _thornRingImgs != null ? _thornRingImgs[r, c] : null;
+            var thornBadge = _thornBadgeRts != null ? _thornBadgeRts[r, c] : null;
+            var cloudImg = _cloudImgs != null ? _cloudImgs[r, c] : null;
+            bool clouded = _board.IsClouded(r, c);
+            if (cloudImg != null && cloudImg.gameObject.activeSelf != clouded)
+            {
+                cloudImg.gameObject.SetActive(clouded);
+                _cloudVisibleCount = Math.Max(0, _cloudVisibleCount + (clouded ? 1 : -1));
+            }
             if (string.IsNullOrEmpty(orb))
             {
                 if (img.enabled) img.enabled = false;
@@ -639,6 +723,12 @@ namespace PetTower.UI.Battle
                 if (enh != null && enh.gameObject.activeSelf) enh.gameObject.SetActive(false);
                 if (shroud != null && shroud.gameObject.activeSelf) shroud.gameObject.SetActive(false);
                 if (roul != null && roul.gameObject.activeSelf) roul.gameObject.SetActive(false);
+                if (thornRing != null && thornRing.gameObject.activeSelf)
+                {
+                    thornRing.gameObject.SetActive(false);
+                    _thornVisibleCount = Math.Max(0, _thornVisibleCount - 1);
+                }
+                if (thornBadge != null && thornBadge.gameObject.activeSelf) thornBadge.gameObject.SetActive(false);
                 UpdateCellEnhancedTracking(r, c, false, false, false);
                 return;
             }
@@ -704,6 +794,13 @@ namespace PetTower.UI.Battle
             bool showShroud = shrouded && !isDraggedCell;
             if (shroud != null && shroud.gameObject.activeSelf != showShroud) shroud.gameObject.SetActive(showShroud);
             if (roul != null && roul.gameObject.activeSelf != roulette) roul.gameObject.SetActive(roulette);
+            bool showThorn = _board.IsThorn(r, c) && !shrouded && !isDraggedCell;
+            if (thornRing != null && thornRing.gameObject.activeSelf != showThorn)
+            {
+                thornRing.gameObject.SetActive(showThorn);
+                _thornVisibleCount = Math.Max(0, _thornVisibleCount + (showThorn ? 1 : -1));
+            }
+            if (thornBadge != null && thornBadge.gameObject.activeSelf != showThorn) thornBadge.gameObject.SetActive(showThorn);
             var cb = _colorblindLabels != null ? _colorblindLabels[r, c] : null;
             if (cb != null)
             {
@@ -825,10 +922,37 @@ namespace PetTower.UI.Battle
                         if (changed.Count > 0)
                         {
                             for (int i = 0; i < changed.Count; i++) ApplyCellVisual(changed[i].R, changed[i].C);
-                            if (_dragging) RefreshLiveMatchPreview();
+                            if (_dragging || _ctwRunning) RefreshLiveMatchPreview();
                         }
                     }
                 }
+            }
+
+            if (_cloudVisibleCount > 0 && _cloudRts != null)
+            {
+                int cRows = _board.Rows;
+                int cCols = _board.Cols;
+                for (int r = 0; r < cRows; r++)
+                {
+                    for (int c = 0; c < cCols; c++)
+                    {
+                        if (_cloudImgs[r, c] != null && _cloudImgs[r, c].gameObject.activeSelf)
+                        {
+                            float bob = Mathf.Sin(_feverPulseT * 2.1f + r * 0.8f + c * 1.2f);
+                            _cloudRts[r, c].localScale = Vector3.one * (0.98f + 0.04f * bob);
+                        }
+                    }
+                }
+            }
+
+            if (_routeGuideActive && _routeGuideGroup != null)
+            {
+                _routeGuidePulseT += dt;
+                float baseAlpha = (_dragging || _ctwRunning) ? 0.62f : 0.94f;
+                _routeGuideGroup.alpha = baseAlpha + 0.06f * Mathf.Sin(_routeGuidePulseT * 5.2f);
+                float beaconSc = 1f + 0.09f * Mathf.Sin(_routeGuidePulseT * 6.0f);
+                if (_routeStartBeaconRt != null) _routeStartBeaconRt.localScale = Vector3.one * beaconSc;
+                if (_routeEndBeaconRt != null) _routeEndBeaconRt.localScale = Vector3.one * (1f + 0.06f * Mathf.Cos(_routeGuidePulseT * 5.2f));
             }
 
             if (_ctwRunning)
@@ -987,6 +1111,7 @@ namespace PetTower.UI.Battle
             int oldC = _dragC;
             int tr = swap.TargetRow;
             int tc = swap.TargetCol;
+            bool touchedThorn = _board.IsThorn(tr, tc);
             _board.Swap(oldR, oldC, tr, tc);
             _dragR = tr;
             _dragC = tc;
@@ -995,7 +1120,11 @@ namespace PetTower.UI.Battle
             _swapLockUntil = Time.unscaledTime + BattleLayoutMetrics.AnimOrbSwapLogicLock;
 
             AudioManager.PlaySwap();
-            SpawnSwapRipple(oldR, oldC, BattleLayoutMetrics.FxElementColor(_board.Get(tr, tc)), life: 0.22f, endScale: 1.28f);
+            SpawnSwapRipple(oldR, oldC, touchedThorn ? UiTheme.Hex(0xFF335C) : BattleLayoutMetrics.FxElementColor(_board.Get(tr, tc)), life: touchedThorn ? 0.30f : 0.22f, endScale: touchedThorn ? 1.44f : 1.28f);
+            if (touchedThorn)
+            {
+                OnThornTouched?.Invoke(tr, tc, WorldPos750Of(new BoardCell(tr, tc)));
+            }
             if (swap.IsDiagonal)
             {
                 PlatformService.VibrateShort("light");
@@ -1046,9 +1175,117 @@ namespace PetTower.UI.Battle
             if (_dragFloatEnhancedAuraImg != null) _dragFloatEnhancedAuraImg.gameObject.SetActive(false);
             if (_dragFloatEnhancedBadgeImg != null) _dragFloatEnhancedBadgeImg.gameObject.SetActive(false);
             ClearLiveMatchPreview();
+            if (didMove) ClearRouteGuide();
             AudioManager.PlayDragEnd();
             ApplyCellVisual(_dragR, _dragC);
             _onDragEnd?.Invoke(didMove);
+        }
+
+        /// <summary>在棋盘上绘出 AI 灵师天机指路流光轨迹（起点「起」青玉金环 -> 鎏金丝带折线 -> 终点「终」赤金信标）。</summary>
+        public void ShowRouteGuide(BoardRoutePlan plan)
+        {
+            ClearRouteGuide();
+            if (_routeGuideLayerRt == null || plan == null || !plan.IsValid) return;
+
+            var steps = plan.Steps;
+            var addMat = BattleMaterials.Additive;
+            var pillSp = UiSprites.Pill(Color.white, Color.clear, 0f);
+            var dotSp = UiSprites.Circle(UiTheme.Hex(0xFFF6D2, 0.96f), UiTheme.Hex(0xE89B24), 2f, 48);
+            float ribbonH = _L.Px(14f);
+            float coreH = _L.Px(6f);
+
+            // 1. 鎏金光带段 + 中途转向节点
+            for (int i = 0; i < steps.Count - 1; i++)
+            {
+                Vector2 p0 = CellLocalPos(steps[i].R, steps[i].C);
+                Vector2 p1 = CellLocalPos(steps[i + 1].R, steps[i + 1].C);
+                Vector2 delta = p1 - p0;
+                float dist = delta.magnitude;
+                if (dist < 1f) continue;
+                float ang = Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg;
+                Vector2 mid = (p0 + p1) * 0.5f;
+
+                var outer = UiKit.CreateImage($"RouteSegOuter_{i}", _routeGuideLayerRt, UiTheme.Hex(0xFFD24C, 0.88f));
+                outer.sprite = pillSp;
+                outer.type = Image.Type.Sliced;
+                if (addMat != null) outer.material = addMat;
+                var ort = (RectTransform)outer.transform;
+                ort.anchorMin = ort.anchorMax = new Vector2(0f, 1f);
+                ort.pivot = new Vector2(0.5f, 0.5f);
+                ort.anchoredPosition = mid;
+                ort.sizeDelta = new Vector2(dist + ribbonH * 0.7f, ribbonH);
+                ort.localRotation = Quaternion.Euler(0f, 0f, ang);
+
+                var core = UiKit.CreateImage($"RouteSegCore_{i}", _routeGuideLayerRt, UiTheme.Hex(0xFFFDF0, 0.96f));
+                core.sprite = pillSp;
+                core.type = Image.Type.Sliced;
+                var crt = (RectTransform)core.transform;
+                crt.anchorMin = crt.anchorMax = new Vector2(0f, 1f);
+                crt.pivot = new Vector2(0.5f, 0.5f);
+                crt.anchoredPosition = mid;
+                crt.sizeDelta = new Vector2(dist + coreH * 0.5f, coreH);
+                crt.localRotation = Quaternion.Euler(0f, 0f, ang);
+
+                if (i > 0)
+                {
+                    var nodeImg = UiKit.CreateImage($"RouteNode_{i}", _routeGuideLayerRt, Color.white);
+                    nodeImg.sprite = dotSp;
+                    var nrt = (RectTransform)nodeImg.transform;
+                    nrt.anchorMin = nrt.anchorMax = new Vector2(0f, 1f);
+                    nrt.pivot = new Vector2(0.5f, 0.5f);
+                    nrt.anchoredPosition = p0;
+                    float dotSz = _L.Px(18f);
+                    nrt.sizeDelta = new Vector2(dotSz, dotSz);
+                }
+            }
+
+            // 2. 起点「起」青玉鎏金信标
+            Vector2 startPos = CellLocalPos(steps[0].R, steps[0].C);
+            float beaconSz = _L.Px(Mathf.Min(_cellSize750 * 0.54f, 54f));
+            var startBg = UiKit.CreateImage("RouteStartBeacon", _routeGuideLayerRt, Color.white);
+            startBg.sprite = UiSprites.Circle(UiTheme.Hex(0x0E5E4F, 0.96f), UiTheme.Hex(0xFFE07A), 3.0f, 72);
+            _routeStartBeaconRt = (RectTransform)startBg.transform;
+            _routeStartBeaconRt.anchorMin = _routeStartBeaconRt.anchorMax = new Vector2(0f, 1f);
+            _routeStartBeaconRt.pivot = new Vector2(0.5f, 0.5f);
+            _routeStartBeaconRt.anchoredPosition = startPos;
+            _routeStartBeaconRt.sizeDelta = new Vector2(beaconSz, beaconSz);
+            var stTxt = UiKit.CreateText("T", _routeStartBeaconRt, "起", _L.FontPx(22f), UiTheme.Hex(0xFFFDF0), TextAnchor.MiddleCenter, false, true);
+            stTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
+            stTxt.verticalOverflow = VerticalWrapMode.Overflow;
+            UiKit.Stretch((RectTransform)stTxt.transform);
+            UiKit.AddOutline(stTxt, UiTheme.Hex(0x07241E, 0.96f), 2.0f);
+
+            // 3. 终点「终」赤金信标
+            Vector2 endPos = CellLocalPos(steps[steps.Count - 1].R, steps[steps.Count - 1].C);
+            var endBg = UiKit.CreateImage("RouteEndBeacon", _routeGuideLayerRt, Color.white);
+            endBg.sprite = UiSprites.Circle(UiTheme.Hex(0x9E261A, 0.96f), UiTheme.Hex(0xFFE28A), 3.0f, 72);
+            _routeEndBeaconRt = (RectTransform)endBg.transform;
+            _routeEndBeaconRt.anchorMin = _routeEndBeaconRt.anchorMax = new Vector2(0f, 1f);
+            _routeEndBeaconRt.pivot = new Vector2(0.5f, 0.5f);
+            _routeEndBeaconRt.anchoredPosition = endPos;
+            _routeEndBeaconRt.sizeDelta = new Vector2(beaconSz, beaconSz);
+            var enTxt = UiKit.CreateText("T", _routeEndBeaconRt, "终", _L.FontPx(22f), UiTheme.Hex(0xFFFDF0), TextAnchor.MiddleCenter, false, true);
+            enTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
+            enTxt.verticalOverflow = VerticalWrapMode.Overflow;
+            UiKit.Stretch((RectTransform)enTxt.transform);
+            UiKit.AddOutline(enTxt, UiTheme.Hex(0x2B0906, 0.96f), 2.0f);
+
+            _routeGuideActive = true;
+            _routeGuidePulseT = 0f;
+            _routeGuideGroup.alpha = 0.96f;
+            _routeGuideLayerRt.gameObject.SetActive(true);
+        }
+
+        public void ClearRouteGuide()
+        {
+            _routeGuideActive = false;
+            _routeStartBeaconRt = null;
+            _routeEndBeaconRt = null;
+            if (_routeGuideLayerRt != null)
+            {
+                UiKit.ClearChildren(_routeGuideLayerRt);
+                _routeGuideLayerRt.gameObject.SetActive(false);
+            }
         }
 
         /// <summary>首领释放先制机关时，在被影响棋格绽放醒目战术光环，瞬间引导玩家视线定位破局目标。</summary>

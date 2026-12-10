@@ -81,6 +81,11 @@ namespace PetTower.UI
         private Image _speedBtnBg;
         private Text _speedBtnLabel;
         private GameObject _ctwFinishBtnGo;
+        private Image _routeHintBtnBg;
+        private Text _routeHintBtnLabel;
+        private RectTransform _routeHintBtnRt;
+        private int _freeRouteHintsLeft = 1;
+        private bool _hasRecorderTop;
         private const string BattleFastStorageKey = "xc2_battle_fast_v1";
         private float AnimSpeed => _fastMode ? 1.65f : 1f;
 
@@ -442,6 +447,24 @@ namespace PetTower.UI
             }
             RefreshSpeedButton();
 
+            // Milestone 8: AI 灵师「天机指路」最优转珠路线推演按钮（每局免费 1 次，超次激励广告触发；严格避让敌方状态行与 EnemyHitZone）
+            _hasRecorderTop = hasRecorder;
+            _freeRouteHintsLeft = 1;
+            var routeBtn = UiKit.CreateButton("BattleRouteHintBtn", _shakeRoot, "天机 1/1",
+                UiTheme.Hex(0x0E3A3E, 0.94f), UiTheme.Hex(0xFFE9A0), _L.FontPx(21f),
+                () => OnRouteHintButtonClicked(), cornerRadius: 22);
+            _routeHintBtnRt = (RectTransform)routeBtn.transform;
+            _L.SetCenter(_routeHintBtnRt, hasRecorder ? 366f : 366f,
+                hasRecorder ? (_L.SpriteZoneTop + 82f) : (_L.SpriteZoneTop + 28f), 124f, 44f);
+            _routeHintBtnBg = routeBtn.GetComponent<Image>();
+            _routeHintBtnLabel = routeBtn.GetComponentInChildren<Text>();
+            if (_routeHintBtnLabel != null)
+            {
+                _routeHintBtnLabel.horizontalOverflow = HorizontalWrapMode.Overflow;
+                _routeHintBtnLabel.verticalOverflow = VerticalWrapMode.Overflow;
+            }
+            RefreshRouteHintButton();
+
             // GM 局内跳波按钮（仅 Editor / 微信 DevTools 生效，落于战区左上方不撞加宽敌方血条）
             if (PlatformService.IsGmAllowed)
             {
@@ -494,6 +517,8 @@ namespace PetTower.UI
                 onDragStart: () =>
                 {
                     _petBar.DismissPreviewBubble();
+                    _hud?.HideRouteGuideBanner();
+                    SyncRouteHintButtonState();
                     if (!_firstTouchLogged && !PlayerData.Instance.IsTutorialDone("dragHint"))
                     {
                         _firstTouchLogged = true;
@@ -528,6 +553,20 @@ namespace PetTower.UI
                 _fx?.Burst(mid.x, mid.y, BattleLayoutMetrics.FxElementColor(orb),
                     count: 6, speed: 190f, size: 11f, life: 0.24f, gravity: 60f, additive: true);
             };
+            _boardView.OnThornTouched = (tr, tc, posW) =>
+            {
+                if (_ctrl == null || _resultOpen) return;
+                int lost = _ctrl.ApplyThornDragDamage();
+                AudioManager.PlaySfx("dot_tick", 0.55f);
+                PlatformService.VibrateShort("light");
+                _fx?.Burst(posW.x, posW.y, UiTheme.Hex(0xFF335C), count: 7, speed: 200f, size: 11f, life: 0.26f, gravity: 80f, additive: true);
+                if (lost > 0)
+                {
+                    _hud?.RefreshHeroHp();
+                    _hud?.FlashHeroHpBar(damage: true);
+                    _fx?.SpawnHeroHitFloat($"荆棘 -{lost}", BattleLayoutMetrics.LogicW * 0.5f, _L.HeroBarY - 28f, shield: false, heavy: false);
+                }
+            };
             _boardView.Build(_shakeRoot);
 
             // 6. 转珠倒计时条（叠在棋盘框顶边之上，拖珠或定格布阵时显示）+ 定格布阵「完成布阵」快捷结算钮
@@ -549,6 +588,8 @@ namespace PetTower.UI
             // 8. 顶栏关卡匾 + 下挂三星回合胶囊 + 敌人名匾
             _hud.BuildStageHeader(_shakeRoot);
             if (_speedBtnBg != null) _speedBtnBg.transform.SetAsLastSibling();
+            if (_routeHintBtnRt != null) _routeHintBtnRt.SetAsLastSibling();
+            SyncRouteHintButtonState();
 
             // 9. 特效层 / 飘字层 / 全屏闪光层（在珠盘与名匾之上，保证属性刃/总伤/闪屏干净利落）
             _fx = new BattleFxController(_L, this);
@@ -594,15 +635,18 @@ namespace PetTower.UI
             if (!didMove)
             {
                 _ctrl.CancelResolve();
+                SyncRouteHintButtonState();
                 return;
             }
             if (_busy || _resultOpen) return;
+            _hud?.HideRouteGuideBanner();
             StartCoroutine(ResolveTurnChoreographyRoutine());
         }
 
         private IEnumerator ResolveTurnChoreographyRoutine()
         {
             _busy = true;
+            SyncRouteHintButtonState();
             _petBar.DismissPreviewBubble();
             _ctrl.BeginResolve();
             _hud.RefreshStageHeader();
@@ -733,6 +777,21 @@ namespace PetTower.UI
                                     _fx.BurstElement(up.x, up.y, "metal", 9, 270f, 18f, 0.40f);
                                 }
                                 _fx.SpawnStatusAnnounceFloat($"十字破暗！驱散全盘 {unshrouded.Count} 处暗黑盖布", _L.StatusAnnounceX, _L.StatusAnnounceY, UiTheme.Hex(0xFFE566));
+                            }
+                        }
+
+                        if ((group.Shape == MatchShapeKind.Cross5 || group.Shape == MatchShapeKind.LShape) && _board.HasCloud())
+                        {
+                            var clearedCloud = _board.ClearCloud();
+                            if (clearedCloud.Count > 0)
+                            {
+                                _boardView.RefreshOrbStates();
+                                for (int u = 0; u < clearedCloud.Count; u++)
+                                {
+                                    Vector2 up = _boardView.WorldPos750Of(clearedCloud[u]);
+                                    _fx.Burst(up.x, up.y, UiTheme.Hex(0xB8F5FF), 7, 220f, 14f, 0.36f, -60f, true);
+                                }
+                                _fx.SpawnStatusAnnounceFloat("阵形破雾！仙雾云团消散", _L.StatusAnnounceX, _L.StatusAnnounceY, UiTheme.Hex(0x9EF5FF));
                             }
                         }
                     }
@@ -938,6 +997,17 @@ namespace PetTower.UI
                         : (res.PiercedAbsorbBySkill ? "破除吸收！属性全额命中！" : "破盾成功！"));
                 _fx.SpawnStatusAnnounceFloat(gateBreakMsg, _L.StatusAnnounceX, _L.StatusAnnounceY, UiTheme.Hex(0x8BE78B));
             }
+            if (_ctrl.BossShieldBrokenThisTurn > 0)
+            {
+                AudioManager.PlayGateBroken();
+                _hud.RefreshStatusIcons();
+                _fx.Burst(_L.EnemyCenterX, _L.EnemyCenterY, UiTheme.Hex(0x78ECFF), 18, 360f, 16f, 0.42f, 140f, true);
+                string shMsg = _ctrl.BossShieldFullyShattered
+                    ? "碎盾成功！首领陷入 +35% 破盾易伤"
+                    : $"击破晶盾 -{_ctrl.BossShieldBrokenThisTurn}（剩余 {_ctrl.BossCrystalShields} 层）";
+                _fx.SpawnStatusAnnounceFloat(shMsg, _L.StatusAnnounceX, _L.StatusAnnounceY,
+                    _ctrl.BossShieldFullyShattered ? UiTheme.Hex(0xFFE070) : UiTheme.Hex(0x86F4FF));
+            }
 
             if (res.GateUnmet != null && res.GateUnmet.Count > 0)
             {
@@ -1141,6 +1211,20 @@ namespace PetTower.UI
             {
                 yield return HandleEnemyDefeatedRoutine(appliedDamage, res.Combo, appliedAttacks.Count, petSummaries);
                 yield break;
+            }
+
+            // Milestone 8: 首领 50% 超根性锁血触发二阶段碎盾狂暴过场 + 盘面荆棘与仙雾重排
+            if (_ctrl.BossPhase2JustTriggered && _ctrl.Enemy != null && _ctrl.Enemy.Hp > 0)
+            {
+                _ctrl.BossPhase2JustTriggered = false;
+                AudioManager.PlayBossPreemptiveHorn();
+                yield return _fx.PlayBossPhaseBreakRoutine(_ctrl.Enemy.Def?.Name, _ctrl.Enemy.Def?.Element, AnimSpeed);
+                _board.SpawnThorn(2);
+                _board.ApplyRandomCloud2x2(2);
+                _boardView.RefreshOrbStates();
+                _hud.RefreshEnemyHp(snap: true);
+                _hud.RefreshStatusIcons();
+                SyncRouteHintButtonState();
             }
 
             // 反击态判定
@@ -1509,11 +1593,16 @@ namespace PetTower.UI
                 yield break;
             }
 
+            if (_board != null && _board.TickCloudTurn())
+            {
+                _boardView?.RefreshOrbStates();
+            }
             _ctrl.BeginPlayerTurn();
             _hud.RefreshStageHeader();
             _hud.RefreshStatusIcons();
             _petBar.RefreshSkills();
             _busy = false;
+            SyncRouteHintButtonState();
         }
 
         private IEnumerator PlayEnemyDebuffRoutine(string skillName, string bannerText, List<BoardCell> sealedCells)
@@ -3404,6 +3493,94 @@ namespace PetTower.UI
             _speedBtnBg.color = Color.white;
         }
 
+        private void RefreshRouteHintButton()
+        {
+            if (_routeHintBtnBg == null || _routeHintBtnLabel == null) return;
+            bool freeAvail = _freeRouteHintsLeft > 0;
+            _routeHintBtnLabel.text = freeAvail ? $"天机 {_freeRouteHintsLeft}/1" : "天机 广告";
+            _routeHintBtnLabel.color = freeAvail ? UiTheme.Hex(0xFFF6D2) : UiTheme.Hex(0xFFE08C);
+            _routeHintBtnBg.sprite = UiSprites.Pill(
+                freeAvail ? UiTheme.Hex(0x0E3B3E, 0.94f) : UiTheme.Hex(0x46280E, 0.94f),
+                UiTheme.Hex(0xFFE07A, 0.94f), 2.0f);
+            _routeHintBtnBg.color = Color.white;
+        }
+
+        private void SyncRouteHintButtonState()
+        {
+            if (_routeHintBtnRt == null) return;
+            bool show = !_busy && !_resultOpen
+                && _ctrl != null && _ctrl.State == BattleState.PlayerTurn && !_ctrl.IsFinished
+                && (_boardView == null || !_boardView.Dragging);
+            _routeHintBtnRt.gameObject.SetActive(show);
+            if (show)
+            {
+                bool gateUp = _hud != null && _hud.IsGateBarVisible;
+                float y750 = (_hasRecorderTop || gateUp) ? (_L.SpriteZoneTop + 88f) : (_L.SpriteZoneTop + 28f);
+                _L.SetCenter(_routeHintBtnRt, 366f, y750, 124f, 44f);
+                RefreshRouteHintButton();
+            }
+        }
+
+        private async void OnRouteHintButtonClicked()
+        {
+            if (_busy || _resultOpen || _adBusy || _ctrl == null || _board == null || _boardView == null) return;
+            if (_ctrl.State != BattleState.PlayerTurn || _ctrl.IsFinished) return;
+
+            if (_boardView.IsRouteGuideActive)
+            {
+                AudioManager.PlayUiClick(0.75f);
+                _boardView.ClearRouteGuide();
+                _hud?.HideRouteGuideBanner();
+                return;
+            }
+
+            if (_freeRouteHintsLeft > 0)
+            {
+                _freeRouteHintsLeft--;
+                TriggerAiRouteGuide();
+                return;
+            }
+
+            _adBusy = true;
+            try
+            {
+                var extra = new Dictionary<string, object>
+                {
+                    ["stage_id"] = _ctrl.Stage.Id,
+                    ["mode"] = _ctx?.Mode ?? "mainline",
+                };
+                bool ok = await PlatformService.ShowPlacementRewardedAdAsync("battle_route_hint", extra);
+                if (this == null || !gameObject.activeInHierarchy || _resultOpen) return;
+                if (!ok)
+                {
+                    UiKit.ShowToast("完整观看视频即可启动天机指路");
+                    return;
+                }
+                TriggerAiRouteGuide();
+            }
+            finally
+            {
+                _adBusy = false;
+            }
+        }
+
+        private void TriggerAiRouteGuide()
+        {
+            if (_ctrl == null || _board == null || _boardView == null) return;
+            var opts = _ctrl.BuildRouteSolveOptions(_board);
+            var plan = BoardRouteSolver.Solve(_board, opts);
+            RefreshRouteHintButton();
+            if (plan == null || !plan.IsValid)
+            {
+                UiKit.ShowToast("当前盘面暂无可连路径，请先发动技能洗盘");
+                return;
+            }
+            AudioManager.PlaySfx("reward_get", 0.72f);
+            PlatformService.VibrateShort("light");
+            _boardView.ShowRouteGuide(plan);
+            _hud?.ShowRouteGuideBanner(plan.SummaryText);
+        }
+
         private void AddDouyinVideoShareChip(RectTransform headerRt, bool victory)
         {
             if (headerRt == null) return;
@@ -3715,6 +3892,7 @@ namespace PetTower.UI
             string skinId = PlayerData.Instance.EffectiveSkinOf(def.Id);
             string portrait = AssetLoader.PetShowcasePath(def.Id, star, skinId);
             _fx.ShowAuditZenithFinisherPreview(11, def.Name, def.Element, portrait, isBossKill: false);
+            if (_routeHintBtnRt != null) _routeHintBtnRt.gameObject.SetActive(false);
         }
 
         public void ClearAuditPadShowcase()
@@ -3727,8 +3905,35 @@ namespace PetTower.UI
             _fx?.ClearAuditZenithFinisher();
             _hud?.SetDragBar(false, 1f);
             _hud?.HideMasterMultiplier();
+            _hud?.HideRouteGuideBanner();
+            _boardView?.ClearRouteGuide();
             _petBar?.ClearAllRollingMultipliers();
             _boardView?.SetFeverLevel(0);
+            SyncRouteHintButtonState();
+        }
+
+        /// <summary>Milestone 8 巡检态：AI 天机指路鎏金轨迹 + 荆棘灵珠 + 2×2 仙雾云团 + 首领 50% 锁血与 2 层晶盾同屏展示。</summary>
+        public void PrepareAuditPhase8RouteAndHazardsShowcase()
+        {
+            if (_ctrl == null || _board == null || _boardView == null || _hud == null) return;
+            ClearAuditPadShowcase();
+            _ctrl.ConfigureBossPhasePreviewForAudit(armedLock: true, crystalShields: 2);
+            _hud.RefreshEnemyHp(snap: true);
+            _hud.RefreshStatusIcons();
+
+            _board.SetThorn(0, 5, true);
+            _board.SetThorn(4, 0, true);
+            _board.ApplyCloudPatch(3, 4, 2, 2, turns: 2);
+            _boardView.RefreshOrbStates();
+
+            var opts = _ctrl.BuildRouteSolveOptions(_board);
+            var plan = BoardRouteSolver.Solve(_board, opts);
+            if (plan != null && plan.IsValid)
+            {
+                _boardView.ShowRouteGuide(plan);
+                _hud.ShowRouteGuideBanner(plan.SummaryText);
+            }
+            SyncRouteHintButtonState();
         }
 
         /// <summary>满载状态压测敌情详情弹窗（破防-40% + 灼烧 + 眩晕 + 蓄力×2.2 + 己方十字铁壁/全队增伤/必暴），验证零重叠零英文泄漏！</summary>
@@ -3781,6 +3986,7 @@ namespace PetTower.UI
                 });
             }
             _fx.ShowTurnTotalDamage(total, 8, summaries.Count, BattleLayoutMetrics.LogicW * 0.52f, _L.EnemyCenterY - 16f, Mathf.Max(1, _ctrl.Enemy.MaxHp), summaries);
+            if (_routeHintBtnRt != null) _routeHintBtnRt.gameObject.SetActive(false);
         }
 
         /// <summary>巡检态压测：满屏爽感高频连击爆发（6 段五行/暴击克制伤 + 3 条战术状态公告 + 己方回血/盾挡同帧浮现）。</summary>
@@ -3802,6 +4008,7 @@ namespace PetTower.UI
             _fx.SpawnFloat("灼烧 180/回合 ×2", _L.EnemyCenterX, _L.EnemyCenterY - 76f, UiTheme.Hex(0xFF7043), 1.12f);
             _fx.SpawnHeroHealFloat(1240, BattleLayoutMetrics.LogicW * 0.34f, _L.HeroBarY - 30f);
             _fx.SpawnHeroHitFloat("盾挡 -420", BattleLayoutMetrics.LogicW * 0.66f, _L.HeroBarY - 30f, shield: true);
+            if (_routeHintBtnRt != null) _routeHintBtnRt.gameObject.SetActive(false);
         }
     }
 }

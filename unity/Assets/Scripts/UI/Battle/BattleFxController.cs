@@ -1547,6 +1547,75 @@ namespace PetTower.UI.Battle
             UiKit.AddOutline(subLine, UiTheme.Hex(0x120A1A), 1.8f);
         }
 
+        /// <summary>
+        /// Milestone 8: 首领 50% 超根性锁血碎盾二阶段全屏过场（0.55s 极速爆发，不拖节奏）：
+        /// 锁血破碎闪白 + 赤金暗纹战带「首领二阶段 · 碎盾狂暴！」+ 晶盾展开提示 + 震屏与碎晶迸裂！
+        /// </summary>
+        public IEnumerator PlayBossPhaseBreakRoutine(string bossName, string element, float animSpeed = 1f)
+        {
+            if (_floatLayerRt == null) yield break;
+            float speed = Mathf.Max(0.5f, animSpeed);
+            Color elCol = BattleLayoutMetrics.FxElementColor(element);
+
+            Flash(UiTheme.Hex(0xFF6644), 0.30f, 0.32f / speed);
+            ShakeHeavy();
+            PlatformService.VibrateShort("heavy");
+            Burst(_L.EnemyCenterX, _L.EnemyCenterY, UiTheme.Hex(0x70E8FF), count: 22, speed: 420f, size: 16f, life: 0.45f, gravity: 180f, additive: true);
+            Burst(_L.EnemyCenterX, _L.EnemyCenterY, UiTheme.Hex(0xFFD65E), count: 16, speed: 340f, size: 14f, life: 0.42f, gravity: 120f, additive: true);
+
+            float cutinY = ComputeUrCutinY750();
+            var rootRt = UiKit.CreateRect("BossPhaseBreakRoot", _floatLayerRt);
+            _L.SetCenter(rootRt, BattleLayoutMetrics.LogicW * 0.5f, cutinY, BattleLayoutMetrics.LogicW, 178f);
+            var cg = rootRt.gameObject.AddComponent<CanvasGroup>();
+            cg.blocksRaycasts = false;
+            cg.interactable = false;
+
+            var band = UiKit.CreateImage("Band", rootRt, Color.Lerp(UiTheme.Hex(0x2A0A12, 0.94f), elCol, 0.22f));
+            UiKit.AnchorCenter((RectTransform)band.transform, 0f, 0f, _L.Px(BattleLayoutMetrics.LogicW), _L.Px(164f));
+
+            var topLine = UiKit.CreateImage("TopGold", rootRt, UiTheme.Hex(0xFFD966, 0.95f));
+            UiKit.AnchorTop((RectTransform)topLine.transform, _L.Px(6f), _L.Px(BattleLayoutMetrics.LogicW), _L.Px(4f));
+            var botLine = UiKit.CreateImage("BotGold", rootRt, UiTheme.Hex(0x78EBFF, 0.95f));
+            UiKit.AnchorBottom((RectTransform)botLine.transform, _L.Px(6f), _L.Px(BattleLayoutMetrics.LogicW), _L.Px(4f));
+
+            string safeName = string.IsNullOrEmpty(bossName) ? "首领" : bossName;
+            var title = UiKit.CreateText("PhaseTitle", rootRt, "首领二阶段 · 碎盾狂暴！", _L.FontPx(34f),
+                UiTheme.Hex(0xFFF6D2), TextAnchor.MiddleCenter, useTitleFont: true, bold: false);
+            title.horizontalOverflow = HorizontalWrapMode.Overflow;
+            UiKit.AnchorCenter((RectTransform)title.transform, 0f, _L.Px(22f), _L.Px(680f), _L.Px(54f));
+            UiKit.AddOutline(title, UiTheme.Hex(0x3B080A), 3.0f);
+
+            var sub = UiKit.CreateText("PhaseSub", rootRt, $"{safeName} 展开 2 层晶盾 · 5+连或阵形消击碎享 +35% 易伤", _L.FontPx(21f),
+                UiTheme.Hex(0xA6F8FF), TextAnchor.MiddleCenter, bold: true);
+            UiKit.AnchorCenter((RectTransform)sub.transform, 0f, -_L.Px(34f), _L.Px(680f), _L.Px(38f));
+            UiKit.AddOutline(sub, UiTheme.Hex(0x0B1A24), 2.0f);
+
+            float inDur = 0.14f / speed;
+            float holdDur = 0.34f / speed;
+            float outDur = 0.16f / speed;
+            float t = 0f;
+            while (t < inDur)
+            {
+                t += Time.unscaledDeltaTime;
+                float u = Mathf.Clamp01(t / inDur);
+                cg.alpha = u;
+                rootRt.localScale = new Vector3(1f, 0.55f + 0.45f * u, 1f);
+                yield return null;
+            }
+            cg.alpha = 1f;
+            rootRt.localScale = Vector3.one;
+            yield return new WaitForSecondsRealtime(holdDur);
+            t = 0f;
+            while (t < outDur)
+            {
+                t += Time.unscaledDeltaTime;
+                float u = Mathf.Clamp01(t / outDur);
+                cg.alpha = 1f - u;
+                yield return null;
+            }
+            if (rootRt != null) UnityEngine.Object.Destroy(rootRt.gameObject);
+        }
+
         // ════════════ AAA 灵耀增伤珠「从棋盘一路升空灌注」双通光学特效 ════════════
 
         /// <summary>

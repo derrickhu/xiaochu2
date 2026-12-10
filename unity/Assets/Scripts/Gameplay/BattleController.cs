@@ -180,6 +180,8 @@ namespace PetTower.Gameplay
         public int SealCount;
         public int RouletteCount;
         public int PoisonCount;
+        public int ThornCount;
+        public int CloudTurns;
         public bool GrantUndying;
     }
 
@@ -326,6 +328,16 @@ namespace PetTower.Gameplay
         public int TurnsUsed { get; private set; }
         public bool TookDamage { get; private set; }
         public bool UndyingTriggered { get; set; }
+        // Milestone 8: 首领 50% 超根性锁血二阶段 + 可击碎晶体护盾（仅第 3 章起首领终波 / 通天塔首领波激活）
+        public bool BossSuperResolveArmed { get; private set; }
+        public bool BossPhase2Triggered { get; private set; }
+        public bool BossPhase2JustTriggered { get; set; }
+        public int BossCrystalShields { get; private set; }
+        public int BossShieldMax { get; private set; }
+        public int BossShieldBrokenThisTurn { get; private set; }
+        public bool BossShieldFullyShattered { get; private set; }
+        public bool BossShieldExposed => _bossShieldExposedTurns > 0;
+        private int _bossShieldExposedTurns;
         public bool NoviceMercy { get; }
         public int GuardianSavesLeft { get; private set; }
         public int LastCombo { get; private set; }
@@ -677,6 +689,26 @@ namespace PetTower.Gameplay
                 gates.ElementNeed, firstElements.Count,
                 hasMassAttack: IsMultiEnemyWave && hasAttackMass);
 
+            // Milestone 8: 晶体护盾减伤（28%）或破盾易伤（+35%）结算 + 高连/阵形破盾计数
+            BossShieldBrokenThisTurn = 0;
+            BossShieldFullyShattered = false;
+            double crystalShieldDmgScale = BossCrystalShields > 0
+                ? 0.72
+                : (_bossShieldExposedTurns > 0 ? 1.35 : 1.0);
+            if (BossCrystalShields > 0 && (combo >= 5 || bestShape != MatchShapeKind.Normal))
+            {
+                int breakAmt = (bestShape == MatchShapeKind.VdpBox3x3 || combo >= 8) ? 2 : 1;
+                int actualBreak = Math.Min(BossCrystalShields, breakAmt);
+                BossCrystalShields -= actualBreak;
+                BossShieldBrokenThisTurn = actualBreak;
+                if (BossCrystalShields == 0)
+                {
+                    BossShieldFullyShattered = true;
+                    _bossShieldExposedTurns = 1;
+                    crystalShieldDmgScale = 1.35;
+                }
+            }
+
             int healOrbs = 0;
             int effDef = EnemyDefEffective();
             bool guaranteedCrit = Statuses.HasGuaranteedCrit();
@@ -704,6 +736,7 @@ namespace PetTower.Gameplay
                 double shapeDmgMult = Formulas.MatchShapeDamageMultiplier(g.Shape);
                 double rowMult = 1.0 + (rowBonusByElement.TryGetValue(g.Orb, out var rBonus) ? rBonus : 0.0);
                 double enhancedMult = 1.0 + g.EnhancedCount * LeaderArchetypeEngine.EnhancedOrbBonusPerOrb;
+                double thornClearMult = g.ThornCount > 0 ? (1.0 + g.ThornCount * 0.12) : 1.0;
                 double groupDef = effDef * (1.0 - Formulas.MatchShapeDefIgnorePct(g.Shape));
                 double effectiveEnemyDr = Enemy.DmgReduction * (1.0 - Formulas.MatchShapeEnemyDrIgnorePct(g.Shape));
                 bool thunderPending = verdict.TurnMult > 0
@@ -745,7 +778,7 @@ namespace PetTower.Gameplay
                             DefenderDef = groupDef,
                             IsCrit = isCrit,
                             CritDamage = pet.CritDamage,
-                            BuffMult = baseTeamMult * elBuff * totalRunMult * elLeaderMult * bigMatchMult * skinCounterMult * shapeDmgMult * rowMult * enhancedMult,
+                            BuffMult = baseTeamMult * elBuff * totalRunMult * elLeaderMult * bigMatchMult * skinCounterMult * shapeDmgMult * rowMult * enhancedMult * thornClearMult * crystalShieldDmgScale,
                             ComboBonus = LeaderComboBonus,
                         }, _db)
                             * ElementTraitDamageMult(pet.Def, Enemy.Def.Element)
@@ -1089,6 +1122,23 @@ namespace PetTower.Gameplay
             var target = Enemies[enemyIndex];
             if (target.Hp <= 0) return true;
             int next = target.Hp - amount;
+
+            // Milestone 8: 首领 50% 超根性锁血二阶段（首次压至 50% 血线时锁血破盾并展开 2 层晶盾）
+            if (BossSuperResolveArmed && ReferenceEquals(target, Enemy) && target.MaxHp >= 20)
+            {
+                int lockHp = Math.Max(1, (int)Math.Ceiling(target.MaxHp * 0.50));
+                if (target.Hp > lockHp && next <= lockHp)
+                {
+                    target.Hp = lockHp;
+                    BossSuperResolveArmed = false;
+                    BossPhase2Triggered = true;
+                    BossPhase2JustTriggered = true;
+                    BossCrystalShields = 2;
+                    BossShieldMax = 2;
+                    return false;
+                }
+            }
+
             if (next <= 0 && ReferenceEquals(target, Enemy) && Statuses.ConsumeUndying())
             {
                 target.Hp = 1;
@@ -1097,6 +1147,53 @@ namespace PetTower.Gameplay
             }
             target.Hp = Math.Max(0, next);
             return target.Hp <= 0;
+        }
+
+        /// <summary>拖拽经过荆棘灵珠时扣除 4% 最大血量（保底留 1 血绝不拖拽暴毙）。</summary>
+        public int ApplyThornDragDamage()
+        {
+            if (HeroHp <= 1) return 0;
+            int dmg = Math.Max(1, (int)Math.Floor(HeroMaxHp * 0.04));
+            int actual = Math.Min(HeroHp - 1, dmg);
+            HeroHp -= actual;
+            if (actual > 0) TookDamage = true;
+            return actual;
+        }
+
+        /// <summary>供实机巡检与测试强制展示首领 50% 锁血或晶盾态。</summary>
+        public void ConfigureBossPhasePreviewForAudit(bool armedLock, int crystalShields)
+        {
+            BossSuperResolveArmed = armedLock;
+            BossPhase2Triggered = !armedLock && crystalShields > 0;
+            BossCrystalShields = Math.Max(0, crystalShields);
+            BossShieldMax = Math.Max(2, BossCrystalShields);
+        }
+
+        /// <summary>依据当前敌方机制、盘面机关与双队长流派生成 AI 灵师最优路径推演权重。</summary>
+        public BoardRouteSolveOptions BuildRouteSolveOptions(BoardModel board)
+        {
+            var gates = Statuses.GetGateSnapshot();
+            string counterEl = Enemy?.Def != null ? _db.CounterElementOf(Enemy.Def.Element) : null;
+            int needRainbow = gates.ElementNeed;
+            if (MainLeaderArchetype?.Kind == LeaderArchetypeKind.RainbowChase || CoLeaderArchetype?.Kind == LeaderArchetypeKind.RainbowChase)
+            {
+                needRainbow = Math.Max(needRainbow, 3);
+            }
+            bool needCross = (board != null && (board.HasShrouded() || board.HasCloud()))
+                || MainLeaderArchetype?.Kind == LeaderArchetypeKind.HeartBastion
+                || MainLeaderArchetype?.Kind == LeaderArchetypeKind.ShapeMaster;
+            bool needL = board != null && (board.HasLocked() || board.HasCloud());
+            return new BoardRouteSolveOptions
+            {
+                MaxSteps = (board != null && board.Cols >= 7) ? 9 : 10,
+                BeamWidth = 28,
+                NeedVdp3x3 = gates.VoidThreshold > 0,
+                NeedLShape = needL,
+                NeedCross5 = needCross,
+                NeedRainbowElements = needRainbow,
+                PreferredElement = counterEl,
+                ActiveTeamElements = TeamElementSet,
+            };
         }
 
         public bool DamageEnemy(int amount)
@@ -1233,6 +1330,12 @@ namespace PetTower.Gameplay
         {
             var tips = new List<string>(4);
             var gates = Statuses.GetGateSnapshot();
+            if (BossSuperResolveArmed || BossCrystalShields > 0)
+            {
+                tips.Add(BossCrystalShields > 0
+                    ? $"晶盾护体（剩{BossCrystalShields}层）：5+连或阵形消击碎晶盾，碎盾后享 +35% 易伤！"
+                    : "50%锁血二阶段：压至半血触发碎盾狂暴并生成晶盾，留好高连爆发破盾！");
+            }
             if (Statuses.UndyingThreshold() > 0)
             {
                 tips.Add("不灭根性：用【五行追打】主/副队长固定真伤直斩 1 血残血！");
@@ -1308,6 +1411,7 @@ namespace PetTower.Gameplay
 
         public EnemyActResult EnemyAct()
         {
+            if (_bossShieldExposedTurns > 0) _bossShieldExposedTurns--;
             AutoRetargetIfNeeded();
             bool stunnedBefore = Statuses.IsStunned("enemy");
             var res = RunEnemyTurnAction();
@@ -1794,6 +1898,17 @@ namespace PetTower.Gameplay
             primary.RoleTag = "主将";
             Enemies.Add(primary);
             Enemy = primary;
+
+            // Milestone 8: 第 3 章起首领终波 / 通天塔首领波武装 50% 超根性锁血二阶段
+            bool armSuperResolve = waveIndex == TotalWaves - 1
+                && Stage.IsBoss
+                && (Stage.EffectiveChapter >= 3 || IsTowerSeason);
+            BossSuperResolveArmed = armSuperResolve;
+            BossPhase2Triggered = false;
+            BossPhase2JustTriggered = false;
+            BossCrystalShields = 0;
+            BossShieldMax = 0;
+            _bossShieldExposedTurns = 0;
 
             bool allowMulti = !Stage.IsBoss
                 && Stage.EffectiveChapter >= 2

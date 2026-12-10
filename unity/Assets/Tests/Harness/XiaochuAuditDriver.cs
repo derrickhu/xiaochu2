@@ -213,6 +213,20 @@ namespace PetTower.TestHarness
                         return Empty();
                     },
                 },
+                // 3b. Milestone 8: 三星扫荡战利品结算弹窗（连扫 ×3 + 灵宠币/经验/通用碎片陈列）
+                new AuditScenario
+                {
+                    Id = "modal_sweep_result",
+                    Label = "扫荡战利品结算弹窗（连扫×3 + 收益陈列）",
+                    EnterRoutine = OpenSweepResultModalRoutine,
+                    ExitRoutine = () =>
+                    {
+                        _boot.OpenHome(3);
+                        return Empty();
+                    },
+                    SettleFrames = 8,
+                    ExtraWaitSec = 0.20f,
+                },
                 // 4. 编队准备界面
                 new AuditScenario
                 {
@@ -449,6 +463,17 @@ namespace PetTower.TestHarness
                     ExitRoutine = ClearBattlePadShowcaseRoutine,
                     SettleFrames = 4,
                     ExtraWaitSec = 0.12f,
+                },
+                // 5f6a2. L3 交互态：Milestone 8 AI 天机指路鎏金轨迹 + 荆棘灵珠 + 2×2 仙雾云团 + 首领 50% 锁血与 2 层晶盾
+                new AuditScenario
+                {
+                    Id = "battle_phase8_route_hazards",
+                    Label = "战斗实战态（AI天机指路+荆棘+仙雾+首领50%锁血晶盾）",
+                    IsGameplayStage = true,
+                    EnterRoutine = PrepareBattlePhase8RouteHazardsRoutine,
+                    ExitRoutine = ClearBattlePadShowcaseRoutine,
+                    SettleFrames = 6,
+                    ExtraWaitSec = 0.16f,
                 },
                 // 5f6b. L3 交互态：5 宠头像区伤害汇总 + 回合总伤害压测（专检头像区飘字零堆叠、清晰可读）
                 new AuditScenario
@@ -1215,6 +1240,40 @@ namespace PetTower.TestHarness
             if (bv == null) yield break;
             bv.PrepareAuditZenithFinisherShowcase();
             yield return null;
+        }
+
+        private IEnumerator PrepareBattlePhase8RouteHazardsRoutine()
+        {
+            var bv = UnityEngine.Object.FindObjectOfType<BattleView>();
+            if (bv == null) yield break;
+            bv.PrepareAuditPhase8RouteAndHazardsShowcase();
+            yield return null;
+        }
+
+        private IEnumerator OpenSweepResultModalRoutine()
+        {
+            SeedMidgameState();
+            _boot.OpenHome(3);
+            yield return null;
+            yield return null;
+
+            var title = UnityEngine.Object.FindObjectOfType<TitleView>();
+            var db = BalanceDatabase.Instance;
+            var stage = db?.GetStage("stage_3_1");
+            if (title != null && stage != null)
+            {
+                var sampleRes = new PlayerData.StageSweepResult
+                {
+                    Success = true,
+                    SweepCount = 3,
+                    StaminaCost = 18,
+                    Coins = 840,
+                    Exp = 660,
+                    UniversalShards = 3,
+                    FirstWinApplied = true,
+                };
+                title.ShowSweepResultModal(stage, stage, isElite: false, perStamCost: 6, sampleRes);
+            }
         }
 
         private IEnumerator PrepareBattleFloatPetRecapRoutine()

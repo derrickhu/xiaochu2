@@ -887,6 +887,7 @@ namespace PetTower.Data
         {
             public bool Success;
             public string FailReason;
+            public int SweepCount;
             public int StaminaCost;
             public int Coins;
             public int Exp;
@@ -957,6 +958,7 @@ namespace PetTower.Data
             return new StageSweepResult
             {
                 Success = true,
+                SweepCount = 1,
                 StaminaCost = stamCost,
                 Coins = grantedCoins,
                 Exp = grantedExp,
@@ -964,6 +966,52 @@ namespace PetTower.Data
                 FirstWinApplied = firstWin,
                 CatchupApplied = catchupApplied,
             };
+        }
+
+        /// <summary>
+        /// 三星关卡批量连扫（1~5 次，单次事务落盘防多槽重复写盘；体力不足按实际可扫次数止步或返回 no_stamina）。
+        /// </summary>
+        public StageSweepResult SweepStageBatch(StageDef stage, int requestedCount)
+        {
+            EnsureLoaded();
+            int targetCount = Math.Max(1, Math.Min(5, requestedCount));
+            if (stage == null) return new StageSweepResult { Success = false, FailReason = "invalid_stage" };
+            if (StarsOf(stage.Id) < 3) return new StageSweepResult { Success = false, FailReason = "not_3_star" };
+
+            var db = BalanceDatabase.Instance;
+            int perCost = Math.Max(
+                StaminaService.StageStaminaCost(stage, false, false, db),
+                Math.Max(1, db.GetStageType(stage.Type).StaminaCost));
+            int affordable = Stamina / perCost;
+            if (affordable <= 0)
+            {
+                return new StageSweepResult { Success = false, FailReason = "no_stamina", StaminaCost = perCost };
+            }
+            int runs = Math.Min(targetCount, affordable);
+            var agg = new StageSweepResult { Success = true };
+
+            RunWithDeferredSave(() =>
+            {
+                for (int i = 0; i < runs; i++)
+                {
+                    var one = SweepStage(stage);
+                    if (!one.Success) break;
+                    agg.SweepCount++;
+                    agg.StaminaCost += one.StaminaCost;
+                    agg.Coins += one.Coins;
+                    agg.Exp += one.Exp;
+                    agg.UniversalShards += one.UniversalShards;
+                    if (one.FirstWinApplied) agg.FirstWinApplied = true;
+                    if (one.CatchupApplied) agg.CatchupApplied = true;
+                }
+            });
+
+            if (agg.SweepCount <= 0)
+            {
+                agg.Success = false;
+                agg.FailReason = "no_stamina";
+            }
+            return agg;
         }
 
         public bool IsTutorialDone(string flag) =>
