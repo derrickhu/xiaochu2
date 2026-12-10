@@ -17,11 +17,13 @@ namespace PetTower.UI
     {
         private static int _selectedBossIdx;
         private static int _selectedTier = 1;
+        private static bool _showingSpeedboard;
 
-        public static void SelectForAudit(int bossIdx = 1, int tier = 1)
+        public static void SelectForAudit(int bossIdx = 1, int tier = 1, bool speedboard = false)
         {
             _selectedBossIdx = Mathf.Clamp(bossIdx, 0, DemonDescentService.Bosses.Length - 1);
             _selectedTier = Mathf.Clamp(tier, 1, 2);
+            _showingSpeedboard = speedboard;
         }
 
         public static void Build(RectTransform holder, IAppRouter router, string arg, Action close, Action rebuild)
@@ -32,12 +34,20 @@ namespace PetTower.UI
 
             if (!string.IsNullOrEmpty(arg))
             {
-                for (int i = 0; i < DemonDescentService.Bosses.Length; i++)
+                if (string.Equals(arg, "speedboard", StringComparison.OrdinalIgnoreCase))
                 {
-                    if (string.Equals(DemonDescentService.Bosses[i].Id, arg, StringComparison.Ordinal))
+                    _showingSpeedboard = true;
+                }
+                else
+                {
+                    _showingSpeedboard = false;
+                    for (int i = 0; i < DemonDescentService.Bosses.Length; i++)
                     {
-                        _selectedBossIdx = i;
-                        break;
+                        if (string.Equals(DemonDescentService.Bosses[i].Id, arg, StringComparison.Ordinal))
+                        {
+                            _selectedBossIdx = i;
+                            break;
+                        }
                     }
                 }
             }
@@ -68,13 +78,37 @@ namespace PetTower.UI
             var card = UiKit.CreateFlagshipModalFrame("DescentCard", holder, "obsidian", raycast: true);
             var crt = UiKit.AnchorCenter((RectTransform)card.transform, 0f, -12f, cardW, cardH);
 
-            // 1. 顶栏标题 + 副标题 + 圆形青玉关闭钮 + 鎏金分隔线
-            var titleTxt = UiKit.CreateText("Title", crt, "◆ 魔神降临 ◆", 44, UiTheme.Hex(0xFFF2C4), TextAnchor.MiddleCenter, useTitleFont: true, bold: false);
-            UiKit.AnchorTop((RectTransform)titleTxt.transform, 20f, 620f, 54f);
-            UiKit.AddOutline(titleTxt, UiTheme.Hex(0x160708, 0.96f), 2.4f);
+            if (_showingSpeedboard)
+            {
+                BuildSpeedboardContent(crt, boss, tierDef, bestTurns, speedMedal, pd, db, router, close, rebuild);
+                return;
+            }
 
-            var subTxt = UiKit.CreateText("Sub", crt, "高难首领挑战 · 首通必得限定 UR 灵宠碎片", 30, UiTheme.Hex(0xA4E4D8), TextAnchor.MiddleCenter, false, true);
-            UiKit.AnchorTop((RectTransform)subTxt.transform, 78f, 800f, 38f);
+            // 左上对称「极速战报」入口钮（直通大神速通阵容与一键抄作业）
+            var spdBtn = UiKit.CreateActionButton(
+                "SpeedboardBtn",
+                crt,
+                "极速战报",
+                null,
+                180f,
+                62f,
+                "obsidian",
+                () =>
+                {
+                    _showingSpeedboard = true;
+                    rebuild?.Invoke();
+                },
+                enabled: true,
+                fontSize: 30);
+            UiKit.AnchorTopLeft((RectTransform)spdBtn.transform, 24f, 28f, 180f, 62f);
+
+            // 1. 顶栏标题 + 副标题 + 圆形青玉关闭钮 + 鎏金分隔线（暖宣白底上采用深青墨高对比字色，CR > 8.5）
+            var titleTxt = UiKit.CreateText("Title", crt, "◆ 魔神降临 ◆", 44, UiTheme.TextTitle, TextAnchor.MiddleCenter, useTitleFont: true, bold: false);
+            UiKit.AnchorTop((RectTransform)titleTxt.transform, 18f, 520f, 54f);
+            UiKit.AddShadow(titleTxt, new Color(1f, 0.98f, 0.92f, 0.72f), 0f, -1.5f);
+
+            var subTxt = UiKit.CreateText("Sub", crt, "高难首领挑战 · 首通必得限定 UR 碎片", 30, UiTheme.Hex(0x2B4C56), TextAnchor.MiddleCenter, false, true);
+            UiKit.AnchorTop((RectTransform)subTxt.transform, 78f, 660f, 38f);
 
             var closeBtnImg = UiKit.CreateImage("CloseBtn", crt, Color.white, raycast: true);
             closeBtnImg.sprite = UiSprites.Circle(UiTheme.Hex(0x132C35, 0.96f), UiTheme.Hex(0xE8C87A), 2.6f, 72);
@@ -381,6 +415,185 @@ namespace PetTower.UI
             var vTxt = UiKit.CreateText("Val", col, value, 30,
                 highlight ? UiTheme.Hex(0xFFE07A) : UiTheme.Hex(0x90EBD0), TextAnchor.MiddleLeft, false, true);
             UiKit.AnchorTopLeft((RectTransform)vTxt.transform, 0f, 52f, w - 116f, 40f);
+        }
+
+        private static void BuildSpeedboardContent(
+            RectTransform crt,
+            DemonDescentBossDef boss,
+            DemonDescentTierDef tierDef,
+            int bestTurns,
+            bool speedMedal,
+            PlayerData pd,
+            BalanceDatabase db,
+            IAppRouter router,
+            Action close,
+            Action rebuild)
+        {
+            var backBtn = UiKit.CreateActionButton(
+                "BackBossBtn",
+                crt,
+                "返回首领",
+                null,
+                180f,
+                62f,
+                "obsidian",
+                () =>
+                {
+                    _showingSpeedboard = false;
+                    rebuild?.Invoke();
+                },
+                enabled: true,
+                fontSize: 30);
+            UiKit.AnchorTopLeft((RectTransform)backBtn.transform, 24f, 28f, 180f, 62f);
+
+            var titleTxt = UiKit.CreateText("Title", crt, "◆ 极速战报 ◆", 44, UiTheme.TextTitle, TextAnchor.MiddleCenter, useTitleFont: true, bold: false);
+            UiKit.AnchorTop((RectTransform)titleTxt.transform, 18f, 520f, 54f);
+            UiKit.AddShadow(titleTxt, new Color(1f, 0.98f, 0.92f, 0.72f), 0f, -1.5f);
+
+            var subTxt = UiKit.CreateText("Sub", crt, $"{boss.Name} · 极速通关阵容一键复刻", 30, UiTheme.Hex(0x2B4C56), TextAnchor.MiddleCenter, false, true);
+            UiKit.AnchorTop((RectTransform)subTxt.transform, 78f, 660f, 38f);
+
+            var closeBtnImg = UiKit.CreateImage("CloseBtn", crt, Color.white, raycast: true);
+            closeBtnImg.sprite = UiSprites.Circle(UiTheme.Hex(0x132C35, 0.96f), UiTheme.Hex(0xE8C87A), 2.6f, 72);
+            var closeRt = UiKit.AnchorTopRight((RectTransform)closeBtnImg.transform, 24f, 24f, 72f, 72f);
+            var closeX = UiKit.CreateText("X", closeRt, "×", 40, UiTheme.Hex(0xFFF4D4), TextAnchor.MiddleCenter, false, true);
+            UiKit.Stretch((RectTransform)closeX.transform);
+            var cBtn = closeBtnImg.gameObject.AddComponent<Button>();
+            cBtn.targetGraphic = closeBtnImg;
+            cBtn.transition = Selectable.Transition.None;
+            closeBtnImg.gameObject.AddComponent<PressScaleFeedback>();
+            cBtn.onClick.AddListener(() => { _showingSpeedboard = false; AudioManager.PlayUiBack(); close?.Invoke(); });
+
+            var topDiv = UiKit.CreateImage("TopDiv", crt, UiTheme.Hex(0xE2BA64, 0.42f));
+            topDiv.sprite = UiKit.WhiteSprite;
+            UiKit.AnchorTop((RectTransform)topDiv.transform, 126f, 884f, 2f);
+
+            // 我的本首领战绩条
+            string myStr = speedMedal
+                ? $"我的战绩：{tierDef.Name} 最佳 {bestTurns} 回合 · 已获极速认证"
+                : (bestTurns > 0
+                    ? $"我的战绩：{tierDef.Name} 最佳 {bestTurns} 回合（≤{tierDef.SpeedTurnLimit}回合获极速认证）"
+                    : $"我的战绩：尚未通关 {tierDef.Name} · 抄作业一键成阵即刻冲榜");
+            var myBox = UiKit.CreateRoundedPanel("MyRecordBar", crt,
+                speedMedal ? UiTheme.Hex(0x143228, 0.96f) : UiTheme.Hex(0x10232C, 0.95f),
+                speedMedal ? UiTheme.Hex(0x70F0C2, 0.88f) : UiTheme.Hex(0xE0BE70, 0.78f),
+                18, 2.0f);
+            var myRt = UiKit.AnchorTop((RectTransform)myBox.transform, 146f, 916f, 68f);
+            var myTxt = UiKit.CreateText("MyTxt", myRt, myStr, 30,
+                speedMedal ? UiTheme.Hex(0x8CF6D0) : UiTheme.Hex(0xFFE9A8), TextAnchor.MiddleCenter, false, true);
+            UiKit.Stretch((RectTransform)myTxt.transform, 18, 4, 18, 4);
+
+            // 3 张大神极速战报卡（各 272px 高 + 18px 间距 -> 232..1084）
+            var records = DemonDescentService.BuildSpeedboardBenchmarks(boss.Id);
+            float rowY = 232f;
+            const float rowH = 266f;
+            const float rowGap = 18f;
+
+            for (int i = 0; i < records.Length; i++)
+            {
+                var rec = records[i];
+                bool isTop1 = i == 0;
+                var card = UiKit.CreateRoundedPanel(
+                    $"SpeedRow_{i}",
+                    crt,
+                    isTop1 ? UiTheme.Hex(0x1F1814, 0.96f) : UiTheme.Hex(0x0B1D25, 0.94f),
+                    isTop1 ? UiTheme.Hex(0xFFD978, 0.92f) : UiTheme.Hex(0xC9AC6B, 0.62f),
+                    22,
+                    isTop1 ? 2.4f : 1.8f);
+                var rrt = UiKit.AnchorTop((RectTransform)card.transform, rowY + i * (rowH + rowGap), 916f, rowH);
+
+                // 顶部行：排名胶囊 + 大神昵称 + 流派标签 + 最高连击
+                var rkPill = UiKit.CreatePill("RankPill", rrt,
+                    isTop1 ? UiTheme.Hex(0x8B4A08, 0.96f) : UiTheme.Hex(0x16323D, 0.95f),
+                    isTop1 ? UiTheme.Hex(0xFFE68A) : UiTheme.Hex(0x88C8D4), 1.8f);
+                var rkRt = UiKit.AnchorTopLeft((RectTransform)rkPill.transform, 20f, 16f, 206f, 44f);
+                var rkTxt = UiKit.CreateText("Rk", rkRt, rec.RankLabel, 30, UiTheme.Hex(0xFFF6D6), TextAnchor.MiddleCenter, false, true);
+                UiKit.Stretch((RectTransform)rkTxt.transform, 8, 2, 8, 2);
+
+                var nmTxt = UiKit.CreateText("Player", rrt, $"{rec.PlayerName} · {rec.ArchetypeTag}", 30, UiTheme.Hex(0xFFF4D8), TextAnchor.MiddleLeft, false, true);
+                UiKit.AnchorTopLeft((RectTransform)nmTxt.transform, 240f, 18f, 480f, 40f);
+
+                var cbTxt = UiKit.CreateText("Combo", rrt, $"最高{rec.MaxCombo}连", 30, UiTheme.Hex(0x8CF2D0), TextAnchor.MiddleRight, false, true);
+                UiKit.AnchorTopRight((RectTransform)cbTxt.transform, 22f, 18f, 166f, 40f);
+
+                // 左侧 5 位灵宠头像 + 主/副队长角标
+                var petsRow = UiKit.CreateRect("PetsRow", rrt);
+                UiKit.AnchorBottomLeft(petsRow, 20f, 24f, 620f, 166f);
+
+                int pCnt = rec.TeamPetIds != null ? Mathf.Min(5, rec.TeamPetIds.Length) : 0;
+                for (int p = 0; p < pCnt; p++)
+                {
+                    string pid = rec.TeamPetIds[p];
+                    var pDef = db.GetPet(pid);
+                    bool owned = pd.IsOwned(pid);
+                    float px = p * 122f;
+
+                    var pBox = UiKit.CreateRoundedPanel($"Pet_{p}", petsRow,
+                        UiTheme.Hex(0x0A1820, 0.96f),
+                        p == 0 || p == pCnt - 1 ? UiTheme.Hex(0xFFD972) : UiTheme.ElementColor(pDef?.Element ?? "metal"),
+                        16, 2.0f);
+                    var prt = UiKit.AnchorTopLeft((RectTransform)pBox.transform, px, 10f, 110f, 146f);
+
+                    var av = UiKit.CreateSpriteImage("Av", prt, AssetLoader.PetAvatarPath(pid), preserveAspect: true);
+                    av.color = owned ? Color.white : new Color(0.76f, 0.80f, 0.84f, 0.88f);
+                    UiKit.AnchorTop((RectTransform)av.transform, 10f, 88f, 88f);
+
+                    string roleTag = p == 0 ? "主队" : (p == pCnt - 1 ? "副队" : (owned ? "已有" : "可替"));
+                    Color tagCol = p == 0 || p == pCnt - 1 ? UiTheme.Hex(0xFFE488) : (owned ? UiTheme.Hex(0x8AF0CC) : UiTheme.Hex(0xFFC478));
+                    var pt = UiKit.CreateText("Tag", prt, roleTag, 30, tagCol, TextAnchor.MiddleCenter, false, true);
+                    UiKit.AnchorBottom((RectTransform)pt.transform, 6f, 100f, 36f);
+                }
+
+                // 右侧「一键复刻」浮雕金钮
+                var capTeam = rec.TeamPetIds;
+                var copyBtn = UiKit.CreateActionButton(
+                    $"CopySpeedBtn_{i}",
+                    rrt,
+                    "一键复刻",
+                    "智能替代",
+                    224f,
+                    118f,
+                    isTop1 ? "gold" : "obsidian",
+                    () =>
+                    {
+                        var plan = TeamDecisionHelper.BuildSmartCopyLineup(capTeam, pd.OwnedPetIds, pd.PetLevel, pd.PetStar, db);
+                        if (plan.PetIds == null || plan.PetIds.Count == 0)
+                        {
+                            AudioManager.PlayErrorDenied();
+                            UiKit.ShowToast("当前暂无可用灵宠");
+                            return;
+                        }
+                        if (pd.ApplyTeamPreset(plan.PetIds))
+                        {
+                            AudioManager.PlayTeamEquip();
+                            UiKit.ShowToast($"已一键复刻：{plan.Summary}");
+                            _showingSpeedboard = false;
+                            router?.RefreshActiveScene();
+                            rebuild?.Invoke();
+                        }
+                    },
+                    enabled: true,
+                    fontSize: 32);
+                UiKit.AnchorBottomRight((RectTransform)copyBtn.transform, 22f, 44f, 224f, 118f);
+            }
+
+            // 底部返回挑首领主 CTA
+            var backCta = UiKit.CreateActionButton(
+                "SpeedBackCta",
+                crt,
+                "返回首领挑战",
+                null,
+                540f,
+                92f,
+                "gold",
+                () =>
+                {
+                    _showingSpeedboard = false;
+                    rebuild?.Invoke();
+                },
+                enabled: true,
+                fontSize: 36);
+            UiKit.AnchorBottom((RectTransform)backCta.transform, 28f, 540f, 92f);
         }
     }
 }

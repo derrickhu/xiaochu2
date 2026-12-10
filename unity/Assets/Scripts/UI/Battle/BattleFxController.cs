@@ -327,6 +327,7 @@ namespace PetTower.UI.Battle
             float gravity = 280f, bool additive = true, float? angleRad = null, float spread = 6.283f, float drag = 0.94f)
         {
             if (_fxLayerRt == null) return;
+            count = CombatPreferences.ScaleBurstCount(count);
             var sp = MoteSprite();
             var addMat = additive ? BattleMaterials.Additive : null;
             float szPx = _L.Px(size);
@@ -379,6 +380,7 @@ namespace PetTower.UI.Battle
             float? angleRad = null, float spread = 6.283f, float drag = 0.94f)
         {
             if (_fxLayerRt == null) return;
+            count = CombatPreferences.ScaleBurstCount(count);
             var phys = ElementalVfxCatalog.ParticlePhysicsOf(element);
             var sp = AssetLoader.LoadSpriteSync(phys.MoteSpritePath) ?? MoteSprite();
             bool useNativeColor = sp != null && !string.Equals(sp.name, "battle_skill_ready_mote", StringComparison.OrdinalIgnoreCase);

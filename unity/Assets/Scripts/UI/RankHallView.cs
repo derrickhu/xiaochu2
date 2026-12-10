@@ -1204,7 +1204,7 @@ namespace PetTower.UI
             UiKit.Stretch((RectTransform)scrim.transform);
 
             var panel = UiKit.CreateRoundedPanel("PlayerCardPanel", _ctx.ModalLayer, UiTheme.PanelBg, UiTheme.ChampagneGold, 30, 3.2f, raycast: true);
-            var prt = UiKit.AnchorCenter((RectTransform)panel.transform, 0f, 10f, 976f, 930f);
+            var prt = UiKit.AnchorCenter((RectTransform)panel.transform, 0f, 10f, 976f, e.IsSelf ? 930f : 1024f);
             UiKit.AddShadow(panel, new Color(0.03f, 0.08f, 0.10f, 0.50f), 0f, -10f);
 
             // 顶部标题牌匾 + 关闭钮（标题文本挂入牌匾内部，杜绝越出父面板顶边）
@@ -1309,7 +1309,7 @@ namespace PetTower.UI
                 }
             }
 
-            // 底部行动 CTA：自己→炫耀战绩；他人→左侧点赞致敬 + 右侧仙友助战
+            // 底部行动 CTA：自己→炫耀战绩；他人→一键抄作业 + 左侧点赞致敬 + 右侧仙友助战
             if (e.IsSelf)
             {
                 var shareCta = UiKit.CreateWarmGoldCtaButton("CardShareCta", prt, $"获赞 {e.Likes} · 炫耀战绩", 440f, 86f, ShareCurrentBoard);
@@ -1318,6 +1318,34 @@ namespace PetTower.UI
             else
             {
                 var pd = PlayerData.Instance;
+                var copyBtn = UiKit.CreateActionButton(
+                    "CardCopyTeamBtn",
+                    prt,
+                    "一键抄作业（智能同系替代）",
+                    null,
+                    824f,
+                    84f,
+                    "gold",
+                    () =>
+                    {
+                        var plan = TeamDecisionHelper.BuildSmartCopyLineup(ids, pd.OwnedPetIds, pd.PetLevel, pd.PetStar, db);
+                        if (plan.PetIds == null || plan.PetIds.Count == 0)
+                        {
+                            AudioManager.PlayErrorDenied();
+                            UiKit.ShowToast("当前暂无可用灵宠");
+                            return;
+                        }
+                        if (pd.ApplyTeamPreset(plan.PetIds))
+                        {
+                            AudioManager.PlayTeamEquip();
+                            UiKit.ShowToast($"已一键套用编队：{plan.Summary}");
+                            _ctx?.Router?.RefreshActiveScene();
+                        }
+                    },
+                    enabled: true,
+                    fontSize: 32);
+                UiKit.AnchorTop((RectTransform)copyBtn.transform, 738f, 824f, 84f);
+
                 bool liked = pd.HasLikedRankTargetToday(e.UserId);
                 if (liked)
                 {

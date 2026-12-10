@@ -473,6 +473,7 @@ const headlessRuntimeCs = [
   path.join(root, 'unity/Assets/Scripts/Core/PlatformService.cs'),
   path.join(root, 'unity/Assets/Scripts/Core/GameCoroutineRunner.cs'),
   path.join(root, 'unity/Assets/Scripts/Core/AudioManager.cs'),
+  path.join(root, 'unity/Assets/Scripts/Core/CombatPreferences.cs'),
 ];
 const assetStubCs = path.join(workDir, 'AssetLoaderStub.cs');
 fs.writeFileSync(assetStubCs, `

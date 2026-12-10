@@ -829,6 +829,7 @@ namespace PetTower.TestHarness
                 MakeOverlayScenario("modal_offer_vault", "触发式活动（破境典藏礼·玄墨鎏金）", OverlayKind.LiveOffer, "vault"),
                 MakeOverlayScenario("modal_catchup_hub", "新秀追赶加速与7步养成目标弹窗", OverlayKind.CatchupHub),
                 MakeOverlayScenario("modal_demon_descent", "限时魔神降临高难首领弹窗", OverlayKind.DemonDescent, "descent_demon"),
+                MakeOverlayScenario("modal_demon_descent_speedboard", "限时魔神降临极速战报抄作业浮窗", OverlayKind.DemonDescent, "speedboard"),
                 MakeOverlayScenario("modal_settings", "系统设置弹窗", OverlayKind.Settings),
                 // 抖音渠道专项视觉验收（验证右翼侧边栏+桌面、零游戏圈、侧边栏福利弹窗、添加桌面弹窗）
                 new AuditScenario

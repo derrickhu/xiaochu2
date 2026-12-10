@@ -59,7 +59,7 @@ namespace PetTower.Gameplay
     /// - 评估灵宠相对当前敌方波次的五行克制与增减伤百分比
     /// - 拖拽悬停 / 替换前实时预演全队血量/攻击/回复差值（+Δ/-Δ）、五行覆盖变化与队长技切换
     /// </summary>
-    public static class TeamDecisionHelper
+    public static partial class TeamDecisionHelper
     {
         public static PetCounterVerdict EvaluateCounter(string petElement, string enemyElement, BalanceDatabase db = null)
         {
@@ -478,7 +478,133 @@ namespace PetTower.Gameplay
             rec.Enables7x6 = (mainProf?.Enables7x6Board ?? false) || (coProf?.Enables7x6Board ?? false);
             return rec;
         }
+    }
 
+    public sealed class LineupCopyPlan
+    {
+        public List<string> PetIds = new List<string>();
+        public int ExactMatchCount;
+        public int SubstitutedCount;
+        public int FallbackCount;
+        public string Summary;
+    }
+
+    public static partial class TeamDecisionHelper
+    {
+        /// <summary>
+        /// 排行榜 / 魔神降临极速榜「一键抄作业」智能映射引擎：
+        /// 逐槽位复刻目标阵容（保留主队长槽 0 与副队长末槽结构）：
+        /// 1. 已拥有原宠 -> 直接原位落阵；
+        /// 2. 未拥有原宠 -> 自动挑选玩家池内战力最高的同系未上阵灵宠替代；
+        /// 3. 同系池不足 -> 按战力补齐剩余空位，确保一键套用始终成阵可用。
+        /// </summary>
+        public static LineupCopyPlan BuildSmartCopyLineup(
+            IReadOnlyList<string> targetTeamIds,
+            IReadOnlyList<string> ownedPetIds,
+            Func<string, int> levelOf,
+            Func<string, int> starOf,
+            BalanceDatabase db)
+        {
+            var plan = new LineupCopyPlan();
+            if (db == null || ownedPetIds == null || ownedPetIds.Count == 0)
+            {
+                plan.Summary = "暂无可上阵灵宠";
+                return plan;
+            }
+
+            var ownedSet = new HashSet<string>(StringComparer.Ordinal);
+            var ownedScored = new List<(PetDef def, int power)>(ownedPetIds.Count);
+            for (int i = 0; i < ownedPetIds.Count; i++)
+            {
+                string id = ownedPetIds[i];
+                if (string.IsNullOrEmpty(id) || !ownedSet.Add(id)) continue;
+                var def = db.GetPet(id);
+                if (def == null) continue;
+                int lv = Math.Max(1, levelOf != null ? levelOf(id) : 1);
+                int st = Math.Max(1, starOf != null ? starOf(id) : 1);
+                int hp = Formulas.PetHp(def, lv, st, db);
+                int atk = Formulas.PetAtk(def, lv, st, db);
+                int rcv = Formulas.PetRcv(def, lv, st, db);
+                ownedScored.Add((def, Formulas.PetPowerRating(atk, hp, rcv)));
+            }
+            ownedScored.Sort((a, b) =>
+            {
+                int c = b.power.CompareTo(a.power);
+                return c != 0 ? c : string.Compare(a.def.Id, b.def.Id, StringComparison.Ordinal);
+            });
+
+            int maxSlots = Math.Min(5, ownedScored.Count);
+            var used = new HashSet<string>(StringComparer.Ordinal);
+            var chosen = new List<string>(maxSlots);
+
+            if (targetTeamIds != null)
+            {
+                int lim = Math.Min(5, targetTeamIds.Count);
+                // Pass 1: 优先锁定原宠精确匹配（防止被前槽同系替代抢走后槽本命原宠）
+                var slotMap = new string[lim];
+                for (int i = 0; i < lim; i++)
+                {
+                    string tid = targetTeamIds[i];
+                    if (!string.IsNullOrEmpty(tid) && ownedSet.Contains(tid) && used.Add(tid))
+                    {
+                        slotMap[i] = tid;
+                        plan.ExactMatchCount++;
+                    }
+                }
+                // Pass 2: 未命中槽位按同系最高战力智能替代
+                for (int i = 0; i < lim; i++)
+                {
+                    if (!string.IsNullOrEmpty(slotMap[i])) continue;
+                    var tDef = db.GetPet(targetTeamIds[i]);
+                    string wantEl = tDef?.Element;
+                    if (!string.IsNullOrEmpty(wantEl))
+                    {
+                        for (int k = 0; k < ownedScored.Count; k++)
+                        {
+                            if (ownedScored[k].def.Element == wantEl && used.Add(ownedScored[k].def.Id))
+                            {
+                                slotMap[i] = ownedScored[k].def.Id;
+                                plan.SubstitutedCount++;
+                                break;
+                            }
+                        }
+                    }
+                }
+                for (int i = 0; i < lim; i++)
+                {
+                    if (!string.IsNullOrEmpty(slotMap[i]) && chosen.Count < maxSlots)
+                        chosen.Add(slotMap[i]);
+                }
+            }
+
+            // Pass 3: 若仍有空位，按战力最高补齐
+            for (int k = 0; k < ownedScored.Count && chosen.Count < maxSlots; k++)
+            {
+                if (used.Add(ownedScored[k].def.Id))
+                {
+                    chosen.Add(ownedScored[k].def.Id);
+                    plan.FallbackCount++;
+                }
+            }
+
+            plan.PetIds = chosen;
+            if (plan.SubstitutedCount > 0 || plan.FallbackCount > 0)
+            {
+                int alt = plan.SubstitutedCount + plan.FallbackCount;
+                plan.Summary = plan.ExactMatchCount > 0
+                    ? $"原宠 {plan.ExactMatchCount} 只 · 智能替代 {alt} 只"
+                    : $"智能同系替代成阵（{chosen.Count} 只）";
+            }
+            else
+            {
+                plan.Summary = $"完整原样复刻（{plan.ExactMatchCount} 只）";
+            }
+            return plan;
+        }
+    }
+
+    public static partial class TeamDecisionHelper
+    {
         private static TeamPreviewSnapshot BuildDeltaSnapshot(
             List<string> baseTeam,
             List<string> nextTeam,

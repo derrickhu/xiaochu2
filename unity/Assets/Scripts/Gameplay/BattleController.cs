@@ -480,6 +480,15 @@ namespace PetTower.Gameplay
             State = BattleState.PlayerTurn;
         }
 
+        public void ResetEnemyHpForPractice()
+        {
+            for (int i = 0; i < Enemies.Count; i++)
+            {
+                if (Enemies[i] != null) Enemies[i].Hp = Enemies[i].MaxHp;
+            }
+            if (Enemy != null) Enemy.Hp = Enemy.MaxHp;
+        }
+
         public bool ConsumeGuardianSave()
         {
             if (GuardianSavesLeft <= 0) return false;

@@ -205,7 +205,7 @@ namespace PetTower.UI
             bool hasHostProfile = RankCloudService.HasAuthorizedHostProfile();
             bool needHostAuth = (isWx || isDyOrKs) && !hasHostProfile;
 
-            var crt = CreateModalShell(root, "个人中心", 936f, 1120f, close, plaqueTopOffset: -36f);
+            var crt = CreateModalShell(root, "个人中心", 936f, 1364f, close, plaqueTopOffset: -36f);
 
             // ── 1. 顶部深青玉鎏金「玩家名片 + 微信授权 + 战绩概览」卡 ──
             var profileCard = UiKit.CreateFlagshipPanel("ProfileHeaderCard", crt, "obsidian");
@@ -377,9 +377,57 @@ namespace PetTower.UI
                 }, fontSize: 30);
             UiKit.AnchorTopRight((RectTransform)hapticBtn.transform, 28f, 326f, 174f, 62f);
 
+            // ── 2.5 战斗与练手辅助卡（灵珠色标 / 特效省电 / 自由练手沙盒） ──
+            var assistCard = UiKit.CreateFlagshipPanel("CombatAssistCard", crt, "porcelain");
+            var csrt = UiKit.AnchorTop((RectTransform)assistCard.transform, 854f, 852f, 232f);
+
+            var csAccent = UiKit.CreateImage("Accent", csrt, UiTheme.ChampagneGold);
+            UiKit.AnchorTopLeft((RectTransform)csAccent.transform, 24f, 20f, 6f, 28f);
+            var secAssist = UiKit.CreateText("SecAssist", csrt, "战斗与练手辅助", 32, UiTheme.TextTitle, TextAnchor.MiddleLeft, false, true);
+            UiKit.AnchorTopLeft((RectTransform)secAssist.transform, 40f, 14f, 340f, 42f);
+
+            bool cbOn = CombatPreferences.OrbColorblindLabels;
+            var cbBtn = UiKit.CreateActionButton("ColorblindBtn", csrt, cbOn ? "灵珠色标 · 开启" : "灵珠色标 · 关闭", null, 388f, 70f,
+                cbOn ? "success" : "cream", () =>
+                {
+                    bool next = !CombatPreferences.OrbColorblindLabels;
+                    CombatPreferences.SetOrbColorblindLabels(next);
+                    UiKit.ShowToast(next ? "已开启灵珠高对比五行文字色标" : "已关闭灵珠文字色标");
+                    rebuild();
+                }, fontSize: 30);
+            UiKit.AnchorTopLeft((RectTransform)cbBtn.transform, 26f, 66f, 388f, 70f);
+
+            bool lowFx = CombatPreferences.LowFxMode;
+            var fxBtn = UiKit.CreateActionButton("LowFxBtn", csrt, lowFx ? "特效 · 省电流畅" : "特效 · 旗舰全开", null, 388f, 70f,
+                lowFx ? "success" : "cream", () =>
+                {
+                    bool next = !CombatPreferences.LowFxMode;
+                    CombatPreferences.SetLowFxMode(next);
+                    UiKit.ShowToast(next ? "已切至省电流畅档（精简爆发粒子）" : "已切至旗舰全开特效档");
+                    rebuild();
+                }, fontSize: 30);
+            UiKit.AnchorTopRight((RectTransform)fxBtn.transform, 26f, 66f, 388f, 70f);
+
+            var practiceBtn = UiKit.CreateActionButton("PracticeSandboxBtn", csrt, "自由练手沙盒（零消耗无限回合）", null, 800f, 70f, "obsidian", () =>
+            {
+                if (pd.Team.Count == 0)
+                {
+                    UiKit.ShowToast("请先至少上阵 1 只灵宠");
+                    return;
+                }
+                var stage = DemonDescentService.BuildAndRegisterPracticeStage(db);
+                close?.Invoke();
+                router?.OpenBattle(new BattleLaunchContext
+                {
+                    Mode = "practice",
+                    StageId = stage.Id,
+                });
+            }, fontSize: 30);
+            UiKit.AnchorBottom((RectTransform)practiceBtn.transform, 16f, 800f, 70f);
+
             // ── 3. 隐私保护与好友分享基础服务卡（云存档在后台默认自动静默同步，不打扰玩家） ──
             var svcCard = UiKit.CreateFlagshipPanel("AccountServiceCard", crt, "porcelain");
-            var scrt = UiKit.AnchorTop((RectTransform)svcCard.transform, 856f, 852f, 122f);
+            var scrt = UiKit.AnchorTop((RectTransform)svcCard.transform, 1104f, 852f, 122f);
 
             string privacyLabel = WxPrivacyGate.PrivacyAgreed ? "隐私授权 · 已同意" : "隐私保护授权";
             var privacyBtn = UiKit.CreateActionButton("PrivacyBtn", scrt, privacyLabel, null, 386f, 80f, "cream", () =>

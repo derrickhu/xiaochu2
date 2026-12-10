@@ -93,6 +93,7 @@ namespace PetTower.UI
             bool isTower = _ctx.Mode == "tower";
             bool isRealm = _ctx.Mode == "realm";
             bool isDescent = _ctx.Mode == "descent";
+            bool isPractice = _ctx.Mode == "practice";
 
             var assistSpec = pd.ConsumeActiveAssistForBattle();
             _ctrl = new BattleController(
@@ -108,12 +109,12 @@ namespace PetTower.UI
 
             // 1:1 对齐 BattleScene.ts onEnter：将开战扣体力/记关/引导标/秘境次数合并为单次防抖延迟落盘，
             // 彻底消除点击「开始战斗」当帧 2~4 次同步 JSON 序列化 + 微信同步磁盘双槽 I/O 冻结！
-            int stamCost = isDescent ? 0 : StaminaService.StageStaminaCost(_ctrl.Stage, isTower, isRealm, db);
+            int stamCost = (isDescent || isPractice) ? 0 : StaminaService.StageStaminaCost(_ctrl.Stage, isTower, isRealm, db);
             pd.RunWithDeferredSave(() =>
             {
                 if (stamCost > 0) pd.SpendStamina(stamCost);
 
-                if (!isTower && !isRealm && !isDescent)
+                if (!isTower && !isRealm && !isDescent && !isPractice)
                 {
                     pd.SetHomeStage(_ctrl.Stage.Id);
                     if (db.Root.Stages.Count > 0 && _ctrl.Stage.Id == db.Root.Stages[0].Id)
@@ -166,7 +167,7 @@ namespace PetTower.UI
             }
 
             // 1-1 首战视觉拖珠手势示范（1:1 BattleDragHint.ts）
-            if (!isTower && !isRealm && !isDescent && db.Root.Stages.Count > 0 && _ctrl.Stage.Id == db.Root.Stages[0].Id
+            if (!isTower && !isRealm && !isDescent && !isPractice && db.Root.Stages.Count > 0 && _ctrl.Stage.Id == db.Root.Stages[0].Id
                 && !pd.IsTutorialDone("dragHint") && _guideLayer != null && _boardView?.BoardAreaRt != null)
             {
                 var go = new GameObject("BattleDragHint", typeof(RectTransform));
@@ -187,6 +188,12 @@ namespace PetTower.UI
         {
             yield return new WaitForSeconds(0.50f);
             if (_ctrl == null || _fx == null || _resultOpen) yield break;
+
+            if (_ctx.Mode == "practice")
+            {
+                _fx.SpawnStatusAnnounceFloat("自由练手沙盒 · 零消耗无限回合", _L.StatusAnnounceX, _L.StatusAnnounceY, UiTheme.Hex(0x8CF6D0));
+                yield return new WaitForSeconds(0.70f);
+            }
 
             if (_ctrl.Use7x6Board)
             {
@@ -1200,6 +1207,15 @@ namespace PetTower.UI
 
         private IEnumerator EnemyPhaseRoutine()
         {
+            if (_ctx.Mode == "practice")
+            {
+                _ctrl.BeginPlayerTurn();
+                _hud.RefreshStageHeader();
+                _hud.RefreshStatusIcons();
+                _petBar.RefreshSkills();
+                _busy = false;
+                yield break;
+            }
             yield return new WaitForSeconds(BattleLayoutMetrics.AnimEnemyTurnLeadIn / AnimSpeed);
 
             var act = _ctrl.EnemyAct();
@@ -1530,6 +1546,17 @@ namespace PetTower.UI
 
         private IEnumerator HandleEnemyDefeatedRoutine(int totalDmg, int combo, int hitCount, List<TurnPetDamageSummary> summaries)
         {
+            if (_ctx.Mode == "practice")
+            {
+                _ctrl.ResetEnemyHpForPractice();
+                _hud.RefreshEnemyHp();
+                _fx.SpawnStatusAnnounceFloat("木人桩重聚满血 · 继续自由练手！", _L.StatusAnnounceX, _L.StatusAnnounceY, UiTheme.Hex(0x88F8D4));
+                _ctrl.BeginPlayerTurn();
+                _hud.RefreshStageHeader();
+                _petBar.RefreshSkills();
+                _busy = false;
+                yield break;
+            }
             PlatformService.VibrateShort("medium");
             yield return _hud.PlayEnemyDeathRoutine(_fx);
 

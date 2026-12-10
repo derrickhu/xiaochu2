@@ -71,6 +71,7 @@ namespace PetTower.UI.Battle
         private Image[,] _rouletteImgs;
         private RectTransform[,] _rouletteRts;
         private Image[,] _sealImgs;
+        private Text[,] _colorblindLabels;
         private Image[,] _previewRingImgs;
         private RectTransform[,] _previewRingRts;
         private bool[,] _previewMatched;
@@ -243,6 +244,7 @@ namespace PetTower.UI.Battle
             _rouletteImgs = new Image[rows, cols];
             _rouletteRts = new RectTransform[rows, cols];
             _sealImgs = new Image[rows, cols];
+            _colorblindLabels = new Text[rows, cols];
             _previewRingImgs = new Image[rows, cols];
             _previewRingRts = new RectTransform[rows, cols];
             _previewMatched = new bool[rows, cols];
@@ -325,6 +327,12 @@ namespace PetTower.UI.Battle
                     UiKit.AnchorCenter((RectTransform)seal.transform, 0f, 0f, sealSzPx, sealSzPx);
                     seal.gameObject.SetActive(false);
                     _sealImgs[r, c] = seal;
+
+                    var cbTxt = UiKit.CreateText($"Cb_{r}_{c}", ort, "", _L.FontPx(22f), UiTheme.Hex(0xFFFDF2), TextAnchor.MiddleCenter, false, true);
+                    UiKit.AnchorCenter((RectTransform)cbTxt.transform, 0f, 0f, orbSzPx * 0.80f, orbSzPx * 0.80f);
+                    UiKit.AddOutline(cbTxt, UiTheme.Hex(0x071218, 0.98f), 2.4f);
+                    cbTxt.gameObject.SetActive(false);
+                    _colorblindLabels[r, c] = cbTxt;
                 }
             }
 
@@ -512,6 +520,17 @@ namespace PetTower.UI.Battle
             if (enh != null) enh.gameObject.SetActive(showEnhanced);
             if (shroud != null) shroud.gameObject.SetActive(shrouded && !isDraggedCell);
             if (roul != null) roul.gameObject.SetActive(roulette);
+            var cb = _colorblindLabels != null ? _colorblindLabels[r, c] : null;
+            if (cb != null)
+            {
+                bool showCb = CombatPreferences.OrbColorblindLabels && !shrouded && !isDraggedCell && !string.IsNullOrEmpty(orb);
+                if (showCb)
+                {
+                    string kanji = CombatPreferences.OrbShortKanji(orb);
+                    if (cb.text != kanji) cb.text = kanji;
+                }
+                if (cb.gameObject.activeSelf != showCb) cb.gameObject.SetActive(showCb);
+            }
         }
 
         public void Update(float dt)
@@ -686,10 +705,11 @@ namespace PetTower.UI.Battle
             ScreenToBoardLocal750(screenPos, out float x750, out float y750);
             UpdateFloatOrbPos(x750, y750);
 
-            // 丝滑灵力残影尾迹（每划过 ≥14 逻辑像素落一颗零 GC 渐隐光珠，连成流光丝带）
+            // 丝滑灵力残影尾迹（旗舰全开每 14px 落一颗；特效省电档拉大至 25px 降低低端机负载）
             float dxTrail = x750 - _lastTrailLocal750.x;
             float dyTrail = y750 - _lastTrailLocal750.y;
-            if (dxTrail * dxTrail + dyTrail * dyTrail >= 196f)
+            float trailThreshSq = CombatPreferences.LowFxMode ? 625f : 196f;
+            if (dxTrail * dxTrail + dyTrail * dyTrail >= trailThreshSq)
             {
                 _lastTrailLocal750 = new Vector2(x750, y750);
                 SpawnTrailBead(x750, y750, _board.Get(_dragR, _dragC), 0.78f);

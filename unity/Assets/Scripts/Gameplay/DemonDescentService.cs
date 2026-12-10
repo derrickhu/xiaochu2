@@ -322,5 +322,157 @@ namespace PetTower.Gameplay
                     return null;
             }
         }
+
+        public sealed class DemonDescentSpeedRecord
+        {
+            public string RankLabel;
+            public string PlayerName;
+            public string ArchetypeTag;
+            public int Turns;
+            public int MaxCombo;
+            public string[] TeamPetIds;
+        }
+
+        /// <summary>返回指定魔神首领的 3 套顶级极速通关参考战报（支持一键智能复刻抄作业）。</summary>
+        public static DemonDescentSpeedRecord[] BuildSpeedboardBenchmarks(string bossId)
+        {
+            switch (bossId)
+            {
+                case "descent_dragon":
+                    return new[]
+                    {
+                        new DemonDescentSpeedRecord
+                        {
+                            RankLabel = "榜首 · 4回合",
+                            PlayerName = "青云剑仙",
+                            ArchetypeTag = "木系克制 · 天元 7×6",
+                            Turns = 4,
+                            MaxCombo = 12,
+                            TeamPetIds = new[] { "pet_018", "pet_003", "pet_058", "pet_004", "pet_013" },
+                        },
+                        new DemonDescentSpeedRecord
+                        {
+                            RankLabel = "次席 · 5回合",
+                            PlayerName = "苍冥御灵",
+                            ArchetypeTag = "五行追打 · 轮盘高连",
+                            Turns = 5,
+                            MaxCombo = 10,
+                            TeamPetIds = new[] { "pet_022", "pet_003", "pet_008", "pet_010", "pet_002" },
+                        },
+                        new DemonDescentSpeedRecord
+                        {
+                            RankLabel = "探花 · 6回合",
+                            PlayerName = "玉露初修",
+                            ArchetypeTag = "亲民克制 · 稳定 6 回合",
+                            Turns = 6,
+                            MaxCombo = 8,
+                            TeamPetIds = new[] { "pet_003", "pet_001", "pet_005", "pet_007", "pet_009" },
+                        },
+                    };
+                case "descent_demon":
+                    return new[]
+                    {
+                        new DemonDescentSpeedRecord
+                        {
+                            RankLabel = "榜首 · 4回合",
+                            PlayerName = "归墟玄君",
+                            ArchetypeTag = "水系克制 · 追打斩不灭",
+                            Turns = 4,
+                            MaxCombo = 13,
+                            TeamPetIds = new[] { "pet_022", "pet_006", "pet_005", "pet_010", "pet_013" },
+                        },
+                        new DemonDescentSpeedRecord
+                        {
+                            RankLabel = "次席 · 5回合",
+                            PlayerName = "冰华圣手",
+                            ArchetypeTag = "双水爆发 · L字破封",
+                            Turns = 5,
+                            MaxCombo = 11,
+                            TeamPetIds = new[] { "pet_006", "pet_005", "pet_022", "pet_002", "pet_018" },
+                        },
+                        new DemonDescentSpeedRecord
+                        {
+                            RankLabel = "探花 · 6回合",
+                            PlayerName = "听雪旅人",
+                            ArchetypeTag = "亲民水木 · 稳破不灭",
+                            Turns = 6,
+                            MaxCombo = 8,
+                            TeamPetIds = new[] { "pet_005", "pet_001", "pet_003", "pet_007", "pet_009" },
+                        },
+                    };
+                default: // descent_fox
+                    return new[]
+                    {
+                        new DemonDescentSpeedRecord
+                        {
+                            RankLabel = "榜首 · 4回合",
+                            PlayerName = "赤霄炎皇",
+                            ArchetypeTag = "火系克制 · 十字破暗",
+                            Turns = 4,
+                            MaxCombo = 12,
+                            TeamPetIds = new[] { "pet_008", "pet_026", "pet_007", "pet_013", "pet_022" },
+                        },
+                        new DemonDescentSpeedRecord
+                        {
+                            RankLabel = "次席 · 5回合",
+                            PlayerName = "焚天战神",
+                            ArchetypeTag = "天元 7×6 · 极连清场",
+                            Turns = 5,
+                            MaxCombo = 11,
+                            TeamPetIds = new[] { "pet_013", "pet_008", "pet_007", "pet_002", "pet_010" },
+                        },
+                        new DemonDescentSpeedRecord
+                        {
+                            RankLabel = "探花 · 6回合",
+                            PlayerName = "炽羽新秀",
+                            ArchetypeTag = "亲民火阵 · 十字驱暗",
+                            Turns = 6,
+                            MaxCombo = 8,
+                            TeamPetIds = new[] { "pet_007", "pet_001", "pet_003", "pet_005", "pet_009" },
+                        },
+                    };
+            }
+        }
+
+        public const string PracticeStageId = "practice_sandbox";
+
+        /// <summary>构建零消耗、无限回合的「演武练手沙盒」关卡（木人桩 0 伤害、低血自动回满，专供练习 7×6 / 6×5 高连与斜拉）。</summary>
+        public static StageDef BuildAndRegisterPracticeStage(BalanceDatabase db = null)
+        {
+            db = db ?? BalanceDatabase.Instance;
+            var dummyDef = new EnemyDef
+            {
+                Id = "practice_dummy_earth",
+                Name = "演武木人桩",
+                Element = "earth",
+                BaseHp = 888888,
+                BaseAtk = 1,
+                BaseDef = 10,
+                AttackInterval = 9,
+                DisplayTier = "elite",
+                SkillIds = new List<string>(),
+                Image = "subpackages/pkg-enemy/images/enemy/enemy_golem_earth.png",
+            };
+            var stage = new StageDef
+            {
+                Id = PracticeStageId,
+                Chapter = 1,
+                Index = 1,
+                Name = "演武练手沙盒",
+                Element = "earth",
+                Type = "practice",
+                DropTableId = "normal",
+                Difficulty = 1.0,
+                IsBoss = false,
+                StarTurnLimit = 99,
+                Mechanics = new List<string>(),
+                HintTags = new List<string>(),
+                HintText = "零消耗无限回合练手，自由磨练斜拉、十字消与 10+ 连击！",
+                DisplayLabel = "自由练手沙盒 · 无限回合",
+                Waves = new List<ResolvedWaveDef> { new ResolvedWaveDef { Def = dummyDef } },
+            };
+            db.RegisterExtraStage(stage);
+            return stage;
+        }
     }
 }
