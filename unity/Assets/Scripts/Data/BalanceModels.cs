@@ -809,10 +809,19 @@ namespace PetTower.Data
         [JsonProperty("need")] public int Need;
         [JsonProperty("thresholdPct")] public double ThresholdPct;
         [JsonProperty("hpThresholdPct")] public double HpThresholdPct;
+        [JsonProperty("colors")] public List<string> Colors;
+        [JsonProperty("heartCount")] public int HeartCount;
+        [JsonProperty("unlockBoard")] public bool UnlockBoard;
+        [JsonProperty("unshroudBoard")] public bool UnshroudBoard;
+        [JsonProperty("cdOverride")] public int CdOverride;
+        [JsonProperty("transformTitle")] public string TransformTitle;
+        [JsonProperty("transformSkillId")] public string TransformSkillId;
 
         public SkillEffectDef Clone()
         {
-            return (SkillEffectDef)MemberwiseClone();
+            var copy = (SkillEffectDef)MemberwiseClone();
+            if (Colors != null) copy.Colors = new List<string>(Colors);
+            return copy;
         }
     }
 

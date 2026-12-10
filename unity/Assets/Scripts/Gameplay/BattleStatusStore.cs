@@ -127,8 +127,37 @@ namespace PetTower.Gameplay
 
         public double ElementAbsorbMult(string element)
         {
+            if (HasPierceAbsorb()) return 1.0;
             var s = Get("enemy", "elementAbsorb");
             return s != null && s.Element == element ? s.Value : 1.0;
+        }
+
+        public bool HasEnemyElementAbsorbFor(string element)
+        {
+            var s = Get("enemy", "elementAbsorb");
+            return s != null && s.Element == element;
+        }
+
+        public int BonusComboFromBuffs()
+        {
+            var s = Get("team", "comboAdd");
+            return s != null ? Math.Max(0, (int)Math.Floor(s.Value)) : 0;
+        }
+
+        public bool HasPierceVoid() => Get("team", "pierceVoid") != null;
+        public bool HasPierceAbsorb() => Get("team", "pierceAbsorb") != null;
+
+        public double CtwFreeArrangeSeconds()
+        {
+            var s = Get("team", "ctwFreeArrange");
+            return s != null ? Math.Max(0.0, s.Value) : 0.0;
+        }
+
+        public bool ConsumeCtwFreeArrange()
+        {
+            if (Get("team", "ctwFreeArrange") == null) return false;
+            Remove("team", "ctwFreeArrange");
+            return true;
         }
 
         public double CounterStrikeMult() => Get("enemy", "counterStrike")?.Value ?? 0.0;

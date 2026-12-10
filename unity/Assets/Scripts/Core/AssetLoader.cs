@@ -1246,6 +1246,7 @@ namespace PetTower.Core
             ["pet_sig_fire_magmaward"] = "pet_rift_shield",
             ["pet_sig_earth_quake"] = "pet_metal_def_break",
             ["pet_sig_earth_genesis"] = "pet_void_resonance",
+            ["pet_skyfall_awakened"] = "pet_skyfall_gravity",
         };
 
         public static string SkillIconPath(string skillId)

@@ -28,6 +28,8 @@ namespace PetTower.Gameplay
         public bool IsAssist;
         public bool IsResonated;
         public string SubElement;
+        public bool IsTransformed;
+        public string TransformTitle;
     }
 
     public sealed class EnemyChargeState
@@ -101,6 +103,7 @@ namespace PetTower.Gameplay
     public sealed class LiveMultiplierPreview
     {
         public int Combo;
+        public int BonusCombo;
         public double TotalMultiplier = 1.0;
         public string Breakdown = "";
         public List<MultiplierChip> Chips = new List<MultiplierChip>();
@@ -111,6 +114,10 @@ namespace PetTower.Gameplay
 
     public sealed class TurnResolution
     {
+        public int BaseCombo;
+        public int BonusCombo;
+        public int ActiveBonusCombo;
+        public int LeaderBonusCombo;
         public int Combo;
         public double ComboMul;
         public double HighComboSurgeMult = 1.0;
@@ -121,6 +128,8 @@ namespace PetTower.Gameplay
         public List<MatchShapeKind> TriggeredShapes = new List<MatchShapeKind>();
         public List<GateUnmet> GateUnmet = new List<GateUnmet>();
         public bool AnyGateBroken;
+        public bool PiercedVoidBySkill;
+        public bool PiercedAbsorbBySkill;
         public DualLeaderTurnVerdict LeaderVerdict;
         public double DisplayTotalMultiplier = 1.0;
         public string DisplayMultiplierBreakdown = "";
@@ -501,14 +510,11 @@ namespace PetTower.Gameplay
         public TurnResolution ResolveTurn(IReadOnlyList<MatchGroup> groups)
         {
             State = BattleState.PetAttack;
-            int combo = groups.Count;
-            double comboMul = Formulas.ComboMultiplier(combo, LeaderComboBonus, _db);
-            double surgeMult = Formulas.HighComboSurgeMultiplier(combo);
+            int baseCombo = groups.Count;
             var res = new TurnResolution
             {
-                Combo = combo,
-                ComboMul = comboMul,
-                HighComboSurgeMult = surgeMult,
+                BaseCombo = baseCombo,
+                Combo = baseCombo,
             };
 
             // 首消统计（硬闸门与连锋令只认 waveIndex == 0）+ 五大战术形状 + 强化/毒/暗黑破除汇总
@@ -597,23 +603,37 @@ namespace PetTower.Gameplay
 
             if (anyCrossTriggered) res.CrossUnshroudTriggered = true;
 
+            int activeBonusCombo = Statuses.BonusComboFromBuffs();
+            // 六大流派双队长规则判定（主队长 × 副队长协同乘算 + 队长加连 + 固定追打真伤 + 阵形减伤）
+            var leaderVerdict = LeaderArchetypeEngine.EvaluateTurn(
+                MainLeaderArchetype, CoLeaderArchetype, groups, baseCombo + activeBonusCombo,
+                firstElements.Count, heartOrbsTotal > 0, heartCrossTriggered,
+                anySpecialShape, hasCrossOrVdp, hasBigMatch5Plus, hasRowOrVdp);
+            int leaderBonusCombo = leaderVerdict.BonusCombo;
+            int totalBonusCombo = activeBonusCombo + leaderBonusCombo;
+            int combo = baseCombo + totalBonusCombo;
+            int effectiveFirstCombo = firstCombo + totalBonusCombo;
+
+            double comboMul = Formulas.ComboMultiplier(combo, LeaderComboBonus, _db);
+            double surgeMult = Formulas.HighComboSurgeMultiplier(combo);
+            res.ActiveBonusCombo = activeBonusCombo;
+            res.LeaderBonusCombo = leaderBonusCombo;
+            res.BonusCombo = totalBonusCombo;
+            res.Combo = combo;
+            res.ComboMul = comboMul;
+            res.HighComboSurgeMult = surgeMult;
+            res.LeaderVerdict = leaderVerdict;
+            res.AutoFollowUpTrueDamage = leaderVerdict.AutoFollowUpTrueDamage;
+
             var gates = Statuses.GetGateSnapshot();
-            var verdict = Formulas.EvaluateTurnGates(gates, firstElements.Count, firstCombo);
+            var verdict = Formulas.EvaluateTurnGates(gates, firstElements.Count, effectiveFirstCombo);
             res.GateUnmet = verdict.Unmet;
             bool hadHardGate = gates.ElementNeed > 0 || gates.ComboNeed > 0;
             bool hardGateSatisfied = hadHardGate && verdict.Unmet.Count == 0;
 
-            // 六大流派双队长规则判定（主队长 × 副队长协同乘算 + 固定追打真伤 + 阵形减伤）
-            var leaderVerdict = LeaderArchetypeEngine.EvaluateTurn(
-                MainLeaderArchetype, CoLeaderArchetype, groups, combo,
-                firstElements.Count, heartOrbsTotal > 0, heartCrossTriggered,
-                anySpecialShape, hasCrossOrVdp, hasBigMatch5Plus, hasRowOrVdp);
-            res.LeaderVerdict = leaderVerdict;
-            res.AutoFollowUpTrueDamage = leaderVerdict.AutoFollowUpTrueDamage;
-
             double dmgBuffMult = Statuses.Get("team", "teamDamageBuff")?.Value ?? 1.0;
             double baseTeamMult = dmgBuffMult * TeamDamageMult * Statuses.TeamAtkDebuffMult();
-            double leaderComboMult = _leaderTurnMods.ComboStepThreshold > 0 && firstCombo >= _leaderTurnMods.ComboStepThreshold
+            double leaderComboMult = _leaderTurnMods.ComboStepThreshold > 0 && effectiveFirstCombo >= _leaderTurnMods.ComboStepThreshold
                 ? _leaderTurnMods.ComboStepMult
                 : 1.0;
 
@@ -660,6 +680,8 @@ namespace PetTower.Gameplay
             int healOrbs = 0;
             int effDef = EnemyDefEffective();
             bool guaranteedCrit = Statuses.HasGuaranteedCrit();
+            bool hasPierceVoid = Statuses.HasPierceVoid();
+            bool hasPierceAbsorb = Statuses.HasPierceAbsorb();
             bool firstAttackPending = RunMods.FirstMatchCrit;
 
             for (int gi = 0; gi < groups.Count; gi++)
@@ -729,6 +751,11 @@ namespace PetTower.Gameplay
                             * ElementTraitDamageMult(pet.Def, Enemy.Def.Element)
                             * Formulas.KillerMult(pet.Def, Enemy.Def.Element, _db);
 
+                        if (hasPierceAbsorb && Statuses.HasEnemyElementAbsorbFor(g.Orb))
+                        {
+                            res.PiercedAbsorbBySkill = true;
+                            res.AnyGateBroken = true;
+                        }
                         int damage = Math.Max(1, (int)Math.Floor(
                             raw * (1.0 - effectiveEnemyDr) * Statuses.ElementAbsorbMult(g.Orb) * verdict.TurnMult));
                         if (!isSubPass && thunderPending)
@@ -736,12 +763,16 @@ namespace PetTower.Gameplay
                             damage += (int)Math.Floor(_teamAtkTotal * RunMods.ThunderTrueDamagePct);
                             thunderPending = false;
                         }
-                        int effectiveMatchCountForVoid = g.Shape == MatchShapeKind.VdpBox3x3
+                        int effectiveMatchCountForVoid = (g.Shape == MatchShapeKind.VdpBox3x3 || hasPierceVoid)
                             ? Math.Max(g.Cells.Count, _db.Root.Combat.DamageGates.VoidPierceMatchCount)
                             : g.Cells.Count;
                         var voidOutcome = Formulas.ApplyDamageVoid(damage, effectiveMatchCountForVoid, gates.VoidThreshold, _db);
                         damage = Math.Max(1, voidOutcome.Damage);
-                        if (voidOutcome.Pierced) res.AnyGateBroken = true;
+                        if (voidOutcome.Pierced)
+                        {
+                            res.AnyGateBroken = true;
+                            if (hasPierceVoid && g.Shape != MatchShapeKind.VdpBox3x3) res.PiercedVoidBySkill = true;
+                        }
 
                         bool isMass = g.Cells.Count >= 5
                             || g.Shape == MatchShapeKind.RowFull
@@ -810,8 +841,9 @@ namespace PetTower.Gameplay
 
             if (hardGateSatisfied) res.AnyGateBroken = true;
             _revengeStacks = 0;
+            Statuses.ConsumeCtwFreeArrange();
             AwardSkillCharge(groups);
-            LastCombo = firstCombo;
+            LastCombo = effectiveFirstCombo;
             return res;
         }
 
@@ -871,14 +903,20 @@ namespace PetTower.Gameplay
             }
 
             var gates = Statuses.GetGateSnapshot();
+            int activeBonusCombo = Statuses.BonusComboFromBuffs();
             var lv = LeaderArchetypeEngine.EvaluateTurn(
-                MainLeaderArchetype, CoLeaderArchetype, groups, combo,
+                MainLeaderArchetype, CoLeaderArchetype, groups, combo + activeBonusCombo,
                 firstElements.Count, heartMatched, heartCross,
                 anyShape, hasCrossOrVdp, hasBig5, hasRowOrVdp);
+            int totalBonusCombo = activeBonusCombo + lv.BonusCombo;
+            int effCombo = combo + totalBonusCombo;
+            int effFirstCombo = firstCombo + totalBonusCombo;
+            prev.BonusCombo = totalBonusCombo;
+            prev.Combo = effCombo;
 
-            double comboMul = Formulas.ComboMultiplier(combo, LeaderComboBonus, _db);
-            double surgeMult = Formulas.HighComboSurgeMultiplier(combo);
-            double leaderStep = _leaderTurnMods.ComboStepThreshold > 0 && firstCombo >= _leaderTurnMods.ComboStepThreshold
+            double comboMul = Formulas.ComboMultiplier(effCombo, LeaderComboBonus, _db);
+            double surgeMult = Formulas.HighComboSurgeMultiplier(effCombo);
+            double leaderStep = _leaderTurnMods.ComboStepThreshold > 0 && effFirstCombo >= _leaderTurnMods.ComboStepThreshold
                 ? _leaderTurnMods.ComboStepMult : 1.0;
             double comboTotal = Formulas.Round3(comboMul * surgeMult * leaderStep);
             double enhDisplay = totalEnhanced > 0 ? (1.0 + Math.Min(6, totalEnhanced) * LeaderArchetypeEngine.EnhancedOrbBonusPerOrb) : 1.0;
@@ -1666,6 +1704,32 @@ namespace PetTower.Gameplay
                 for (int i = 0; i < Enemies.Count; i++)
                 {
                     if (Enemies[i].Hp > 0) Enemies[i].AttackCountdown += result.EnemyAttackDelay;
+                }
+            }
+            if (result.TransformEvent != null)
+            {
+                var te = result.TransformEvent;
+                int pi = te.PetIndex;
+                if (pi >= 0 && pi < Team.Count && !Team[pi].IsTransformed)
+                {
+                    var pet = Team[pi];
+                    pet.IsTransformed = true;
+                    pet.TransformTitle = te.TransformTitle;
+                    pet.Atk = Math.Max(pet.Atk + 1, (int)Math.Floor(pet.Atk * te.AtkMult));
+                    if (!string.IsNullOrEmpty(te.TransformSkillId))
+                    {
+                        var rawAwakened = _db.GetSkill(te.TransformSkillId);
+                        if (rawAwakened != null)
+                        {
+                            int tier = _db.GetStarProfile(pet.Star).SkillTier;
+                            double masteryMult = Formulas.MasteryEffectMult(Formulas.SkillMasteryRank(pet.Level, _db), _db);
+                            pet.Skill = SkillEngine.ApplyPetSkillModifiers(rawAwakened, pet.Def, tier, masteryMult, _db);
+                        }
+                    }
+                    int nextCd = te.CdOverride > 0 ? te.CdOverride : pet.Skill.Cd;
+                    pet.ChargeMax = Formulas.ChargeMaxForCd(nextCd, _db);
+                    pet.Charge = Math.Min(pet.Charge, pet.ChargeMax);
+                    result.TransformTriggered = true;
                 }
             }
             SyncEnemyStatusMirrors();

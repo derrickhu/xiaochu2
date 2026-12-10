@@ -839,7 +839,7 @@ namespace PetTower.UI.Battle
             if (showSheen) sheenRt.sizeDelta = new Vector2(Mathf.Max(0f, wMain - 6f), sheenRt.sizeDelta.y);
         }
 
-        public void SetDragBar(bool active, float leftRatio)
+        public void SetDragBar(bool active, float leftRatio, bool ctwMode = false)
         {
             if (_dragBarRootRt == null) return;
             if (_dragBarRootRt.gameObject.activeSelf != active) _dragBarRootRt.gameObject.SetActive(active);
@@ -851,18 +851,20 @@ namespace PetTower.UI.Battle
 
             float r = Mathf.Clamp01(leftRatio);
             bool low = r <= 0.25f;
-            if (!low && Mathf.Abs(r - _lastDragBarRatio) < 0.001f) return;
+            if (!low && !ctwMode && Mathf.Abs(r - _lastDragBarRatio) < 0.001f) return;
             _lastDragBarRatio = r;
             if (_dragEnergyBar != null)
             {
                 Color col = low
                     ? UiTheme.Hex(0xF05B42)
-                    : Color.Lerp(UiTheme.Hex(0xEC9B3B), UiTheme.Hex(0xF8D466), Mathf.Clamp01((r - 0.25f) / 0.75f));
-                _dragEnergyBar.SetState(r, col, isFull: false);
+                    : (ctwMode
+                        ? Color.Lerp(UiTheme.Hex(0xFFAE42), UiTheme.Hex(0xFFF08A), 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 8f))
+                        : Color.Lerp(UiTheme.Hex(0xEC9B3B), UiTheme.Hex(0xF8D466), Mathf.Clamp01((r - 0.25f) / 0.75f)));
+                _dragEnergyBar.SetState(r, col, isFull: ctwMode && r > 0.99f);
             }
             if (_dragClockRt != null)
             {
-                float pulse = low ? (1f + 0.08f * Mathf.Sin(Time.unscaledTime * 14f)) : 1f;
+                float pulse = (low || ctwMode) ? (1f + 0.08f * Mathf.Sin(Time.unscaledTime * (low ? 14f : 8f))) : 1f;
                 _dragClockRt.localScale = Vector3.one * pulse;
             }
         }
@@ -1785,6 +1787,10 @@ namespace PetTower.UI.Battle
                 case "guaranteedCrit": glyph = "暴"; label = "必暴击"; col = UiTheme.Hex(0xFFE14D); return true;
                 case "elementDamageBuff": glyph = "强"; label = $"{BalanceDatabase.ElementName(s.Element)}×{s.Value:0.##}"; col = UiTheme.Hex(0x8FD4FF); return true;
                 case "extraDragTime": glyph = "时"; label = $"时限+{s.Value:0.#}秒"; col = UiTheme.Hex(0x6FD86A); return true;
+                case "comboAdd": glyph = "连"; label = $"+{(int)s.Value}连击"; col = UiTheme.Hex(0xFFE066); return true;
+                case "pierceVoid": glyph = "贯"; label = "贯通无效"; col = UiTheme.Hex(0xFF9EFF); return true;
+                case "pierceAbsorb": glyph = "破"; label = "破除吸收"; col = UiTheme.Hex(0x64F0FF); return true;
+                case "ctwFreeArrange": glyph = "定"; label = $"定格{s.Value:0.#}秒"; col = UiTheme.Hex(0xFFE880); return true;
                 case "dot": glyph = "毒"; label = "中毒"; col = UiTheme.Hex(0xC06CF0); return true;
                 case "timeSqueeze": glyph = "缩"; label = $"时限-{s.Value:0.#}秒"; col = UiTheme.Hex(0xC06CF0); return true;
                 case "healBlock": glyph = "禁"; label = "禁疗"; col = UiTheme.Hex(0xC06CF0); return true;
@@ -2686,6 +2692,10 @@ namespace PetTower.UI.Battle
                 case "comboGate": return ("锁", "连锁秘盾", $"首消需达到 {(int)s.Value} 连击以上方可造成伤害", turns, UiTheme.Hex(0x9AE6A0));
                 case "damageVoid": return ("钝", "锋锐无效", $"单次伤害超过 {(int)s.Value} 归零，5 连及以上穿透", turns, UiTheme.Hex(0xFFC266));
                 case "undying": return ("灭", "不灭执念", "承受致死伤害时保留 1 点生命，需补刀或灼烧斩杀", turns, UiTheme.Hex(0xFF8C84));
+                case "comboAdd": return ("连", "连击加算", $"本回合消除结算额外 +{(int)s.Value} 连击", turns, UiTheme.Hex(0xFFE066));
+                case "pierceVoid": return ("贯", "贯通无效", "全队攻击无视敌人伤害无效盾", turns, UiTheme.Hex(0xFF9EFF));
+                case "pierceAbsorb": return ("破", "破除吸收", "全队攻击无视敌人属性吸收", turns, UiTheme.Hex(0x64F0FF));
+                case "ctwFreeArrange": return ("定", "定格布阵", $"开启 {s.Value:0.#} 秒定格时间，可反复挪动多颗灵珠", turns, UiTheme.Hex(0xFFE680));
                 default: return ("态", "战斗状态", "特殊战斗效果生效中", turns, UiTheme.Hex(0xA6D0D8));
             }
         }

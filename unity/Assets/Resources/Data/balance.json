@@ -6374,8 +6374,8 @@
     },
     {
       "id": "pet_water_pierce",
-      "name": "玄水突刺",
-      "desc": "化作水龙突刺，对敌人造成自身攻击 600% 的水属性伤害",
+      "name": "归墟六合潮",
+      "desc": "短冷六色阵！造成 500% 水伤，解锁全盘洗为「五行+心」六色均衡阵，本回合 +2 连击",
       "category": "nuke",
       "cd": 4,
       "owner": "pet",
@@ -6386,10 +6386,28 @@
         {
           "kind": "damage",
           "source": "casterAtk",
-          "multiplier": 6,
+          "multiplier": 5,
+          "element": "water",
           "applyDefense": true,
           "applyDmgBuff": true,
           "applyEnemyReduction": true
+        },
+        {
+          "kind": "boardWash",
+          "colors": [
+            "metal",
+            "wood",
+            "water",
+            "fire",
+            "earth",
+            "heart"
+          ],
+          "unlockBoard": true
+        },
+        {
+          "kind": "comboAdd",
+          "amount": 2,
+          "turns": 1
         }
       ],
       "tags": [
@@ -6426,27 +6444,35 @@
     },
     {
       "id": "pet_fire_boost",
-      "name": "战意鼓舞",
-      "desc": "战凰长鸣鼓舞全队，2 回合内全队伤害 ×1.7，生成 5 颗火珠",
+      "name": "星河三色炎阵",
+      "desc": "解锁全盘洗为「火·木·心」三色阵，本回合 +2 连击；1 回合内全队伤害 ×1.55",
       "category": "buff",
-      "cd": 6,
+      "cd": 4,
       "owner": "pet",
       "trigger": "manual",
       "target": "team",
       "vfx": "damageBoost",
       "effects": [
         {
-          "kind": "status",
-          "status": "teamDamageBuff",
-          "mult": 1.7,
-          "turns": 2,
-          "stack": "replace"
+          "kind": "boardWash",
+          "colors": [
+            "fire",
+            "wood",
+            "heart"
+          ],
+          "unlockBoard": true
         },
         {
-          "kind": "convertOrbs",
-          "to": "fire",
-          "count": 5,
-          "shape": "random"
+          "kind": "comboAdd",
+          "amount": 2,
+          "turns": 1
+        },
+        {
+          "kind": "status",
+          "status": "teamDamageBuff",
+          "mult": 1.55,
+          "turns": 1,
+          "stack": "replace"
         }
       ],
       "tags": [
@@ -6480,10 +6506,10 @@
     },
     {
       "id": "pet_earth_heart_convert",
-      "name": "大地恩泽",
-      "desc": "大地赐福，生成 5 颗心珠，回复队伍最大生命的 20%",
+      "name": "星轮贯盾赐福",
+      "desc": "解锁并生成 5 颗土珠与 4 颗心珠，回复队伍 22% 生命；1 回合内无视敌人伤害无效盾",
       "category": "convert",
-      "cd": 6,
+      "cd": 4,
       "owner": "pet",
       "trigger": "manual",
       "target": "board",
@@ -6491,14 +6517,20 @@
       "effects": [
         {
           "kind": "convertOrbs",
-          "to": "heart",
+          "to": "earth",
           "count": 5,
-          "shape": "random"
+          "heartCount": 4,
+          "shape": "dual",
+          "unlockBoard": true
         },
         {
           "kind": "heal",
           "source": "teamMaxHp",
-          "pct": 0.2
+          "pct": 0.22
+        },
+        {
+          "kind": "pierceVoid",
+          "turns": 1
         }
       ],
       "tags": [
@@ -6534,20 +6566,33 @@
     },
     {
       "id": "pet_fire_dot_ur",
-      "name": "焚天烈焰",
-      "desc": "焚尽苍穹，灼烧敌人，4 回合内每回合造成 300% 攻击的火伤害",
+      "name": "焚天炎阵轮",
+      "desc": "短冷循环！解锁将最底一整排化为火珠、上方生成 3 颗心珠；1 回合火伤 ×1.4，并灼烧敌人 3 回合（每回合 300% 火伤）",
       "category": "dot",
-      "cd": 6,
+      "cd": 4,
       "owner": "pet",
       "trigger": "manual",
       "target": "enemy",
       "vfx": "dotApply",
       "effects": [
         {
+          "kind": "convertOrbs",
+          "to": "fire",
+          "shape": "bottomRow",
+          "heartCount": 3,
+          "unlockBoard": true
+        },
+        {
+          "kind": "elementDamageBuff",
+          "element": "fire",
+          "mult": 1.4,
+          "turns": 1
+        },
+        {
           "kind": "dot",
           "source": "casterAtk",
           "multiplier": 3,
-          "turns": 4,
+          "turns": 3,
           "element": "fire"
         }
       ],
@@ -6582,10 +6627,10 @@
     },
     {
       "id": "pet_metal_multi_hit",
-      "name": "剑舞乱斩",
-      "desc": "剑光纷舞，对敌人造成 4 段、每段 300% 的金属性伤害",
+      "name": "剑舞破界斩",
+      "desc": "剑光破界，对敌人造成 4 段、每段 300% 金伤；1 回合无视伤害无效与属性吸收，解锁并生成 4 颗金珠",
       "category": "multiNuke",
-      "cd": 6,
+      "cd": 5,
       "owner": "pet",
       "trigger": "manual",
       "target": "enemy",
@@ -6600,6 +6645,21 @@
           "applyDefense": true,
           "applyDmgBuff": true,
           "applyEnemyReduction": true
+        },
+        {
+          "kind": "pierceVoid",
+          "turns": 1
+        },
+        {
+          "kind": "pierceAbsorb",
+          "turns": 1
+        },
+        {
+          "kind": "convertOrbs",
+          "to": "metal",
+          "count": 4,
+          "shape": "random",
+          "unlockBoard": true
         }
       ],
       "tags": [
@@ -6641,10 +6701,10 @@
     },
     {
       "id": "pet_water_multi_hit",
-      "name": "玄冰万箭",
-      "desc": "召玄冰之箭，对敌人造成 5 段、每段 350% 的水属性伤害",
+      "name": "玄冰苍岚阵",
+      "desc": "召玄冰之箭，对敌人造成 5 段、每段 350% 水伤；解锁全盘洗为「水·木·心」三色阵，本回合 +3 连击",
       "category": "multiNuke",
-      "cd": 7,
+      "cd": 6,
       "owner": "pet",
       "trigger": "manual",
       "target": "enemy",
@@ -6659,6 +6719,20 @@
           "applyDefense": true,
           "applyDmgBuff": true,
           "applyEnemyReduction": true
+        },
+        {
+          "kind": "boardWash",
+          "colors": [
+            "water",
+            "wood",
+            "heart"
+          ],
+          "unlockBoard": true
+        },
+        {
+          "kind": "comboAdd",
+          "amount": 3,
+          "turns": 1
         }
       ],
       "tags": [
@@ -6771,10 +6845,10 @@
     },
     {
       "id": "pet_golden_cleanse",
-      "name": "金羽净世",
-      "desc": "金羽拂过邪祟，对敌人造成自身攻击 450% 的金伤害，并清除我方中毒/禁疗等异常",
+      "name": "金羽破吸净世",
+      "desc": "造成 380% 金伤，全盘解封破暗并净化异常；1 回合内无视敌人属性吸收",
       "category": "purify",
-      "cd": 6,
+      "cd": 4,
       "owner": "pet",
       "trigger": "manual",
       "target": "enemy",
@@ -6783,7 +6857,7 @@
         {
           "kind": "damage",
           "source": "casterAtk",
-          "multiplier": 4.5,
+          "multiplier": 3.8,
           "element": "metal",
           "applyDefense": true,
           "applyDmgBuff": true,
@@ -6791,8 +6865,13 @@
         },
         {
           "kind": "purify",
-          "unsealBoard": false,
+          "unsealBoard": true,
+          "unshroudBoard": true,
           "cleanseTeam": true
+        },
+        {
+          "kind": "pierceAbsorb",
+          "turns": 1
         }
       ],
       "tags": [
@@ -6942,26 +7021,33 @@
     },
     {
       "id": "pet_void_resonance",
-      "name": "虚空共鸣",
-      "desc": "魔眼凝视深渊，2 回合内水属性伤害 ×1.7，生成 5 颗水珠",
+      "name": "虚空水心循环",
+      "desc": "短冷循环！解锁并生成 4 颗水珠与 3 颗心珠，1 回合内水伤 ×1.5 且本回合 +1 连击",
       "category": "buff",
-      "cd": 6,
+      "cd": 3,
       "owner": "pet",
       "trigger": "manual",
       "target": "team",
       "vfx": "damageBoost",
       "effects": [
         {
-          "kind": "elementDamageBuff",
-          "element": "water",
-          "mult": 1.7,
-          "turns": 2
-        },
-        {
           "kind": "convertOrbs",
           "to": "water",
-          "count": 5,
-          "shape": "random"
+          "count": 4,
+          "heartCount": 3,
+          "shape": "dual",
+          "unlockBoard": true
+        },
+        {
+          "kind": "elementDamageBuff",
+          "element": "water",
+          "mult": 1.5,
+          "turns": 1
+        },
+        {
+          "kind": "comboAdd",
+          "amount": 1,
+          "turns": 1
         }
       ],
       "tags": [
@@ -6972,15 +7058,26 @@
     },
     {
       "id": "pet_thunder_crit",
-      "name": "雷纹共振",
-      "desc": "蝉翼雷纹共鸣，2 回合内全队攻击必定暴击，2 回合内全队伤害 ×1.45，生成 5 颗金珠",
+      "name": "雷纹九宫诀",
+      "desc": "雷纹结界！解锁并生成标准 3×3 九宫格金珠，本回合 +2 连击；2 回合内全队必暴击且伤害 ×1.5",
       "category": "buff",
-      "cd": 7,
+      "cd": 5,
       "owner": "pet",
       "trigger": "manual",
       "target": "team",
       "vfx": "damageBoost",
       "effects": [
+        {
+          "kind": "convertOrbs",
+          "to": "metal",
+          "shape": "vdp3x3",
+          "unlockBoard": true
+        },
+        {
+          "kind": "comboAdd",
+          "amount": 2,
+          "turns": 1
+        },
         {
           "kind": "guaranteedCrit",
           "turns": 2
@@ -6988,15 +7085,9 @@
         {
           "kind": "status",
           "status": "teamDamageBuff",
-          "mult": 1.45,
+          "mult": 1.5,
           "turns": 2,
           "stack": "replace"
-        },
-        {
-          "kind": "convertOrbs",
-          "to": "metal",
-          "count": 5,
-          "shape": "random"
         }
       ],
       "tags": [
@@ -7008,15 +7099,26 @@
     },
     {
       "id": "pet_chaos_haste",
-      "name": "混沌轮回",
-      "desc": "逆转混沌之流，为其他队友立刻充能 20%，回复队伍最大生命的 25%，生成 4 颗心珠",
+      "name": "混沌定格阵",
+      "desc": "开启 7 秒「定格布阵」自由多珠挪动；全盘解封破暗、净化异常，其他队友充能 +20% 并回复 30% 生命",
       "category": "haste",
-      "cd": 7,
+      "cd": 6,
       "owner": "pet",
       "trigger": "manual",
       "target": "team",
       "vfx": "haste",
       "effects": [
+        {
+          "kind": "ctwFreeArrange",
+          "seconds": 7,
+          "turns": 1
+        },
+        {
+          "kind": "purify",
+          "unsealBoard": true,
+          "unshroudBoard": true,
+          "cleanseTeam": true
+        },
         {
           "kind": "haste",
           "amount": 1
@@ -7024,13 +7126,7 @@
         {
           "kind": "heal",
           "source": "teamMaxHp",
-          "pct": 0.25
-        },
-        {
-          "kind": "convertOrbs",
-          "to": "heart",
-          "count": 4,
-          "shape": "random"
+          "pct": 0.3
         }
       ],
       "tags": [
@@ -7042,10 +7138,10 @@
     },
     {
       "id": "pet_skyfall_gravity",
-      "name": "天外陨灭",
-      "desc": "引天外陨星，造成敌人当前生命 25% 的伤害（无视防御），对敌人造成自身攻击 400% 的火属性伤害，2 回合内降低敌人 40% 防御",
+      "name": "天外陨灭·觉醒",
+      "desc": "引天外陨星造成 25% 重力与 400% 火伤，降防 40%（2 回）；首次释放变身【天魔真身】，本场攻 ×1.35 并进化为 2 回合业火循环",
       "category": "gravity",
-      "cd": 8,
+      "cd": 7,
       "owner": "pet",
       "trigger": "manual",
       "target": "enemy",
@@ -7068,6 +7164,13 @@
           "kind": "defenseBreak",
           "pct": 0.4,
           "turns": 2
+        },
+        {
+          "kind": "transform",
+          "atkMult": 1.35,
+          "cdOverride": 2,
+          "transformTitle": "天魔真身",
+          "transformSkillId": "pet_skyfall_awakened"
         }
       ],
       "tags": [
@@ -7079,19 +7182,27 @@
     },
     {
       "id": "pet_rift_shield",
-      "name": "裂隙晶壁",
-      "desc": "晶甲展开裂隙屏障，获得队伍最大生命 30% 的护盾，威吓敌人，普攻推迟 1 回合，回复队伍最大生命的 18%",
+      "name": "裂隙心十字",
+      "desc": "解锁并居中生成精准 5 珠「十字心」与 5 颗土珠；获得 35% 护盾、推迟敌攻 1 回合，2 回合转珠 +2 秒",
       "category": "shield",
-      "cd": 7,
+      "cd": 5,
       "owner": "pet",
       "trigger": "manual",
       "target": "team",
       "vfx": "shield",
       "effects": [
         {
+          "kind": "convertOrbs",
+          "to": "heart",
+          "element": "earth",
+          "count": 5,
+          "shape": "cross5",
+          "unlockBoard": true
+        },
+        {
           "kind": "shield",
           "source": "teamMaxHp",
-          "pct": 0.3,
+          "pct": 0.35,
           "stack": "max"
         },
         {
@@ -7099,9 +7210,9 @@
           "turns": 1
         },
         {
-          "kind": "heal",
-          "source": "teamMaxHp",
-          "pct": 0.18
+          "kind": "extraDragTime",
+          "seconds": 2,
+          "turns": 2
         }
       ],
       "tags": [
@@ -9410,25 +9521,32 @@
     },
     {
       "id": "pet_sig_wood_bloom",
-      "name": "九叶回春阵",
-      "desc": "九叶轮转铺开生机，回复队伍最大生命的 42%，生成 4 颗心珠",
+      "name": "九叶灵木轮转",
+      "desc": "短冷循环！解锁并生成 4 颗木珠与 4 颗心珠，回复队伍 30% 生命，1 回合转珠 +2 秒",
       "category": "heal",
-      "cd": 6,
+      "cd": 3,
       "owner": "pet",
       "trigger": "manual",
       "target": "team",
       "vfx": "heal",
       "effects": [
         {
-          "kind": "heal",
-          "source": "teamMaxHp",
-          "pct": 0.42
+          "kind": "convertOrbs",
+          "to": "wood",
+          "count": 4,
+          "heartCount": 4,
+          "shape": "dual",
+          "unlockBoard": true
         },
         {
-          "kind": "convertOrbs",
-          "to": "heart",
-          "count": 4,
-          "shape": "random"
+          "kind": "heal",
+          "source": "teamMaxHp",
+          "pct": 0.3
+        },
+        {
+          "kind": "extraDragTime",
+          "seconds": 2,
+          "turns": 1
         }
       ],
       "tags": [
@@ -9468,15 +9586,35 @@
     },
     {
       "id": "pet_sig_wood_worldtree",
-      "name": "建木通天",
-      "desc": "建木贯通天地，为其他队友立刻充能 20%，回复队伍最大生命的 28%，生成 4 颗心珠",
+      "name": "建木通天诀",
+      "desc": "全盘解封破暗、净化异常并 2 回合无视属性吸收；洗为「木·水·火·心」四色阵，全队充能 +20% 并回复 32% 生命",
       "category": "haste",
-      "cd": 7,
+      "cd": 6,
       "owner": "pet",
       "trigger": "manual",
       "target": "team",
       "vfx": "haste",
       "effects": [
+        {
+          "kind": "purify",
+          "unsealBoard": true,
+          "unshroudBoard": true,
+          "cleanseTeam": true
+        },
+        {
+          "kind": "pierceAbsorb",
+          "turns": 2
+        },
+        {
+          "kind": "boardWash",
+          "colors": [
+            "wood",
+            "water",
+            "fire",
+            "heart"
+          ],
+          "unlockBoard": true
+        },
         {
           "kind": "haste",
           "amount": 1
@@ -9484,13 +9622,7 @@
         {
           "kind": "heal",
           "source": "teamMaxHp",
-          "pct": 0.28
-        },
-        {
-          "kind": "convertOrbs",
-          "to": "heart",
-          "count": 4,
-          "shape": "random"
+          "pct": 0.32
         }
       ],
       "tags": [
@@ -9681,15 +9813,28 @@
     },
     {
       "id": "pet_sig_earth_genesis",
-      "name": "后土同尘",
-      "desc": "神麒踏尘与大地同息，2 回合内全队伤害 ×1.75，获得队伍最大生命 30% 的护盾，生成 6 颗土珠",
+      "name": "后土双色阵",
+      "desc": "解锁全盘洗为「土·心」二色超花火阵，本回合 +3 连击；2 回合全队伤害 ×1.75 并获得 30% 护盾",
       "category": "buff",
-      "cd": 8,
+      "cd": 6,
       "owner": "pet",
       "trigger": "manual",
       "target": "team",
       "vfx": "damageBoost",
       "effects": [
+        {
+          "kind": "boardWash",
+          "colors": [
+            "earth",
+            "heart"
+          ],
+          "unlockBoard": true
+        },
+        {
+          "kind": "comboAdd",
+          "amount": 3,
+          "turns": 1
+        },
         {
           "kind": "status",
           "status": "teamDamageBuff",
@@ -9702,12 +9847,6 @@
           "source": "teamMaxHp",
           "pct": 0.3,
           "stack": "max"
-        },
-        {
-          "kind": "convertOrbs",
-          "to": "earth",
-          "count": 6,
-          "shape": "random"
         }
       ],
       "tags": [
@@ -9716,6 +9855,53 @@
         "转珠"
       ],
       "basePower": 21
+    },
+    {
+      "id": "pet_skyfall_awakened",
+      "name": "天魔业火阵",
+      "desc": "【天魔真身】2 回合极速循环！造成 280% 火伤，解锁生成 5 火+3 心，本回合 +2 连击且火伤 ×1.45",
+      "category": "burst",
+      "cd": 2,
+      "owner": "pet",
+      "trigger": "active",
+      "target": "enemy",
+      "vfx": "fireSlash",
+      "effects": [
+        {
+          "kind": "damage",
+          "source": "casterAtk",
+          "multiplier": 2.8,
+          "element": "fire",
+          "applyDefense": true,
+          "applyDmgBuff": true,
+          "applyEnemyReduction": true
+        },
+        {
+          "kind": "convertOrbs",
+          "to": "fire",
+          "count": 5,
+          "heartCount": 3,
+          "shape": "dual",
+          "unlockBoard": true
+        },
+        {
+          "kind": "comboAdd",
+          "amount": 2,
+          "turns": 1
+        },
+        {
+          "kind": "elementDamageBuff",
+          "element": "fire",
+          "mult": 1.45,
+          "turns": 1
+        }
+      ],
+      "tags": [
+        "fire",
+        "loop",
+        "transform"
+      ],
+      "basePower": 1.0
     }
   ],
   "stages": [

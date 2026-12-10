@@ -40,6 +40,8 @@ namespace PetTower.Gameplay
         public int TrueDamageFollowUpBase;
         public double EnhancedOrbDropBonus;
         public bool Enables7x6Board;
+        public int TriggerBonusCombo;
+        public int PeakBonusCombo;
     }
 
     public readonly struct MultiplierChip
@@ -63,6 +65,7 @@ namespace PetTower.Gameplay
         public bool CoTriggered;
         public double ExtraDamageReduction;
         public int AutoFollowUpTrueDamage;
+        public int BonusCombo;
         public string MainTag = "";
         public string CoTag = "";
     }
@@ -120,7 +123,11 @@ namespace PetTower.Gameplay
                     p.TriggerMult = Formulas.Round3(1.0 + 1.15 * rScale); // UR: 2.15x (3色)
                     p.PeakMult = Formulas.Round3(1.0 + 2.10 * rScale);    // UR: 3.10x (4+色)
                     p.TrueDamageFollowUpBase = (int)Math.Round(450 * rScale);
-                    p.RuleSummary = $"首消3/4色 ×{p.TriggerMult:0.0}/×{p.PeakMult:0.0} + 真伤追打";
+                    p.TriggerBonusCombo = pet.Rarity >= 3 ? 1 : 0;
+                    p.PeakBonusCombo = pet.Rarity >= 4 ? 2 : (pet.Rarity >= 3 ? 1 : 0);
+                    p.RuleSummary = p.PeakBonusCombo > 0
+                        ? $"首消3/4色 ×{p.TriggerMult:0.0}/×{p.PeakMult:0.0} · +{p.PeakBonusCombo}C追打"
+                        : $"首消3/4色 ×{p.TriggerMult:0.0}/×{p.PeakMult:0.0} + 真伤追打";
                     break;
 
                 case LeaderArchetypeKind.ComboFury:
@@ -129,7 +136,11 @@ namespace PetTower.Gameplay
                     p.BaseMult = Formulas.Round3(1.15);
                     p.TriggerMult = Formulas.Round3(1.0 + 1.00 * rScale); // UR: 2.00x (5+连)
                     p.PeakMult = Formulas.Round3(1.0 + 2.25 * rScale);    // UR: 3.25x (8+连)
-                    p.RuleSummary = $"5/8连击 ×{p.TriggerMult:0.0}/×{p.PeakMult:0.0}";
+                    p.TriggerBonusCombo = pet.Rarity >= 3 ? 1 : 0;
+                    p.PeakBonusCombo = pet.Rarity >= 4 ? 2 : (pet.Rarity >= 3 ? 1 : 0);
+                    p.RuleSummary = p.PeakBonusCombo > 0
+                        ? $"5/8连击 ×{p.TriggerMult:0.0}/×{p.PeakMult:0.0} · 最高+{p.PeakBonusCombo}C"
+                        : $"5/8连击 ×{p.TriggerMult:0.0}/×{p.PeakMult:0.0}";
                     break;
 
                 case LeaderArchetypeKind.MonoFirework:
@@ -139,7 +150,11 @@ namespace PetTower.Gameplay
                     p.TriggerMult = Formulas.Round3(1.0 + 1.25 * rScale); // UR: 2.25x (5+珠大消)
                     p.PeakMult = Formulas.Round3(1.0 + 2.15 * rScale);    // UR: 3.15x (横排/九宫)
                     p.EnhancedOrbDropBonus = 0.14;
-                    p.RuleSummary = $"5连/横排 ×{p.TriggerMult:0.0}/×{p.PeakMult:0.0} · 灵耀珠率升";
+                    p.TriggerBonusCombo = pet.Rarity >= 3 ? 1 : 0;
+                    p.PeakBonusCombo = pet.Rarity >= 4 ? 2 : (pet.Rarity >= 3 ? 1 : 0);
+                    p.RuleSummary = p.PeakBonusCombo > 0
+                        ? $"5连/横排 ×{p.TriggerMult:0.0}/×{p.PeakMult:0.0} · +{p.PeakBonusCombo}C灵耀"
+                        : $"5连/横排 ×{p.TriggerMult:0.0}/×{p.PeakMult:0.0} · 灵耀珠率升";
                     break;
 
                 case LeaderArchetypeKind.ShapeMaster:
@@ -150,7 +165,11 @@ namespace PetTower.Gameplay
                     p.PeakMult = Formulas.Round3(1.0 + 2.35 * rScale);    // UR: 3.35x (十字/九宫)
                     p.ExtraDamageReduction = 0.15;
                     p.EnhancedOrbDropBonus = 0.10;
-                    p.RuleSummary = $"4连/十字 ×{p.TriggerMult:0.0}/×{p.PeakMult:0.0} · 减伤15%";
+                    p.TriggerBonusCombo = pet.Rarity >= 3 ? 1 : 0;
+                    p.PeakBonusCombo = pet.Rarity >= 4 ? 2 : (pet.Rarity >= 3 ? 1 : 0);
+                    p.RuleSummary = p.PeakBonusCombo > 0
+                        ? $"4连/十字 ×{p.TriggerMult:0.0}/×{p.PeakMult:0.0} · +{p.PeakBonusCombo}C减伤"
+                        : $"4连/十字 ×{p.TriggerMult:0.0}/×{p.PeakMult:0.0} · 减伤15%";
                     break;
 
                 case LeaderArchetypeKind.HeartBastion:
@@ -160,7 +179,11 @@ namespace PetTower.Gameplay
                     p.TriggerMult = Formulas.Round3(1.0 + 1.05 * rScale); // UR: 2.05x (消心)
                     p.PeakMult = Formulas.Round3(1.0 + 1.95 * rScale);    // UR: 2.95x (心十字)
                     p.ExtraDamageReduction = 0.22;
-                    p.RuleSummary = $"消心/心十字 ×{p.TriggerMult:0.0}/×{p.PeakMult:0.0} · 减伤22%";
+                    p.TriggerBonusCombo = 0;
+                    p.PeakBonusCombo = pet.Rarity >= 4 ? 2 : (pet.Rarity >= 3 ? 1 : 0);
+                    p.RuleSummary = p.PeakBonusCombo > 0
+                        ? $"消心/心十字 ×{p.TriggerMult:0.0}/×{p.PeakMult:0.0} · +{p.PeakBonusCombo}C减伤"
+                        : $"消心/心十字 ×{p.TriggerMult:0.0}/×{p.PeakMult:0.0} · 减伤22%";
                     break;
 
                 case LeaderArchetypeKind.GrandBoard7x6:
@@ -405,11 +428,12 @@ namespace PetTower.Gameplay
             {
                 EvaluateSingle(main, totalCombo, firstElementCount, heartMatched, heartCross,
                     anySpecialShape, hasCrossOrVdp, hasBigMatch5Plus, hasRowOrVdp,
-                    out double mMult, out bool mTrig, out double mDr, out int mFua);
+                    out double mMult, out bool mTrig, out double mDr, out int mFua, out int mAddC);
                 verdict.MainLeaderMult = mMult;
                 verdict.MainTriggered = mTrig;
                 verdict.ExtraDamageReduction += mDr;
                 verdict.AutoFollowUpTrueDamage += mFua;
+                verdict.BonusCombo += mAddC;
                 verdict.MainTag = main.Title;
             }
 
@@ -417,16 +441,18 @@ namespace PetTower.Gameplay
             {
                 EvaluateSingle(co, totalCombo, firstElementCount, heartMatched, heartCross,
                     anySpecialShape, hasCrossOrVdp, hasBigMatch5Plus, hasRowOrVdp,
-                    out double cMult, out bool cTrig, out double cDr, out int cFua);
+                    out double cMult, out bool cTrig, out double cDr, out int cFua, out int cAddC);
                 // 副队长按 85% 协同系数乘算，既保持 PAD 级双队长乘算核爆（最高 ~10× 队长倍率），又防止数值崩坏
                 double effCoMult = Formulas.Round3(1.0 + (cMult - 1.0) * 0.85);
                 verdict.CoLeaderMult = effCoMult;
                 verdict.CoTriggered = cTrig;
                 verdict.ExtraDamageReduction += cDr * 0.65;
                 verdict.AutoFollowUpTrueDamage += cFua;
+                verdict.BonusCombo += cAddC;
                 verdict.CoTag = co.Title;
             }
 
+            verdict.BonusCombo = Math.Min(4, verdict.BonusCombo);
             verdict.CombinedLeaderMult = Formulas.Round3(verdict.MainLeaderMult * verdict.CoLeaderMult);
             verdict.ExtraDamageReduction = Math.Min(0.45, Formulas.Round3(verdict.ExtraDamageReduction));
             return verdict;
@@ -445,12 +471,14 @@ namespace PetTower.Gameplay
             out double mult,
             out bool triggered,
             out double extraDr,
-            out int followUpTrueDmg)
+            out int followUpTrueDmg,
+            out int bonusCombo)
         {
             mult = p.BaseMult;
             triggered = false;
             extraDr = 0.0;
             followUpTrueDmg = 0;
+            bonusCombo = 0;
 
             switch (p.Kind)
             {
@@ -460,12 +488,14 @@ namespace PetTower.Gameplay
                         mult = p.PeakMult;
                         triggered = true;
                         followUpTrueDmg = p.TrueDamageFollowUpBase * 2;
+                        bonusCombo = p.PeakBonusCombo;
                     }
                     else if (firstElementCount >= 3)
                     {
                         mult = p.TriggerMult;
                         triggered = true;
                         followUpTrueDmg = p.TrueDamageFollowUpBase;
+                        bonusCombo = p.TriggerBonusCombo;
                     }
                     break;
 
@@ -474,11 +504,13 @@ namespace PetTower.Gameplay
                     {
                         mult = p.PeakMult;
                         triggered = true;
+                        bonusCombo = p.PeakBonusCombo;
                     }
                     else if (totalCombo >= 5)
                     {
                         mult = p.TriggerMult;
                         triggered = true;
+                        bonusCombo = p.TriggerBonusCombo;
                     }
                     break;
 
@@ -487,11 +519,13 @@ namespace PetTower.Gameplay
                     {
                         mult = p.PeakMult;
                         triggered = true;
+                        bonusCombo = p.PeakBonusCombo;
                     }
                     else if (hasBigMatch5Plus)
                     {
                         mult = p.TriggerMult;
                         triggered = true;
+                        bonusCombo = p.TriggerBonusCombo;
                     }
                     break;
 
@@ -501,12 +535,14 @@ namespace PetTower.Gameplay
                         mult = p.PeakMult;
                         triggered = true;
                         extraDr = p.ExtraDamageReduction;
+                        bonusCombo = p.PeakBonusCombo;
                     }
                     else if (anySpecialShape)
                     {
                         mult = p.TriggerMult;
                         triggered = true;
                         extraDr = p.ExtraDamageReduction * 0.6;
+                        bonusCombo = p.TriggerBonusCombo;
                     }
                     break;
 
@@ -516,12 +552,14 @@ namespace PetTower.Gameplay
                         mult = p.PeakMult;
                         triggered = true;
                         extraDr = p.ExtraDamageReduction;
+                        bonusCombo = p.PeakBonusCombo;
                     }
                     else if (heartMatched)
                     {
                         mult = p.TriggerMult;
                         triggered = true;
                         extraDr = p.ExtraDamageReduction * 0.7;
+                        bonusCombo = p.TriggerBonusCombo;
                     }
                     break;
 

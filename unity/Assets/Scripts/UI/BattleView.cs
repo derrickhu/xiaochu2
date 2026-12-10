@@ -80,6 +80,7 @@ namespace PetTower.UI
         private float? _auditDragBarRatio;
         private Image _speedBtnBg;
         private Text _speedBtnLabel;
+        private GameObject _ctwFinishBtnGo;
         private const string BattleFastStorageKey = "xc2_battle_fast_v1";
         private float AnimSpeed => _fastMode ? 1.65f : 1f;
 
@@ -320,9 +321,14 @@ namespace PetTower.UI
         {
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
             _boardView?.Update(dt);
-            bool dragActive = (_boardView != null && _boardView.Dragging) || _auditDragBarRatio.HasValue;
+            bool ctwActive = _boardView != null && _boardView.CtwActive;
+            bool dragActive = (_boardView != null && _boardView.Dragging) || ctwActive || _auditDragBarRatio.HasValue;
             float dragRatio = _auditDragBarRatio ?? (_boardView != null ? _boardView.DragTimeLeft : 1f);
-            _hud?.SetDragBar(dragActive, dragRatio);
+            _hud?.SetDragBar(dragActive, dragRatio, ctwMode: ctwActive);
+            if (_ctwFinishBtnGo != null && _ctwFinishBtnGo.activeSelf != ctwActive)
+            {
+                _ctwFinishBtnGo.SetActive(ctwActive);
+            }
             _arenaStage?.Update(dt);
             _hud?.Update(dt);
             _petBar?.Update(dt);
@@ -524,8 +530,17 @@ namespace PetTower.UI
             };
             _boardView.Build(_shakeRoot);
 
-            // 6. 转珠倒计时条（叠在棋盘框顶边之上，拖珠时才显示）
+            // 6. 转珠倒计时条（叠在棋盘框顶边之上，拖珠或定格布阵时显示）+ 定格布阵「完成布阵」快捷结算钮
             _hud.BuildDragBar(_shakeRoot);
+            var ctwBtn = UiKit.CreateButton("CtwFinishBtn", _shakeRoot, "定格完成 · 结算",
+                UiTheme.Hex(0x8C5610, 0.96f), UiTheme.Hex(0xFFF6D6), _L.FontPx(22f), () =>
+                {
+                    if (_busy || _resultOpen) return;
+                    _boardView?.FinishCtwNow();
+                }, cornerRadius: 22);
+            _L.SetCenter((RectTransform)ctwBtn.transform, BattleLayoutMetrics.LogicW - 122f, _L.BoardY - 38f, 206f, 44f);
+            _ctwFinishBtnGo = ctwBtn.gameObject;
+            _ctwFinishBtnGo.SetActive(false);
 
             // 7. Combo 位图爆发层（棋盘中央）
             _comboDisplay = new BattleComboDisplay(_L, _ctrl.LeaderComboBonus);
@@ -852,8 +867,30 @@ namespace PetTower.UI
                 });
             }
 
-            // ── Phase 2: 伤害结算 + 回血/毒反噬 + 宠物错峰冲刺与 UR 副属性双打点 + 多色真伤追打 ──
+            // ── Phase 2: 伤害结算 + 连击加算跳段演出 + 回血/毒反噬 + 宠物错峰冲刺与 UR 副属性双打点 + 多色真伤追打 ──
             var res = _ctrl.ResolveTurn(allGroups);
+            if (res.BonusCombo > 0)
+            {
+                string bonusMsg = (res.ActiveBonusCombo > 0 && res.LeaderBonusCombo > 0)
+                    ? $"技能 +{res.ActiveBonusCombo} · 队长 +{res.LeaderBonusCombo} 连击！"
+                    : (res.ActiveBonusCombo > 0
+                        ? $"技能加算 +{res.ActiveBonusCombo} 连击！"
+                        : $"队长加算 +{res.LeaderBonusCombo} 连击！");
+                _fx.SpawnStatusAnnounceFloat(bonusMsg, _L.StatusAnnounceX, _L.StatusAnnounceY, UiTheme.Hex(0xFFE466));
+                for (int c = res.BaseCombo + 1; c <= res.Combo; c++)
+                {
+                    if (c > _maxCombo) _maxCombo = c;
+                    _comboDisplay.Show(c);
+                    AudioManager.PlayComboHit(c);
+                    if (BattleLayoutMetrics.IsComboMilestone(c))
+                    {
+                        AudioManager.PlayComboMilestone(c, BattleLayoutMetrics.GetComboTier(c));
+                    }
+                    _hud.ShowMasterMultiplier(c, res.DisplayTotalMultiplier, res.DisplayMultiplierBreakdown,
+                        isLiveDrag: false, punch: true, chips: res.DisplayChips);
+                    yield return new WaitForSeconds(0.13f / AnimSpeed);
+                }
+            }
             _petBar.RefreshSkills();
             _hud.SetGateShortfall(res.GateUnmet);
             _hud.ShowMasterMultiplier(res.Combo, res.DisplayTotalMultiplier, res.DisplayMultiplierBreakdown,
@@ -894,7 +931,12 @@ namespace PetTower.UI
             if (res.AnyGateBroken)
             {
                 AudioManager.PlayGateBroken();
-                _fx.SpawnStatusAnnounceFloat("破盾成功！", _L.StatusAnnounceX, _L.StatusAnnounceY, UiTheme.Hex(0x8BE78B));
+                string gateBreakMsg = (res.PiercedVoidBySkill && res.PiercedAbsorbBySkill)
+                    ? "双贯通破盾！无视伤害无效与属性吸收"
+                    : (res.PiercedVoidBySkill
+                        ? "主动贯通！击穿伤害无效盾！"
+                        : (res.PiercedAbsorbBySkill ? "破除吸收！属性全额命中！" : "破盾成功！"));
+                _fx.SpawnStatusAnnounceFloat(gateBreakMsg, _L.StatusAnnounceX, _L.StatusAnnounceY, UiTheme.Hex(0x8BE78B));
             }
 
             if (res.GateUnmet != null && res.GateUnmet.Count > 0)
@@ -1660,10 +1702,10 @@ namespace PetTower.UI
                 yield return _fx.ShowSkillBannerRoutine(bannerTitle, elColor);
             }
 
-            // 1. 直伤 / 全队齐射 / 精确 N 段连击 / 双段重力+元素爆发 / 纯重力（由 SkillVfxChoreography 统一编排保证 1:1 对齐）
+            // 1. 直伤 / 全队齐射 / 精确 N 段连击 / 双段重力+元素爆发 / 纯重力（用本次实际释放的 res.Skill 编排，防止变身换技后错配首放特效）
             if (res.TotalDamage > 0)
             {
-                var vfxPlan = SkillVfxChoreography.Resolve(pet.Skill, res, pet.Def.Element);
+                var vfxPlan = SkillVfxChoreography.Resolve(res.Skill, res, pet.Def.Element);
                 string dmgEl = vfxPlan.PrimaryElement;
                 int counter = vfxPlan.Mode == SkillVfxPlaybackMode.TeamVolley ? 0 : Formulas.CounterRelation(dmgEl, _ctrl.Enemy.Def.Element);
 
@@ -1837,28 +1879,65 @@ namespace PetTower.UI
                 _hud.PlayHeroHealFx(res.TotalHeal, _fx);
             }
 
-            // 3. 转珠 / 解封 / 纯净化
+            // 3. 全盘洗阵 / 定向阵形转珠 / 解封破暗 / 纯净化
             bool didPurifyFx = false;
             for (int i = 0; i < res.BoardRequests.Count; i++)
             {
                 var req = res.BoardRequests[i];
-                if (req.Type == "convertOrbs")
+                if (req.Type == "boardWash")
+                {
+                    var changed = _board.BoardWash(req.Colors, req.UnlockBoard, req.UnshroudBoard);
+                    if (changed.Count > 0)
+                    {
+                        AudioManager.PlaySkillBoardWave();
+                        _fx.Flash(elColor, 0.18f, 0.28f);
+                        int burstStep = Math.Max(1, changed.Count / 14);
+                        for (int k = 0; k < changed.Count; k += burstStep)
+                        {
+                            var cell = changed[k];
+                            Vector2 wp = _boardView.WorldPos750Of(cell);
+                            Color cCol = BattleLayoutMetrics.FxElementColor(_board.Get(cell.R, cell.C));
+                            _fx.Burst(wp.x, wp.y, cCol, 4, 240f, 12f, 0.34f, 160f, true);
+                        }
+                        string washLabel = req.Colors != null && req.Colors.Count <= 2
+                            ? "二色超花火阵！"
+                            : (req.Colors != null && req.Colors.Count >= 6 ? "六色均衡大阵！" : $"{req.Colors?.Count ?? 3}色灵阵洗盘！");
+                        _fx.SpawnStatusAnnounceFloat(washLabel, _L.StatusAnnounceX, _L.StatusAnnounceY, elColor);
+                        yield return _boardView.PlayConvertRoutine(changed, pet.Def.Element);
+                    }
+                }
+                else if (req.Type == "convertOrbs")
                 {
                     List<BoardCell> changed;
-                    if (req.Shape == "row") changed = _board.ConvertRow(req.To);
-                    else if (req.Shape == "col") changed = _board.ConvertCol(req.To);
-                    else if (req.Shape == "cross") changed = _board.ConvertCross(req.To);
-                    else changed = _board.ConvertRandom(req.To, req.Count, req.From);
+                    if (req.Shape == "bottomRow") changed = _board.ConvertBottomRow(req.To, req.HeartCount, req.UnlockBoard);
+                    else if (req.Shape == "vdp3x3") changed = _board.ConvertVdp3x3(req.To, req.UnlockBoard);
+                    else if (req.Shape == "cross5") changed = _board.ConvertShapeCross5(req.To, req.Element, req.Count, req.Element, req.UnlockBoard);
+                    else if (req.Shape == "dual") changed = _board.ConvertDual(req.To, req.Count, req.HeartCount, req.UnlockBoard);
+                    else
+                    {
+                        if (req.UnlockBoard) _board.UnsealAll();
+                        if (req.Shape == "row") changed = _board.ConvertRow(req.To);
+                        else if (req.Shape == "col") changed = _board.ConvertCol(req.To);
+                        else if (req.Shape == "cross") changed = _board.ConvertCross(req.To);
+                        else changed = _board.ConvertRandom(req.To, req.Count, req.From);
+                    }
 
                     if (changed.Count > 0)
                     {
                         AudioManager.PlaySkillBoardWave();
-                        Color toCol = BattleLayoutMetrics.FxElementColor(req.To);
                         for (int k = 0; k < changed.Count; k++)
                         {
-                            Vector2 wp = _boardView.WorldPos750Of(changed[k]);
+                            var cell = changed[k];
+                            Vector2 wp = _boardView.WorldPos750Of(cell);
+                            Color toCol = BattleLayoutMetrics.FxElementColor(_board.Get(cell.R, cell.C));
                             _fx.Burst(wp.x, wp.y, toCol, 5, 240f, 12f, 0.35f, 180f, true);
                         }
+                        if (req.Shape == "vdp3x3")
+                            _fx.SpawnStatusAnnounceFloat("九宫 3×3 阵形就位！", _L.StatusAnnounceX, _L.StatusAnnounceY, UiTheme.Hex(0xFFE066));
+                        else if (req.Shape == "cross5")
+                            _fx.SpawnStatusAnnounceFloat("十字心阵就位！", _L.StatusAnnounceX, _L.StatusAnnounceY, UiTheme.Hex(0xFF8EC2));
+                        else if (req.Shape == "bottomRow")
+                            _fx.SpawnStatusAnnounceFloat("底排花火阵就位！", _L.StatusAnnounceX, _L.StatusAnnounceY, elColor);
                         yield return _boardView.PlayConvertRoutine(changed, req.To);
                     }
                 }
@@ -1876,6 +1955,19 @@ namespace PetTower.UI
                     _arenaStage?.PlayTeamCleanseBurst(_fx);
                     _fx.Flash(UiTheme.Hex(0xFFF8E1), 0.22f, 0.28f);
                     _fx.SpawnFloat("净化！", _L.HeroAnnounceX, _L.HeroAnnounceY, UiTheme.Hex(0xFFF8E1), 1.2f);
+                }
+                else if (req.Type == "unshroudAll")
+                {
+                    var unshrouded = _board.UnshroudAll();
+                    if (unshrouded.Count > 0)
+                    {
+                        for (int k = 0; k < unshrouded.Count; k++)
+                        {
+                            Vector2 wp = _boardView.WorldPos750Of(unshrouded[k]);
+                            _fx.Burst(wp.x, wp.y, UiTheme.Hex(0xFFE566), 6, 220f, 12f, 0.36f, 120f, true);
+                        }
+                        _boardView.RefreshOrbStates();
+                    }
                 }
             }
             if (res.CleanseTeam && !didPurifyFx)
@@ -1917,7 +2009,8 @@ namespace PetTower.UI
                     _fx.Burst(_L.EnemyCenterX, _L.EnemyCenterY, UiTheme.Hex(0xFF7043), 10, 220f, 12f, 0.42f, -120f, true);
                     _fx.SpawnFloat($"灼烧 {(int)ev.Value}/回合 ×{ev.Turns ?? 0}", _L.EnemyCenterX, _L.EnemyCenterY - 76f, UiTheme.Hex(0xFF7043), 1.1f);
                 }
-                else if (ev.Status == "teamDamageBuff" || ev.Status == "guaranteedCrit" || ev.Status == "elementDamageBuff" || ev.Status == "extraDragTime")
+                else if (ev.Status == "teamDamageBuff" || ev.Status == "guaranteedCrit" || ev.Status == "elementDamageBuff" || ev.Status == "extraDragTime"
+                    || ev.Status == "comboAdd" || ev.Status == "pierceVoid" || ev.Status == "pierceAbsorb" || ev.Status == "ctwFreeArrange")
                 {
                     if (!didBuffFlourish)
                     {
@@ -1929,9 +2022,29 @@ namespace PetTower.UI
                     string txt = ev.Status == "teamDamageBuff" ? $"全队伤害 ×{ev.Value:0.##}（{ev.Turns ?? 0} 回合）"
                         : ev.Status == "guaranteedCrit" ? $"必暴击（{ev.Turns ?? 0} 回合）"
                         : ev.Status == "extraDragTime" ? $"转珠时间 +{ev.Value:0.#} 秒（{ev.Turns ?? 0} 回合）"
+                        : ev.Status == "comboAdd" ? $"本回合连击 +{(int)ev.Value}！"
+                        : ev.Status == "pierceVoid" ? $"贯通伤害无效（{ev.Turns ?? 1} 回合）"
+                        : ev.Status == "pierceAbsorb" ? $"破除属性吸收（{ev.Turns ?? 1} 回合）"
+                        : ev.Status == "ctwFreeArrange" ? $"定格布阵 {ev.Value:0.#} 秒 · 自由挪珠！"
                         : $"{BalanceDatabase.ElementName(ev.Element)}伤害 ×{ev.Value:0.##}（{ev.Turns ?? 0} 回合）";
                     _fx.SpawnStatusAnnounceFloat(txt, _L.StatusAnnounceX, _L.StatusAnnounceY, elColor);
+                    if (ev.Status == "ctwFreeArrange")
+                    {
+                        _boardView?.ArmCtwFreeArrange((float)ev.Value);
+                    }
                 }
+            }
+            if (res.TransformTriggered)
+            {
+                AudioManager.PlayPetSkill();
+                _fx.Flash(UiTheme.Hex(0xFF7038), 0.28f, 0.42f);
+                _fx.ShakeHeavy();
+                PlatformService.VibrateShort("heavy");
+                _petBar.PulseEnhancedPowerImpact(petIndex, pet.Def.Element);
+                _fx.SpawnStatusAnnounceFloat(
+                    $"【{pet.TransformTitle}】觉醒变身！攻×1.35 · 2回合循环",
+                    _L.StatusAnnounceX, _L.StatusAnnounceY, UiTheme.Hex(0xFFE066));
+                yield return new WaitForSeconds(0.32f / AnimSpeed);
             }
             if (res.ImmuneControl)
             {

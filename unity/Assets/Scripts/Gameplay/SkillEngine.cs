@@ -71,13 +71,26 @@ namespace PetTower.Gameplay
 
     public sealed class SkillBoardRequest
     {
-        public string Type; // convertOrbs | sealRandom | unsealAll | sealElement
+        public string Type; // convertOrbs | boardWash | sealRandom | unsealAll | unshroudAll | sealElement
         public string To;
         public string From;
         public string Element;
         public int Count;
+        public int HeartCount;
         public string Shape;
+        public List<string> Colors;
+        public bool UnlockBoard;
+        public bool UnshroudBoard;
         public string Vfx;
+    }
+
+    public sealed class SkillTransformEvent
+    {
+        public int PetIndex;
+        public double AtkMult;
+        public int CdOverride;
+        public string TransformTitle;
+        public string TransformSkillId;
     }
 
     public sealed class SkillResult
@@ -89,6 +102,8 @@ namespace PetTower.Gameplay
         public List<SkillHealEvent> HealEvents = new List<SkillHealEvent>();
         public List<SkillStatusEvent> StatusEvents = new List<SkillStatusEvent>();
         public List<SkillBoardRequest> BoardRequests = new List<SkillBoardRequest>();
+        public SkillTransformEvent TransformEvent;
+        public bool TransformTriggered;
         public int TeamCdDelta;
         public bool CleanseTeam;
         public int EnemyAttackDelay;
@@ -315,9 +330,84 @@ namespace PetTower.Gameplay
                 case "convertOrbs":
                     res.BoardRequests.Add(new SkillBoardRequest
                     {
-                        Type = "convertOrbs", To = e.To, From = e.From, Count = e.Count,
-                        Shape = string.IsNullOrEmpty(e.Shape) ? "random" : e.Shape, Vfx = vfx,
+                        Type = "convertOrbs",
+                        To = e.To,
+                        From = e.From,
+                        Element = e.Element,
+                        Count = e.Count,
+                        HeartCount = e.HeartCount,
+                        Shape = string.IsNullOrEmpty(e.Shape) ? "random" : e.Shape,
+                        UnlockBoard = e.UnlockBoard,
+                        UnshroudBoard = e.UnshroudBoard,
+                        Vfx = vfx,
                     });
+                    return true;
+                case "boardWash":
+                    res.BoardRequests.Add(new SkillBoardRequest
+                    {
+                        Type = "boardWash",
+                        Colors = e.Colors != null ? new List<string>(e.Colors) : new List<string>(),
+                        UnlockBoard = e.UnlockBoard,
+                        UnshroudBoard = e.UnshroudBoard,
+                        Vfx = vfx,
+                    });
+                    return true;
+                case "comboAdd":
+                {
+                    int add = e.Amount > 0 ? e.Amount : (e.Count > 0 ? e.Count : 1);
+                    res.StatusEvents.Add(new SkillStatusEvent
+                    {
+                        Target = "team",
+                        Status = "comboAdd",
+                        Value = add,
+                        Turns = Math.Max(1, e.Turns),
+                        Stack = "max",
+                        Vfx = vfx,
+                    });
+                    return true;
+                }
+                case "pierceVoid":
+                    res.StatusEvents.Add(new SkillStatusEvent
+                    {
+                        Target = "team",
+                        Status = "pierceVoid",
+                        Value = 1,
+                        Turns = Math.Max(1, e.Turns),
+                        Stack = "max",
+                        Vfx = vfx,
+                    });
+                    return true;
+                case "pierceAbsorb":
+                    res.StatusEvents.Add(new SkillStatusEvent
+                    {
+                        Target = "team",
+                        Status = "pierceAbsorb",
+                        Value = 1,
+                        Turns = Math.Max(1, e.Turns),
+                        Stack = "max",
+                        Vfx = vfx,
+                    });
+                    return true;
+                case "ctwFreeArrange":
+                    res.StatusEvents.Add(new SkillStatusEvent
+                    {
+                        Target = "team",
+                        Status = "ctwFreeArrange",
+                        Value = e.Seconds > 0.5 ? e.Seconds : 6.0,
+                        Turns = Math.Max(1, e.Turns),
+                        Stack = "max",
+                        Vfx = vfx,
+                    });
+                    return true;
+                case "transform":
+                    res.TransformEvent = new SkillTransformEvent
+                    {
+                        PetIndex = caster.PetIndex ?? -1,
+                        AtkMult = e.AtkMult > 1.0 ? e.AtkMult : 1.35,
+                        CdOverride = e.CdOverride > 0 ? e.CdOverride : 2,
+                        TransformTitle = string.IsNullOrEmpty(e.TransformTitle) ? "觉醒真身" : e.TransformTitle,
+                        TransformSkillId = e.TransformSkillId,
+                    };
                     return true;
                 case "charge":
                     res.StatusEvents.Add(new SkillStatusEvent
@@ -334,6 +424,7 @@ namespace PetTower.Gameplay
                     return true;
                 case "purify":
                     if (e.UnsealBoard) res.BoardRequests.Add(new SkillBoardRequest { Type = "unsealAll", Vfx = vfx });
+                    if (e.UnshroudBoard) res.BoardRequests.Add(new SkillBoardRequest { Type = "unshroudAll", Vfx = vfx });
                     if (e.CleanseTeam) res.CleanseTeam = true;
                     return true;
                 case "delayEnemyAttack":
@@ -459,6 +550,12 @@ namespace PetTower.Gameplay
                 case "guaranteedCrit": return "critBoost";
                 case "elementDamageBuff": return "elementBuff";
                 case "counterAttack": return "counterStrike";
+                case "boardWash": return "boardWash";
+                case "comboAdd": return "comboAdd";
+                case "pierceVoid": return "pierceVoid";
+                case "pierceAbsorb": return "pierceAbsorb";
+                case "ctwFreeArrange": return "ctwFreeArrange";
+                case "transform": return "transform";
                 default: return e.Kind;
             }
         }

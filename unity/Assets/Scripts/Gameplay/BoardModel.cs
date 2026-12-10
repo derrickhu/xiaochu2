@@ -787,6 +787,332 @@ namespace PetTower.Gameplay
             return picked;
         }
 
+        /// <summary>
+        /// PAD 级全盘洗珠阵（二色花火 / 三色阵 / 四色阵 / 六色均衡阵）：
+        /// 保证每种目标色至少分配 3 颗（盘面可用格充足时），杜绝单色断珠事故；支持前置解锁/破暗。
+        /// </summary>
+        public List<BoardCell> BoardWash(IReadOnlyList<string> colors, bool unlockFirst = false, bool unshroudFirst = false)
+        {
+            if (unlockFirst) UnsealAll();
+            if (unshroudFirst) UnshroudAll();
+
+            var palette = new List<string>();
+            if (colors != null)
+            {
+                for (int i = 0; i < colors.Count; i++)
+                {
+                    string c = colors[i];
+                    if (!string.IsNullOrEmpty(c) && !palette.Contains(c)) palette.Add(c);
+                }
+            }
+            var touched = new List<BoardCell>();
+            if (palette.Count == 0) return touched;
+
+            var unlocked = new List<BoardCell>(Rows * Cols);
+            for (int r = 0; r < Rows; r++)
+            {
+                for (int c = 0; c < Cols; c++)
+                {
+                    if (!_locked[r, c]) unlocked.Add(new BoardCell(r, c));
+                }
+            }
+            if (unlocked.Count == 0) return touched;
+
+            // Fisher-Yates 洗牌可用格位
+            for (int i = 0; i < unlocked.Count; i++)
+            {
+                int j = i + (int)Math.Floor(_rng() * (unlocked.Count - i));
+                if (j >= unlocked.Count) j = unlocked.Count - 1;
+                var tmp = unlocked[i];
+                unlocked[i] = unlocked[j];
+                unlocked[j] = tmp;
+            }
+
+            int pCount = palette.Count;
+            int minQuota = unlocked.Count >= pCount * 3 ? 3 : Math.Max(1, unlocked.Count / pCount);
+            int startOff = (int)Math.Floor(_rng() * pCount);
+            if (startOff < 0 || startOff >= pCount) startOff = 0;
+
+            int cursor = 0;
+            for (int pi = 0; pi < pCount; pi++)
+            {
+                string color = palette[pi];
+                for (int k = 0; k < minQuota && cursor < unlocked.Count; k++, cursor++)
+                {
+                    var cell = unlocked[cursor];
+                    _grid[cell.R, cell.C] = color;
+                    touched.Add(cell);
+                }
+            }
+            for (; cursor < unlocked.Count; cursor++)
+            {
+                var cell = unlocked[cursor];
+                string color = palette[(cursor + startOff) % pCount];
+                _grid[cell.R, cell.C] = color;
+                touched.Add(cell);
+            }
+            return touched;
+        }
+
+        /// <summary>生成最底一整排目标色珠（6/7 颗横排花火），并可在上方安全区额外生成不互踩的心珠。</summary>
+        public List<BoardCell> ConvertBottomRow(string to, int extraHeartCount = 0, bool unlockFirst = false)
+        {
+            if (unlockFirst) UnsealAll();
+            var touched = new List<BoardCell>();
+            if (string.IsNullOrEmpty(to)) return touched;
+
+            int bottomR = Rows - 1;
+            for (int c = 0; c < Cols; c++)
+            {
+                if (_locked[bottomR, c]) continue;
+                _grid[bottomR, c] = to;
+                touched.Add(new BoardCell(bottomR, c));
+            }
+
+            if (extraHeartCount > 0 && Rows >= 2)
+            {
+                var primary = new List<BoardCell>();
+                var fallback = new List<BoardCell>();
+                for (int r = 0; r < bottomR; r++)
+                {
+                    for (int c = 0; c < Cols; c++)
+                    {
+                        if (_locked[r, c]) continue;
+                        string orb = _grid[r, c];
+                        if (string.IsNullOrEmpty(orb) || orb == "heart") continue;
+                        if (orb != to) primary.Add(new BoardCell(r, c));
+                        else fallback.Add(new BoardCell(r, c));
+                    }
+                }
+                PickAndConvert(primary, "heart", extraHeartCount, touched, out int placed);
+                if (placed < extraHeartCount)
+                {
+                    PickAndConvert(fallback, "heart", extraHeartCount - placed, touched, out _);
+                }
+            }
+            return touched;
+        }
+
+        /// <summary>定向生成标准 3×3 九宫格（9 颗同色贯通方块），直接满足 VDP 伤害无效贯通条件。</summary>
+        public List<BoardCell> ConvertVdp3x3(string to, bool unlockFirst = false)
+        {
+            if (unlockFirst) UnsealAll();
+            var touched = new List<BoardCell>();
+            if (string.IsNullOrEmpty(to) || Rows < 3 || Cols < 3) return touched;
+
+            int bestR = 1;
+            int bestC = Math.Max(0, (Cols - 3) / 2);
+            int bestScore = int.MinValue;
+            int midR = Math.Max(0, (Rows - 3) / 2);
+            int midC = Math.Max(0, (Cols - 3) / 2);
+
+            for (int r0 = 0; r0 <= Rows - 3; r0++)
+            {
+                for (int c0 = 0; c0 <= Cols - 3; c0++)
+                {
+                    int unlockedCnt = 0;
+                    int diffCnt = 0;
+                    for (int dr = 0; dr < 3; dr++)
+                    {
+                        for (int dc = 0; dc < 3; dc++)
+                        {
+                            if (_locked[r0 + dr, c0 + dc]) continue;
+                            unlockedCnt++;
+                            if (_grid[r0 + dr, c0 + dc] != to) diffCnt++;
+                        }
+                    }
+                    int centerDist = Math.Abs(r0 - midR) + Math.Abs(c0 - midC);
+                    int score = unlockedCnt * 100 + diffCnt * 4 - centerDist * 3;
+                    if (score > bestScore)
+                    {
+                        bestScore = score;
+                        bestR = r0;
+                        bestC = c0;
+                    }
+                }
+            }
+
+            for (int dr = 0; dr < 3; dr++)
+            {
+                for (int dc = 0; dc < 3; dc++)
+                {
+                    int r = bestR + dr;
+                    int c = bestC + dc;
+                    if (_locked[r, c]) continue;
+                    _grid[r, c] = to;
+                    touched.Add(new BoardCell(r, c));
+                }
+            }
+            return touched;
+        }
+
+        /// <summary>
+        /// 定向生成精准 5 颗「+」十字珠（并自动隔开外围紧邻同色珠防止黏连变形，确保 100% 触发 Cross5 心十字/十字破暗），
+        /// 可同步在安全区生成不互踩的指定属性攻击珠。
+        /// </summary>
+        public List<BoardCell> ConvertShapeCross5(string to, string fillerOrb = null, int extraCount = 0, string extraOrb = null, bool unlockFirst = false)
+        {
+            if (unlockFirst) UnsealAll();
+            var touched = new List<BoardCell>();
+            if (string.IsNullOrEmpty(to) || Rows < 3 || Cols < 3) return touched;
+
+            string safeFiller = !string.IsNullOrEmpty(fillerOrb) && fillerOrb != to
+                ? fillerOrb
+                : (to == "earth" ? "water" : "earth");
+
+            int bestCr = Rows / 2;
+            int bestCc = Cols / 2;
+            int bestUnlocked = -1;
+            for (int cr = 1; cr <= Rows - 2; cr++)
+            {
+                for (int cc = 1; cc <= Cols - 2; cc++)
+                {
+                    int u = 0;
+                    if (!_locked[cr, cc]) u++;
+                    if (!_locked[cr - 1, cc]) u++;
+                    if (!_locked[cr + 1, cc]) u++;
+                    if (!_locked[cr, cc - 1]) u++;
+                    if (!_locked[cr, cc + 1]) u++;
+                    int centerDist = Math.Abs(cr - Rows / 2) + Math.Abs(cc - Cols / 2);
+                    int score = u * 100 - centerDist * 4;
+                    if (score > bestUnlocked)
+                    {
+                        bestUnlocked = score;
+                        bestCr = cr;
+                        bestCc = cc;
+                    }
+                }
+            }
+
+            var crossSet = new HashSet<int>();
+            int[,] offsets = { { 0, 0 }, { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 } };
+            for (int i = 0; i < 5; i++)
+            {
+                int r = bestCr + offsets[i, 0];
+                int c = bestCc + offsets[i, 1];
+                crossSet.Add((r << 8) ^ c);
+                if (!_locked[r, c])
+                {
+                    _grid[r, c] = to;
+                    touched.Add(new BoardCell(r, c));
+                }
+            }
+
+            // 隔离十字尖端与四斜角的外围同色珠，防止 BFS 合并成 6+ 珠失去纯正 Cross5 判定
+            int[,] guardOffsets = {
+                { -2, 0 }, { 2, 0 }, { 0, -2 }, { 0, 2 },
+                { -1, -1 }, { -1, 1 }, { 1, -1 }, { 1, 1 },
+            };
+            var guardSet = new HashSet<int>();
+            for (int i = 0; i < 8; i++)
+            {
+                int gr = bestCr + guardOffsets[i, 0];
+                int gc = bestCc + guardOffsets[i, 1];
+                if (!InBounds(gr, gc)) continue;
+                guardSet.Add((gr << 8) ^ gc);
+                if (!_locked[gr, gc] && _grid[gr, gc] == to)
+                {
+                    _grid[gr, gc] = safeFiller;
+                    touched.Add(new BoardCell(gr, gc));
+                }
+            }
+
+            if (extraCount > 0 && !string.IsNullOrEmpty(extraOrb) && extraOrb != to)
+            {
+                var candidates = new List<BoardCell>();
+                for (int r = 0; r < Rows; r++)
+                {
+                    for (int c = 0; c < Cols; c++)
+                    {
+                        if (_locked[r, c]) continue;
+                        int key = (r << 8) ^ c;
+                        if (crossSet.Contains(key)) continue;
+                        if (_grid[r, c] == extraOrb || _grid[r, c] == to) continue;
+                        candidates.Add(new BoardCell(r, c));
+                    }
+                }
+                PickAndConvert(candidates, extraOrb, extraCount, touched, out _);
+            }
+            return touched;
+        }
+
+        /// <summary>原子化双色生成（例如 5 火 + 3 心），严格保证两批转珠零互踩。</summary>
+        public List<BoardCell> ConvertDual(string to, int count, int heartCount, bool unlockFirst = false)
+        {
+            if (unlockFirst) UnsealAll();
+            var touched = new List<BoardCell>();
+            var reserved = new HashSet<int>();
+
+            if (!string.IsNullOrEmpty(to) && count > 0)
+            {
+                var cands = new List<BoardCell>();
+                for (int r = 0; r < Rows; r++)
+                {
+                    for (int c = 0; c < Cols; c++)
+                    {
+                        if (_locked[r, c]) continue;
+                        string orb = _grid[r, c];
+                        if (string.IsNullOrEmpty(orb) || orb == to) continue;
+                        if (heartCount > 0 && orb == "heart") continue; // 优先不覆盖既有心珠
+                        cands.Add(new BoardCell(r, c));
+                    }
+                }
+                PickAndConvert(cands, to, count, touched, out int placed, reserved);
+                if (placed < count)
+                {
+                    var fb = new List<BoardCell>();
+                    for (int r = 0; r < Rows; r++)
+                        for (int c = 0; c < Cols; c++)
+                            if (!_locked[r, c] && !reserved.Contains((r << 8) ^ c) && _grid[r, c] != to)
+                                fb.Add(new BoardCell(r, c));
+                    PickAndConvert(fb, to, count - placed, touched, out _, reserved);
+                }
+            }
+
+            if (heartCount > 0 && to != "heart")
+            {
+                var hCands = new List<BoardCell>();
+                for (int r = 0; r < Rows; r++)
+                {
+                    for (int c = 0; c < Cols; c++)
+                    {
+                        if (_locked[r, c] || reserved.Contains((r << 8) ^ c)) continue;
+                        string orb = _grid[r, c];
+                        if (string.IsNullOrEmpty(orb) || orb == "heart" || orb == to) continue;
+                        hCands.Add(new BoardCell(r, c));
+                    }
+                }
+                PickAndConvert(hCands, "heart", heartCount, touched, out int hPlaced, reserved);
+                if (hPlaced < heartCount)
+                {
+                    var fb = new List<BoardCell>();
+                    for (int r = 0; r < Rows; r++)
+                        for (int c = 0; c < Cols; c++)
+                            if (!_locked[r, c] && !reserved.Contains((r << 8) ^ c) && _grid[r, c] != "heart")
+                                fb.Add(new BoardCell(r, c));
+                    PickAndConvert(fb, "heart", heartCount - hPlaced, touched, out _, reserved);
+                }
+            }
+            return touched;
+        }
+
+        private void PickAndConvert(List<BoardCell> candidates, string to, int count, List<BoardCell> touched, out int placed, HashSet<int> reserved = null)
+        {
+            placed = Math.Min(count, candidates.Count);
+            for (int i = 0; i < placed; i++)
+            {
+                int j = i + (int)Math.Floor(_rng() * (candidates.Count - i));
+                if (j >= candidates.Count) j = candidates.Count - 1;
+                var tmp = candidates[i];
+                candidates[i] = candidates[j];
+                candidates[j] = tmp;
+                var cell = candidates[i];
+                _grid[cell.R, cell.C] = to;
+                touched.Add(cell);
+                reserved?.Add((cell.R << 8) ^ cell.C);
+            }
+        }
+
         private string RandomOrb()
         {
             int idx = (int)Math.Floor(_rng() * _spawnPool.Length);

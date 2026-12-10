@@ -139,7 +139,7 @@ namespace PetTower.UI.Battle
         private RectTransform _dragFloatEnhancedAuraRt;
         private Image _dragFloatEnhancedBadgeImg;
 
-        // Drag state (8-way PAD-grade diagonal + orthogonal)
+        // Drag state (8-way PAD-grade diagonal + orthogonal + CTW multi-drag free arrange)
         private bool _dragging;
         private bool _hasSwapped;
         private int _dragR;
@@ -147,16 +147,62 @@ namespace PetTower.UI.Battle
         private float _dragTimer;
         private float _dragLimit = 12f;
         private float _swapLockUntil;
+        private bool _ctwArmed;
+        private bool _ctwRunning;
+        private bool _ctwMovedAny;
+        private float _ctwTimer;
+        private float _ctwLimit = 7f;
 
         public Action<IReadOnlyList<MatchGroup>> OnLivePreviewChanged;
         public Action<Vector2, Vector2, string> OnDiagonalCut;
+        public Action<bool> OnCtwStateChanged;
         public Func<float> AnimSpeedGetter;
 
         public RectTransform BoardAreaRt => _boardRootRt;
-        public bool Dragging => _dragging;
-        public float DragTimeLeft => _dragging && _dragLimit > 0.01f
-            ? Mathf.Clamp01(1f - _dragTimer / _dragLimit)
-            : 1f;
+        public bool CtwActive => _ctwArmed || _ctwRunning;
+        public bool CtwRunning => _ctwRunning;
+        public bool Dragging => _dragging || _ctwRunning;
+        public float DragTimeLeft => _ctwRunning && _ctwLimit > 0.01f
+            ? Mathf.Clamp01(1f - _ctwTimer / _ctwLimit)
+            : (_ctwArmed
+                ? 1f
+                : (_dragging && _dragLimit > 0.01f ? Mathf.Clamp01(1f - _dragTimer / _dragLimit) : 1f));
+
+        /// <summary>激活 PAD 级「定格布阵」模式：首次拎珠起计时，期间抬手不结算、可反复抓换多颗灵珠，计时归零或点完成按钮一并结算！</summary>
+        public void ArmCtwFreeArrange(float seconds)
+        {
+            _ctwArmed = true;
+            _ctwRunning = false;
+            _ctwMovedAny = false;
+            _ctwTimer = 0f;
+            _ctwLimit = Mathf.Max(2f, seconds);
+            SetFeverLevel(2);
+            OnCtwStateChanged?.Invoke(true);
+        }
+
+        public void FinishCtwNow()
+        {
+            if (!_ctwArmed && !_ctwRunning) return;
+            bool shouldResolve = _ctwMovedAny || _board.FindMatches(0).Count > 0;
+            _ctwArmed = false;
+            _ctwRunning = false;
+            _ctwMovedAny = false;
+            _ctwTimer = 0f;
+            if (_dragging)
+            {
+                _dragging = false;
+                _hasSwapped = false;
+                _dragFloatImg.gameObject.SetActive(false);
+                if (_dragFloatHaloImg != null) _dragFloatHaloImg.gameObject.SetActive(false);
+                if (_dragFloatEnhancedAuraImg != null) _dragFloatEnhancedAuraImg.gameObject.SetActive(false);
+                if (_dragFloatEnhancedBadgeImg != null) _dragFloatEnhancedBadgeImg.gameObject.SetActive(false);
+                ApplyCellVisual(_dragR, _dragC);
+            }
+            ClearLiveMatchPreview();
+            AudioManager.PlayDragEnd();
+            OnCtwStateChanged?.Invoke(false);
+            _onDragEnd?.Invoke(shouldResolve);
+        }
 
         private float AnimSpeed => AnimSpeedGetter != null ? Mathf.Max(1f, AnimSpeedGetter()) : 1f;
 
@@ -785,7 +831,17 @@ namespace PetTower.UI.Battle
                 }
             }
 
-            if (_dragging)
+            if (_ctwRunning)
+            {
+                _previewPulseT += dt;
+                UpdatePreviewRingPulse();
+                _ctwTimer += dt;
+                if (_ctwTimer >= _ctwLimit)
+                {
+                    FinishCtwNow();
+                }
+            }
+            else if (_dragging)
             {
                 _previewPulseT += dt;
                 UpdatePreviewRingPulse();
@@ -802,6 +858,14 @@ namespace PetTower.UI.Battle
 
         public void CancelDrag()
         {
+            if (_ctwArmed || _ctwRunning)
+            {
+                _ctwArmed = false;
+                _ctwRunning = false;
+                _ctwMovedAny = false;
+                _ctwTimer = 0f;
+                OnCtwStateChanged?.Invoke(false);
+            }
             if (!_dragging) return;
             _dragging = false;
             _hasSwapped = false;
@@ -856,6 +920,11 @@ namespace PetTower.UI.Battle
             _dragTimer = 0f;
             _dragLimit = Mathf.Max(1f, _dragTimeLimit != null ? _dragTimeLimit() : 12f);
             _swapLockUntil = 0f;
+            if (_ctwArmed && !_ctwRunning)
+            {
+                _ctwRunning = true;
+                _ctwTimer = 0f;
+            }
 
             AudioManager.PlayPickUp();
             PlatformService.VibrateShort("light");
@@ -922,6 +991,7 @@ namespace PetTower.UI.Battle
             _dragR = tr;
             _dragC = tc;
             _hasSwapped = true;
+            if (_ctwRunning) _ctwMovedAny = true;
             _swapLockUntil = Time.unscaledTime + BattleLayoutMetrics.AnimOrbSwapLogicLock;
 
             AudioManager.PlaySwap();
@@ -948,6 +1018,20 @@ namespace PetTower.UI.Battle
         private void HandlePointerUp()
         {
             if (!_dragging) return;
+            if (_ctwRunning)
+            {
+                // 定格布阵中：放下当前灵珠但不结束回合，保持实时连击高亮并允许继续抓挪其他灵珠！
+                _dragging = false;
+                _hasSwapped = false;
+                _dragFloatImg.gameObject.SetActive(false);
+                if (_dragFloatHaloImg != null) _dragFloatHaloImg.gameObject.SetActive(false);
+                if (_dragFloatEnhancedAuraImg != null) _dragFloatEnhancedAuraImg.gameObject.SetActive(false);
+                if (_dragFloatEnhancedBadgeImg != null) _dragFloatEnhancedBadgeImg.gameObject.SetActive(false);
+                AudioManager.PlayPickUp();
+                ApplyCellVisual(_dragR, _dragC);
+                RefreshLiveMatchPreview();
+                return;
+            }
             EndDrag();
         }
 

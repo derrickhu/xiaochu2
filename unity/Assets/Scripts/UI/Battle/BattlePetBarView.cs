@@ -955,7 +955,10 @@ namespace PetTower.UI.Battle
             UiKit.AnchorTopRight(cRt, 0f, _L.Px(9f), costW, _L.Px(36f));
             UiKit.Stretch((RectTransform)costTxt.transform, _L.Px(8f), 0f, _L.Px(8f), 0f);
 
-            var titleTxt = UiKit.CreateText("Title", hdrRow, skill.Name, _L.FontPx(26.5f),
+            string headerSkillTitle = pet.IsTransformed && !string.IsNullOrEmpty(pet.TransformTitle)
+                ? $"【{pet.TransformTitle}】{skill.Name}"
+                : skill.Name;
+            var titleTxt = UiKit.CreateText("Title", hdrRow, headerSkillTitle, _L.FontPx(26.5f),
                 BubbleTitleColor(pet.Def.Element), TextAnchor.MiddleLeft, bold: true);
             titleTxt.resizeTextForBestFit = true;
             titleTxt.resizeTextMinSize = Mathf.Max(20, _L.FontPx(21f));
