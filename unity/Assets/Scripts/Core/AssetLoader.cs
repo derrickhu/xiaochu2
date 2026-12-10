@@ -405,9 +405,11 @@ namespace PetTower.Core
             {
                 sw.Restart();
                 int decodedThisFrame = 0;
+                bool decodedPrewarmOnly = true;
 
                 while (Scheduler.TryDequeueNextDecode(out var dec))
                 {
+                    if (dec.Priority != AssetLoadPriority.Prewarm) decodedPrewarmOnly = false;
                     if (SpriteCache.TryGetValue(dec.Key, out var cached) && cached != null)
                     {
                         DeliverSprite(dec.Key, cached);
@@ -445,6 +447,11 @@ namespace PetTower.Core
                 }
 
                 yield return null;
+                // 后台离屏 Prewarm 大图解码超过单帧预算时让出 1 帧喘息，避免连续多帧 25ms+ 掉帧
+                if (decodedPrewarmOnly && decodedThisFrame > 0 && sw.Elapsed.TotalMilliseconds >= DecodeFrameBudgetMs)
+                {
+                    yield return null;
+                }
             }
             _decodePumpRunning = false;
         }
@@ -801,7 +808,7 @@ namespace PetTower.Core
             {
                 if (els[i] != priorityElement) list.Add(RealmGatePath(els[i]));
             }
-            PrewarmSprites(list, battleScoped: false, priority: AssetLoadPriority.Normal);
+            PrewarmSprites(list, battleScoped: false, priority: AssetLoadPriority.Prewarm);
         }
 
         /// <summary>预热通天塔核心 CDN 资产。</summary>

@@ -413,15 +413,22 @@ namespace UnityEngine
 const runnerCs = path.join(workDir, 'NUnitMiniRunner.cs');
 fs.writeFileSync(runnerCs, `
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Security;
+using System.Text;
 using NUnit.Framework;
 
 public static class NUnitMiniRunner
 {
-    public static int Main()
+    public static int Main(string[] args)
     {
         int passed = 0, failed = 0;
+        var cases = new List<(string Suite, string Name, bool Passed, double Seconds, string Message)>();
+        var totalSw = Stopwatch.StartNew();
         var asm = Assembly.GetExecutingAssembly();
         var types = asm.GetTypes()
             .Where(t => t.Namespace == "PetTower.Tests" && t.IsClass && !t.IsAbstract)
@@ -439,22 +446,60 @@ public static class NUnitMiniRunner
             oneTime?.Invoke(inst, null);
             foreach (var m in tests)
             {
+                var sw = Stopwatch.StartNew();
                 try
                 {
                     setUp?.Invoke(inst, null);
                     m.Invoke(inst, null);
+                    sw.Stop();
                     Console.WriteLine($"  [PASS] {t.Name}.{m.Name}");
                     passed++;
+                    cases.Add((t.Name, m.Name, true, sw.Elapsed.TotalSeconds, null));
                 }
                 catch (Exception ex)
                 {
+                    sw.Stop();
                     var inner = ex.InnerException ?? ex;
                     Console.Error.WriteLine($"  [FAIL] {t.Name}.{m.Name}: {inner.Message}\\n{inner.StackTrace}");
                     failed++;
+                    cases.Add((t.Name, m.Name, false, sw.Elapsed.TotalSeconds, inner.Message));
                 }
             }
         }
-        Console.WriteLine($"\\n[NUnit] Total={passed + failed} Passed={passed} Failed={failed}");
+        totalSw.Stop();
+        int total = passed + failed;
+        Console.WriteLine($"\\n[NUnit] Total={total} Passed={passed} Failed={failed}");
+
+        string xmlOut = args != null && args.Length > 0 ? args[0] : null;
+        if (!string.IsNullOrWhiteSpace(xmlOut))
+        {
+            var dir = Path.GetDirectoryName(xmlOut);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            var sb = new StringBuilder();
+            string runResult = failed == 0 ? "Passed" : "Failed";
+            sb.AppendLine("<?xml version=\\"1.0\\" encoding=\\"utf-8\\"?>");
+            sb.AppendLine($"<test-run id=\\"0\\" name=\\"PetTower.HeadlessTests\\" testcasecount=\\"{total}\\" result=\\"{runResult}\\" total=\\"{total}\\" passed=\\"{passed}\\" failed=\\"{failed}\\" inconclusive=\\"0\\" skipped=\\"0\\" duration=\\"{totalSw.Elapsed.TotalSeconds:0.000}\\" end-time=\\"{DateTime.UtcNow:O}\\">");
+            sb.AppendLine($"  <test-suite type=\\"Assembly\\" name=\\"PetTower.HeadlessTests\\" testcasecount=\\"{total}\\" result=\\"{runResult}\\" total=\\"{total}\\" passed=\\"{passed}\\" failed=\\"{failed}\\">");
+            foreach (var c in cases)
+            {
+                string fullName = SecurityElement.Escape($"{c.Suite}.{c.Name}");
+                string name = SecurityElement.Escape(c.Name);
+                string res = c.Passed ? "Passed" : "Failed";
+                if (c.Passed)
+                {
+                    sb.AppendLine($"    <test-case name=\\"{name}\\" fullname=\\"{fullName}\\" result=\\"{res}\\" duration=\\"{c.Seconds:0.000}\\" />");
+                }
+                else
+                {
+                    string msg = SecurityElement.Escape(c.Message ?? "Assertion failed");
+                    sb.AppendLine($"    <test-case name=\\"{name}\\" fullname=\\"{fullName}\\" result=\\"{res}\\" duration=\\"{c.Seconds:0.000}\\"><failure><message>{msg}</message></failure></test-case>");
+                }
+            }
+            sb.AppendLine("  </test-suite>");
+            sb.AppendLine("</test-run>");
+            File.WriteAllText(xmlOut, sb.ToString(), new UTF8Encoding(false));
+            Console.WriteLine($"[NUnit] Wrote NUnit3 XML -> {xmlOut}");
+        }
         return failed == 0 ? 0 : 1;
     }
 }
@@ -503,8 +548,9 @@ fs.writeFileSync(path.join(runDir, 'PetTowerTests.runtimeconfig.json'), JSON.str
   },
 }, null, 2));
 
+const nunitXmlPath = path.join(root, 'tmp', 'nunit-results.xml');
 console.log('[NUnit] Running EditMode compatibility & golden formula tests...');
-execFileSync(dotnet, [testExe], { stdio: 'inherit', cwd: root });
+execFileSync(dotnet, [testExe, nunitXmlPath], { stdio: 'inherit', cwd: root });
 
 // 4. Static Missing Script check
 const sceneText = fs.readFileSync(path.join(root, 'unity/Assets/Scenes/Main.unity'), 'utf8');

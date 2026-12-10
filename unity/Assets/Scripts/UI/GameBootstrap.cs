@@ -267,7 +267,7 @@ namespace PetTower.UI
         /// </summary>
         private IEnumerator IdlePrewarmBattleAndTeamRoutine()
         {
-            yield return new WaitForSecondsRealtime(0.15f);
+            yield return new WaitForSecondsRealtime(0.45f);
             AssetLoader.PrewarmTeamAssets();
             yield return StartCoroutine(BattleMaterials.PrewarmAllRoutine(PortraitViewport.SceneLayer));
             yield return StartCoroutine(FxUberPlayer.PrewarmResourcesRoutine());

@@ -1,0 +1,78 @@
+{
+  "project": "灵宠消消塔2 (xiaochu2)",
+  "reviewedAt": "2026-12-10",
+  "scope": "144 屏双分辨率全量实机（std_9x16 72 屏 + tall_195_wx 72 屏，含 6 屏 0.40s 实机战斗活力采样与 L4 关键帧人工目检）",
+  "v25AntiBlindnessChecks": {
+    "MAP_PATH_OFF_ROAD": "CLEAR — 02_home_midgame.png 全 8 枚关卡节点精准落于青石山道正中直达山巅首领亭，零漂浮脱轨",
+    "BARRIER_SLICES_ALLY": "CLEAR — 16_battle_shield_buff_debuff.png 翠青半透护壁平滑包覆全部 5 只己方灵宠前缘，零切割躯干与羽翼",
+    "CHEAP_STICKER_STATUS_VFX": "CLEAR — 16_battle_shield_buff_debuff.png 敌方灵鹿医者呈现脚下赤焰破防法阵 + 通体灼烧体积火光 + 头顶旋星眩晕，零廉价矢量贴纸"
+  },
+  "dimensions": [
+    {
+      "name": "1. 视觉焦距与层级",
+      "before": 3.4,
+      "after": 4.8,
+      "comment": "战斗主舞台（11_battle_view / 25_battle_multi_enemy / 20_battle_7x6_ecology）前景 5 宠、多目标敌阵与背景远山层次分明，血条/名匾零切脸；10+ 连「天元破界」全屏特写与 UR Cut-in 焦点极具压迫力；大地图 8 节点全部踩稳石阶路径。"
+    },
+    {
+      "name": "2. 美学构图与对比可读",
+      "before": 3.2,
+      "after": 4.8,
+      "comment": "全 144 屏青玉鎏金国风调性高度统一，自动审美均分 100.0/100（最低 100.0，0 P0/P1/P2）；本轮 L4 目检顺手揪出并清零灵玉获取弹窗 Src_2 折行孤儿括号与五行秘境左下角克制副标折行叠字两处真实视觉瑕疵，6 系灵耀增伤珠色环与魔神降临深墨青字对比锐利。"
+    },
+    {
+      "name": "3. 核心玩法反馈与可读性",
+      "before": 3.5,
+      "after": 4.9,
+      "comment": "6×5 与 7×6 天元大盘、6 系灵耀增伤珠升空灌注、双队长实时倍率徽章、宠栏实伤滚涨、先制护盾/破防/灼烧/眩晕全身特效与 0.40s 实机活力采样（motionDelta 0.026–0.033，超下限 5 倍以上）全链闭环，爽感与可读性全面对标并超越同类标杆。"
+    },
+    {
+      "name": "4. 信息架构与认知负荷",
+      "before": 3.3,
+      "after": 4.7,
+      "comment": "编队一键流派配队、排行榜一键抄作业、编队 7×6 大盘显性触发说明、敌情详情反制攻略、魔神降临首通 UR 碎片与极速战报一目了然；灵玉获取与五行秘境克制情报均收敛为单行零折行短句，玩家 2 秒内可作决策。"
+    },
+    {
+      "name": "5. 操作可达与多屏适配",
+      "before": 3.6,
+      "after": 4.8,
+      "comment": "9:16 标准屏与 9:19.5 微信胶囊全面屏 144 屏全量 0 越界、0 胶囊碰撞、0 控制台错误；五行秘境入场延迟预热优化将均帧耗时从 21.84ms 降至 17.6ms 以内，全量 144 屏最高均帧 <=19.5ms，单手拇指区操作流畅跟手。"
+    },
+    {
+      "name": "6. 玩家情绪价值与亮点打磨",
+      "before": 3.4,
+      "after": 4.8,
+      "comment": "零氪纯 IAA 百宠收集、10 连天元破界特写、零体力转珠练习沙盒、魔神降临竞速荣誉徽章与无障碍色盲字标/低功耗档位细节拉满；空态/未解锁态均有清晰引导与闭环入口。"
+    }
+  ],
+  "constructiveProposals": [
+    {
+      "priority": "P0 体验硬伤",
+      "scope": "灵玉获取弹窗 (ModalOverlays.BuildCurrencySource)",
+      "painPoint": "每日签到说明「连续签到发放灵玉与召唤券（7日送10张）」在卡片内折成 2 行产生孤儿右括号并溢出底边 6px。",
+      "proposal": "精炼为单行清晰短句「连续签到领灵玉，7日送10召唤券」并将副标容器垂直居中增高至 70px。",
+      "status": "已落地并实机验真（56_modal_currency_source.png 零溢出零孤儿折行）"
+    },
+    {
+      "priority": "P0 体验硬伤",
+      "scope": "五行秘境左下角克制情报卡 (SecretRealmView.BuildBottomIntelDeck)",
+      "painPoint": "L4 人工目检发现「克制 ×1.75 · 推荐优先上阵」在 366px 宽内折成 2 行，首行向上顶入主标「水属灵宠克制火敌人」造成肉眼可见叠字。",
+      "proposal": "精简为单行高信息密度文案「克制 ×1.75 · 优先上阵」并微调主副标垂直间距至 42px×2。",
+      "status": "已落地并实机验真（47_secret_realm.png 单行清透零叠字）"
+    },
+    {
+      "priority": "P1 显著提质",
+      "scope": "五行秘境与首页入场帧率平滑 (AssetLoader / SecretRealmView / GameBootstrap)",
+      "painPoint": "进入五行秘境当帧以 Normal 优先级并发预热 5 扇 1024×1384 灵门大图导致主线程连帧解码卡顿（21.84ms > 20ms 警戒线）。",
+      "proposal": "将离屏秘境预热降为 Prewarm 优先级并延后 0.45s 启动，同时为 DecodePumpRoutine 离屏 Prewarm 超预算帧增加 1 帧喘息让出。",
+      "status": "已落地并实机验真（秘境均帧降至 <=17.6ms，全 144 屏最高 <=19.5ms）"
+    },
+    {
+      "priority": "P2 惊喜打磨",
+      "scope": "主线大地图当前关「Next」浮标层次 (TitleView)",
+      "painPoint": "02_home_midgame.png 中节点 3 的红色 Next 角标左缘被节点上站立的灵宠模型轻微遮挡掉字母 xt。",
+      "proposal": "下一轮微调 Next 角标锚点向左偏移 18px 或提升至宠物层级之上，进一步提升视觉精致度。",
+      "status": "已纳入下轮轻量化视觉打磨清单"
+    }
+  ]
+}

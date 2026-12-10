@@ -322,11 +322,14 @@ namespace PetTower.TestHarness
                     SettleFrames = 14,
                     ExtraWaitSec = 0.40f,
                 },
-                // 5b. 局内转珠战斗（2-8 高挑精英/Boss 关）
+                // 5b. 局内转珠战斗（2-8 高挑精英/Boss 关 + 0.40s 双帧实机动画活力核验）
                 new AuditScenario
                 {
                     Id = "battle_view",
                     Label = "战斗界面（2-8 精英·灵鹿医者 + 敌我 HUD）",
+                    IsGameplayStage = true,
+                    CheckMotionVitality = true,
+                    MotionSampleDelaySec = 0.40f,
                     EnterRoutine = () =>
                     {
                         _boot.OpenBattle(new BattleLaunchContext { Mode = "mainline", StageId = "stage_2_8" });
@@ -413,12 +416,14 @@ namespace PetTower.TestHarness
                     SettleFrames = 4,
                     ExtraWaitSec = 0.12f,
                 },
-                // 5f5. L3 交互态：Milestone 2A 乾坤大盘 7×6=42格实拍（验证 7×6 网格严丝合缝 + 紫金总倍率核爆计）
+                // 5f5. L3 交互态：Milestone 2A 乾坤大盘 7×6=42格实拍（验证 7×6 网格严丝合缝 + 紫金总倍率核爆计 + 实机动画活力）
                 new AuditScenario
                 {
                     Id = "battle_7x6_ecology",
                     Label = "战斗实战态（乾坤大盘 7×6=42格 + 六大特殊灵珠生态）",
                     IsGameplayStage = true,
+                    CheckMotionVitality = true,
+                    MotionSampleDelaySec = 0.40f,
                     EnterRoutine = PrepareBattle7x6EcologyRoutine,
                     SettleFrames = 4,
                     ExtraWaitSec = 0.12f,
@@ -467,12 +472,14 @@ namespace PetTower.TestHarness
                     SettleFrames = 12,
                     ExtraWaitSec = 0.28f,
                 },
-                // 5f7. L3 交互态：Milestone 3A 同屏 3 怪多目标战术波次 + 独立迷你血条/CD + 旋转鎏金锁敌准星实拍
+                // 5f7. L3 交互态：Milestone 3A 同屏 3 怪多目标战术波次 + 独立迷你血条/CD + 旋转鎏金锁敌准星实拍 + 0.40s 活力核验
                 new AuditScenario
                 {
                     Id = "battle_multi_enemy",
                     Label = "战斗实战态（3-1 同屏3怪多目标阵列+鎏金锁敌准星）",
                     IsGameplayStage = true,
+                    CheckMotionVitality = true,
+                    MotionSampleDelaySec = 0.40f,
                     EnterRoutine = () =>
                     {
                         _boot.OpenBattle(new BattleLaunchContext { Mode = "mainline", StageId = "stage_3_1" });

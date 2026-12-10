@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using PetTower.Core;
 using PetTower.Data;
@@ -37,6 +38,25 @@ namespace PetTower.UI
         private IAppRouter _router;
         private int _selectedRealmIdx;
         private int _selectedTier = 1;
+        private Coroutine _prewarmRoutine;
+
+        private void OnDisable()
+        {
+            if (_prewarmRoutine != null)
+            {
+                StopCoroutine(_prewarmRoutine);
+                _prewarmRoutine = null;
+            }
+        }
+
+        private IEnumerator DeferredPrewarmRoutine(string element)
+        {
+            // 待场景首屏与灵门 60fps 稳定渲染完毕后，再低优后台预热其余 4 扇灵门与对应战场底图
+            yield return new WaitForSecondsRealtime(0.45f);
+            _prewarmRoutine = null;
+            AssetLoader.PrewarmSecretRealmAssets(element);
+            AssetLoader.PrewarmSprites(new[] { AssetLoader.BattleBgPath(element) }, battleScoped: false, priority: AssetLoadPriority.Prewarm);
+        }
 
         public void Init(IAppRouter router)
         {
@@ -92,10 +112,17 @@ namespace PetTower.UI
                 if (SecretRealmService.IsOpenToday(sr.Realms[i])) openCount++;
             }
 
-            // 1. 等比 Cover Style A 云巅祭坛背景 + 后台静默预热其余五行灵门与对应战场底图
+            // 1. 等比 Cover Style A 云巅祭坛背景 + 延迟低优后台预热其余五行灵门与对应战场底图（保证入场 60fps 零卡顿）
             UiKit.CreateCoverBackground("Bg", root, "subpackages/pkg-scene/images/bg/scene_realm.jpg");
-            AssetLoader.PrewarmSecretRealmAssets(realm.Element);
-            AssetLoader.PrewarmSprites(new[] { AssetLoader.BattleBgPath(realm.Element) }, battleScoped: false, highPriority: false);
+            if (_prewarmRoutine != null)
+            {
+                StopCoroutine(_prewarmRoutine);
+                _prewarmRoutine = null;
+            }
+            if (isActiveAndEnabled)
+            {
+                _prewarmRoutine = StartCoroutine(DeferredPrewarmRoutine(realm.Element));
+            }
 
             // 2. 顶栏丝滑羽化墨青氛围幕 + 青玉返回钮 + 「五行秘境」场景匾 + 右侧墨玉余次胶囊
             float headerY = topSafe + 68f;
@@ -358,13 +385,13 @@ namespace PetTower.UI
 
             string mainTip = $"{BalanceDatabase.ElementName(counterEl)}属灵宠克制{BalanceDatabase.ElementName(realm.Element)}敌人";
             var tipMain = UiKit.CreateText("TipMain", drt, mainTip, 30, UiTheme.PlaqueGoldText, TextAnchor.MiddleLeft, false, true);
-            UiKit.AnchorTopLeft((RectTransform)tipMain.transform, 106f, 22f, 366f, 40f);
+            UiKit.AnchorTopLeft((RectTransform)tipMain.transform, 104f, 20f, 370f, 42f);
 
             string subTip = tier.DynamicScale
                 ? $"克制 ×1.75 · 第{tier.ScaleChapter}章难度"
-                : "克制 ×1.75 · 推荐优先上阵";
+                : "克制 ×1.75 · 优先上阵";
             var tipSub = UiKit.CreateText("TipSub", drt, subTip, 30, UiTheme.Hex(0x90EBD0), TextAnchor.MiddleLeft, false, false);
-            UiKit.AnchorTopLeft((RectTransform)tipSub.transform, 106f, 68f, 366f, 38f);
+            UiKit.AnchorTopLeft((RectTransform)tipSub.transform, 104f, 68f, 370f, 42f);
 
             // 右半：挑战奖励双筹码
             var rHdr = UiKit.CreateText("RewardHdr", drt, "◆ 挑战奖励", 30, UiTheme.PlaqueGoldText, TextAnchor.MiddleLeft, false, true);

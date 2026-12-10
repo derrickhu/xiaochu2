@@ -1155,7 +1155,7 @@ namespace PetTower.UI
             {
                 sources.Add(("主线闯关", "关卡首通得灵玉，Boss 关更多", "images/ui/icon/nav_home.png", "前往", false, () => { close(); router.OpenHome(); }));
                 sources.Add(("每日任务", "完成日常可领灵玉，活跃度宝箱也有", "images/ui/icon/rail_daily.png", "前往", false, () => { close(); router.OpenOverlay(OverlayKind.DailyQuest); }));
-                sources.Add(("每日签到", "连续签到发放灵玉与召唤券（7日送10张）", "images/ui/icon/rail_checkin.png", "前往", false, () => { close(); router.OpenOverlay(OverlayKind.Checkin); }));
+                sources.Add(("每日签到", "连续签到领灵玉，7日送10召唤券", "images/ui/icon/rail_checkin.png", "前往", false, () => { close(); router.OpenOverlay(OverlayKind.Checkin); }));
                 sources.Add(("灵宠图鉴", "收集灵宠可领图鉴灵玉奖励", "images/ui/icon/nav_pet.png", "前往", false, () => { close(); router.OpenCodex(); }));
                 sources.Add(("秘境探索", "通关额外掉落灵玉，难度越高越多", "images/ui/icon/nav_realm.png", "前往", false, () => { close(); if (PlayerData.Instance.IsFeatureUnlocked("realm")) router.OpenSecretRealm(); else UiKit.ShowToast(PlayerData.Instance.FeatureUnlockHint("realm")); }));
                 sources.Add(("通天塔", "里程碑给灵玉，印记也可在商店兑换", "images/ui/icon/rail_tower.png", "前往", false, () => { close(); if (PlayerData.Instance.IsFeatureUnlocked("tower")) router.OpenTower(); else UiKit.ShowToast(PlayerData.Instance.FeatureUnlockHint("tower")); }));
@@ -1177,8 +1177,8 @@ namespace PetTower.UI
 
                 var t = UiKit.CreateText("T", rrt, src.title, 34, UiTheme.TextMain, TextAnchor.MiddleLeft, true, false);
                 UiKit.AnchorTopLeft((RectTransform)t.transform, 120f, 16f, 514f, 40f);
-                var h = UiKit.CreateText("H", rrt, src.hint, 30, UiTheme.TextSub, TextAnchor.UpperLeft, false, true);
-                UiKit.AnchorTopLeft((RectTransform)h.transform, 120f, 60f, 534f, 66f);
+                var h = UiKit.CreateText("H", rrt, src.hint, 30, UiTheme.TextSub, TextAnchor.MiddleLeft, false, true);
+                UiKit.AnchorTopLeft((RectTransform)h.transform, 120f, 58f, 540f, 70f);
 
                 if (src.go != null)
                 {
