@@ -55,8 +55,8 @@ namespace PetTower.Gameplay
 
     /// <summary>
     /// 限时「魔神降临」高难首领副本服务：
-    /// - 3 位觉醒 UR 魔神首领（玄冰龙皇 / 焚天魔将 / 混沌骨狐），各配 2 档难度（初阶 / 绝狱）
-    /// - 专属首领开场先制机关组合，强制联动「一键流派配队」与 PAD 形状破局（十字破暗 / L字破封 / 五行追打破不灭 / 轮盘高连）
+    /// - 6 位全五行觉醒 UR 魔神首领（玄冰龙皇 / 焚天魔将 / 混沌骨狐 / 锋芒剑姬 / 后土神麒 / 归墟玄鲸），各配 2 档难度（初阶 / 绝狱）
+    /// - 专属首领开场先制机关组合，强制联动「一键流派配队」、独立觉醒与 PAD 形状破局（十字破暗 / L字破封 / 九宫格贯通 / 破吸收 / 五行追打）
     /// - 首通必得限定 UR 灵宠本体碎片 + 大额灵玉，6 回合内通关授予「极速认证」战绩印记；零体力门槛、仅胜利消耗每日奖励次数（3 次/日）
     /// </summary>
     public static class DemonDescentService
@@ -115,6 +115,57 @@ namespace PetTower.Gameplay
                 CounterSummary = "火系克制 ×1.75 · 十字一键破暗 + 天元7×6高连",
                 RecommendStyle = "推荐：天元 7×6 / 本关克制",
                 AccentHex = 0x6EF0A4,
+            },
+            new DemonDescentBossDef
+            {
+                Id = "descent_blade",
+                Name = "锋芒剑姬·降临",
+                Subtitle = "庚金剑域 · 无伤贯通",
+                Element = "metal",
+                RewardPetId = "pet_002",
+                BossSpritePath = "subpackages/pkg-enemy/images/enemy/pet_002_awakened.png",
+                BossMobId = "descent_boss_blade",
+                Wave1MobId = "enemy_scorpion_metal",
+                Wave2MobId = "enemy_scorpion_king_metal",
+                PreemptiveTitleT1 = "剑气封脉",
+                PreemptiveTitleT2 = "万刃绝界",
+                CounterSummary = "火系克制 ×1.75 · 3×3 九宫格贯通或破无伤技能一击破甲",
+                RecommendStyle = "推荐：贯通破盾 / 火系强攻",
+                AccentHex = 0xF5D26A,
+            },
+            new DemonDescentBossDef
+            {
+                Id = "descent_qilin",
+                Name = "后土神麒·降临",
+                Subtitle = "坤元圣岳 · 吸伤壁垒",
+                Element = "earth",
+                RewardPetId = "pet_100",
+                BossSpritePath = "subpackages/pkg-enemy-cr/images/enemy/pet_100_awakened.png",
+                BossMobId = "descent_boss_qilin",
+                Wave1MobId = "enemy_golem_earth",
+                Wave2MobId = "enemy_wuxing_golem_earth",
+                PreemptiveTitleT1 = "厚土岩壁",
+                PreemptiveTitleT2 = "坤元吸伤",
+                CounterSummary = "金系克制 ×1.75 · 破吸收技能 + 十字破暗击穿圣岳护盾",
+                RecommendStyle = "推荐：破吸收连携 / 本关克制",
+                AccentHex = 0xE5A85C,
+            },
+            new DemonDescentBossDef
+            {
+                Id = "descent_abyss",
+                Name = "归墟玄鲸·降临",
+                Subtitle = "归墟漩涡 · 缩秒吸能",
+                Element = "water",
+                RewardPetId = "pet_022",
+                BossSpritePath = "subpackages/pkg-enemy-cr/images/enemy/pet_022_awakened.png",
+                BossMobId = "descent_boss_abyss",
+                Wave1MobId = "enemy_toad_water",
+                Wave2MobId = "enemy_serpent_king_water",
+                PreemptiveTitleT1 = "沧溟暗潮",
+                PreemptiveTitleT2 = "归墟漩涡",
+                CounterSummary = "木系克制 ×1.75 · 延秒觉醒抵御缩秒 + 破吸收冲高连斩杀",
+                RecommendStyle = "推荐：延秒极连 / 破吸收爆发",
+                AccentHex = 0x4CE2F8,
             },
         };
 
@@ -222,7 +273,13 @@ namespace PetTower.Gameplay
                     AtkMult = tDef.Tier >= 2 ? 1.25 : 1.15,
                     AddSkillIds = boss.Element == "fire"
                         ? new List<string> { "enemy_seal_orbs_heavy" }
-                        : (boss.Element == "wood" ? new List<string> { "enemy_time_squeeze_heavy" } : new List<string> { "enemy_combo_gate" }),
+                        : (boss.Element == "wood"
+                            ? new List<string> { "enemy_time_squeeze_heavy" }
+                            : (boss.Element == "metal"
+                                ? new List<string> { "enemy_blade_charge" }
+                                : (boss.Element == "earth"
+                                    ? new List<string> { "enemy_golem_guard_heavy" }
+                                    : new List<string> { "enemy_combo_gate" }))),
                 },
             };
 
@@ -279,6 +336,18 @@ namespace PetTower.Gameplay
                     return tier >= 2
                         ? new List<string> { "enemy_seal_orbs_heavy", "enemy_undying", "enemy_lion_charge" }
                         : new List<string> { "enemy_seal_orbs", "enemy_blade_charge" };
+                case "descent_blade":
+                    return tier >= 2
+                        ? new List<string> { "enemy_damage_void", "enemy_counter_strike", "enemy_charge_heavy" }
+                        : new List<string> { "enemy_damage_void", "enemy_blade_charge" };
+                case "descent_qilin":
+                    return tier >= 2
+                        ? new List<string> { "enemy_damage_absorb", "enemy_golem_guard_heavy", "enemy_combo_gate_boss" }
+                        : new List<string> { "enemy_golem_guard", "enemy_combo_gate_light" };
+                case "descent_abyss":
+                    return tier >= 2
+                        ? new List<string> { "enemy_element_absorb", "enemy_time_squeeze_heavy", "enemy_heal_block_heavy" }
+                        : new List<string> { "enemy_time_squeeze", "enemy_serpent_heal" };
                 default: // descent_fox
                     return tier >= 2
                         ? new List<string> { "enemy_element_gate_boss", "enemy_poison_team_heavy", "enemy_seal_orbs" }
@@ -317,6 +386,30 @@ namespace PetTower.Gameplay
                         SealCount = hard ? 2 : 1,
                         RouletteCount = hard ? 1 : 0,
                         CounterTip = "十字消一键驱散暗黑，L字消破除封印！",
+                    };
+                case "descent_blade":
+                    return new BossPreemptiveSpec
+                    {
+                        Title = hard ? "万刃绝界" : "剑气封脉",
+                        SealCount = hard ? 2 : 1,
+                        RouletteCount = hard ? 1 : 0,
+                        CounterTip = "3×3 九宫格贯通或主动破无伤直穿剑域盾！",
+                    };
+                case "descent_qilin":
+                    return new BossPreemptiveSpec
+                    {
+                        Title = hard ? "坤元吸伤" : "厚土岩壁",
+                        SealCount = hard ? 2 : 1,
+                        ShroudCount = hard ? 2 : 1,
+                        CounterTip = "开启破吸收技能 + 十字驱暗冲破厚土壁垒！",
+                    };
+                case "descent_abyss":
+                    return new BossPreemptiveSpec
+                    {
+                        Title = hard ? "归墟漩涡" : "沧溟暗潮",
+                        RouletteCount = hard ? 2 : 1,
+                        PoisonCount = hard ? 2 : 1,
+                        CounterTip = "携带延秒觉醒抵御缩秒，破吸收一击斩杀！",
                     };
                 default:
                     return null;
@@ -398,6 +491,99 @@ namespace PetTower.Gameplay
                             Turns = 6,
                             MaxCombo = 8,
                             TeamPetIds = new[] { "pet_005", "pet_001", "pet_003", "pet_007", "pet_009" },
+                        },
+                    };
+                case "descent_blade":
+                    return new[]
+                    {
+                        new DemonDescentSpeedRecord
+                        {
+                            RankLabel = "榜首 · 4回合",
+                            PlayerName = "离火剑尊",
+                            ArchetypeTag = "火系贯通 · 3×3 秒穿无伤",
+                            Turns = 4,
+                            MaxCombo = 12,
+                            TeamPetIds = new[] { "pet_008", "pet_026", "pet_002", "pet_013", "pet_058" },
+                        },
+                        new DemonDescentSpeedRecord
+                        {
+                            RankLabel = "次席 · 5回合",
+                            PlayerName = "破甲玄师",
+                            ArchetypeTag = "双贯通联攻 · 稳破反击",
+                            Turns = 5,
+                            MaxCombo = 10,
+                            TeamPetIds = new[] { "pet_002", "pet_008", "pet_007", "pet_010", "pet_022" },
+                        },
+                        new DemonDescentSpeedRecord
+                        {
+                            RankLabel = "探花 · 6回合",
+                            PlayerName = "赤铜行者",
+                            ArchetypeTag = "亲民火土 · 稳定 6 回合",
+                            Turns = 6,
+                            MaxCombo = 8,
+                            TeamPetIds = new[] { "pet_007", "pet_009", "pet_001", "pet_003", "pet_005" },
+                        },
+                    };
+                case "descent_qilin":
+                    return new[]
+                    {
+                        new DemonDescentSpeedRecord
+                        {
+                            RankLabel = "榜首 · 4回合",
+                            PlayerName = "太白金仙",
+                            ArchetypeTag = "金系破吸收 · 极连穿甲",
+                            Turns = 4,
+                            MaxCombo = 13,
+                            TeamPetIds = new[] { "pet_002", "pet_030", "pet_013", "pet_100", "pet_022" },
+                        },
+                        new DemonDescentSpeedRecord
+                        {
+                            RankLabel = "次席 · 5回合",
+                            PlayerName = "玄铁御灵",
+                            ArchetypeTag = "五行追打 · 十字驱暗",
+                            Turns = 5,
+                            MaxCombo = 11,
+                            TeamPetIds = new[] { "pet_100", "pet_002", "pet_018", "pet_006", "pet_008" },
+                        },
+                        new DemonDescentSpeedRecord
+                        {
+                            RankLabel = "探花 · 6回合",
+                            PlayerName = "落霞剑客",
+                            ArchetypeTag = "亲民金木 · 稳破厚土",
+                            Turns = 6,
+                            MaxCombo = 8,
+                            TeamPetIds = new[] { "pet_001", "pet_003", "pet_005", "pet_007", "pet_009" },
+                        },
+                    };
+                case "descent_abyss":
+                    return new[]
+                    {
+                        new DemonDescentSpeedRecord
+                        {
+                            RankLabel = "榜首 · 4回合",
+                            PlayerName = "沧海木尊",
+                            ArchetypeTag = "木系延秒 · 7×6 破吸",
+                            Turns = 4,
+                            MaxCombo = 14,
+                            TeamPetIds = new[] { "pet_018", "pet_058", "pet_022", "pet_013", "pet_030" },
+                        },
+                        new DemonDescentSpeedRecord
+                        {
+                            RankLabel = "次席 · 5回合",
+                            PlayerName = "青藤星使",
+                            ArchetypeTag = "高连轮盘 · 破吸收爆发",
+                            Turns = 5,
+                            MaxCombo = 11,
+                            TeamPetIds = new[] { "pet_058", "pet_003", "pet_022", "pet_006", "pet_100" },
+                        },
+                        new DemonDescentSpeedRecord
+                        {
+                            RankLabel = "探花 · 6回合",
+                            PlayerName = "碧波初修",
+                            ArchetypeTag = "亲民木水 · 稳渡漩涡",
+                            Turns = 6,
+                            MaxCombo = 8,
+                            TeamPetIds = new[] { "pet_003", "pet_005", "pet_009", "pet_001", "pet_007" },
                         },
                     };
                 default: // descent_fox

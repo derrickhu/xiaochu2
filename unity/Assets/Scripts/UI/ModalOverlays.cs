@@ -1102,13 +1102,13 @@ namespace PetTower.UI
                 UiKit.AnchorTopRight((RectTransform)v.transform, 34f, ry, 420f, 40f);
             }
 
-            // 底部双行绿钮 CTA
+            // 底部统一「宝蓝激励视频 + 立体播放图标」CTA（彻底区别于免费绿钮，一眼识别看视频广告）
             int adLeft = pd.AdRemainingToday("stamina_refill");
-            var adBtn = UiKit.CreateActionButton(
+            var adBtn = UiKit.CreateShopPillButton(
                 "AdStam", crt,
-                adLeft > 0 ? $"看广告 +{s.AdRefill} 体力" : "今日次数已用完",
-                adLeft > 0 ? $"今日剩 {adLeft} 次" : "等待恢复或明天再来",
-                576f, 120f, adLeft > 0 ? "success" : "cream",
+                adLeft > 0 ? $"看视频广告 +{s.AdRefill} 体力" : "今日视频补体已用完",
+                adLeft > 0 ? "ad" : "slate",
+                620f, 98f,
                 async () =>
                 {
                     if (adLeft <= 0) { UiKit.ShowToast("今日看广告补体次数已用完，等待恢复或明天再来"); return; }
@@ -1123,8 +1123,15 @@ namespace PetTower.UI
                     if (needCost > 0 && pd.HasStamina(needCost)) close();
                     else rebuild();
                 },
-                enabled: adLeft > 0, fontSize: 40);
-            UiKit.AnchorBottom((RectTransform)adBtn.transform, 48f, 576f, 120f);
+                iconPath: adLeft > 0 ? "images/ui/shop/shop_icon_play.png" : null,
+                fontSize: 34,
+                enabled: adLeft > 0);
+            UiKit.AnchorBottom((RectTransform)adBtn.transform, 78f, 620f, 98f);
+
+            var adSub = UiKit.CreateText("AdStamSub", crt,
+                adLeft > 0 ? $"观看 1 段激励视频立即恢复 · 今日剩 {adLeft} 次" : "今日视频次数已用完，等待自然恢复或明日刷新",
+                30, adLeft > 0 ? UiTheme.TextSub : UiTheme.Hex(0x8D7B68), TextAnchor.MiddleCenter, false, true);
+            UiKit.AnchorBottom((RectTransform)adSub.transform, 28f, 760f, 40f);
         }
 
         // ═══════════ 6. 货币/体力获取途径（1:1 复刻 CurrencySourcePanel.ts） ═══════════

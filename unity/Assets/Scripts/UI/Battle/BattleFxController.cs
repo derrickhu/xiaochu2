@@ -1121,11 +1121,12 @@ namespace PetTower.UI.Battle
             string portraitPath,
             Color elColor,
             float animSpeed = 1f,
-            string element = null)
+            string element = null,
+            string battleCry = null)
         {
             if (_floatLayerRt == null) yield break;
             float speed = Mathf.Max(0.5f, animSpeed);
-            BuildUrSkillCutinNode(petName, skillName, portraitPath, elColor, element,
+            BuildUrSkillCutinNode(petName, skillName, portraitPath, elColor, element, battleCry,
                 out var rootRt, out var cg, out var bandRt, out var portraitRt, out var textGroupRt,
                 out Vector2 portraitTarget, out Vector2 textTarget);
             if (rootRt == null) yield break;
@@ -1192,11 +1193,11 @@ namespace PetTower.UI.Battle
         }
 
         /// <summary>供自动化双分辨率 GPU 巡检抓取 UR 动漫奥义 Cut-in 定格帧。</summary>
-        public GameObject ShowAuditUrCutinPreview(string petName, string skillName, string portraitPath, Color elColor, string element = null)
+        public GameObject ShowAuditUrCutinPreview(string petName, string skillName, string portraitPath, Color elColor, string element = null, string battleCry = null)
         {
             ClearAuditUrCutin();
             if (_floatLayerRt == null) return null;
-            BuildUrSkillCutinNode(petName, skillName, portraitPath, elColor, element,
+            BuildUrSkillCutinNode(petName, skillName, portraitPath, elColor, element, battleCry,
                 out var rootRt, out var cg, out var bandRt, out var portraitRt, out var textGroupRt,
                 out Vector2 portraitTarget, out Vector2 textTarget);
             if (rootRt == null) return null;
@@ -1221,6 +1222,7 @@ namespace PetTower.UI.Battle
             string portraitPath,
             Color elColor,
             string element,
+            string battleCry,
             out RectTransform rootRt,
             out CanvasGroup cg,
             out RectTransform bandRt,
@@ -1331,8 +1333,11 @@ namespace PetTower.UI.Battle
             UiKit.AddShadow(titleTxt, new Color(0f, 0f, 0f, 0.72f), 0f, -3.5f);
 
             string safePet = string.IsNullOrEmpty(petName) ? "绝世灵宠" : petName;
+            string subLine = !string.IsNullOrEmpty(battleCry)
+                ? $"{safePet}：「{battleCry}」"
+                : $"{safePet} · 绝技释放";
             Color subCol = Color.Lerp(UiTheme.Hex(0xFFF3D4), elColor, 0.30f);
-            var subTxt = UiKit.CreateText("PetSub", textGroupRt, $"{safePet} · 绝技释放", _L.FontPx(21f),
+            var subTxt = UiKit.CreateText("PetSub", textGroupRt, subLine, _L.FontPx(21f),
                 subCol, TextAnchor.MiddleLeft, bold: true);
             UiKit.AnchorBottomLeft((RectTransform)subTxt.transform, _L.Px(6f), _L.Px(10f), _L.Px(420f), _L.Px(36f));
             UiKit.AddOutline(subTxt, UiTheme.Hex(0x120A1A), 1.8f);

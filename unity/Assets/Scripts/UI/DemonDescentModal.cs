@@ -74,9 +74,9 @@ namespace PetTower.UI
             string rewardPetName = rewardPet != null ? rewardPet.Name : "限定灵宠";
 
             const float cardW = 996f;
-            const float cardH = 1220f;
+            const float cardH = 1270f;
             var card = UiKit.CreateFlagshipModalFrame("DescentCard", holder, "obsidian", raycast: true);
-            var crt = UiKit.AnchorCenter((RectTransform)card.transform, 0f, -12f, cardW, cardH);
+            var crt = UiKit.AnchorCenter((RectTransform)card.transform, 0f, -8f, cardW, cardH);
 
             if (_showingSpeedboard)
             {
@@ -125,11 +125,12 @@ namespace PetTower.UI
             topDiv.sprite = UiKit.WhiteSprite;
             UiKit.AnchorTop((RectTransform)topDiv.transform, 126f, 884f, 2f);
 
-            // 2. 三位觉醒魔神切页条（玄冰龙皇 / 焚天魔将 / 混沌骨狐）
-            const float tabW = 294f;
-            const float tabH = 132f;
-            const float tabGap = 16f;
-            float tabsTotalW = tabW * 3f + tabGap * 2f;
+            // 2. 六位全五行觉醒魔神 2×3 精工切页矩阵（玄冰龙皇/焚天魔将/混沌骨狐/锋芒剑姬/后土神麒/归墟玄鲸）
+            const float tabW = 296f;
+            const float tabH = 88f;
+            const float tabGapX = 14f;
+            const float tabGapY = 10f;
+            float tabsTotalW = tabW * 3f + tabGapX * 2f;
             float tabStartX = (cardW - tabsTotalW) * 0.5f;
 
             for (int i = 0; i < DemonDescentService.Bosses.Length; i++)
@@ -138,16 +139,21 @@ namespace PetTower.UI
                 bool sel = i == _selectedBossIdx;
                 bool hasFirst = !pd.IsDescentFirstCleared(b.Id, 1) || (DemonDescentService.IsTierUnlocked(pd, b.Id, 2) && !pd.IsDescentFirstCleared(b.Id, 2));
                 int capIdx = i;
+                int row = i / 3;
+                int col = i % 3;
 
                 var tabBg = UiKit.CreateRoundedPanel(
                     $"BossTab_{i}",
                     crt,
                     sel ? UiTheme.Hex(0x2E1622, 0.96f) : UiTheme.Hex(0x0D2028, 0.90f),
                     sel ? UiTheme.Hex(0xFFE282) : UiTheme.Hex(0xC8A860, 0.55f),
-                    radius: 20,
-                    borderWidth: sel ? 3.0f : 1.8f,
+                    radius: 18,
+                    borderWidth: sel ? 3.0f : 1.6f,
                     raycast: true);
-                var trt = UiKit.AnchorTopLeft((RectTransform)tabBg.transform, tabStartX + i * (tabW + tabGap), 142f, tabW, tabH);
+                var trt = UiKit.AnchorTopLeft((RectTransform)tabBg.transform,
+                    tabStartX + col * (tabW + tabGapX),
+                    138f + row * (tabH + tabGapY),
+                    tabW, tabH);
                 var tBtn = tabBg.gameObject.AddComponent<Button>();
                 tBtn.targetGraphic = tabBg;
                 tBtn.transition = Selectable.Transition.None;
@@ -162,27 +168,27 @@ namespace PetTower.UI
 
                 Color bCol = UiTheme.ElementColor(b.Element);
                 var ring = UiKit.CreateImage("AvatarRing", trt, Color.white);
-                ring.sprite = UiSprites.Circle(UiTheme.Hex(0x09161D, 0.96f), sel ? UiTheme.Hex(0xFFE282) : bCol, 2.8f, 96);
-                var rrt = UiKit.AnchorTopLeft((RectTransform)ring.transform, 12f, 20f, 92f, 92f);
+                ring.sprite = UiSprites.Circle(UiTheme.Hex(0x09161D, 0.96f), sel ? UiTheme.Hex(0xFFE282) : bCol, 2.4f, 72);
+                var rrt = UiKit.AnchorTopLeft((RectTransform)ring.transform, 10f, 10f, 68f, 68f);
 
                 var av = UiKit.CreateSpriteImage("Avatar", rrt, AssetLoader.PetAvatarPath(b.RewardPetId), preserveAspect: true);
-                UiKit.AnchorCenter((RectTransform)av.transform, 0f, 0f, 80f, 80f);
+                UiKit.AnchorCenter((RectTransform)av.transform, 0f, 0f, 58f, 58f);
 
                 var bodyCol = UiKit.CreateRect("TabBody", trt);
-                UiKit.AnchorTopLeft(bodyCol, 112f, 16f, 172f, 100f);
+                UiKit.AnchorTopLeft(bodyCol, 86f, 8f, 200f, 72f);
 
                 string shortName = db.GetPet(b.RewardPetId)?.Name ?? b.Name;
                 var nTxt = UiKit.CreateText("Name", bodyCol, shortName, 30,
                     sel ? UiTheme.Hex(0xFFF6D6) : UiTheme.Hex(0xDCEAE8), TextAnchor.MiddleLeft, false, true);
-                UiKit.AnchorTopLeft((RectTransform)nTxt.transform, 0f, 6f, 172f, 40f);
+                UiKit.AnchorTopLeft((RectTransform)nTxt.transform, 0f, 0f, 198f, 36f);
 
                 string statusStr = $"{BalanceDatabase.ElementName(b.Element)} · {(hasFirst ? "首通" : "已破")}";
                 var sTxt = UiKit.CreateText("Status", bodyCol, statusStr, 30,
                     hasFirst ? UiTheme.Hex(0xFFB46E) : UiTheme.Hex(0x7CECC4), TextAnchor.MiddleLeft, false, true);
-                UiKit.AnchorTopLeft((RectTransform)sTxt.transform, 0f, 54f, 172f, 38f);
+                UiKit.AnchorTopLeft((RectTransform)sTxt.transform, 0f, 36f, 198f, 34f);
             }
 
-            // 3. 中央觉醒魔神展示与先制破局情报舱（916×420）
+            // 3. 中央觉醒魔神展示与先制破局情报舱（916×404）
             var showcase = UiKit.CreateRoundedPanel(
                 "BossShowcase",
                 crt,
@@ -190,7 +196,7 @@ namespace PetTower.UI
                 UiTheme.Hex(0xE0BE70, 0.80f),
                 radius: 24,
                 borderWidth: 2.2f);
-            var scrt = UiKit.AnchorTop((RectTransform)showcase.transform, 290f, 916f, 420f);
+            var scrt = UiKit.AnchorTop((RectTransform)showcase.transform, 338f, 916f, 404f);
 
             // 左侧觉醒魔神立绘展台
             var artCol = UiKit.CreateRect("BossArtCol", scrt);
@@ -296,12 +302,12 @@ namespace PetTower.UI
                 {
                     tBtn.targetGraphic.color = new Color(0.76f, 0.78f, 0.82f, 0.88f);
                 }
-                UiKit.AnchorTopLeft((RectTransform)tBtn.transform, 40f + t * 470f, 726f, 446f, 78f);
+                UiKit.AnchorTopLeft((RectTransform)tBtn.transform, 40f + t * 470f, 756f, 446f, 76f);
             }
 
             // 5. 战利品陈列舱（916×226）
             var lootTray = UiKit.CreateRoundedPanel("LootTray", crt, UiTheme.Hex(0x0B1D26, 0.94f), UiTheme.Hex(0xD9B66B, 0.72f), 20, 2.0f);
-            var lrt = UiKit.AnchorTop((RectTransform)lootTray.transform, 820f, 916f, 226f);
+            var lrt = UiKit.AnchorTop((RectTransform)lootTray.transform, 848f, 916f, 224f);
 
             var lootHdr = UiKit.CreateText("LootHdr", lrt, "◆ 挑战奖励", 30, UiTheme.Hex(0xFFE89E), TextAnchor.MiddleLeft, false, true);
             UiKit.AnchorTopLeft((RectTransform)lootHdr.transform, 20f, 12f, 240f, 38f);

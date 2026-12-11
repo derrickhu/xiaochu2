@@ -46,6 +46,7 @@ namespace PetTower.Core
         [DllImport("__Internal")] private static extern void PetTowerHost_BgmResume(float vol);
 #endif
         private static AudioSource _stingSource;
+        private static AudioSource _voiceSource;
         private static AudioSource[] _sfxPool;
         private static int _sfxCursor;
         private static bool _bgmEnabled = true;
@@ -107,6 +108,10 @@ namespace PetTower.Core
             _stingSource = go.AddComponent<AudioSource>();
             _stingSource.loop = false;
             _stingSource.playOnAwake = false;
+
+            _voiceSource = go.AddComponent<AudioSource>();
+            _voiceSource.loop = false;
+            _voiceSource.playOnAwake = false;
 
             _sfxPool = new AudioSource[SfxPoolCount];
             for (int i = 0; i < SfxPoolCount; i++)
@@ -495,6 +500,59 @@ namespace PetTower.Core
         {
             if (!SfxEnabled || _adMuted) return;
             GameCoroutineRunner.Run(DelayedSfxRoutine(shortName, delaySec, volumeScale, pitch));
+        }
+
+        // ════════════ 独立中文语音声道（十大 UR 战吼 & 高连播报员；防重叠打断、缺包零报错优雅回退） ════════════
+
+        private static readonly Dictionary<string, string> UrBattleCryMap = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["pet_002"] = "剑光破界，万盾俱碎！",
+            ["pet_006"] = "玄冰苍岚，冻结万界！",
+            ["pet_008"] = "焚天业火，轮转不息！",
+            ["pet_013"] = "雷纹九宫，必中天罚！",
+            ["pet_018"] = "时空定格，随我布阵！",
+            ["pet_022"] = "归墟六合，沧溟归位！",
+            ["pet_026"] = "天魔觉醒，陨星降世！",
+            ["pet_030"] = "裂隙晶壁，万劫不破！",
+            ["pet_058"] = "建木通天，万象净化！",
+            ["pet_100"] = "后土双阵，山岳倾天！",
+        };
+
+        /// <summary>返回旗舰 UR 专属中文战吼台词（同步展示于 0.8s 全屏大招特写与语音触发）。</summary>
+        public static string UrBattleCryOf(string petId)
+        {
+            if (string.IsNullOrEmpty(petId)) return null;
+            return UrBattleCryMap.TryGetValue(petId, out string line) ? line : null;
+        }
+
+        /// <summary>独立语音声道播放（自动打断前一条未播完语音，避免多人连招语音堆叠噪杂）。</summary>
+        public static bool PlayVoice(string clipKey, float volumeScale = 1.0f)
+        {
+            if (_voiceSource == null || !SfxEnabled || _adMuted || string.IsNullOrEmpty(clipKey)) return false;
+            string path = clipKey.Contains("/")
+                ? clipKey
+                : $"subpackages/pkg-audio/audio/voice/{clipKey}.mp3";
+            var clip = AssetLoader.LoadAudioSync(path);
+            if (clip == null) return false;
+            _voiceSource.Stop();
+            _voiceSource.clip = clip;
+            _voiceSource.volume = Mathf.Clamp01(volumeScale * _sfxVolume);
+            _voiceSource.pitch = 1.0f;
+            _voiceSource.Play();
+            return true;
+        }
+
+        public static bool PlayUrSkillVoice(string petId)
+        {
+            if (string.IsNullOrEmpty(petId)) return false;
+            return PlayVoice($"vo_ur_{petId}", 0.96f);
+        }
+
+        public static bool PlayComboAnnouncerVoice(int combo)
+        {
+            if (combo >= 10) return PlayVoice("vo_combo_10", 1.0f);
+            if (combo >= 7) return PlayVoice("vo_combo_7", 0.94f);
+            return false;
         }
 
         private static IEnumerator DelayedSfxRoutine(string shortName, float delaySec, float vol, float pitch)
