@@ -162,6 +162,18 @@ namespace PetTower.Data
         [JsonExtensionData] public Dictionary<string, JToken> ExtraFields;
     }
 
+    public sealed class WeeklyCupStateData
+    {
+        [JsonProperty("weekKey")] public string WeekKey = "";
+        [JsonProperty("bestScore")] public int BestScore = 0;
+        [JsonProperty("claimedMask")] public int ClaimedMask = 0;
+        [JsonProperty("runs")] public int Runs = 0;
+        [JsonProperty("crowns")] public int Crowns = 0;
+        [JsonProperty("crownedWeeks")] public List<string> CrownedWeeks = new List<string>();
+
+        [JsonExtensionData] public Dictionary<string, JToken> ExtraFields;
+    }
+
     public sealed class SaveData
     {
         public const int CurrentVersion = 10;
@@ -198,6 +210,8 @@ namespace PetTower.Data
         [JsonProperty("shopOps")] public ShopLiveOpsData ShopOps = new ShopLiveOpsData();
         [JsonProperty("catchup")] public CatchupStateData Catchup = new CatchupStateData();
         [JsonProperty("descent")] public DescentStateData Descent = new DescentStateData();
+        [JsonProperty("petAssists")] public Dictionary<string, string> PetAssists = new Dictionary<string, string>();
+        [JsonProperty("weeklyCup")] public WeeklyCupStateData WeeklyCup = new WeeklyCupStateData();
 
         [JsonExtensionData] public Dictionary<string, JToken> ExtraFields;
     }

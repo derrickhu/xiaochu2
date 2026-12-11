@@ -104,6 +104,7 @@ namespace PetTower.Gameplay
         public List<SkillBoardRequest> BoardRequests = new List<SkillBoardRequest>();
         public SkillTransformEvent TransformEvent;
         public bool TransformTriggered;
+        public bool IsAssistSkillCast;
         public int TeamCdDelta;
         public bool CleanseTeam;
         public int EnemyAttackDelay;
@@ -487,6 +488,13 @@ namespace PetTower.Gameplay
                 {
                     int threshold = Math.Max(1, (int)Math.Floor(ctx.Enemy.MaxHp * e.ThresholdPct));
                     res.StatusEvents.Add(new SkillStatusEvent { Target = "enemy", Status = "damageVoid", Value = threshold, Turns = e.Turns, Stack = "replace", Vfx = vfx });
+                    return true;
+                }
+                case "damageAbsorb":
+                {
+                    double pct = e.ThresholdPct > 0 ? e.ThresholdPct : 0.18;
+                    int threshold = Math.Max(1, (int)Math.Floor(ctx.Enemy.MaxHp * pct));
+                    res.StatusEvents.Add(new SkillStatusEvent { Target = "enemy", Status = "damageAbsorb", Value = threshold, Turns = Math.Max(1, e.Turns), Stack = "replace", Vfx = vfx });
                     return true;
                 }
                 case "undying":

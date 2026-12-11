@@ -161,6 +161,12 @@ namespace PetTower.UI
             var shareBtn = UiKit.CreateWarmGoldCtaButton("ShareRankBtn", root, "炫耀战绩", 192f, 64f, ShareCurrentBoard, fontSize: 32);
             UiKit.AnchorTopLeft((RectTransform)shareBtn.transform, 22f, hdrTopY + 22f, 192f, 64f);
 
+            // 右上「★ 公平杯」每周公平杯赛入口（对称排布于 topSafe 安全线下，零体力拼技术冲王冠！）
+            int myCrowns = PlayerData.Instance.WeeklyCupTotalCrowns;
+            string cupBtnLabel = myCrowns > 0 ? $"★公平杯×{myCrowns}" : "★ 公平杯";
+            var cupBtn = UiKit.CreateWarmGoldCtaButton("WeeklyCupBtn", root, cupBtnLabel, 210f, 64f, ShowWeeklyCupModal, fontSize: 30);
+            UiKit.AnchorTopRight((RectTransform)cupBtn.transform, 22f, hdrTopY + 22f, 210f, 64f);
+
             // 4. 黄金腰线（高台底脚与深墨青玉列表仓的衔接线）
             float panelTopY = topSafe + 654f + spare * 0.16f;
 
@@ -1946,6 +1952,120 @@ namespace PetTower.UI
             if (b.Exp > 0) parts.Add($"经验+{b.Exp}");
             if (b.Coins > 0) parts.Add($"灵宠币+{b.Coins}");
             return string.Join(" ", parts);
+        }
+
+        // ════════════ 每周公平杯赛（Weekly Fair Ranking Cup & Permanent Crown Modal） ════════════
+
+        public static void ShowWeeklyCupModal()
+        {
+            if (!Alive || _ctx.ModalLayer == null) return;
+            AudioManager.PlayUiClick();
+            UiKit.ClearChildren(_ctx.ModalLayer);
+
+            var pd = PlayerData.Instance;
+            var db = BalanceDatabase.Instance;
+            var cup = WeeklyCupService.GetCurrentCup();
+            int bestScore = pd.WeeklyCupBestScore();
+            int claimedMask = pd.WeeklyCupClaimedMask();
+            int totalCrowns = pd.WeeklyCupTotalCrowns;
+
+            var mask = UiKit.CreateImage("CupMask", _ctx.ModalLayer, UiTheme.Hex(0x050E14, 0.84f), raycast: true);
+            UiKit.Stretch((RectTransform)mask.transform);
+            mask.gameObject.AddComponent<Button>().onClick.AddListener(() => UiKit.ClearChildren(_ctx.ModalLayer));
+
+            var panel = UiKit.CreateRoundedPanel("WeeklyCupModal", _ctx.ModalLayer, UiTheme.Hex(0x0C1F2A, 0.98f), UiTheme.ChampagneGold, 28, 3f);
+            var prt = UiKit.AnchorCenter((RectTransform)panel.transform, 0f, 0f, 940f, 1280f);
+
+            var title = UiKit.CreateText("Title", prt, $"★ {cup.Title} ★", 44, UiTheme.PlaqueGoldText, TextAnchor.MiddleCenter, true, true);
+            UiKit.AnchorTop((RectTransform)title.transform, 28f, 860f, 58f);
+
+            var modePill = UiKit.CreatePill("ModePill", prt,
+                cup.IsFixedTeam ? UiTheme.Hex(0x164E40, 0.96f) : UiTheme.Hex(0x52266C, 0.96f),
+                cup.IsFixedTeam ? UiTheme.Hex(0x70F0C8) : UiTheme.Hex(0xE8A0FF),
+                2.0f);
+            var mprt = UiKit.AnchorTop((RectTransform)modePill.transform, 94f, 640f, 48f);
+            var mpTxt = UiKit.CreateText("MT", mprt, cup.Subtitle, 30, UiTheme.Hex(0xFFF9EC), TextAnchor.MiddleCenter, false, true);
+            UiKit.Stretch((RectTransform)mpTxt.transform, 12, 0, 12, 0);
+
+            var ruleTxt = UiKit.CreateText("Rule", prt, cup.RuleHighlight, 30, UiTheme.Hex(0xD6EAE6), TextAnchor.MiddleCenter, false, false);
+            UiKit.AnchorTop((RectTransform)ruleTxt.transform, 154f, 860f, 76f);
+
+            // 固定阵容展示 / 本周战绩总览卡片
+            float yCursor = 240f;
+            if (cup.IsFixedTeam && cup.FixedTeamIds != null)
+            {
+                var teamCard = UiKit.CreateRoundedPanel("FixedTeamBox", prt, UiTheme.Hex(0x08161E, 0.95f), UiTheme.Hex(0x64C8B4, 0.65f), 20, 1.8f);
+                var tcRt = UiKit.AnchorTop((RectTransform)teamCard.transform, yCursor, 876f, 168f);
+                var tcLbl = UiKit.CreateText("L", tcRt, "本期统一满配五神阵（Lv.50 ★4 · 零门槛完全公平）", 30, UiTheme.Hex(0x98F2D6), TextAnchor.MiddleCenter, false, true);
+                UiKit.AnchorTop((RectTransform)tcLbl.transform, 10f, 840f, 40f);
+
+                int cnt = Math.Min(5, cup.FixedTeamIds.Length);
+                float avSz = 98f;
+                float avGap = 24f;
+                float totalW = cnt * avSz + (cnt - 1) * avGap;
+                float startX = (876f - totalW) * 0.5f;
+                for (int i = 0; i < cnt; i++)
+                {
+                    var av = UiKit.CreateSpriteImage($"FixedAv_{i}", tcRt, AssetLoader.PetAvatarPath(cup.FixedTeamIds[i], cup.FixedPetStar), preserveAspect: true);
+                    UiKit.AnchorTopLeft((RectTransform)av.transform, startX + i * (avSz + avGap), 56f, avSz, avSz);
+                }
+                yCursor += 186f;
+            }
+
+            // 本周最高分 & 永久王冠卡
+            var statCard = UiKit.CreateRoundedPanel("MyCupStat", prt, UiTheme.Hex(0x132630, 0.96f), UiTheme.ChampagneGold, 20, 2.0f);
+            var stRt = UiKit.AnchorTop((RectTransform)statCard.transform, yCursor, 876f, 128f);
+            string scoreStr = bestScore > 0 ? $"本周最高分：{bestScore:N0}" : "本周暂未出战 · 首战即冲榜！";
+            var scT = UiKit.CreateText("Sc", stRt, scoreStr, 36, UiTheme.PlaqueGoldText, TextAnchor.MiddleLeft, false, true);
+            UiKit.AnchorTopLeft((RectTransform)scT.transform, 24f, 16f, 580f, 48f);
+            var crT = UiKit.CreateText("Cr", stRt, $"永久王冠 ×{totalCrowns}", 34, UiTheme.Hex(0xFFE466), TextAnchor.MiddleRight, false, true);
+            UiKit.AnchorTopRight((RectTransform)crT.transform, 24f, 18f, 250f, 46f);
+            var formulaT = UiKit.CreateText("Fm", stRt, "计分规则：平均连击 + 极速通关 + 封顶单回爆发 + 十字/九宫/横排技巧分", 30, UiTheme.Hex(0xB8D8D4), TextAnchor.MiddleLeft, false, false);
+            UiKit.AnchorBottomLeft((RectTransform)formulaT.transform, 24f, 14f, 828f, 42f);
+            yCursor += 146f;
+
+            // 4 档位奖励阶梯（青铜 / 白银 / 黄金 / 王冠认证）
+            for (int i = 0; i < WeeklyCupService.Tiers.Length; i++)
+            {
+                var tier = WeeklyCupService.Tiers[i];
+                bool claimed = (claimedMask & (1 << tier.TierIndex)) != 0;
+                var row = UiKit.CreateRoundedPanel($"CupTier_{i}", prt,
+                    claimed ? UiTheme.Hex(0x12322A, 0.94f) : UiTheme.Hex(0x09161E, 0.94f),
+                    tier.GrantsCrown ? UiTheme.Hex(0xFFE066, 0.92f) : (claimed ? UiTheme.Hex(0x64E8B8, 0.72f) : UiTheme.Hex(0x466876, 0.65f)),
+                    16, 1.8f);
+                var rrt = UiKit.AnchorTop((RectTransform)row.transform, yCursor + i * 98f, 876f, 86f);
+
+                string rwd = tier.RewardTickets > 0
+                    ? $"灵玉+{tier.RewardLingyu} · 召唤券+{tier.RewardTickets}" + (tier.GrantsCrown ? " · 永久王冠+1" : "")
+                    : $"灵玉+{tier.RewardLingyu}";
+                var tName = UiKit.CreateText("TN", rrt, $"{tier.Name}（{tier.MinScore:N0}分）", 31,
+                    tier.GrantsCrown ? UiTheme.Hex(0xFFE878) : UiTheme.Hex(0xFFF6E0), TextAnchor.MiddleLeft, false, true);
+                UiKit.AnchorTopLeft((RectTransform)tName.transform, 20f, 8f, 460f, 38f);
+                var tRwd = UiKit.CreateText("TR", rrt, rwd, 30, UiTheme.Hex(0xB6E4DC), TextAnchor.MiddleLeft, false, false);
+                UiKit.AnchorBottomLeft((RectTransform)tRwd.transform, 20f, 8f, 640f, 36f);
+
+                var stTxt = UiKit.CreateText("ST", rrt, claimed ? "已达成" : "未达成", 30,
+                    claimed ? UiTheme.Hex(0x78F4C4) : UiTheme.Hex(0x9AB4BC), TextAnchor.MiddleRight, false, true);
+                UiKit.AnchorTopRight((RectTransform)stTxt.transform, 22f, 22f, 160f, 42f);
+            }
+
+            // 底部开战 CTA + 关闭钮
+            var goBtn = UiKit.CreateActionButton("StartWeeklyCupBtn", prt, "零体力开战 · 冲击王冠", null, 580f, 96f, "gold", () =>
+            {
+                AudioManager.PlayUiClick();
+                var stage = WeeklyCupService.BuildAndRegisterCupStage(cup, pd.ClearedChapterCount, db);
+                var router = _ctx.Router;
+                UiKit.ClearChildren(_ctx.ModalLayer);
+                router?.OpenBattle(new BattleLaunchContext { Mode = "weeklyCup", StageId = stage.Id });
+            }, fontSize: 36);
+            UiKit.AnchorBottom((RectTransform)goBtn.transform, 118f, 580f, 96f);
+
+            var closeBtn = UiKit.CreateButton("CloseCupBtn", prt, "关闭", UiTheme.Hex(0x1E3642), UiTheme.Hex(0xE8F6F2), 34, () =>
+            {
+                AudioManager.PlayUiClick();
+                UiKit.ClearChildren(_ctx.ModalLayer);
+            }, cornerRadius: 20);
+            UiKit.AnchorBottom((RectTransform)closeBtn.transform, 24f, 320f, 70f);
         }
     }
 }

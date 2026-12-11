@@ -273,7 +273,7 @@ namespace PetTower.Gameplay
             {
                 case "descent_dragon":
                     return tier >= 2
-                        ? new List<string> { "enemy_serpent_heal_heavy", "enemy_combo_gate", "enemy_seal_orbs" }
+                        ? new List<string> { "enemy_damage_absorb", "enemy_combo_gate", "enemy_seal_orbs" }
                         : new List<string> { "enemy_serpent_heal", "enemy_combo_gate_light" };
                 case "descent_demon":
                     return tier >= 2

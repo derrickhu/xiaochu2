@@ -30,6 +30,10 @@ namespace PetTower.Gameplay
         public string SubElement;
         public bool IsTransformed;
         public string TransformTitle;
+        public List<PetAwakeningSlot> Awakenings = new List<PetAwakeningSlot>();
+        public PetAssistCombatBonus AssistBonus;
+        public int AssistChargeMax;
+        public bool IsAssistSkillReady => AssistBonus?.AssistSkill != null && AssistChargeMax > ChargeMax && Charge >= AssistChargeMax;
     }
 
     public sealed class EnemyChargeState
@@ -98,6 +102,7 @@ namespace PetTower.Gameplay
         public bool IsSubElement;
         public int EnhancedOrbs;
         public bool IsMassAttack;
+        public bool AbsorbedByDamageShield;
     }
 
     public sealed class LiveMultiplierPreview
@@ -274,7 +279,9 @@ namespace PetTower.Gameplay
             0.65,
             LeaderArchetypeEngine.BaseEnhancedOrbDropRate
             + (MainLeaderArchetype?.EnhancedOrbDropBonus ?? 0.0)
-            + (CoLeaderArchetype?.EnhancedOrbDropBonus ?? 0.0));
+            + (CoLeaderArchetype?.EnhancedOrbDropBonus ?? 0.0)
+            + (TeamAwakenings?.EnhancedDropRateAdd ?? 0.0));
+        public TeamAwakeningAggregate TeamAwakenings { get; private set; } = new TeamAwakeningAggregate();
 
         public int WaveIndex { get; private set; }
         public int TotalWaves => Stage.Waves.Count;
@@ -371,7 +378,8 @@ namespace PetTower.Gameplay
             SkinCombatMods skinMods = null,
             AssistPetSpec assistPet = null,
             bool isTowerBattle = false,
-            long? nowMs = null)
+            long? nowMs = null,
+            IReadOnlyDictionary<string, string> petAssists = null)
         {
             _db = db ?? BalanceDatabase.Instance;
             Stage = _db.GetStage(stageId) ?? throw new ArgumentException($"未知关卡: {stageId}");
@@ -396,6 +404,8 @@ namespace PetTower.Gameplay
             }
 
             int atkSum = 0;
+            int assistHpSum = 0;
+            int assistRcvSum = 0;
             for (int i = 0; i < _memberSpecs.Count; i++)
             {
                 var m = _memberSpecs[i];
@@ -405,6 +415,33 @@ namespace PetTower.Gameplay
                 int effCd = Math.Max(1, skill.Cd - RunMods.SkillCdReduce);
                 int chargeMax = Formulas.ChargeMaxForCd(effCd, _db);
                 int petAtk = (int)Math.Floor(Formulas.PetAtkInTeam(_memberSpecs, m, _db) * RunMods.AtkMult * SkinMods.CollectionAtkMult);
+
+                PetAssistCombatBonus assistBonus = null;
+                if (!em.IsAssist && petAssists != null
+                    && petAssists.TryGetValue(m.Def.Id, out string assistPetId)
+                    && !string.IsNullOrEmpty(assistPetId))
+                {
+                    var aDef = _db.GetPet(assistPetId);
+                    if (aDef != null && aDef.Id != m.Def.Id)
+                    {
+                        var (aLv, aSt) = levelStarOf != null ? levelStarOf(aDef.Id) : (1, 1);
+                        assistBonus = PetAwakeningEngine.ComputeAssistBonus(m.Def, aDef, aLv, aSt, _db);
+                    }
+                }
+                if (assistBonus != null)
+                {
+                    petAtk += assistBonus.BonusAtk;
+                    assistHpSum += assistBonus.BonusHp;
+                    assistRcvSum += assistBonus.BonusRcv;
+                }
+                var awakenings = PetAwakeningEngine.ResolveSlots(
+                    m.Def,
+                    m.Star,
+                    assistBonus != null ? (PetAwakeningKind?)assistBonus.InheritedAwakening : null);
+                int assistChargeMax = assistBonus != null && assistBonus.AssistExtraChargeMax > 0
+                    ? chargeMax + assistBonus.AssistExtraChargeMax
+                    : chargeMax;
+
                 atkSum += petAtk;
                 Team.Add(new TeamPetUnit
                 {
@@ -416,13 +453,25 @@ namespace PetTower.Gameplay
                     CritRate = attribs.CritRate + RunMods.CritRateAdd,
                     CritDamage = attribs.CritDamage + RunMods.CritDamageAdd,
                     ChargeMax = chargeMax,
+                    AssistChargeMax = assistChargeMax,
                     Charge = Formulas.StartChargeFor(chargeMax, RunMods.FloorStartCdReduce, _db),
                     IsAssist = em.IsAssist,
                     IsResonated = em.IsResonated,
                     SubElement = LeaderArchetypeEngine.SubElementOf(m.Def),
+                    Awakenings = awakenings,
+                    AssistBonus = assistBonus,
                 });
             }
             _teamAtkTotal = atkSum;
+            TeamAwakenings = PetAwakeningEngine.AggregateTeam(Team);
+            if (TeamAwakenings.InitialChargeBonusPct > 0.0)
+            {
+                for (int i = 0; i < Team.Count; i++)
+                {
+                    int addC = (int)Math.Floor(Team[i].ChargeMax * TeamAwakenings.InitialChargeBonusPct);
+                    Team[i].Charge = Math.Min(Team[i].ChargeMax, Team[i].Charge + addC);
+                }
+            }
 
             // 双队长协同解析：槽位 0 为主队长；助战宠（或队尾压阵宠）为副队长
             MainLeaderArchetype = Team.Count > 0 ? LeaderArchetypeEngine.ResolveProfile(Team[0].Def) : null;
@@ -435,9 +484,9 @@ namespace PetTower.Gameplay
             CoLeaderSlotIndex = coIdx;
             CoLeaderArchetype = coIdx >= 0 ? LeaderArchetypeEngine.ResolveProfile(Team[coIdx].Def) : null;
 
-            HeroMaxHp = (int)Math.Floor(Formulas.TeamMaxHp(_memberSpecs, _db) * RunMods.HpMult * SkinMods.CollectionHpMult);
+            HeroMaxHp = (int)Math.Floor(Formulas.TeamMaxHp(_memberSpecs, _db) * RunMods.HpMult * SkinMods.CollectionHpMult) + assistHpSum;
             HeroHp = HeroMaxHp;
-            TeamRcvTotal = Formulas.TeamRcv(_memberSpecs, _db);
+            TeamRcvTotal = Formulas.TeamRcv(_memberSpecs, _db) + assistRcvSum;
 
             var fx = Formulas.TeamEffectAggregate(_memberSpecs, _db);
             PassiveRegenPerTurn = (int)Math.Floor(HeroMaxHp * fx.RegenPct);
@@ -482,7 +531,7 @@ namespace PetTower.Gameplay
             get
             {
                 var c = _db.Root.Combat;
-                double t = c.DragTimeLimit + Statuses.DragTimeDelta() + RunMods.DragTimeAdd;
+                double t = c.DragTimeLimit + Statuses.DragTimeDelta() + RunMods.DragTimeAdd + (TeamAwakenings?.DragTimeAddSec ?? 0.0);
                 return Math.Min(c.DragTimeMax, Math.Max(c.DragTimeMin, t));
             }
         }
@@ -734,11 +783,13 @@ namespace PetTower.Gameplay
                     * RunMods.ElementMultOf(g.Orb)
                     * SeasonService.ElementDamageMultiplier(g.Orb, IsTowerSeason, _seasonNowMs);
                 double shapeDmgMult = Formulas.MatchShapeDamageMultiplier(g.Shape);
-                double rowMult = 1.0 + (rowBonusByElement.TryGetValue(g.Orb, out var rBonus) ? rBonus : 0.0);
+                double awkRowExtra = g.FullRowCount > 0 ? TeamAwakenings.RowBonusForElement(g.Orb) : 0.0;
+                double rowMult = 1.0 + (rowBonusByElement.TryGetValue(g.Orb, out var rBonus) ? rBonus : 0.0) + awkRowExtra;
                 double enhancedMult = 1.0 + g.EnhancedCount * LeaderArchetypeEngine.EnhancedOrbBonusPerOrb;
                 double thornClearMult = g.ThornCount > 0 ? (1.0 + g.ThornCount * 0.12) : 1.0;
-                double groupDef = effDef * (1.0 - Formulas.MatchShapeDefIgnorePct(g.Shape));
+                double baseDefIgnore = Formulas.MatchShapeDefIgnorePct(g.Shape);
                 double effectiveEnemyDr = Enemy.DmgReduction * (1.0 - Formulas.MatchShapeEnemyDrIgnorePct(g.Shape));
+                int dmgAbsorbThresh = Statuses.DamageAbsorbThreshold();
                 bool thunderPending = verdict.TurnMult > 0
                     && RunMods.ThunderTrueDamagePct > 0.0
                     && g.Cells.Count >= TowerRunModifiers.BigMatchCount;
@@ -759,6 +810,9 @@ namespace PetTower.Gameplay
                             if (string.IsNullOrEmpty(pet.SubElement) || pet.SubElement != g.Orb) continue;
                         }
 
+                        var (awkDmgMult, awkDefIgnore) = PetAwakeningEngine.EvaluatePersonalStrikeBonus(pet, g, combo);
+                        double petDef = effDef * Math.Max(0.0, 1.0 - Math.Min(0.85, baseDefIgnore + awkDefIgnore));
+
                         double skinCritAdd = (combo >= 3 && SkinMods.HasPerk("inkgold_crit")) ? 0.04 : 0.0;
                         bool isCrit = guaranteedCrit || firstAttackPending || _rng() < (pet.CritRate + skinCritAdd);
                         firstAttackPending = false;
@@ -775,10 +829,10 @@ namespace PetTower.Gameplay
                             Combo = combo,
                             AttackerElement = g.Orb,
                             DefenderElement = Enemy.Def.Element,
-                            DefenderDef = groupDef,
+                            DefenderDef = petDef,
                             IsCrit = isCrit,
                             CritDamage = pet.CritDamage,
-                            BuffMult = baseTeamMult * elBuff * totalRunMult * elLeaderMult * bigMatchMult * skinCounterMult * shapeDmgMult * rowMult * enhancedMult * thornClearMult * crystalShieldDmgScale,
+                            BuffMult = baseTeamMult * elBuff * totalRunMult * elLeaderMult * bigMatchMult * skinCounterMult * shapeDmgMult * rowMult * enhancedMult * thornClearMult * crystalShieldDmgScale * awkDmgMult,
                             ComboBonus = LeaderComboBonus,
                         }, _db)
                             * ElementTraitDamageMult(pet.Def, Enemy.Def.Element)
@@ -807,6 +861,20 @@ namespace PetTower.Gameplay
                             if (hasPierceVoid && g.Shape != MatchShapeKind.VdpBox3x3) res.PiercedVoidBySkill = true;
                         }
 
+                        bool absorbedByDmgShield = false;
+                        if (dmgAbsorbThresh > 0)
+                        {
+                            if (hasPierceAbsorb)
+                            {
+                                res.PiercedAbsorbBySkill = true;
+                                res.AnyGateBroken = true;
+                            }
+                            else if (damage > dmgAbsorbThresh)
+                            {
+                                absorbedByDmgShield = true;
+                            }
+                        }
+
                         bool isMass = g.Cells.Count >= 5
                             || g.Shape == MatchShapeKind.RowFull
                             || g.Shape == MatchShapeKind.Cross5
@@ -820,11 +888,12 @@ namespace PetTower.Gameplay
                             IsCrit = isCrit,
                             Counter = counterRel,
                             Voided = voidOutcome.Voided,
-                            Pierced = voidOutcome.Pierced,
+                            Pierced = voidOutcome.Pierced || (dmgAbsorbThresh > 0 && hasPierceAbsorb),
                             Shape = g.Shape,
                             IsSubElement = isSubPass,
                             EnhancedOrbs = g.EnhancedCount,
                             IsMassAttack = isMass,
+                            AbsorbedByDamageShield = absorbedByDmgShield,
                         });
                     }
                 }
@@ -869,7 +938,8 @@ namespace PetTower.Gameplay
                 double pct = LeaderArchetypeEngine.PoisonBaseSelfDmgPct
                     + Math.Max(0, poisonOrbsTotal - 3) * LeaderArchetypeEngine.PoisonExtraPerOrbPct;
                 double poisonDr = Math.Min(0.5, (heartCrossTriggered ? Formulas.HeartCrossDamageReduction : 0.0) + leaderVerdict.ExtraDamageReduction * 0.5);
-                res.PoisonSelfDamage = Math.Max(1, (int)Math.Floor(HeroMaxHp * pct * (1.0 - poisonDr)));
+                double awkPoisonResist = TeamAwakenings?.PoisonDamageReducePct ?? 0.0;
+                res.PoisonSelfDamage = Math.Max(1, (int)Math.Floor(HeroMaxHp * pct * (1.0 - poisonDr) * (1.0 - awkPoisonResist)));
             }
 
             if (hardGateSatisfied) res.AnyGateBroken = true;
@@ -1135,6 +1205,21 @@ namespace PetTower.Gameplay
                     BossPhase2JustTriggered = true;
                     BossCrystalShields = 2;
                     BossShieldMax = 2;
+                    // 绝狱魔神降临（Tier 2）50% 超根性二阶段追加 2 回合伤害吸收，全面检验【破除吸收】或控伤破局！
+                    if (DemonDescentService.IsDescentStageId(Stage.Id) && Stage.Index >= 2)
+                    {
+                        int absThresh = Math.Max(1, (int)Math.Floor(target.MaxHp * 0.18));
+                        Statuses.Add(new StatusInstance
+                        {
+                            Id = "enemy_damageAbsorb",
+                            Kind = "damageAbsorb",
+                            Owner = "enemy",
+                            Value = absThresh,
+                            TurnsLeft = 2,
+                            SourceSkillId = "boss_phase2_damage_absorb",
+                            Stack = "replace",
+                        });
+                    }
                     return false;
                 }
             }
@@ -1194,6 +1279,16 @@ namespace PetTower.Gameplay
                 PreferredElement = counterEl,
                 ActiveTeamElements = TeamElementSet,
             };
+        }
+
+        /// <summary>伤害吸收盾触发：超阈值单次伤害转化为 Boss 回复血量。</summary>
+        public int ApplyDamageAbsorbHeal(int healAmount)
+        {
+            AutoRetargetIfNeeded();
+            if (Enemy == null || Enemy.Hp <= 0 || healAmount <= 0) return 0;
+            int before = Enemy.Hp;
+            Enemy.Hp = Math.Min(Enemy.MaxHp, Enemy.Hp + healAmount);
+            return Enemy.Hp - before;
         }
 
         public bool DamageEnemy(int amount)
@@ -1342,7 +1437,11 @@ namespace PetTower.Gameplay
             }
             if (gates.VoidThreshold > 0)
             {
-                tips.Add("伤害无效：凑 3×3 九宫格消除即可直接贯通无效护盾！");
+                tips.Add("伤害无效：凑 3×3 九宫格消除或开【贯通无效】技能直接破盾！");
+            }
+            if (Statuses.DamageAbsorbThreshold() > 0)
+            {
+                tips.Add($"伤害吸收：单击超 {Statuses.DamageAbsorbThreshold()} 将反哺回血，用【破除吸收】技能直接击穿！");
             }
             if (gates.ElementNeed > 0)
             {
@@ -1383,19 +1482,22 @@ namespace PetTower.Gameplay
         {
             if (!CanCastSkill(petIndex)) throw new InvalidOperationException($"技能未就绪: petIndex={petIndex}");
             var pet = Team[petIndex];
+            bool castAssist = pet.IsAssistSkillReady;
+            var activeSkill = castAssist ? pet.AssistBonus.AssistSkill : pet.Skill;
             pet.Charge = 0;
             var caster = new SkillCaster
             {
                 Kind = "pet",
                 Atk = pet.Atk,
-                Element = pet.Def.Element,
+                Element = castAssist ? pet.AssistBonus.AssistDef.Element : pet.Def.Element,
                 PetIndex = petIndex,
-                PetDef = pet.Def,
+                PetDef = castAssist ? pet.AssistBonus.AssistDef : pet.Def,
                 CritRate = pet.CritRate,
                 CritDamage = pet.CritDamage,
             };
-            var result = SkillEngine.RunSkill(pet.Skill, caster, BuildRuntimeContext(), _db);
-            if (result == null) throw new InvalidOperationException($"技能未触发: {pet.Skill.Id}");
+            var result = SkillEngine.RunSkill(activeSkill, caster, BuildRuntimeContext(), _db);
+            if (result == null) throw new InvalidOperationException($"技能未触发: {activeSkill.Id}");
+            result.IsAssistSkillCast = castAssist;
             ApplySkillResult(result);
             int dmg = 0;
             for (int i = 0; i < result.DamageEvents.Count; i++)
@@ -1740,7 +1842,7 @@ namespace PetTower.Gameplay
                 e.Status == "timeSqueeze" || e.Status == "healBlock" || e.Status == "atkDebuff"
                 || e.Status == "elementAbsorb" || e.Status == "counterStrike" || e.Status == "resolve"
                 || e.Status == "elementGate" || e.Status == "comboGate" || e.Status == "damageVoid"
-                || e.Status == "undying");
+                || e.Status == "damageAbsorb" || e.Status == "undying");
             if (primaryStatus != null)
             {
                 res.Action = primaryStatus.Status;
@@ -1751,7 +1853,8 @@ namespace PetTower.Gameplay
 
             bool selfPosture = sr.StatusEvents.Exists(e =>
                 e.Status == "resolve" || e.Status == "elementGate" || e.Status == "comboGate"
-                || e.Status == "damageVoid" || e.Status == "undying" || e.Status == "elementAbsorb" || e.Status == "counterStrike");
+                || e.Status == "damageVoid" || e.Status == "damageAbsorb" || e.Status == "undying"
+                || e.Status == "elementAbsorb" || e.Status == "counterStrike");
             return selfPosture ? FollowUpBasicAttack(res) : res;
         }
 
@@ -1799,7 +1902,8 @@ namespace PetTower.Gameplay
                 {
                     if (result.Caster.PetIndex.HasValue && i == result.Caster.PetIndex.Value) continue;
                     int gain = Formulas.HasteChargeGain(Team[i].ChargeMax, result.TeamCdDelta, _db);
-                    Team[i].Charge = Math.Min(Team[i].ChargeMax, Team[i].Charge + gain);
+                    int cap = Math.Max(Team[i].ChargeMax, Team[i].AssistChargeMax);
+                    Team[i].Charge = Math.Min(cap, Team[i].Charge + gain);
                 }
             }
             if (result.CleanseTeam) Statuses.CleanseTeamDebuffs();
@@ -1832,7 +1936,10 @@ namespace PetTower.Gameplay
                     }
                     int nextCd = te.CdOverride > 0 ? te.CdOverride : pet.Skill.Cd;
                     pet.ChargeMax = Formulas.ChargeMaxForCd(nextCd, _db);
-                    pet.Charge = Math.Min(pet.Charge, pet.ChargeMax);
+                    pet.AssistChargeMax = pet.AssistBonus != null && pet.AssistBonus.AssistExtraChargeMax > 0
+                        ? pet.ChargeMax + pet.AssistBonus.AssistExtraChargeMax
+                        : pet.ChargeMax;
+                    pet.Charge = Math.Min(pet.Charge, pet.AssistChargeMax);
                     result.TransformTriggered = true;
                 }
             }
@@ -1880,7 +1987,8 @@ namespace PetTower.Gameplay
                 }
                 if (hasWood4Plus && pet.Def.Element == "wood" && SkinMods.IsPetPerkActive(pet.Def.Id, "moon_charge"))
                     gain += 1;
-                pet.Charge = Math.Min(pet.ChargeMax, pet.Charge + gain);
+                int cap = Math.Max(pet.ChargeMax, pet.AssistChargeMax);
+                pet.Charge = Math.Min(cap, pet.Charge + gain);
             }
         }
 
@@ -2099,10 +2207,20 @@ namespace PetTower.Gameplay
                 EnemyResolute = Statuses.IsResolute(),
                 EnemyUndying = Statuses.UndyingThreshold() > 0,
                 TeamSize = Team.Count,
-                TeamResists = Formulas.TeamResists(_memberSpecs, _db),
+                TeamResists = BuildEffectiveTeamResists(),
                 LastCombo = LastCombo,
                 Rng = _rng,
             };
+        }
+
+        private ResistQuota BuildEffectiveTeamResists()
+        {
+            var r = Formulas.TeamResists(_memberSpecs, _db);
+            if (TeamAwakenings != null && TeamAwakenings.SkillSealResistAdd > 0.0)
+            {
+                r.SkillSeal = Math.Min(1.0, r.SkillSeal + TeamAwakenings.SkillSealResistAdd);
+            }
+            return r;
         }
 
         private static double ElementTraitDamageMult(PetDef pet, string defender)

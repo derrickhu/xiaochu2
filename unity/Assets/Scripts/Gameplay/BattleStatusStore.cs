@@ -146,6 +146,7 @@ namespace PetTower.Gameplay
 
         public bool HasPierceVoid() => Get("team", "pierceVoid") != null;
         public bool HasPierceAbsorb() => Get("team", "pierceAbsorb") != null;
+        public int DamageAbsorbThreshold() => (int)(Get("enemy", "damageAbsorb")?.Value ?? 0);
 
         public double CtwFreeArrangeSeconds()
         {
@@ -175,7 +176,7 @@ namespace PetTower.Gameplay
         public bool HasActiveGate()
         {
             var g = GetGateSnapshot();
-            return g.ElementNeed > 0 || g.ComboNeed > 0 || g.VoidThreshold > 0;
+            return g.ElementNeed > 0 || g.ComboNeed > 0 || g.VoidThreshold > 0 || DamageAbsorbThreshold() > 0;
         }
 
         public double UndyingThreshold() => Get("enemy", "undying")?.Value ?? 0.0;

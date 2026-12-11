@@ -965,7 +965,200 @@ namespace PetTower.UI
                 UiKit.AnchorTopLeft((RectTransform)body.transform, textX + tagW + 14f, cardPad * 0.5f, bodyW, lCardH - cardPad);
             }
 
+            // ── 3. ◆ 独立觉醒徽章（打破 4 职业模板，每只灵宠拥有 2~4 枚专属机制觉醒） ──
+            var pd = PlayerData.Instance;
+            string equippedAssistId = !readOnly ? pd.GetPetAssist(pet.Id) : null;
+            PetDef assistPetDef = !string.IsNullOrEmpty(equippedAssistId) ? db.GetPet(equippedAssistId) : null;
+            PetAssistCombatBonus assistBonus = assistPetDef != null
+                ? PetAwakeningEngine.ComputeAssistBonus(pet, assistPetDef, pd.PetLevel(assistPetDef.Id), pd.PetStar(assistPetDef.Id), db)
+                : null;
+
+            AddEditorialHeader(contentRt, "独立觉醒");
+            var awkSlots = PetAwakeningEngine.ResolveSlots(
+                pet, star,
+                assistBonus != null ? (PetAwakeningKind?)assistBonus.InheritedAwakening : null);
+            for (int i = 0; i < awkSlots.Count; i++)
+            {
+                var slot = awkSlots[i];
+                var meta = PetAwakeningEngine.GetMeta(slot.Kind);
+                Color acc = UiTheme.Hex(meta.AccentHex);
+                bool active = slot.Unlocked;
+                string tagStr = slot.FromAssist ? "灵印继承" : (active ? "已激活" : $"★{slot.UnlockStar}解锁");
+
+                const float aCardH = 92f;
+                var aCard = UiKit.CreateRoundedPanel(
+                    $"AwkCard_{i}",
+                    contentRt,
+                    active ? UiTheme.Hex(0x0B1E28, 0.95f) : UiTheme.Hex(0x0A151B, 0.78f),
+                    active ? new Color(acc.r, acc.g, acc.b, 0.72f) : UiTheme.Hex(0x3B5058, 0.55f),
+                    18,
+                    1.8f);
+                UiKit.SetLayoutHeight(aCard, aCardH);
+                var acrt = (RectTransform)aCard.transform;
+
+                var badgeCircle = UiKit.CreateImage("Badge", acrt, Color.white);
+                badgeCircle.sprite = UiSprites.Circle(
+                    active ? new Color(acc.r * 0.28f, acc.g * 0.28f, acc.b * 0.28f, 0.98f) : UiTheme.Hex(0x162228, 0.92f),
+                    active ? acc : UiTheme.Hex(0x526870),
+                    2.2f, 64);
+                var bcRt = UiKit.AnchorTopLeft((RectTransform)badgeCircle.transform, 18f, (aCardH - 64f) * 0.5f, 64f, 64f);
+                var gTxt = UiKit.CreateText("G", bcRt, meta.Glyph, 32, active ? acc : UiTheme.Hex(0x8CA2AA), TextAnchor.MiddleCenter, true, true);
+                UiKit.Stretch((RectTransform)gTxt.transform);
+
+                var stPill = UiKit.CreatePill("State", acrt,
+                    slot.FromAssist ? UiTheme.Hex(0x4C2268, 0.96f) : (active ? UiTheme.Hex(0x164638, 0.96f) : UiTheme.Hex(0x28363E, 0.92f)),
+                    slot.FromAssist ? UiTheme.Hex(0xE89EFF) : (active ? UiTheme.Hex(0x70F0C4) : UiTheme.Hex(0x6E8690)),
+                    1.4f);
+                var spRt = UiKit.AnchorTopRight((RectTransform)stPill.transform, 16f, (aCardH - 40f) * 0.5f, 146f, 40f);
+                var stTxt = UiKit.CreateText("ST", spRt, tagStr, 30,
+                    slot.FromAssist ? UiTheme.Hex(0xFCE8FF) : (active ? UiTheme.Hex(0xDCFFF2) : UiTheme.Hex(0xB4C8CE)),
+                    TextAnchor.MiddleCenter, false, true);
+                UiKit.Stretch((RectTransform)stTxt.transform, 6, 0, 6, 0);
+
+                var lineTxt = UiKit.CreateText("Line", acrt, $"{meta.ShortName} · {meta.Summary}", 30,
+                    active ? UiTheme.Hex(0xECF6F4) : UiTheme.Hex(0x98B0B6), TextAnchor.MiddleLeft, false, false);
+                UiKit.AnchorTopLeft((RectTransform)lineTxt.transform, 98f, 8f, contentInnerW - 274f, aCardH - 16f);
+            }
+
+            // ── 4. ◆ 灵印附灵（1 格轻量化武器化，零消耗盘活闲置仓管宠） ──
+            if (!readOnly)
+            {
+                AddEditorialHeader(contentRt, "灵印附灵");
+                if (assistBonus != null)
+                {
+                    var inhMeta = PetAwakeningEngine.GetMeta(assistBonus.InheritedAwakening);
+                    string elTag = assistBonus.SameElement ? "同属共鸣 +20%攻" : "跨属传承 +15%攻";
+                    string skName = assistBonus.AssistSkill != null ? assistBonus.AssistSkill.Name : "灵印技";
+                    string detailLine = $"{assistBonus.AssistDef.Name}（Lv.{assistBonus.AssistLevel} ★{assistBonus.AssistStar}）· {elTag}\n"
+                        + $"属性 +{assistBonus.BonusAtk}攻 / +{assistBonus.BonusHp}血 / +{assistBonus.BonusRcv}回 · 继承[{inhMeta.ShortName}] · 二段技[{skName}]";
+                    const float assistCardH = 210f;
+                    var asCard = UiKit.CreateRoundedPanel("AssistCard", contentRt, UiTheme.Hex(0x16122A, 0.96f), UiTheme.Hex(0xD89EFF, 0.88f), 20, 2.2f);
+                    UiKit.SetLayoutHeight(asCard, assistCardH);
+                    var asRt = (RectTransform)asCard.transform;
+
+                    var av = UiKit.CreateSpriteImage("AssistAv", asRt, AssetLoader.PetAvatarPath(assistBonus.AssistPetId, assistBonus.AssistStar), preserveAspect: true);
+                    UiKit.AnchorTopLeft((RectTransform)av.transform, 18f, 18f, 92f, 92f);
+
+                    var infoT = UiKit.CreateText("Info", asRt, detailLine, 30, UiTheme.Hex(0xF6EAFF), TextAnchor.UpperLeft, false, false);
+                    infoT.lineSpacing = 1.15f;
+                    UiKit.AnchorTopLeft((RectTransform)infoT.transform, 126f, 16f, contentInnerW - 144f, 118f);
+
+                    var swapBtn = UiKit.CreateWarmGoldCtaButton("SwapAssistBtn", asRt, "更换灵印", 250f, 56f, () => ShowAssistPickerModal(pet, db), fontSize: 30);
+                    UiKit.AnchorBottomLeft((RectTransform)swapBtn.transform, 126f, 16f, 250f, 56f);
+
+                    var rmBtn = UiKit.CreateButton("RemoveAssistBtn", asRt, "卸下灵印", UiTheme.Hex(0x3B2028, 0.95f), UiTheme.Hex(0xFFD6DC), 30, () =>
+                    {
+                        AudioManager.PlayUiClick();
+                        pd.UnequipPetAssist(pet.Id);
+                        UiKit.ShowToast("已卸下灵印附灵");
+                        BuildScene();
+                    }, cornerRadius: 18);
+                    UiKit.AnchorBottomLeft((RectTransform)rmBtn.transform, 396f, 16f, 200f, 56f);
+                }
+                else
+                {
+                    const float emptyH = 152f;
+                    var emptyCard = UiKit.CreateRoundedPanel("AssistEmptyCard", contentRt, UiTheme.Hex(0x0A1822, 0.94f), UiTheme.Hex(0x6E92A4, 0.72f), 20, 1.8f);
+                    UiKit.SetLayoutHeight(emptyCard, emptyH);
+                    var ecRt = (RectTransform)emptyCard.transform;
+
+                    var tip = UiKit.CreateText("Tip", ecRt, "可挂载 1 只闲置灵宠：传承 15~20% 属性 + 继承第 1 枚觉醒 + 充能满后解锁二段技！",
+                        30, UiTheme.Hex(0xD2E6E2), TextAnchor.UpperLeft, false, false);
+                    UiKit.AnchorTopLeft((RectTransform)tip.transform, 20f, 14f, contentInnerW - 40f, 68f);
+
+                    var pickBtn = UiKit.CreateWarmGoldCtaButton("PickAssistBtn", ecRt, "挂载闲置灵宠（零消耗）", 410f, 54f, () => ShowAssistPickerModal(pet, db), fontSize: 30);
+                    UiKit.AnchorBottomLeft((RectTransform)pickBtn.transform, 20f, 14f, 410f, 54f);
+                }
+            }
+
             UiKit.FinalizeScrollLayout(sr, snapToTop: true);
+        }
+
+        private void ShowAssistPickerModal(PetDef hostPet, BalanceDatabase db)
+        {
+            if (_fullscreenRoot == null) return;
+            var pd = PlayerData.Instance;
+            var eligible = pd.ListEligibleAssistPetIds(hostPet.Id, db);
+
+            UiKit.ClearChildren(_fullscreenRoot);
+            _fullscreenRoot.gameObject.SetActive(true);
+
+            var mask = UiKit.CreateImage("AssistMask", _fullscreenRoot, UiTheme.Hex(0x061016, 0.84f), raycast: true);
+            UiKit.Stretch((RectTransform)mask.transform);
+            mask.gameObject.AddComponent<Button>().onClick.AddListener(() =>
+            {
+                UiKit.ClearChildren(_fullscreenRoot);
+                _fullscreenRoot.gameObject.SetActive(false);
+            });
+
+            var box = UiKit.CreateRoundedPanel("AssistPickerBox", _fullscreenRoot, UiTheme.Hex(0x0C1D26, 0.98f), UiTheme.ChampagneGold, 28, 3f);
+            var brt = UiKit.AnchorCenter((RectTransform)box.transform, 0f, 0f, 940f, 1260f);
+
+            var hdr = UiKit.CreateText("Hdr", brt, $"为【{hostPet.Name}】选择灵印附灵", 38, UiTheme.PlaqueGoldText, TextAnchor.MiddleCenter, true, true);
+            UiKit.AnchorTop((RectTransform)hdr.transform, 26f, 860f, 52f);
+
+            var sub = UiKit.CreateText("Sub", brt, "同属性附灵享 +20% 攻击传承 · 自动继承附灵宠第 1 觉醒与二段技", 30, UiTheme.Hex(0xB8DCD6), TextAnchor.MiddleCenter, false, false);
+            UiKit.AnchorTop((RectTransform)sub.transform, 82f, 880f, 44f);
+
+            var (sr, _, listRt) = UiKit.CreateVerticalScrollView("AssistList", brt, 24f, 112f, 24f, 138f, spacing: 14f, padding: new RectOffset(4, 4, 4, 16));
+            if (eligible.Count == 0)
+            {
+                var noneTxt = UiKit.CreateText("None", listRt, "暂无闲置灵宠可附灵（出战主力不可作为灵印），去召唤或通关获取更多灵宠吧！", 32, UiTheme.Hex(0xDCECE8), TextAnchor.MiddleCenter, false, false);
+                UiKit.SetLayoutHeight(noneTxt, 140f);
+            }
+            else
+            {
+                string curAid = pd.GetPetAssist(hostPet.Id);
+                for (int i = 0; i < eligible.Count; i++)
+                {
+                    string aid = eligible[i];
+                    var aDef = db.GetPet(aid);
+                    if (aDef == null) continue;
+                    var bonus = PetAwakeningEngine.ComputeAssistBonus(hostPet, aDef, pd.PetLevel(aid), pd.PetStar(aid), db);
+                    if (bonus == null) continue;
+                    var inh = PetAwakeningEngine.GetMeta(bonus.InheritedAwakening);
+                    bool selected = string.Equals(curAid, aid, StringComparison.Ordinal);
+
+                    var row = UiKit.CreateRoundedPanel($"AssistRow_{aid}", listRt,
+                        selected ? UiTheme.Hex(0x201838, 0.96f) : UiTheme.Hex(0x09161E, 0.94f),
+                        selected ? UiTheme.Hex(0xE89EFF) : (bonus.SameElement ? UiTheme.ChampagneGold : UiTheme.Hex(0x466876)),
+                        18, 2f);
+                    UiKit.SetLayoutHeight(row, 132f);
+                    var rrt = (RectTransform)row.transform;
+
+                    var av = UiKit.CreateSpriteImage("Av", rrt, AssetLoader.PetAvatarPath(aid, bonus.AssistStar), preserveAspect: true);
+                    UiKit.AnchorTopLeft((RectTransform)av.transform, 14f, 20f, 92f, 92f);
+
+                    string sameStr = bonus.SameElement ? "同属+20%" : "跨属+15%";
+                    string line1 = $"{aDef.Name}  Lv.{bonus.AssistLevel} ★{bonus.AssistStar}  [{sameStr}]";
+                    string line2 = $"+{bonus.BonusAtk}攻 +{bonus.BonusHp}血 · 觉醒[{inh.ShortName}] · 二段[{bonus.AssistSkill?.Name ?? "灵技"}]";
+                    var t1 = UiKit.CreateText("T1", rrt, line1, 31, UiTheme.Hex(0xFFF6E0), TextAnchor.MiddleLeft, false, true);
+                    UiKit.AnchorTopLeft((RectTransform)t1.transform, 120f, 18f, 540f, 44f);
+                    var t2 = UiKit.CreateText("T2", rrt, line2, 30, UiTheme.Hex(0xB8E2DC), TextAnchor.MiddleLeft, false, false);
+                    UiKit.AnchorTopLeft((RectTransform)t2.transform, 120f, 66f, 540f, 48f);
+
+                    string capAid = aid;
+                    var eqBtn = UiKit.CreateWarmGoldCtaButton("EqBtn", rrt, selected ? "已挂载" : "挂载", 174f, 62f, () =>
+                    {
+                        AudioManager.PlayUiClick();
+                        pd.EquipPetAssist(hostPet.Id, capAid);
+                        UiKit.ClearChildren(_fullscreenRoot);
+                        _fullscreenRoot.gameObject.SetActive(false);
+                        UiKit.ShowToast($"已挂载灵印 · {aDef.Name}");
+                        BuildScene();
+                    }, fontSize: 30);
+                    UiKit.AnchorTopRight((RectTransform)eqBtn.transform, 16f, 35f, 174f, 62f);
+                }
+            }
+            UiKit.FinalizeScrollLayout(sr, snapToTop: true);
+
+            var closeBtn = UiKit.CreateButton("ClosePicker", brt, "关闭", UiTheme.Hex(0x203A44), UiTheme.Hex(0xECF8F4), 34, () =>
+            {
+                AudioManager.PlayUiClick();
+                UiKit.ClearChildren(_fullscreenRoot);
+                _fullscreenRoot.gameObject.SetActive(false);
+            }, cornerRadius: 22);
+            UiKit.AnchorBottom((RectTransform)closeBtn.transform, 24f, 340f, 70f);
         }
 
         private static void AddEditorialHeader(RectTransform parent, string label)

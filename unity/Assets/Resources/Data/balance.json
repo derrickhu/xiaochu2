@@ -9902,6 +9902,29 @@
         "transform"
       ],
       "basePower": 1.0
+    },
+    {
+      "id": "enemy_damage_absorb",
+      "name": "噬伤灵障",
+      "desc": "展开 2 回合伤害吸收屏障：单次攻击超过最大生命 18% 将反哺敌方回血（可用破除吸收技能击穿）",
+      "category": "gate",
+      "cd": 4,
+      "owner": "enemy",
+      "trigger": "active",
+      "target": "self",
+      "vfx": "enemyShield",
+      "effects": [
+        {
+          "kind": "damageAbsorb",
+          "thresholdPct": 0.18,
+          "turns": 2
+        }
+      ],
+      "tags": [
+        "gate",
+        "absorb"
+      ],
+      "basePower": 1.0
     }
   ],
   "stages": [

@@ -619,9 +619,11 @@ namespace PetTower.UI.Battle
                 if (Mathf.Abs(targetRatio - sv.ChargeDisp) < 0.002f) sv.ChargeDisp = targetRatio;
 
                 bool full = targetRatio >= 0.999f;
+                bool assistReady = pet.IsAssistSkillReady;
                 if (sv.ChargeBar != null)
                 {
-                    sv.ChargeBar.SetState(sv.ChargeDisp, sv.LiveChargeColor, full);
+                    Color barCol = assistReady ? UiTheme.Hex(0xE88CFF) : sv.LiveChargeColor;
+                    sv.ChargeBar.SetState(sv.ChargeDisp, barCol, full);
                 }
 
                 bool canAct = !busy && _ctrl.CanCastSkill(i);
@@ -955,11 +957,15 @@ namespace PetTower.UI.Battle
             UiKit.AnchorTopRight(cRt, 0f, _L.Px(9f), costW, _L.Px(36f));
             UiKit.Stretch((RectTransform)costTxt.transform, _L.Px(8f), 0f, _L.Px(8f), 0f);
 
-            string headerSkillTitle = pet.IsTransformed && !string.IsNullOrEmpty(pet.TransformTitle)
-                ? $"【{pet.TransformTitle}】{skill.Name}"
-                : skill.Name;
+            bool assistCastReady = pet.IsAssistSkillReady;
+            var activePreviewSkill = assistCastReady ? pet.AssistBonus.AssistSkill : skill;
+            string headerSkillTitle = assistCastReady
+                ? $"【灵印二段】{activePreviewSkill.Name}"
+                : (pet.IsTransformed && !string.IsNullOrEmpty(pet.TransformTitle)
+                    ? $"【{pet.TransformTitle}】{skill.Name}"
+                    : skill.Name);
             var titleTxt = UiKit.CreateText("Title", hdrRow, headerSkillTitle, _L.FontPx(26.5f),
-                BubbleTitleColor(pet.Def.Element), TextAnchor.MiddleLeft, bold: true);
+                assistCastReady ? UiTheme.Hex(0xF6C2FF) : BubbleTitleColor(pet.Def.Element), TextAnchor.MiddleLeft, bold: true);
             titleTxt.resizeTextForBestFit = true;
             titleTxt.resizeTextMinSize = Mathf.Max(20, _L.FontPx(21f));
             titleTxt.resizeTextMaxSize = _L.FontPx(26.5f);
@@ -989,11 +995,15 @@ namespace PetTower.UI.Battle
                 showTipSpark: true);
             UiKit.Stretch(previewBar.RectTransform);
 
-            string statusStr = ready
-                ? "◆ 充能完成 · 上滑或点此释放 ◆"
-                : (pet.Def.Rarity >= 4
-                    ? $"充能 {pct}% · 消【{BalanceDatabase.ElementName(pet.Def.Element)}】/5连速充"
-                    : $"充能 {pct}% · 消【{BalanceDatabase.ElementName(pet.Def.Element)}】珠加速");
+            string statusStr = assistCastReady
+                ? $"◆ 灵印二段技就绪 · 释放【{pet.AssistBonus.AssistDef.Name}】技 ◆"
+                : (ready
+                    ? (pet.AssistBonus != null && pet.AssistChargeMax > pet.ChargeMax
+                        ? $"◆ 主技就绪 · 续充 {pet.Charge}/{pet.AssistChargeMax} 可放灵印技 ◆"
+                        : "◆ 充能完成 · 上滑或点此释放 ◆")
+                    : (pet.Def.Rarity >= 4
+                        ? $"充能 {pct}% · 消【{BalanceDatabase.ElementName(pet.Def.Element)}】/5连速充"
+                        : $"充能 {pct}% · 消【{BalanceDatabase.ElementName(pet.Def.Element)}】珠加速"));
             var statusBtn = UiKit.CreateButton(
                 "StatusPill",
                 stack,

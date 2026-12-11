@@ -1839,6 +1839,7 @@ namespace PetTower.UI.Battle
                 case "elementGate": glyph = "阵"; col = UiTheme.Hex(0x7AD3FF); return true;
                 case "comboGate": glyph = "锁"; col = UiTheme.Hex(0x9AE6A0); return true;
                 case "damageVoid": glyph = "钝"; col = UiTheme.Hex(0xFFB74D); return true;
+                case "damageAbsorb": glyph = "噬"; col = UiTheme.Hex(0xFF72C6); return true;
                 case "undying": glyph = "灭"; col = UiTheme.Hex(0xFF8A80); return true;
                 default: glyph = ""; col = Color.white; return false;
             }
@@ -1879,6 +1880,7 @@ namespace PetTower.UI.Battle
                 case "elementGate": return $"五行阵盾：首消需 {(int)s.Value} 种属性{left}";
                 case "comboGate": return $"连锁盾：首消需 {(int)s.Value} 连{left}";
                 case "damageVoid": return $"锋锐无效：大伤害被吞，用 5 连及以上穿透{left}";
+                case "damageAbsorb": return $"伤害吸收：单击超 {(int)s.Value} 反哺回血，用【破除吸收】技能击穿{left}";
                 case "undying": return "不灭：一次致死会留 1 血，备好持续伤害补刀";
                 default: return null;
             }
@@ -2767,6 +2769,7 @@ namespace PetTower.UI.Battle
                 case "pierceVoid": return ("贯", "贯通无效", "全队攻击无视敌人伤害无效盾", turns, UiTheme.Hex(0xFF9EFF));
                 case "pierceAbsorb": return ("破", "破除吸收", "全队攻击无视敌人属性吸收", turns, UiTheme.Hex(0x64F0FF));
                 case "ctwFreeArrange": return ("定", "定格布阵", $"开启 {s.Value:0.#} 秒定格时间，可反复挪动多颗灵珠", turns, UiTheme.Hex(0xFFE680));
+                case "damageAbsorb": return ("噬", "伤害吸收", $"单次伤害超过 {(int)s.Value} 将反哺敌方回血，需用破除吸收技能击穿", turns, UiTheme.Hex(0xFF72C6));
                 default: return ("态", "战斗状态", "特殊战斗效果生效中", turns, UiTheme.Hex(0xA6D0D8));
             }
         }

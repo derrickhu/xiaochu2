@@ -76,6 +76,10 @@ namespace PetTower.UI
         private bool _defeatCommitted;
         private bool _firstTouchLogged;
         private int _maxCombo;
+        private int _cupTotalCombos;
+        private int _cupMaxTurnDamage;
+        private int _cupSpecialShapes;
+        private WeeklyCupDef _activeCup;
         private bool _fastMode;
         private float? _auditDragBarRatio;
         private Image _speedBtnBg;
@@ -100,27 +104,48 @@ namespace PetTower.UI
             bool isRealm = _ctx.Mode == "realm";
             bool isDescent = _ctx.Mode == "descent";
             bool isPractice = _ctx.Mode == "practice";
+            bool isWeeklyCup = _ctx.Mode == "weeklyCup";
 
-            var assistSpec = pd.ConsumeActiveAssistForBattle();
+            _cupTotalCombos = 0;
+            _cupMaxTurnDamage = 0;
+            _cupSpecialShapes = 0;
+            _activeCup = isWeeklyCup ? WeeklyCupService.GetCurrentCup() : null;
+            if (isWeeklyCup && db.GetStage(_ctx.StageId) == null)
+            {
+                var cupStage = WeeklyCupService.BuildAndRegisterCupStage(_activeCup, pd.ClearedChapterCount, db);
+                _ctx.StageId = cupStage.Id;
+            }
+
+            IReadOnlyList<string> battleTeam = (isWeeklyCup && _activeCup != null && _activeCup.IsFixedTeam && _activeCup.FixedTeamIds != null)
+                ? (IReadOnlyList<string>)_activeCup.FixedTeamIds
+                : pd.Team;
+            Func<string, (int level, int star)> battleLevelStarOf = (isWeeklyCup && _activeCup != null && _activeCup.IsFixedTeam)
+                ? (Func<string, (int level, int star)>)(_ => (_activeCup.FixedPetLevel, _activeCup.FixedPetStar))
+                : (id => (pd.PetLevel(id), pd.PetStar(id)));
+            var battlePetAssists = (isWeeklyCup && _activeCup != null && _activeCup.IsFixedTeam)
+                ? null
+                : pd.SnapshotPetAssistsForBattle();
+            var assistSpec = isWeeklyCup ? null : pd.ConsumeActiveAssistForBattle();
             _ctrl = new BattleController(
                 _ctx.StageId,
-                pd.Team,
+                battleTeam,
                 null,
-                id => (pd.PetLevel(id), pd.PetStar(id)),
+                battleLevelStarOf,
                 db,
                 isTower ? TowerService.AggregateBlessModifiers() : null,
-                SkinCombatMods.FromPlayerData(pd, db),
+                (isWeeklyCup && _activeCup != null && _activeCup.IsFixedTeam) ? SkinCombatMods.Empty() : SkinCombatMods.FromPlayerData(pd, db),
                 assistPet: assistSpec,
-                isTowerBattle: isTower);
+                isTowerBattle: isTower,
+                petAssists: battlePetAssists);
 
             // 1:1 对齐 BattleScene.ts onEnter：将开战扣体力/记关/引导标/秘境次数合并为单次防抖延迟落盘，
             // 彻底消除点击「开始战斗」当帧 2~4 次同步 JSON 序列化 + 微信同步磁盘双槽 I/O 冻结！
-            int stamCost = (isDescent || isPractice) ? 0 : StaminaService.StageStaminaCost(_ctrl.Stage, isTower, isRealm, db);
+            int stamCost = (isDescent || isPractice || isWeeklyCup) ? 0 : StaminaService.StageStaminaCost(_ctrl.Stage, isTower, isRealm, db);
             pd.RunWithDeferredSave(() =>
             {
                 if (stamCost > 0) pd.SpendStamina(stamCost);
 
-                if (!isTower && !isRealm && !isDescent && !isPractice)
+                if (!isTower && !isRealm && !isDescent && !isPractice && !isWeeklyCup)
                 {
                     pd.SetHomeStage(_ctrl.Stage.Id);
                     if (db.Root.Stages.Count > 0 && _ctrl.Stage.Id == db.Root.Stages[0].Id)
@@ -199,6 +224,14 @@ namespace PetTower.UI
             {
                 _fx.SpawnStatusAnnounceFloat("自由练手沙盒 · 零消耗无限回合", _L.StatusAnnounceX, _L.StatusAnnounceY, UiTheme.Hex(0x8CF6D0));
                 yield return new WaitForSeconds(0.70f);
+            }
+            else if (_ctx.Mode == "weeklyCup" && _activeCup != null)
+            {
+                string cupIntro = _activeCup.IsFixedTeam
+                    ? $"{_activeCup.Title} · 固定满配五神阵开战！"
+                    : $"{_activeCup.Title} · 自由构筑极速冲分！";
+                _fx.SpawnStatusAnnounceFloat(cupIntro, _L.StatusAnnounceX, _L.StatusAnnounceY, UiTheme.Hex(0xFFE466));
+                yield return new WaitForSeconds(0.75f);
             }
 
             if (_ctrl.Use7x6Board)
@@ -928,6 +961,8 @@ namespace PetTower.UI
 
             // ── Phase 2: 伤害结算 + 连击加算跳段演出 + 回血/毒反噬 + 宠物错峰冲刺与 UR 副属性双打点 + 多色真伤追打 ──
             var res = _ctrl.ResolveTurn(allGroups);
+            _cupTotalCombos += Math.Max(0, res.Combo);
+            if (res.TriggeredShapes != null) _cupSpecialShapes += res.TriggeredShapes.Count;
             if (res.BonusCombo > 0)
             {
                 string bonusMsg = (res.ActiveBonusCombo > 0 && res.LeaderBonusCombo > 0)
@@ -1129,11 +1164,23 @@ namespace PetTower.UI
                     onImpact: () =>
                     {
                         if (enemyDied) return;
+                        if (atk.AbsorbedByDamageShield)
+                        {
+                            int healedAmt = _ctrl.ApplyDamageAbsorbHeal(atk.Damage);
+                            _hud.RefreshEnemyHp();
+                            AudioManager.PlayHeal();
+                            _fx.SpawnFloat($"伤害吸收 +{Math.Max(1, healedAmt)}!", _L.EnemyCenterX, _L.EnemyCenterY - 46f, UiTheme.Hex(0x78FFB8), 1.22f);
+                            return;
+                        }
                         int hpBeforeKill = _ctrl.HeroHp;
                         int targetBefore = _ctrl.TargetEnemyIndex;
                         var hits = _ctrl.ApplyPetAttackWithTargets(atk.Damage, atk.IsMassAttack);
                         bool dead = _ctrl.AllEnemiesDead;
                         if (dead && _ctrl.HeroHp > hpBeforeKill) _hud.RefreshHeroHp();
+                        if (_ctrl.BossPhase2JustTriggered)
+                        {
+                            _hud.RefreshStatusIcons();
+                        }
                         if (_ctrl.UndyingTriggered)
                         {
                             _ctrl.UndyingTriggered = false;
@@ -1204,6 +1251,7 @@ namespace PetTower.UI
             _petBar.ClearAllRollingMultipliers();
             _hud.HideMasterMultiplier();
             _boardView.SetFeverLevel(0);
+            if (appliedDamage > _cupMaxTurnDamage) _cupMaxTurnDamage = appliedDamage;
 
             var petSummaries = BuildTurnPetSummaries(appliedAttacks);
 
@@ -1774,6 +1822,11 @@ namespace PetTower.UI
                     : (sm.Theme == SkinThemeKind.Jade ? UiTheme.Hex(0x64F0C8) : UiTheme.Hex(0xFFD65E)));
             }
             var res = _ctrl.CastSkill(petIndex);
+            if (res.IsAssistSkillCast && res.Skill != null)
+            {
+                bannerTitle = $"【灵印二段】{res.Skill.Name}";
+                elColor = UiTheme.Hex(0xE88CFF);
+            }
             _petBar.RefreshSkills();
             _hud.RefreshStatusIcons();
 
@@ -2505,6 +2558,38 @@ namespace PetTower.UI
                     extraLines.Add($"◆ 刷新魔神降临最佳纪录：{dOut.BestTurns} 回合");
                 pd.ReportQuest("stageClear", 1);
             }
+            else if (_ctx.Mode == "weeklyCup")
+            {
+                int elapsedSec = (int)Math.Max(5L, (DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - _battleStartMs) / 1000L);
+                var cupOut = pd.RecordWeeklyCupRun(
+                    Math.Max(raw.TurnsUsed, _cupTotalCombos),
+                    raw.TurnsUsed,
+                    elapsedSec,
+                    _cupMaxTurnDamage,
+                    _cupSpecialShapes);
+                grantedCoins = 0;
+                grantedExp = 0;
+                grantedUniv = 0;
+                grantedLingyu = cupOut.GrantedLingyu;
+                isMainlineFirstClear = cupOut.NewWeeklyBest;
+                var sc = cupOut.Score;
+                extraLines.Add($"★ 公平杯总分：{sc.TotalScore:N0}（{sc.TierLabel} · {sc.EstimatedPercentileLabel}）");
+                extraLines.Add($"评分拆解：连击 {sc.ComboScore:N0} · 速度 {sc.SpeedScore:N0} · 爆发 {sc.BurstScore:N0} · 阵形 {sc.StyleScore:N0}");
+                if (cupOut.NewlyClaimedTiers.Count > 0)
+                {
+                    string tkPart = cupOut.GrantedTickets > 0 ? $" · 召唤券 +{cupOut.GrantedTickets}" : "";
+                    extraLines.Add($"解锁档位：{string.Join("/", cupOut.NewlyClaimedTiers)}（灵玉 +{cupOut.GrantedLingyu}{tkPart}）");
+                }
+                if (cupOut.CrownEarnedThisRun)
+                {
+                    extraLines.Add($"★ 恭喜摘得永久王冠！（累计王冠 ×{cupOut.TotalCrowns}）");
+                }
+                else if (cupOut.NewWeeklyBest)
+                {
+                    extraLines.Add($"◆ 刷新本周最高纪录：{cupOut.BestScore:N0} 分");
+                }
+                pd.ReportQuest("stageClear", 1);
+            }
             else
             {
                 bool repeat = pd.IsRepeatClear(_ctrl.Stage.Id);
@@ -2989,6 +3074,23 @@ namespace PetTower.UI
                 var homeBtn = CreateSettlementSecondaryButton("HomeBtn", crt, "返回主页", GoHomeWithOptionalInterstitial, width: 720f, height: 86f);
                 UiKit.AnchorBottom((RectTransform)homeBtn.transform, 40f, 720f, 86f);
             }
+            else if (_ctx.Mode == "weeklyCup")
+            {
+                var retryCup = UiKit.CreateActionButton("CupRetry", crt, "再冲一次高分（零体力）", null, 720f, 98f, "gold", () =>
+                {
+                    AudioManager.StopSettlementSting();
+                    _router.OpenBattle(new BattleLaunchContext { Mode = "weeklyCup", StageId = _ctrl.Stage.Id });
+                }, fontSize: 38);
+                UiKit.AnchorBottom((RectTransform)retryCup.transform, 152f, 720f, 98f);
+
+                var homeBtn = CreateSettlementSecondaryButton("HomeBtn", crt, "返回荣光榜", () =>
+                {
+                    AudioManager.StopSettlementSting();
+                    _router.OpenHome();
+                    _router.OpenOverlay(OverlayKind.Rank);
+                }, width: 720f, height: 86f);
+                UiKit.AnchorBottom((RectTransform)homeBtn.transform, 40f, 720f, 86f);
+            }
             else
             {
                 StageDef nextStage = pd.IsEliteStageId(_ctrl.Stage.Id)
@@ -3422,7 +3524,7 @@ namespace PetTower.UI
             }
 
             // 5. 底部对称操作按钮组（严格紧贴复活区，零松散留白）
-            string leftLabel = _ctx.Mode == "tower" ? "返回通天塔" : (_ctx.Mode == "realm" ? "返回秘境" : (_ctx.Mode == "descent" ? "返回降临" : "重新挑战"));
+            string leftLabel = _ctx.Mode == "tower" ? "返回通天塔" : (_ctx.Mode == "realm" ? "返回秘境" : (_ctx.Mode == "descent" ? "返回降临" : (_ctx.Mode == "weeklyCup" ? "再冲公平杯" : "重新挑战")));
             Action onLeftTap = () =>
             {
                 if (isMainlineMode)
@@ -3647,6 +3749,11 @@ namespace PetTower.UI
             {
                 _router.OpenHome();
                 _router.OpenOverlay(OverlayKind.DemonDescent, _ctx.DescentBossId);
+            }
+            else if (_ctx.Mode == "weeklyCup")
+            {
+                _router.OpenHome();
+                _router.OpenOverlay(OverlayKind.Rank);
             }
             else _router.OpenHome();
         }
