@@ -384,17 +384,29 @@ namespace PetTower.Gameplay
             return (int)Math.Floor(p.ExpBase * Math.Pow(p.ExpGrowth, level - 1));
         }
 
+        /// <summary>主线第 17~24 章「天元八域」及 16 章以上高阶副本启用软收敛斜率：保留 1~16 章零漂移，同时杜绝后期防御免伤 >75% 与秒杀失控。</summary>
+        public const double PostCh16SoftCapChapter = 16.0;
+        public const double PostCh16GrowthHp = 1.13;
+        public const double PostCh16GrowthAtk = 1.08;
+        public const double PostCh16GrowthDef = 1.035;
+
         public static EnemyStatsResult EnemyStatsForStage(EnemyDef enemy, StageDef stage, BalanceDatabase db = null)
         {
             db = db ?? BalanceDatabase.Instance;
             var g = db.Root.Growth.Enemy;
             var grace = db.GetTutorialGrace(stage.Id);
             double ch = stage.EffectiveChapter - 1.0;
+            double capSpan = PostCh16SoftCapChapter - 1.0;
+            double baseCh = Math.Min(capSpan, ch);
+            double overCh = Math.Max(0.0, ch - capSpan);
+            double hpMult = Math.Pow(g.ChapterGrowthHp, baseCh) * (overCh > 0.0 ? Math.Pow(PostCh16GrowthHp, overCh) : 1.0);
+            double atkMult = Math.Pow(g.ChapterGrowthAtk, baseCh) * (overCh > 0.0 ? Math.Pow(PostCh16GrowthAtk, overCh) : 1.0);
+            double defMult = Math.Pow(g.ChapterGrowthDef, baseCh) * (overCh > 0.0 ? Math.Pow(PostCh16GrowthDef, overCh) : 1.0);
             return new EnemyStatsResult
             {
-                Hp = Math.Max(1, (int)Math.Floor(enemy.BaseHp * g.HpScale * Math.Pow(g.ChapterGrowthHp, ch) * stage.Difficulty * grace.Hp)),
-                Atk = Math.Max(1, (int)Math.Floor(enemy.BaseAtk * Math.Pow(g.ChapterGrowthAtk, ch) * stage.Difficulty * grace.Atk)),
-                Def = (int)Math.Floor(enemy.BaseDef * Math.Pow(g.ChapterGrowthDef, ch) * stage.Difficulty),
+                Hp = Math.Max(1, (int)Math.Floor(enemy.BaseHp * g.HpScale * hpMult * stage.Difficulty * grace.Hp)),
+                Atk = Math.Max(1, (int)Math.Floor(enemy.BaseAtk * atkMult * stage.Difficulty * grace.Atk)),
+                Def = (int)Math.Floor(enemy.BaseDef * defMult * stage.Difficulty),
             };
         }
 

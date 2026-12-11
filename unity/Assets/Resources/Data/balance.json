@@ -4,8 +4,8 @@
     "baseGameKey": "petTower",
     "petCount": 100,
     "skillCount": 135,
-    "stageCount": 128,
-    "chapterCount": 16
+    "stageCount": 192,
+    "chapterCount": 24
   },
   "cloud": {
     "backendBaseUrl": "https://rosa-env-d7grf78r5dbd37323.service.tcloudbase.com",
@@ -1084,6 +1084,46 @@
       "id": "dt_ch16_boss",
       "expBase": 465,
       "shards": []
+    },
+    "dt_ch17_boss": {
+      "id": "dt_ch17_boss",
+      "expBase": 485,
+      "shards": []
+    },
+    "dt_ch18_boss": {
+      "id": "dt_ch18_boss",
+      "expBase": 505,
+      "shards": []
+    },
+    "dt_ch19_boss": {
+      "id": "dt_ch19_boss",
+      "expBase": 525,
+      "shards": []
+    },
+    "dt_ch20_boss": {
+      "id": "dt_ch20_boss",
+      "expBase": 545,
+      "shards": []
+    },
+    "dt_ch21_boss": {
+      "id": "dt_ch21_boss",
+      "expBase": 565,
+      "shards": []
+    },
+    "dt_ch22_boss": {
+      "id": "dt_ch22_boss",
+      "expBase": 585,
+      "shards": []
+    },
+    "dt_ch23_boss": {
+      "id": "dt_ch23_boss",
+      "expBase": 605,
+      "shards": []
+    },
+    "dt_ch24_boss": {
+      "id": "dt_ch24_boss",
+      "expBase": 625,
+      "shards": []
     }
   },
   "mechanics": {
@@ -1480,7 +1520,15 @@
       "13": "第13章 · 厚土神墟",
       "14": "第14章 · 赤霄天阙",
       "15": "第15章 · 玄冥寒渊",
-      "16": "第16章 · 苍虬天境"
+      "16": "第16章 · 苍虬天境",
+      "17": "第17章 · 天元金阙",
+      "18": "第18章 · 建木神林",
+      "19": "第19章 · 沧澜冰殿",
+      "20": "第20章 · 焚天焦域",
+      "21": "第21章 · 坤元圣岳",
+      "22": "第22章 · 幽冥狐境",
+      "23": "第23章 · 天外魔穹",
+      "24": "第24章 · 归墟星渊"
     },
     "chapterMapDesign": {
       "width": 750,
@@ -18192,6 +18240,4086 @@
             "tier": "tier2"
           },
           "bossDropPetId": "pet_055"
+        }
+      ]
+    },
+    {
+      "id": "stage_17_1",
+      "chapter": 17,
+      "index": 1,
+      "name": "金阶初试",
+      "element": "metal",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.12,
+      "isBoss": false,
+      "starTurnLimit": 10,
+      "mechanics": [
+        "enemy_counter"
+      ],
+      "hintTags": [
+        "反击",
+        "高防"
+      ],
+      "hintText": "铁蝎带反击与高防：用 4 连破甲集中斩杀",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_scorpion_metal",
+            "name": "铁壳毒蝎",
+            "element": "metal",
+            "displayTier": "elite",
+            "baseHp": 1600,
+            "baseAtk": 195,
+            "baseDef": 55,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_blade_charge",
+              "enemy_heal_block"
+            ]
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_thorn_scorpion_metal",
+            "name": "荆棘毒蝎",
+            "element": "metal",
+            "displayTier": "elite",
+            "baseHp": 1300,
+            "baseAtk": 195,
+            "baseDef": 55,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_counter_strike",
+              "enemy_golem_guard"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_scorpion_metal.png"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_17_2",
+      "chapter": 17,
+      "index": 2,
+      "name": "锋刃回廊",
+      "element": "metal",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.2,
+      "isBoss": false,
+      "starTurnLimit": 10,
+      "mechanics": [
+        "gate_damage_void"
+      ],
+      "hintTags": [
+        "无伤盾"
+      ],
+      "hintText": "钝锋铁蝎自带伤害无效盾：九宫格贯通或控伤破盾",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_blunt_scorpion_metal",
+            "name": "钝锋铁蝎",
+            "element": "metal",
+            "displayTier": "elite",
+            "baseHp": 1400,
+            "baseAtk": 190,
+            "baseDef": 60,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_damage_void"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_scorpion_metal.png"
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_scorpion_king_metal",
+            "name": "金甲蝎王",
+            "element": "metal",
+            "displayTier": "miniBoss",
+            "baseHp": 1280,
+            "baseAtk": 230,
+            "baseDef": 70,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_golem_guard",
+              "enemy_counter_strike"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_scorpion_king_metal.png"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_17_3",
+      "chapter": 17,
+      "index": 3,
+      "name": "庚金剑阵",
+      "element": "metal",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.32,
+      "isBoss": false,
+      "starTurnLimit": 12,
+      "mechanics": [
+        "gate_combo",
+        "enemy_counter"
+      ],
+      "hintTags": [
+        "连击盾",
+        "精英"
+      ],
+      "hintText": "万缚蝎王要求高连击破盾：善用转珠延秒稳打连击",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_thorn_scorpion_metal",
+            "name": "荆棘毒蝎",
+            "element": "metal",
+            "displayTier": "elite",
+            "baseHp": 1300,
+            "baseAtk": 195,
+            "baseDef": 55,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_counter_strike",
+              "enemy_golem_guard"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_scorpion_metal.png"
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_gatelord_metal",
+            "name": "万缚蝎王",
+            "element": "metal",
+            "displayTier": "miniBoss",
+            "baseHp": 1600,
+            "baseAtk": 240,
+            "baseDef": 75,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_combo_gate_boss",
+              "enemy_damage_void"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_scorpion_king_metal.png",
+            "phases": [
+              {
+                "hpThreshold": 0.5,
+                "label": "万缚展开",
+                "addSkillIds": [
+                  "enemy_element_gate_boss"
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_17_4",
+      "chapter": 17,
+      "index": 4,
+      "name": "熔火淬锋",
+      "element": "fire",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.18,
+      "isBoss": false,
+      "starTurnLimit": 10,
+      "mechanics": [
+        "enemy_atk_down"
+      ],
+      "hintTags": [
+        "削攻",
+        "喘息"
+      ],
+      "hintText": "承压回落关：清理削攻火蝠，蓄满主动技迎后半程",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_cinder_imp_fire",
+            "name": "余烬小妖",
+            "element": "fire",
+            "displayTier": "mob",
+            "baseHp": 820,
+            "baseAtk": 205,
+            "baseDef": 8,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_time_squeeze"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_bat_fire.png"
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_bat_king_fire",
+            "name": "焰狱蝠王",
+            "element": "fire",
+            "displayTier": "miniBoss",
+            "baseHp": 1150,
+            "baseAtk": 255,
+            "baseDef": 20,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_lion_charge",
+              "enemy_atk_debuff"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_bat_king_fire.png"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_17_5",
+      "chapter": 17,
+      "index": 5,
+      "name": "断钢星门",
+      "element": "metal",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.28,
+      "isBoss": false,
+      "starTurnLimit": 10,
+      "mechanics": [
+        "gate_element",
+        "gate_damage_void"
+      ],
+      "hintTags": [
+        "属性盾",
+        "无伤盾"
+      ],
+      "hintText": "双精英轮番压阵：凑齐多色消除击穿属性护盾",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_blunt_scorpion_metal",
+            "name": "钝锋铁蝎",
+            "element": "metal",
+            "displayTier": "elite",
+            "baseHp": 1400,
+            "baseAtk": 190,
+            "baseDef": 60,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_damage_void"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_scorpion_metal.png"
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_wuxing_golem_earth",
+            "name": "五行石傀",
+            "element": "earth",
+            "displayTier": "elite",
+            "baseHp": 1350,
+            "baseAtk": 160,
+            "baseDef": 65,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_element_gate"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_golem_bulwark_earth.png"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_17_6",
+      "chapter": 17,
+      "index": 6,
+      "name": "万刃天梯",
+      "element": "metal",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.38,
+      "isBoss": false,
+      "starTurnLimit": 12,
+      "mechanics": [
+        "orb_locked_col",
+        "gate_combo"
+      ],
+      "hintTags": [
+        "锁列",
+        "连击盾"
+      ],
+      "hintText": "精英高峰关：先解边缘锁列再冲高连爆发",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_scorpion_king_metal",
+            "name": "金甲蝎王",
+            "element": "metal",
+            "displayTier": "miniBoss",
+            "baseHp": 1280,
+            "baseAtk": 230,
+            "baseDef": 70,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_golem_guard",
+              "enemy_counter_strike"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_scorpion_king_metal.png"
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_gatelord_metal",
+            "name": "万缚蝎王",
+            "element": "metal",
+            "displayTier": "miniBoss",
+            "baseHp": 1600,
+            "baseAtk": 240,
+            "baseDef": 75,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_combo_gate_boss",
+              "enemy_damage_void"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_scorpion_king_metal.png",
+            "phases": [
+              {
+                "hpThreshold": 0.5,
+                "label": "万缚展开",
+                "addSkillIds": [
+                  "enemy_element_gate_boss"
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_17_7",
+      "chapter": 17,
+      "index": 7,
+      "name": "玉阶整备",
+      "element": "earth",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.24,
+      "isBoss": false,
+      "starTurnLimit": 10,
+      "mechanics": [
+        "enemy_resolve_guard"
+      ],
+      "hintTags": [
+        "战前喘息",
+        "高防"
+      ],
+      "hintText": "首领前战前喘息：带破甲或贯通收尾蓄能",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_golem_bulwark_earth",
+            "name": "磐岩傀儡",
+            "element": "earth",
+            "displayTier": "elite",
+            "baseHp": 1600,
+            "baseAtk": 165,
+            "baseDef": 75,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_golem_guard_heavy",
+              "enemy_resolve"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_golem_bulwark_earth.png"
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_crystal_warden_earth",
+            "name": "幽晶魔像",
+            "element": "earth",
+            "displayTier": "miniBoss",
+            "baseHp": 1400,
+            "baseAtk": 230,
+            "baseDef": 60,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_damage_void"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_crystal_boss_earth.png",
+            "phases": [
+              {
+                "hpThreshold": 0.5,
+                "label": "晶壳剥落",
+                "addSkillIds": [
+                  "enemy_charge_heavy"
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_17_8",
+      "chapter": 17,
+      "index": 8,
+      "name": "锋芒剑姬·试炼",
+      "element": "metal",
+      "type": "boss",
+      "dropTableId": "dt_ch17_boss",
+      "difficulty": 1.56,
+      "isBoss": true,
+      "starTurnLimit": 28,
+      "mechanics": [
+        "enemy_final_trial",
+        "gate_damage_void",
+        "enemy_counter",
+        "gate_combo"
+      ],
+      "hintTags": [
+        "首领",
+        "无伤盾",
+        "反击",
+        "天元"
+      ],
+      "hintText": "锋芒剑姬展开无伤剑域：用 3×3 九宫格贯通或主动破无伤直斩",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "pet_002#tier1",
+            "name": "锋芒剑姬·初",
+            "element": "metal",
+            "baseHp": 1769,
+            "baseAtk": 231,
+            "baseDef": 40,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_blade_charge"
+            ],
+            "displayTier": "elite",
+            "image": "subpackages/pkg-enemy/images/enemy/pet_002.png",
+            "creatureId": "pet_002",
+            "tier": "tier1"
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_gatelord_metal",
+            "name": "万缚蝎王",
+            "element": "metal",
+            "displayTier": "miniBoss",
+            "baseHp": 1600,
+            "baseAtk": 240,
+            "baseDef": 75,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_combo_gate_boss",
+              "enemy_damage_void"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_scorpion_king_metal.png",
+            "phases": [
+              {
+                "hpThreshold": 0.5,
+                "label": "万缚展开",
+                "addSkillIds": [
+                  "enemy_element_gate_boss"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "def": {
+            "id": "pet_002#tier2",
+            "name": "锋芒剑姬·觉",
+            "element": "metal",
+            "baseHp": 3050,
+            "baseAtk": 296,
+            "baseDef": 77,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_damage_void",
+              "enemy_counter_strike"
+            ],
+            "phases": [
+              {
+                "hpThreshold": 0.65,
+                "label": "剑域",
+                "addSkillIds": [
+                  "enemy_combo_gate_boss"
+                ]
+              },
+              {
+                "hpThreshold": 0.3,
+                "label": "断空",
+                "addSkillIds": [
+                  "enemy_charge_heavy"
+                ],
+                "atkMult": 1.25
+              }
+            ],
+            "displayTier": "boss",
+            "image": "subpackages/pkg-enemy/images/enemy/pet_002_awakened.png",
+            "creatureId": "pet_002",
+            "tier": "tier2"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_18_1",
+      "chapter": 18,
+      "index": 1,
+      "name": "古藤林径",
+      "element": "wood",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.12,
+      "isBoss": false,
+      "starTurnLimit": 10,
+      "mechanics": [
+        "orb_sealed",
+        "enemy_time_squeeze"
+      ],
+      "hintTags": [
+        "封珠",
+        "缩秒"
+      ],
+      "hintText": "缚灵藤泥同时封珠与缩秒：L 字消快速解封",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_moss_sprite_wood",
+            "name": "苔纹木灵",
+            "element": "wood",
+            "displayTier": "mob",
+            "baseHp": 900,
+            "baseAtk": 165,
+            "baseDef": 14,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_seal_orbs"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_moss_sprite_wood.png"
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_bind_slime_wood",
+            "name": "缚灵藤泥",
+            "element": "wood",
+            "displayTier": "elite",
+            "baseHp": 1000,
+            "baseAtk": 165,
+            "baseDef": 15,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_seal_orbs_heavy",
+              "enemy_time_squeeze_heavy"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_slime_wood.png"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_18_2",
+      "chapter": 18,
+      "index": 2,
+      "name": "灵叶迷障",
+      "element": "wood",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.2,
+      "isBoss": false,
+      "starTurnLimit": 10,
+      "mechanics": [
+        "enemy_poison",
+        "enemy_guard_heal"
+      ],
+      "hintTags": [
+        "中毒",
+        "愈疗"
+      ],
+      "hintText": "蛮竹魔将高盾自愈：优先清毒并留爆发破防",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_vine_slime_wood",
+            "name": "藤蔓妖泥",
+            "element": "wood",
+            "displayTier": "elite",
+            "baseHp": 980,
+            "baseAtk": 170,
+            "baseDef": 18,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_poison_team"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_moss_sprite_wood.png"
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_bamboo_tyrant_wood",
+            "name": "蛮竹魔将",
+            "element": "wood",
+            "displayTier": "miniBoss",
+            "baseHp": 1200,
+            "baseAtk": 195,
+            "baseDef": 30,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_panda_guard",
+              "enemy_panda_heal"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_18_3",
+      "chapter": 18,
+      "index": 3,
+      "name": "风雷树冠",
+      "element": "wood",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.32,
+      "isBoss": false,
+      "starTurnLimit": 12,
+      "mechanics": [
+        "enemy_time_squeeze",
+        "enemy_charge"
+      ],
+      "hintTags": [
+        "缩秒",
+        "精英"
+      ],
+      "hintText": "风雷天尊蓄力猛攻：用心十字减伤或护盾硬扛",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_bind_slime_wood",
+            "name": "缚灵藤泥",
+            "element": "wood",
+            "displayTier": "elite",
+            "baseHp": 1000,
+            "baseAtk": 165,
+            "baseDef": 15,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_seal_orbs_heavy",
+              "enemy_time_squeeze_heavy"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_slime_wood.png"
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_thunderlord_boss_wood",
+            "name": "风雷天尊",
+            "element": "wood",
+            "displayTier": "miniBoss",
+            "baseHp": 1300,
+            "baseAtk": 285,
+            "baseDef": 45,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_panda_guard",
+              "enemy_panda_heal",
+              "enemy_lion_charge"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_18_4",
+      "chapter": 18,
+      "index": 4,
+      "name": "清泉林隙",
+      "element": "water",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.18,
+      "isBoss": false,
+      "starTurnLimit": 10,
+      "mechanics": [
+        "gate_combo"
+      ],
+      "hintTags": [
+        "连击盾",
+        "喘息"
+      ],
+      "hintText": "承压回落关：稳打高连击穿寒蛟连击盾",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_serpent_water",
+            "name": "寒潭小蛟",
+            "element": "water",
+            "displayTier": "elite",
+            "baseHp": 1440,
+            "baseAtk": 205,
+            "baseDef": 22,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_serpent_heal"
+            ]
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_chain_serpent_water",
+            "name": "锁链寒蛟",
+            "element": "water",
+            "displayTier": "elite",
+            "baseHp": 1150,
+            "baseAtk": 195,
+            "baseDef": 25,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_combo_gate"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_serpent_water.png"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_18_5",
+      "chapter": 18,
+      "index": 5,
+      "name": "万木缚魂",
+      "element": "wood",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.28,
+      "isBoss": false,
+      "starTurnLimit": 10,
+      "mechanics": [
+        "gate_element",
+        "gate_undying"
+      ],
+      "hintTags": [
+        "属性盾",
+        "不灭"
+      ],
+      "hintText": "五行魔将带不灭根性：用五行追打直斩残血",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_bamboo_tyrant_wood",
+            "name": "蛮竹魔将",
+            "element": "wood",
+            "displayTier": "miniBoss",
+            "baseHp": 1200,
+            "baseAtk": 195,
+            "baseDef": 30,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_panda_guard",
+              "enemy_panda_heal"
+            ]
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_wuxing_tyrant_wood",
+            "name": "五行魔将",
+            "element": "wood",
+            "displayTier": "miniBoss",
+            "baseHp": 1450,
+            "baseAtk": 225,
+            "baseDef": 40,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_element_gate_boss",
+              "enemy_undying"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_wuxing_tyrant_wood.png"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_18_6",
+      "chapter": 18,
+      "index": 6,
+      "name": "神枝天桥",
+      "element": "wood",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.38,
+      "isBoss": false,
+      "starTurnLimit": 12,
+      "mechanics": [
+        "orb_locked_col",
+        "gate_undying"
+      ],
+      "hintTags": [
+        "锁列",
+        "不灭"
+      ],
+      "hintText": "精英高峰关：先破锁列再靠追打清场",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_thunderlord_boss_wood",
+            "name": "风雷天尊",
+            "element": "wood",
+            "displayTier": "miniBoss",
+            "baseHp": 1300,
+            "baseAtk": 285,
+            "baseDef": 45,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_panda_guard",
+              "enemy_panda_heal",
+              "enemy_lion_charge"
+            ]
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_wuxing_tyrant_wood",
+            "name": "五行魔将",
+            "element": "wood",
+            "displayTier": "miniBoss",
+            "baseHp": 1450,
+            "baseAtk": 225,
+            "baseDef": 40,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_element_gate_boss",
+              "enemy_undying"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_wuxing_tyrant_wood.png"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_18_7",
+      "chapter": 18,
+      "index": 7,
+      "name": "翠微歇亭",
+      "element": "metal",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.24,
+      "isBoss": false,
+      "starTurnLimit": 10,
+      "mechanics": [
+        "enemy_heal_block"
+      ],
+      "hintTags": [
+        "战前喘息",
+        "禁疗"
+      ],
+      "hintText": "首领前战前喘息：保持血线健康迎接神鸾",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_scorpion_metal",
+            "name": "铁壳毒蝎",
+            "element": "metal",
+            "displayTier": "elite",
+            "baseHp": 1600,
+            "baseAtk": 195,
+            "baseDef": 55,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_blade_charge",
+              "enemy_heal_block"
+            ]
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_thorn_scorpion_metal",
+            "name": "荆棘毒蝎",
+            "element": "metal",
+            "displayTier": "elite",
+            "baseHp": 1300,
+            "baseAtk": 195,
+            "baseDef": 55,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_counter_strike",
+              "enemy_golem_guard"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_scorpion_metal.png"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_18_8",
+      "chapter": 18,
+      "index": 8,
+      "name": "建木神鸾·试炼",
+      "element": "wood",
+      "type": "boss",
+      "dropTableId": "dt_ch18_boss",
+      "difficulty": 1.56,
+      "isBoss": true,
+      "starTurnLimit": 28,
+      "mechanics": [
+        "enemy_final_trial",
+        "orb_sealed",
+        "gate_element",
+        "enemy_heal_block"
+      ],
+      "hintTags": [
+        "首领",
+        "封珠",
+        "回血",
+        "天元"
+      ],
+      "hintText": "建木神鸾善封珠回血：L 字破封 + 禁疗或单回合高爆压死",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "pet_058#tier1",
+            "name": "建木神鸾·初",
+            "element": "wood",
+            "baseHp": 1781,
+            "baseAtk": 232,
+            "baseDef": 40,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_panda_heal"
+            ],
+            "displayTier": "elite",
+            "image": "subpackages/pkg-enemy-cr/images/enemy/pet_058.png",
+            "creatureId": "pet_058",
+            "tier": "tier1"
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_wuxing_tyrant_wood",
+            "name": "五行魔将",
+            "element": "wood",
+            "displayTier": "miniBoss",
+            "baseHp": 1450,
+            "baseAtk": 225,
+            "baseDef": 40,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_element_gate_boss",
+              "enemy_undying"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_wuxing_tyrant_wood.png"
+          }
+        },
+        {
+          "def": {
+            "id": "pet_058#tier2",
+            "name": "建木神鸾·觉",
+            "element": "wood",
+            "baseHp": 3070,
+            "baseAtk": 298,
+            "baseDef": 77,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_seal_orbs_heavy",
+              "enemy_panda_heal"
+            ],
+            "phases": [
+              {
+                "hpThreshold": 0.65,
+                "label": "神木复苏",
+                "addSkillIds": [
+                  "enemy_element_gate_boss"
+                ]
+              },
+              {
+                "hpThreshold": 0.3,
+                "label": "建木绝界",
+                "addSkillIds": [
+                  "enemy_heal_block_heavy"
+                ],
+                "atkMult": 1.25
+              }
+            ],
+            "displayTier": "boss",
+            "image": "subpackages/pkg-enemy-cr/images/enemy/pet_058_awakened.png",
+            "creatureId": "pet_058",
+            "tier": "tier2"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_19_1",
+      "chapter": 19,
+      "index": 1,
+      "name": "冰廊初渡",
+      "element": "water",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.12,
+      "isBoss": false,
+      "starTurnLimit": 10,
+      "mechanics": [
+        "gate_combo"
+      ],
+      "hintTags": [
+        "连击盾",
+        "双波"
+      ],
+      "hintText": "寒潭蛟群结连击阵：木系克制拉高连快速破局",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_serpent_water",
+            "name": "寒潭小蛟",
+            "element": "water",
+            "displayTier": "elite",
+            "baseHp": 1440,
+            "baseAtk": 205,
+            "baseDef": 22,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_serpent_heal"
+            ]
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_chain_serpent_water",
+            "name": "锁链寒蛟",
+            "element": "water",
+            "displayTier": "elite",
+            "baseHp": 1150,
+            "baseAtk": 195,
+            "baseDef": 25,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_combo_gate"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_serpent_water.png"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_19_2",
+      "chapter": 19,
+      "index": 2,
+      "name": "寒渊毒雾",
+      "element": "water",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.2,
+      "isBoss": false,
+      "starTurnLimit": 10,
+      "mechanics": [
+        "gate_counter_seal",
+        "enemy_heal_block"
+      ],
+      "hintTags": [
+        "封色",
+        "禁疗"
+      ],
+      "hintText": "封色毒蟾会禁疗封色：带净化或副输出色稳过",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_toad_water",
+            "name": "湿苔毒蟾",
+            "element": "water",
+            "displayTier": "elite",
+            "baseHp": 1680,
+            "baseAtk": 215,
+            "baseDef": 20,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_serpent_heal"
+            ]
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_sealward_toad_water",
+            "name": "封色毒蟾",
+            "element": "water",
+            "displayTier": "elite",
+            "baseHp": 1250,
+            "baseAtk": 200,
+            "baseDef": 25,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_counter_seal",
+              "enemy_heal_block"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_sealward_toad_water.png"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_19_3",
+      "chapter": 19,
+      "index": 3,
+      "name": "吞灵冰渊",
+      "element": "water",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.32,
+      "isBoss": false,
+      "starTurnLimit": 12,
+      "mechanics": [
+        "enemy_absorb",
+        "enemy_self_heal"
+      ],
+      "hintTags": [
+        "属性吸收",
+        "精英"
+      ],
+      "hintText": "吞灵寒蛟吸收克制色：开启破吸收或副属性强拆",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_chain_serpent_water",
+            "name": "锁链寒蛟",
+            "element": "water",
+            "displayTier": "elite",
+            "baseHp": 1150,
+            "baseAtk": 195,
+            "baseDef": 25,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_combo_gate"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_serpent_water.png"
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_devour_serpent_water",
+            "name": "吞灵寒蛟",
+            "element": "water",
+            "displayTier": "elite",
+            "baseHp": 1250,
+            "baseAtk": 205,
+            "baseDef": 25,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_element_absorb",
+              "enemy_serpent_heal_heavy"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_serpent_water.png"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_19_4",
+      "chapter": 19,
+      "index": 4,
+      "name": "温玉暖阁",
+      "element": "wood",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.18,
+      "isBoss": false,
+      "starTurnLimit": 10,
+      "mechanics": [
+        "gate_element"
+      ],
+      "hintTags": [
+        "属性盾",
+        "喘息"
+      ],
+      "hintText": "承压回落关：调配全色输出回复状态",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_moss_sprite_wood",
+            "name": "苔纹木灵",
+            "element": "wood",
+            "displayTier": "mob",
+            "baseHp": 900,
+            "baseAtk": 165,
+            "baseDef": 14,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_seal_orbs"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_moss_sprite_wood.png"
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_ward_slime_wood",
+            "name": "结界藤泥",
+            "element": "wood",
+            "displayTier": "elite",
+            "baseHp": 900,
+            "baseAtk": 150,
+            "baseDef": 15,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_element_gate_light"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_moss_sprite_wood.png"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_19_5",
+      "chapter": 19,
+      "index": 5,
+      "name": "霜镜双蛟",
+      "element": "water",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.28,
+      "isBoss": false,
+      "starTurnLimit": 10,
+      "mechanics": [
+        "enemy_time_squeeze",
+        "enemy_absorb"
+      ],
+      "hintTags": [
+        "缩秒",
+        "属性吸收"
+      ],
+      "hintText": "缩秒叠吸收考验转珠速度：借延秒觉醒稳步拆解",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_serpent_king_water",
+            "name": "寒渊蛟王",
+            "element": "water",
+            "displayTier": "miniBoss",
+            "baseHp": 1300,
+            "baseAtk": 240,
+            "baseDef": 30,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_serpent_heal",
+              "enemy_time_squeeze"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_serpent_king_water.png"
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_devour_serpent_water",
+            "name": "吞灵寒蛟",
+            "element": "water",
+            "displayTier": "elite",
+            "baseHp": 1250,
+            "baseAtk": 205,
+            "baseDef": 25,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_element_absorb",
+              "enemy_serpent_heal_heavy"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_serpent_water.png"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_19_6",
+      "chapter": 19,
+      "index": 6,
+      "name": "极寒龙门",
+      "element": "water",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.38,
+      "isBoss": false,
+      "starTurnLimit": 12,
+      "mechanics": [
+        "orb_locked_col",
+        "gate_counter_seal"
+      ],
+      "hintTags": [
+        "锁列",
+        "封色"
+      ],
+      "hintText": "精英高峰关：双控场组合，先解锁列再破吸收",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_sealward_toad_water",
+            "name": "封色毒蟾",
+            "element": "water",
+            "displayTier": "elite",
+            "baseHp": 1250,
+            "baseAtk": 200,
+            "baseDef": 25,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_counter_seal",
+              "enemy_heal_block"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_sealward_toad_water.png"
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_devour_serpent_water",
+            "name": "吞灵寒蛟",
+            "element": "water",
+            "displayTier": "elite",
+            "baseHp": 1250,
+            "baseAtk": 205,
+            "baseDef": 25,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_element_absorb",
+              "enemy_serpent_heal_heavy"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_serpent_water.png"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_19_7",
+      "chapter": 19,
+      "index": 7,
+      "name": "冰晶前殿",
+      "element": "earth",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.24,
+      "isBoss": false,
+      "starTurnLimit": 10,
+      "mechanics": [
+        "gate_element"
+      ],
+      "hintTags": [
+        "战前喘息",
+        "属性盾"
+      ],
+      "hintText": "首领前战前喘息：攒满破吸收与爆发技冷却",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_golem_earth",
+            "name": "碎石傀儡",
+            "element": "earth",
+            "displayTier": "elite",
+            "baseHp": 1750,
+            "baseAtk": 155,
+            "baseDef": 52,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_golem_guard"
+            ]
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_wuxing_golem_earth",
+            "name": "五行石傀",
+            "element": "earth",
+            "displayTier": "elite",
+            "baseHp": 1350,
+            "baseAtk": 160,
+            "baseDef": 65,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_element_gate"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_golem_bulwark_earth.png"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_19_8",
+      "chapter": 19,
+      "index": 8,
+      "name": "玄冰龙皇·试炼",
+      "element": "water",
+      "type": "boss",
+      "dropTableId": "dt_ch19_boss",
+      "difficulty": 1.56,
+      "isBoss": true,
+      "starTurnLimit": 28,
+      "mechanics": [
+        "enemy_final_trial",
+        "enemy_absorb",
+        "gate_combo",
+        "enemy_time_squeeze"
+      ],
+      "hintTags": [
+        "首领",
+        "伤害吸收",
+        "连击盾",
+        "天元"
+      ],
+      "hintText": "玄冰龙皇兼具伤害吸收与高连盾：开破吸收技后全力冲高连斩杀",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "pet_006#tier1",
+            "name": "玄冰龙皇·初",
+            "element": "water",
+            "baseHp": 1792,
+            "baseAtk": 234,
+            "baseDef": 41,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_serpent_heal"
+            ],
+            "displayTier": "elite",
+            "image": "subpackages/pkg-enemy/images/enemy/pet_006.png",
+            "creatureId": "pet_006",
+            "tier": "tier1"
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_devour_serpent_water",
+            "name": "吞灵寒蛟",
+            "element": "water",
+            "displayTier": "elite",
+            "baseHp": 1250,
+            "baseAtk": 205,
+            "baseDef": 25,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_element_absorb",
+              "enemy_serpent_heal_heavy"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_serpent_water.png"
+          }
+        },
+        {
+          "def": {
+            "id": "pet_006#tier2",
+            "name": "玄冰龙皇·觉",
+            "element": "water",
+            "baseHp": 3090,
+            "baseAtk": 300,
+            "baseDef": 78,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_damage_absorb",
+              "enemy_combo_gate_boss"
+            ],
+            "phases": [
+              {
+                "hpThreshold": 0.65,
+                "label": "极寒轮阵",
+                "addSkillIds": [
+                  "enemy_time_squeeze_heavy"
+                ]
+              },
+              {
+                "hpThreshold": 0.3,
+                "label": "沧澜龙怒",
+                "addSkillIds": [
+                  "enemy_seal_orbs_heavy"
+                ],
+                "atkMult": 1.25
+              }
+            ],
+            "displayTier": "boss",
+            "image": "subpackages/pkg-enemy/images/enemy/pet_006_awakened.png",
+            "creatureId": "pet_006",
+            "tier": "tier2"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_20_1",
+      "chapter": 20,
+      "index": 1,
+      "name": "焦土余烬",
+      "element": "fire",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.12,
+      "isBoss": false,
+      "starTurnLimit": 10,
+      "mechanics": [
+        "enemy_time_squeeze"
+      ],
+      "hintTags": [
+        "缩秒",
+        "狂暴"
+      ],
+      "hintText": "火蝠残血狂暴：水系克制速战速决",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_bat_fire",
+            "name": "洞窟火蝠",
+            "element": "fire",
+            "displayTier": "mob",
+            "baseHp": 870,
+            "baseAtk": 195,
+            "baseDef": 8,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_enrage"
+            ]
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_cinder_imp_fire",
+            "name": "余烬小妖",
+            "element": "fire",
+            "displayTier": "mob",
+            "baseHp": 820,
+            "baseAtk": 205,
+            "baseDef": 8,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_time_squeeze"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_bat_fire.png"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_20_2",
+      "chapter": 20,
+      "index": 2,
+      "name": "枯焰裂谷",
+      "element": "fire",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.2,
+      "isBoss": false,
+      "starTurnLimit": 10,
+      "mechanics": [
+        "enemy_atk_down",
+        "enemy_poison"
+      ],
+      "hintTags": [
+        "削攻",
+        "中毒"
+      ],
+      "hintText": "枯翼魔蝠连施削攻剧毒：及时净化保输出",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_knot_bat_fire",
+            "name": "缠丝火蝠",
+            "element": "fire",
+            "displayTier": "elite",
+            "baseHp": 760,
+            "baseAtk": 175,
+            "baseDef": 8,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_combo_gate_light"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_bat_fire.png"
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_wither_bat_fire",
+            "name": "枯翼魔蝠",
+            "element": "fire",
+            "displayTier": "elite",
+            "baseHp": 1320,
+            "baseAtk": 205,
+            "baseDef": 10,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_atk_debuff_heavy",
+              "enemy_poison_team_heavy"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_bat_king_fire.png"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_20_3",
+      "chapter": 20,
+      "index": 3,
+      "name": "炼狱蝠巢",
+      "element": "fire",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.32,
+      "isBoss": false,
+      "starTurnLimit": 12,
+      "mechanics": [
+        "enemy_charge",
+        "enemy_atk_down"
+      ],
+      "hintTags": [
+        "蓄力",
+        "精英"
+      ],
+      "hintText": "焰狱蝠王蓄力极痛：蓄力回合用心十字或减伤硬扛",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_wither_bat_fire",
+            "name": "枯翼魔蝠",
+            "element": "fire",
+            "displayTier": "elite",
+            "baseHp": 1320,
+            "baseAtk": 205,
+            "baseDef": 10,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_atk_debuff_heavy",
+              "enemy_poison_team_heavy"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_bat_king_fire.png"
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_bat_king_fire",
+            "name": "焰狱蝠王",
+            "element": "fire",
+            "displayTier": "miniBoss",
+            "baseHp": 1150,
+            "baseAtk": 255,
+            "baseDef": 20,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_lion_charge",
+              "enemy_atk_debuff"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_bat_king_fire.png"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_20_4",
+      "chapter": 20,
+      "index": 4,
+      "name": "沧溟石滩",
+      "element": "water",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.18,
+      "isBoss": false,
+      "starTurnLimit": 10,
+      "mechanics": [
+        "enemy_self_heal"
+      ],
+      "hintTags": [
+        "愈疗",
+        "喘息"
+      ],
+      "hintText": "承压回落关：借水系小怪蓄满主动技",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_serpent_water",
+            "name": "寒潭小蛟",
+            "element": "water",
+            "displayTier": "elite",
+            "baseHp": 1440,
+            "baseAtk": 205,
+            "baseDef": 22,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_serpent_heal"
+            ]
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_toad_water",
+            "name": "湿苔毒蟾",
+            "element": "water",
+            "displayTier": "elite",
+            "baseHp": 1680,
+            "baseAtk": 215,
+            "baseDef": 20,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_serpent_heal"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_20_5",
+      "chapter": 20,
+      "index": 5,
+      "name": "熔心铁壁",
+      "element": "fire",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.28,
+      "isBoss": false,
+      "starTurnLimit": 10,
+      "mechanics": [
+        "gate_undying",
+        "enemy_poison"
+      ],
+      "hintTags": [
+        "不灭",
+        "中毒"
+      ],
+      "hintText": "火蝠配不灭岩傀：追打补刀杜绝残血反扑",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_wither_bat_fire",
+            "name": "枯翼魔蝠",
+            "element": "fire",
+            "displayTier": "elite",
+            "baseHp": 1320,
+            "baseAtk": 205,
+            "baseDef": 10,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_atk_debuff_heavy",
+              "enemy_poison_team_heavy"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_bat_king_fire.png"
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_grit_golem_earth",
+            "name": "不灭岩傀",
+            "element": "earth",
+            "displayTier": "miniBoss",
+            "baseHp": 1500,
+            "baseAtk": 200,
+            "baseDef": 70,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_undying",
+              "enemy_golem_guard_heavy"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_golem_bulwark_earth.png"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_20_6",
+      "chapter": 20,
+      "index": 6,
+      "name": "焚天祭坛",
+      "element": "fire",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.38,
+      "isBoss": false,
+      "starTurnLimit": 12,
+      "mechanics": [
+        "orb_locked_col",
+        "gate_undying"
+      ],
+      "hintTags": [
+        "锁列",
+        "不灭"
+      ],
+      "hintText": "精英高峰关：双高压波次，水火联动破阵",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_bat_king_fire",
+            "name": "焰狱蝠王",
+            "element": "fire",
+            "displayTier": "miniBoss",
+            "baseHp": 1150,
+            "baseAtk": 255,
+            "baseDef": 20,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_lion_charge",
+              "enemy_atk_debuff"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_bat_king_fire.png"
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_wuxing_tyrant_wood",
+            "name": "五行魔将",
+            "element": "wood",
+            "displayTier": "miniBoss",
+            "baseHp": 1450,
+            "baseAtk": 225,
+            "baseDef": 40,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_element_gate_boss",
+              "enemy_undying"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_wuxing_tyrant_wood.png"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_20_7",
+      "chapter": 20,
+      "index": 7,
+      "name": "黑曜前廊",
+      "element": "metal",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.24,
+      "isBoss": false,
+      "starTurnLimit": 10,
+      "mechanics": [
+        "enemy_counter"
+      ],
+      "hintTags": [
+        "战前喘息",
+        "反击"
+      ],
+      "hintText": "首领前战前喘息：控节奏留追打与破封技",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_blunt_scorpion_metal",
+            "name": "钝锋铁蝎",
+            "element": "metal",
+            "displayTier": "elite",
+            "baseHp": 1400,
+            "baseAtk": 190,
+            "baseDef": 60,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_damage_void"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_scorpion_metal.png"
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_scorpion_king_metal",
+            "name": "金甲蝎王",
+            "element": "metal",
+            "displayTier": "miniBoss",
+            "baseHp": 1280,
+            "baseAtk": 230,
+            "baseDef": 70,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_golem_guard",
+              "enemy_counter_strike"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_scorpion_king_metal.png"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_20_8",
+      "chapter": 20,
+      "index": 8,
+      "name": "焚天魔将·试炼",
+      "element": "fire",
+      "type": "boss",
+      "dropTableId": "dt_ch20_boss",
+      "difficulty": 1.56,
+      "isBoss": true,
+      "starTurnLimit": 28,
+      "mechanics": [
+        "enemy_final_trial",
+        "orb_sealed",
+        "gate_undying",
+        "enemy_atk_down"
+      ],
+      "hintTags": [
+        "首领",
+        "不灭根性",
+        "封珠",
+        "天元"
+      ],
+      "hintText": "焚天魔将带不灭根性与重封珠：L 字破封 + 五行追打一击斩绝",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "pet_008#tier1",
+            "name": "焚天魔将·初",
+            "element": "fire",
+            "baseHp": 1804,
+            "baseAtk": 236,
+            "baseDef": 41,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_seal_orbs"
+            ],
+            "displayTier": "elite",
+            "image": "subpackages/pkg-enemy/images/enemy/pet_008.png",
+            "creatureId": "pet_008",
+            "tier": "tier1"
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_bat_king_fire",
+            "name": "焰狱蝠王",
+            "element": "fire",
+            "displayTier": "miniBoss",
+            "baseHp": 1150,
+            "baseAtk": 255,
+            "baseDef": 20,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_lion_charge",
+              "enemy_atk_debuff"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_bat_king_fire.png"
+          }
+        },
+        {
+          "def": {
+            "id": "pet_008#tier2",
+            "name": "焚天魔将·觉",
+            "element": "fire",
+            "baseHp": 3110,
+            "baseAtk": 302,
+            "baseDef": 78,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_seal_orbs_heavy",
+              "enemy_undying"
+            ],
+            "phases": [
+              {
+                "hpThreshold": 0.65,
+                "label": "赤焰炼狱",
+                "addSkillIds": [
+                  "enemy_atk_debuff_heavy"
+                ]
+              },
+              {
+                "hpThreshold": 0.3,
+                "label": "焚天魔威",
+                "addSkillIds": [
+                  "enemy_charge_heavy"
+                ],
+                "atkMult": 1.25
+              }
+            ],
+            "displayTier": "boss",
+            "image": "subpackages/pkg-enemy/images/enemy/pet_008_awakened.png",
+            "creatureId": "pet_008",
+            "tier": "tier2"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_21_1",
+      "chapter": 21,
+      "index": 1,
+      "name": "厚土山门",
+      "element": "earth",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.12,
+      "isBoss": false,
+      "starTurnLimit": 10,
+      "mechanics": [
+        "enemy_resolve_guard"
+      ],
+      "hintTags": [
+        "高防",
+        "根性"
+      ],
+      "hintText": "磐岩傀儡高防根性：用 4 连破甲与追打稳破",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_pebble_earth",
+            "name": "碎砾小傀",
+            "element": "earth",
+            "displayTier": "mob",
+            "baseHp": 780,
+            "baseAtk": 145,
+            "baseDef": 40,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_resolve"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_golem_earth.png"
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_golem_bulwark_earth",
+            "name": "磐岩傀儡",
+            "element": "earth",
+            "displayTier": "elite",
+            "baseHp": 1600,
+            "baseAtk": 165,
+            "baseDef": 75,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_golem_guard_heavy",
+              "enemy_resolve"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_golem_bulwark_earth.png"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_21_2",
+      "chapter": 21,
+      "index": 2,
+      "name": "晶岩险道",
+      "element": "earth",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.2,
+      "isBoss": false,
+      "starTurnLimit": 10,
+      "mechanics": [
+        "gate_damage_void"
+      ],
+      "hintTags": [
+        "无伤盾",
+        "高防"
+      ],
+      "hintText": "幽晶魔像开启无伤盾：3×3 九宫格直穿护甲",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_golem_earth",
+            "name": "碎石傀儡",
+            "element": "earth",
+            "displayTier": "elite",
+            "baseHp": 1750,
+            "baseAtk": 155,
+            "baseDef": 52,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_golem_guard"
+            ]
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_crystal_warden_earth",
+            "name": "幽晶魔像",
+            "element": "earth",
+            "displayTier": "miniBoss",
+            "baseHp": 1400,
+            "baseAtk": 230,
+            "baseDef": 60,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_damage_void"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_crystal_boss_earth.png",
+            "phases": [
+              {
+                "hpThreshold": 0.5,
+                "label": "晶壳剥落",
+                "addSkillIds": [
+                  "enemy_charge_heavy"
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_21_3",
+      "chapter": 21,
+      "index": 3,
+      "name": "圣岳巨像",
+      "element": "earth",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.32,
+      "isBoss": false,
+      "starTurnLimit": 12,
+      "mechanics": [
+        "gate_damage_void",
+        "enemy_charge"
+      ],
+      "hintTags": [
+        "无伤盾",
+        "精英"
+      ],
+      "hintText": "幽晶巨像高甲蓄力：木系克制配破甲猛攻",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_crystal_warden_earth",
+            "name": "幽晶魔像",
+            "element": "earth",
+            "displayTier": "miniBoss",
+            "baseHp": 1400,
+            "baseAtk": 230,
+            "baseDef": 60,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_damage_void"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_crystal_boss_earth.png",
+            "phases": [
+              {
+                "hpThreshold": 0.5,
+                "label": "晶壳剥落",
+                "addSkillIds": [
+                  "enemy_charge_heavy"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_crystal_boss_earth",
+            "name": "幽晶巨像",
+            "element": "earth",
+            "displayTier": "miniBoss",
+            "baseHp": 1250,
+            "baseAtk": 265,
+            "baseDef": 60,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_golem_guard",
+              "enemy_lion_charge"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_21_4",
+      "chapter": 21,
+      "index": 4,
+      "name": "流金风隙",
+      "element": "metal",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.18,
+      "isBoss": false,
+      "starTurnLimit": 10,
+      "mechanics": [
+        "enemy_charge"
+      ],
+      "hintTags": [
+        "蓄力",
+        "喘息"
+      ],
+      "hintText": "承压回落关：快速清理蓄满团队技能",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_scorpion_swarm_metal",
+            "name": "铁鳞蝎兵",
+            "element": "metal",
+            "displayTier": "mob",
+            "baseHp": 700,
+            "baseAtk": 175,
+            "baseDef": 30,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_blade_charge"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_scorpion_metal.png"
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_scorpion_metal",
+            "name": "铁壳毒蝎",
+            "element": "metal",
+            "displayTier": "elite",
+            "baseHp": 1600,
+            "baseAtk": 195,
+            "baseDef": 55,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_blade_charge",
+              "enemy_heal_block"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_21_5",
+      "chapter": 21,
+      "index": 5,
+      "name": "磐石绝壁",
+      "element": "earth",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.28,
+      "isBoss": false,
+      "starTurnLimit": 10,
+      "mechanics": [
+        "gate_element",
+        "gate_undying"
+      ],
+      "hintTags": [
+        "属性盾",
+        "不灭"
+      ],
+      "hintText": "双岩傀护阵：多色破盾配追打收尾",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_wuxing_golem_earth",
+            "name": "五行石傀",
+            "element": "earth",
+            "displayTier": "elite",
+            "baseHp": 1350,
+            "baseAtk": 160,
+            "baseDef": 65,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_element_gate"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_golem_bulwark_earth.png"
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_grit_golem_earth",
+            "name": "不灭岩傀",
+            "element": "earth",
+            "displayTier": "miniBoss",
+            "baseHp": 1500,
+            "baseAtk": 200,
+            "baseDef": 70,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_undying",
+              "enemy_golem_guard_heavy"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_golem_bulwark_earth.png"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_21_6",
+      "chapter": 21,
+      "index": 6,
+      "name": "坤元天柱",
+      "element": "earth",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.38,
+      "isBoss": false,
+      "starTurnLimit": 12,
+      "mechanics": [
+        "orb_locked_col",
+        "gate_damage_void"
+      ],
+      "hintTags": [
+        "锁列",
+        "无伤盾"
+      ],
+      "hintText": "精英高峰关：解锁列腾出 3×3 空间一击贯通",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_crystal_warden_earth",
+            "name": "幽晶魔像",
+            "element": "earth",
+            "displayTier": "miniBoss",
+            "baseHp": 1400,
+            "baseAtk": 230,
+            "baseDef": 60,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_damage_void"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_crystal_boss_earth.png",
+            "phases": [
+              {
+                "hpThreshold": 0.5,
+                "label": "晶壳剥落",
+                "addSkillIds": [
+                  "enemy_charge_heavy"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_grit_golem_earth",
+            "name": "不灭岩傀",
+            "element": "earth",
+            "displayTier": "miniBoss",
+            "baseHp": 1500,
+            "baseAtk": 200,
+            "baseDef": 70,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_undying",
+              "enemy_golem_guard_heavy"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_golem_bulwark_earth.png"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_21_7",
+      "chapter": 21,
+      "index": 7,
+      "name": "灵岩静台",
+      "element": "wood",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.24,
+      "isBoss": false,
+      "starTurnLimit": 10,
+      "mechanics": [
+        "orb_sealed"
+      ],
+      "hintTags": [
+        "战前喘息",
+        "封珠"
+      ],
+      "hintText": "首领前战前喘息：休整状态迎战后土神麒",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_moss_sprite_wood",
+            "name": "苔纹木灵",
+            "element": "wood",
+            "displayTier": "mob",
+            "baseHp": 900,
+            "baseAtk": 165,
+            "baseDef": 14,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_seal_orbs"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_moss_sprite_wood.png"
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_vine_slime_wood",
+            "name": "藤蔓妖泥",
+            "element": "wood",
+            "displayTier": "elite",
+            "baseHp": 980,
+            "baseAtk": 170,
+            "baseDef": 18,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_poison_team"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_moss_sprite_wood.png"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_21_8",
+      "chapter": 21,
+      "index": 8,
+      "name": "后土神麒·试炼",
+      "element": "earth",
+      "type": "boss",
+      "dropTableId": "dt_ch21_boss",
+      "difficulty": 1.56,
+      "isBoss": true,
+      "starTurnLimit": 28,
+      "mechanics": [
+        "enemy_final_trial",
+        "enemy_absorb",
+        "gate_damage_void",
+        "enemy_resolve_guard"
+      ],
+      "hintTags": [
+        "首领",
+        "吸伤壁垒",
+        "无伤盾",
+        "天元"
+      ],
+      "hintText": "后土神麒集吸伤与无伤壁垒于一身：破吸收 + 3×3 九宫格贯通强拆",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "pet_100#tier1",
+            "name": "后土神麒·初",
+            "element": "earth",
+            "baseHp": 1815,
+            "baseAtk": 237,
+            "baseDef": 41,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_golem_guard"
+            ],
+            "displayTier": "elite",
+            "image": "subpackages/pkg-enemy-cr/images/enemy/pet_100.png",
+            "creatureId": "pet_100",
+            "tier": "tier1"
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_grit_golem_earth",
+            "name": "不灭岩傀",
+            "element": "earth",
+            "displayTier": "miniBoss",
+            "baseHp": 1500,
+            "baseAtk": 200,
+            "baseDef": 70,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_undying",
+              "enemy_golem_guard_heavy"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_golem_bulwark_earth.png"
+          }
+        },
+        {
+          "def": {
+            "id": "pet_100#tier2",
+            "name": "后土神麒·觉",
+            "element": "earth",
+            "baseHp": 3130,
+            "baseAtk": 304,
+            "baseDef": 79,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_damage_absorb",
+              "enemy_golem_guard_heavy"
+            ],
+            "phases": [
+              {
+                "hpThreshold": 0.65,
+                "label": "圣岳壁垒",
+                "addSkillIds": [
+                  "enemy_damage_void"
+                ]
+              },
+              {
+                "hpThreshold": 0.3,
+                "label": "坤元震地",
+                "addSkillIds": [
+                  "enemy_resolve"
+                ],
+                "atkMult": 1.25
+              }
+            ],
+            "displayTier": "boss",
+            "image": "subpackages/pkg-enemy-cr/images/enemy/pet_100_awakened.png",
+            "creatureId": "pet_100",
+            "tier": "tier2"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_22_1",
+      "chapter": 22,
+      "index": 1,
+      "name": "幽雾林阶",
+      "element": "wood",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.12,
+      "isBoss": false,
+      "starTurnLimit": 10,
+      "mechanics": [
+        "orb_sealed",
+        "enemy_poison"
+      ],
+      "hintTags": [
+        "封珠",
+        "中毒"
+      ],
+      "hintText": "藤泥双波施毒封珠：火系克制稳清盘面",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_bind_slime_wood",
+            "name": "缚灵藤泥",
+            "element": "wood",
+            "displayTier": "elite",
+            "baseHp": 1000,
+            "baseAtk": 165,
+            "baseDef": 15,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_seal_orbs_heavy",
+              "enemy_time_squeeze_heavy"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_slime_wood.png"
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_vine_slime_wood",
+            "name": "藤蔓妖泥",
+            "element": "wood",
+            "displayTier": "elite",
+            "baseHp": 980,
+            "baseAtk": 170,
+            "baseDef": 18,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_poison_team"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_moss_sprite_wood.png"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_22_2",
+      "chapter": 22,
+      "index": 2,
+      "name": "迷魂古径",
+      "element": "wood",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.2,
+      "isBoss": false,
+      "starTurnLimit": 10,
+      "mechanics": [
+        "gate_element",
+        "enemy_guard_heal"
+      ],
+      "hintTags": [
+        "属性盾",
+        "愈疗"
+      ],
+      "hintText": "先破属性盾再集中火力避免持久战",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_ward_slime_wood",
+            "name": "结界藤泥",
+            "element": "wood",
+            "displayTier": "elite",
+            "baseHp": 900,
+            "baseAtk": 150,
+            "baseDef": 15,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_element_gate_light"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_moss_sprite_wood.png"
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_bamboo_tyrant_wood",
+            "name": "蛮竹魔将",
+            "element": "wood",
+            "displayTier": "miniBoss",
+            "baseHp": 1200,
+            "baseAtk": 195,
+            "baseDef": 30,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_panda_guard",
+              "enemy_panda_heal"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_22_3",
+      "chapter": 22,
+      "index": 3,
+      "name": "妖林绝地",
+      "element": "wood",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.32,
+      "isBoss": false,
+      "starTurnLimit": 12,
+      "mechanics": [
+        "orb_locked_col",
+        "gate_undying"
+      ],
+      "hintTags": [
+        "锁列",
+        "精英"
+      ],
+      "hintText": "五行魔将配锁列压迫：L 字与追打双破",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_bind_slime_wood",
+            "name": "缚灵藤泥",
+            "element": "wood",
+            "displayTier": "elite",
+            "baseHp": 1000,
+            "baseAtk": 165,
+            "baseDef": 15,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_seal_orbs_heavy",
+              "enemy_time_squeeze_heavy"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_slime_wood.png"
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_wuxing_tyrant_wood",
+            "name": "五行魔将",
+            "element": "wood",
+            "displayTier": "miniBoss",
+            "baseHp": 1450,
+            "baseAtk": 225,
+            "baseDef": 40,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_element_gate_boss",
+              "enemy_undying"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_wuxing_tyrant_wood.png"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_22_4",
+      "chapter": 22,
+      "index": 4,
+      "name": "赤霞渡口",
+      "element": "fire",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.18,
+      "isBoss": false,
+      "starTurnLimit": 10,
+      "mechanics": [
+        "gate_combo"
+      ],
+      "hintTags": [
+        "连击盾",
+        "喘息"
+      ],
+      "hintText": "承压回落关：拉满连击回复技能冷却",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_bat_swarm_fire",
+            "name": "炽炎蝠群",
+            "element": "fire",
+            "displayTier": "elite",
+            "baseHp": 820,
+            "baseAtk": 205,
+            "baseDef": 10,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_poison_team"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_bat_king_fire.png"
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_knot_bat_fire",
+            "name": "缠丝火蝠",
+            "element": "fire",
+            "displayTier": "elite",
+            "baseHp": 760,
+            "baseAtk": 175,
+            "baseDef": 8,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_combo_gate_light"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_bat_fire.png"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_22_5",
+      "chapter": 22,
+      "index": 5,
+      "name": "毒障幽潭",
+      "element": "water",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.28,
+      "isBoss": false,
+      "starTurnLimit": 10,
+      "mechanics": [
+        "gate_counter_seal",
+        "enemy_poison"
+      ],
+      "hintTags": [
+        "封色",
+        "削攻"
+      ],
+      "hintText": "跨色控场组合：带净化与解封保输出节奏",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_sealward_toad_water",
+            "name": "封色毒蟾",
+            "element": "water",
+            "displayTier": "elite",
+            "baseHp": 1250,
+            "baseAtk": 200,
+            "baseDef": 25,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_counter_seal",
+              "enemy_heal_block"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_sealward_toad_water.png"
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_wither_bat_fire",
+            "name": "枯翼魔蝠",
+            "element": "fire",
+            "displayTier": "elite",
+            "baseHp": 1320,
+            "baseAtk": 205,
+            "baseDef": 10,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_atk_debuff_heavy",
+              "enemy_poison_team_heavy"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_bat_king_fire.png"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_22_6",
+      "chapter": 22,
+      "index": 6,
+      "name": "九尾幻阵",
+      "element": "wood",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.38,
+      "isBoss": false,
+      "starTurnLimit": 12,
+      "mechanics": [
+        "orb_locked_col",
+        "gate_element"
+      ],
+      "hintTags": [
+        "锁列",
+        "属性盾"
+      ],
+      "hintText": "精英高峰关：全色齐发击穿双重结界",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_thunderlord_boss_wood",
+            "name": "风雷天尊",
+            "element": "wood",
+            "displayTier": "miniBoss",
+            "baseHp": 1300,
+            "baseAtk": 285,
+            "baseDef": 45,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_panda_guard",
+              "enemy_panda_heal",
+              "enemy_lion_charge"
+            ]
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_wuxing_tyrant_wood",
+            "name": "五行魔将",
+            "element": "wood",
+            "displayTier": "miniBoss",
+            "baseHp": 1450,
+            "baseAtk": 225,
+            "baseDef": 40,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_element_gate_boss",
+              "enemy_undying"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_wuxing_tyrant_wood.png"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_22_7",
+      "chapter": 22,
+      "index": 7,
+      "name": "青丘石阶",
+      "element": "earth",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.24,
+      "isBoss": false,
+      "starTurnLimit": 10,
+      "mechanics": [
+        "enemy_resolve_guard"
+      ],
+      "hintTags": [
+        "战前喘息",
+        "高防"
+      ],
+      "hintText": "首领前战前喘息：攒满技能直面混沌骨狐",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_golem_bulwark_earth",
+            "name": "磐岩傀儡",
+            "element": "earth",
+            "displayTier": "elite",
+            "baseHp": 1600,
+            "baseAtk": 165,
+            "baseDef": 75,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_golem_guard_heavy",
+              "enemy_resolve"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_golem_bulwark_earth.png"
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_wuxing_golem_earth",
+            "name": "五行石傀",
+            "element": "earth",
+            "displayTier": "elite",
+            "baseHp": 1350,
+            "baseAtk": 160,
+            "baseDef": 65,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_element_gate"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_golem_bulwark_earth.png"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_22_8",
+      "chapter": 22,
+      "index": 8,
+      "name": "混沌骨狐·试炼",
+      "element": "wood",
+      "type": "boss",
+      "dropTableId": "dt_ch22_boss",
+      "difficulty": 1.56,
+      "isBoss": true,
+      "starTurnLimit": 28,
+      "mechanics": [
+        "enemy_final_trial",
+        "orb_locked_col",
+        "gate_element",
+        "enemy_poison"
+      ],
+      "hintTags": [
+        "首领",
+        "锁列",
+        "剧毒",
+        "天元"
+      ],
+      "hintText": "混沌骨狐善施锁列剧毒与属性盾：十字驱暗 + 全色高连速破迷阵",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "pet_018#tier1",
+            "name": "混沌骨狐·初",
+            "element": "wood",
+            "baseHp": 1827,
+            "baseAtk": 239,
+            "baseDef": 41,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_poison_team"
+            ],
+            "displayTier": "elite",
+            "image": "subpackages/pkg-enemy-cr/images/enemy/pet_018.png",
+            "creatureId": "pet_018",
+            "tier": "tier1"
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_wuxing_tyrant_wood",
+            "name": "五行魔将",
+            "element": "wood",
+            "displayTier": "miniBoss",
+            "baseHp": 1450,
+            "baseAtk": 225,
+            "baseDef": 40,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_element_gate_boss",
+              "enemy_undying"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_wuxing_tyrant_wood.png"
+          }
+        },
+        {
+          "def": {
+            "id": "pet_018#tier2",
+            "name": "混沌骨狐·觉",
+            "element": "wood",
+            "baseHp": 3150,
+            "baseAtk": 306,
+            "baseDef": 79,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_element_gate_boss",
+              "enemy_poison_team_heavy"
+            ],
+            "phases": [
+              {
+                "hpThreshold": 0.65,
+                "label": "妖雾锁魂",
+                "addSkillIds": [
+                  "enemy_skill_seal_heavy"
+                ]
+              },
+              {
+                "hpThreshold": 0.3,
+                "label": "混沌真身",
+                "addSkillIds": [
+                  "enemy_seal_orbs_heavy"
+                ],
+                "atkMult": 1.25
+              }
+            ],
+            "displayTier": "boss",
+            "image": "subpackages/pkg-enemy-cr/images/enemy/pet_018_awakened.png",
+            "creatureId": "pet_018",
+            "tier": "tier2"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_23_1",
+      "chapter": 23,
+      "index": 1,
+      "name": "魔云栈道",
+      "element": "fire",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.12,
+      "isBoss": false,
+      "starTurnLimit": 10,
+      "mechanics": [
+        "enemy_atk_down",
+        "enemy_charge"
+      ],
+      "hintTags": [
+        "削攻",
+        "蓄力"
+      ],
+      "hintText": "魔蝠高攻削攻：水系克制配减伤稳步推进",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_wither_bat_fire",
+            "name": "枯翼魔蝠",
+            "element": "fire",
+            "displayTier": "elite",
+            "baseHp": 1320,
+            "baseAtk": 205,
+            "baseDef": 10,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_atk_debuff_heavy",
+              "enemy_poison_team_heavy"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_bat_king_fire.png"
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_bat_king_fire",
+            "name": "焰狱蝠王",
+            "element": "fire",
+            "displayTier": "miniBoss",
+            "baseHp": 1150,
+            "baseAtk": 255,
+            "baseDef": 20,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_lion_charge",
+              "enemy_atk_debuff"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_bat_king_fire.png"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_23_2",
+      "chapter": 23,
+      "index": 2,
+      "name": "铁穹禁卫",
+      "element": "metal",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.2,
+      "isBoss": false,
+      "starTurnLimit": 10,
+      "mechanics": [
+        "enemy_counter",
+        "gate_combo"
+      ],
+      "hintTags": [
+        "反击",
+        "连击盾"
+      ],
+      "hintText": "万缚蝎王高连压制：爆发一波打穿避免吃反击",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_thorn_scorpion_metal",
+            "name": "荆棘毒蝎",
+            "element": "metal",
+            "displayTier": "elite",
+            "baseHp": 1300,
+            "baseAtk": 195,
+            "baseDef": 55,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_counter_strike",
+              "enemy_golem_guard"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_scorpion_metal.png"
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_gatelord_metal",
+            "name": "万缚蝎王",
+            "element": "metal",
+            "displayTier": "miniBoss",
+            "baseHp": 1600,
+            "baseAtk": 240,
+            "baseDef": 75,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_combo_gate_boss",
+              "enemy_damage_void"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_scorpion_king_metal.png",
+            "phases": [
+              {
+                "hpThreshold": 0.5,
+                "label": "万缚展开",
+                "addSkillIds": [
+                  "enemy_element_gate_boss"
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_23_3",
+      "chapter": 23,
+      "index": 3,
+      "name": "星陨魔殿",
+      "element": "fire",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.32,
+      "isBoss": false,
+      "starTurnLimit": 12,
+      "mechanics": [
+        "gate_damage_void",
+        "enemy_atk_down"
+      ],
+      "hintTags": [
+        "无伤盾",
+        "精英"
+      ],
+      "hintText": "火金精英双压：九宫格贯通直斩蝎王",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_bat_king_fire",
+            "name": "焰狱蝠王",
+            "element": "fire",
+            "displayTier": "miniBoss",
+            "baseHp": 1150,
+            "baseAtk": 255,
+            "baseDef": 20,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_lion_charge",
+              "enemy_atk_debuff"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_bat_king_fire.png"
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_gatelord_metal",
+            "name": "万缚蝎王",
+            "element": "metal",
+            "displayTier": "miniBoss",
+            "baseHp": 1600,
+            "baseAtk": 240,
+            "baseDef": 75,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_combo_gate_boss",
+              "enemy_damage_void"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_scorpion_king_metal.png",
+            "phases": [
+              {
+                "hpThreshold": 0.5,
+                "label": "万缚展开",
+                "addSkillIds": [
+                  "enemy_element_gate_boss"
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_23_4",
+      "chapter": 23,
+      "index": 4,
+      "name": "灵泉云阶",
+      "element": "water",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.18,
+      "isBoss": false,
+      "starTurnLimit": 10,
+      "mechanics": [
+        "enemy_time_squeeze"
+      ],
+      "hintTags": [
+        "缩秒",
+        "喘息"
+      ],
+      "hintText": "承压回落关：稳打回血蓄满全队大招",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_serpent_water",
+            "name": "寒潭小蛟",
+            "element": "water",
+            "displayTier": "elite",
+            "baseHp": 1440,
+            "baseAtk": 205,
+            "baseDef": 22,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_serpent_heal"
+            ]
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_serpent_king_water",
+            "name": "寒渊蛟王",
+            "element": "water",
+            "displayTier": "miniBoss",
+            "baseHp": 1300,
+            "baseAtk": 240,
+            "baseDef": 30,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_serpent_heal",
+              "enemy_time_squeeze"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_serpent_king_water.png"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_23_5",
+      "chapter": 23,
+      "index": 5,
+      "name": "天魔试炼",
+      "element": "fire",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.28,
+      "isBoss": false,
+      "starTurnLimit": 10,
+      "mechanics": [
+        "enemy_absorb",
+        "enemy_poison"
+      ],
+      "hintTags": [
+        "属性吸收",
+        "剧毒"
+      ],
+      "hintText": "双克制干扰组合：破吸收与净化协同破局",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_wither_bat_fire",
+            "name": "枯翼魔蝠",
+            "element": "fire",
+            "displayTier": "elite",
+            "baseHp": 1320,
+            "baseAtk": 205,
+            "baseDef": 10,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_atk_debuff_heavy",
+              "enemy_poison_team_heavy"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_bat_king_fire.png"
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_devour_serpent_water",
+            "name": "吞灵寒蛟",
+            "element": "water",
+            "displayTier": "elite",
+            "baseHp": 1250,
+            "baseAtk": 205,
+            "baseDef": 25,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_element_absorb",
+              "enemy_serpent_heal_heavy"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_serpent_water.png"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_23_6",
+      "chapter": 23,
+      "index": 6,
+      "name": "逆穹绝梯",
+      "element": "fire",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.38,
+      "isBoss": false,
+      "starTurnLimit": 12,
+      "mechanics": [
+        "orb_locked_col",
+        "gate_undying"
+      ],
+      "hintTags": [
+        "锁列",
+        "不灭"
+      ],
+      "hintText": "精英高峰关：高难双压，追打收割不灭岩傀",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_bat_king_fire",
+            "name": "焰狱蝠王",
+            "element": "fire",
+            "displayTier": "miniBoss",
+            "baseHp": 1150,
+            "baseAtk": 255,
+            "baseDef": 20,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_lion_charge",
+              "enemy_atk_debuff"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_bat_king_fire.png"
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_grit_golem_earth",
+            "name": "不灭岩傀",
+            "element": "earth",
+            "displayTier": "miniBoss",
+            "baseHp": 1500,
+            "baseAtk": 200,
+            "baseDef": 70,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_undying",
+              "enemy_golem_guard_heavy"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_golem_bulwark_earth.png"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_23_7",
+      "chapter": 23,
+      "index": 7,
+      "name": "魔阙门庭",
+      "element": "wood",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.24,
+      "isBoss": false,
+      "starTurnLimit": 10,
+      "mechanics": [
+        "orb_sealed"
+      ],
+      "hintTags": [
+        "战前喘息",
+        "封珠"
+      ],
+      "hintText": "首领前战前喘息：调整站位迎接天外魔君",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_bamboo_tyrant_wood",
+            "name": "蛮竹魔将",
+            "element": "wood",
+            "displayTier": "miniBoss",
+            "baseHp": 1200,
+            "baseAtk": 195,
+            "baseDef": 30,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_panda_guard",
+              "enemy_panda_heal"
+            ]
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_bind_slime_wood",
+            "name": "缚灵藤泥",
+            "element": "wood",
+            "displayTier": "elite",
+            "baseHp": 1000,
+            "baseAtk": 165,
+            "baseDef": 15,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_seal_orbs_heavy",
+              "enemy_time_squeeze_heavy"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_slime_wood.png"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_23_8",
+      "chapter": 23,
+      "index": 8,
+      "name": "天外魔君·试炼",
+      "element": "fire",
+      "type": "boss",
+      "dropTableId": "dt_ch23_boss",
+      "difficulty": 1.56,
+      "isBoss": true,
+      "starTurnLimit": 28,
+      "mechanics": [
+        "enemy_final_trial",
+        "enemy_skill_seal_enrage",
+        "enemy_counter",
+        "gate_damage_void"
+      ],
+      "hintTags": [
+        "首领",
+        "封技狂暴",
+        "无伤盾",
+        "天元"
+      ],
+      "hintText": "天外魔君高攻封技配无伤盾：带防封技觉醒，半血九宫格爆发一举击溃",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "pet_026#tier1",
+            "name": "天外魔君·初",
+            "element": "fire",
+            "baseHp": 1839,
+            "baseAtk": 240,
+            "baseDef": 42,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_charge_heavy"
+            ],
+            "displayTier": "elite",
+            "image": "subpackages/pkg-enemy-cr/images/enemy/pet_026.png",
+            "creatureId": "pet_026",
+            "tier": "tier1"
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_gatelord_metal",
+            "name": "万缚蝎王",
+            "element": "metal",
+            "displayTier": "miniBoss",
+            "baseHp": 1600,
+            "baseAtk": 240,
+            "baseDef": 75,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_combo_gate_boss",
+              "enemy_damage_void"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_scorpion_king_metal.png",
+            "phases": [
+              {
+                "hpThreshold": 0.5,
+                "label": "万缚展开",
+                "addSkillIds": [
+                  "enemy_element_gate_boss"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "def": {
+            "id": "pet_026#tier2",
+            "name": "天外魔君·觉",
+            "element": "fire",
+            "baseHp": 3170,
+            "baseAtk": 308,
+            "baseDef": 80,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_skill_seal_heavy",
+              "enemy_counter_strike"
+            ],
+            "phases": [
+              {
+                "hpThreshold": 0.65,
+                "label": "魔穹倾压",
+                "addSkillIds": [
+                  "enemy_damage_void"
+                ]
+              },
+              {
+                "hpThreshold": 0.3,
+                "label": "天外焚灭",
+                "addSkillIds": [
+                  "enemy_enrage_heavy"
+                ],
+                "atkMult": 1.28
+              }
+            ],
+            "displayTier": "boss",
+            "image": "subpackages/pkg-enemy-cr/images/enemy/pet_026_awakened.png",
+            "creatureId": "pet_026",
+            "tier": "tier2"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_24_1",
+      "chapter": 24,
+      "index": 1,
+      "name": "星渊门阶",
+      "element": "water",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.12,
+      "isBoss": false,
+      "starTurnLimit": 10,
+      "mechanics": [
+        "gate_combo",
+        "gate_counter_seal"
+      ],
+      "hintTags": [
+        "连击盾",
+        "封色"
+      ],
+      "hintText": "归墟守卫联手封色连击盾：木系主力强冲高连",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_chain_serpent_water",
+            "name": "锁链寒蛟",
+            "element": "water",
+            "displayTier": "elite",
+            "baseHp": 1150,
+            "baseAtk": 195,
+            "baseDef": 25,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_combo_gate"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_serpent_water.png"
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_sealward_toad_water",
+            "name": "封色毒蟾",
+            "element": "water",
+            "displayTier": "elite",
+            "baseHp": 1250,
+            "baseAtk": 200,
+            "baseDef": 25,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_counter_seal",
+              "enemy_heal_block"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_sealward_toad_water.png"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_24_2",
+      "chapter": 24,
+      "index": 2,
+      "name": "太初暗潮",
+      "element": "water",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.2,
+      "isBoss": false,
+      "starTurnLimit": 10,
+      "mechanics": [
+        "enemy_time_squeeze",
+        "enemy_absorb"
+      ],
+      "hintTags": [
+        "缩秒",
+        "属性吸收"
+      ],
+      "hintText": "暗潮缩秒叠吸收：延秒觉醒配破吸收速破",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_serpent_king_water",
+            "name": "寒渊蛟王",
+            "element": "water",
+            "displayTier": "miniBoss",
+            "baseHp": 1300,
+            "baseAtk": 240,
+            "baseDef": 30,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_serpent_heal",
+              "enemy_time_squeeze"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_serpent_king_water.png"
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_devour_serpent_water",
+            "name": "吞灵寒蛟",
+            "element": "water",
+            "displayTier": "elite",
+            "baseHp": 1250,
+            "baseAtk": 205,
+            "baseDef": 25,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_element_absorb",
+              "enemy_serpent_heal_heavy"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_serpent_water.png"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_24_3",
+      "chapter": 24,
+      "index": 3,
+      "name": "星轨重卫",
+      "element": "metal",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.32,
+      "isBoss": false,
+      "starTurnLimit": 12,
+      "mechanics": [
+        "gate_damage_void",
+        "gate_undying"
+      ],
+      "hintTags": [
+        "无伤盾",
+        "精英"
+      ],
+      "hintText": "太初双护法：九宫格贯通 + 追打终结",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_gatelord_metal",
+            "name": "万缚蝎王",
+            "element": "metal",
+            "displayTier": "miniBoss",
+            "baseHp": 1600,
+            "baseAtk": 240,
+            "baseDef": 75,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_combo_gate_boss",
+              "enemy_damage_void"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_scorpion_king_metal.png",
+            "phases": [
+              {
+                "hpThreshold": 0.5,
+                "label": "万缚展开",
+                "addSkillIds": [
+                  "enemy_element_gate_boss"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_grit_golem_earth",
+            "name": "不灭岩傀",
+            "element": "earth",
+            "displayTier": "miniBoss",
+            "baseHp": 1500,
+            "baseAtk": 200,
+            "baseDef": 70,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_undying",
+              "enemy_golem_guard_heavy"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_golem_bulwark_earth.png"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_24_4",
+      "chapter": 24,
+      "index": 4,
+      "name": "玉池星岸",
+      "element": "earth",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.18,
+      "isBoss": false,
+      "starTurnLimit": 10,
+      "mechanics": [
+        "gate_element"
+      ],
+      "hintTags": [
+        "属性盾",
+        "喘息"
+      ],
+      "hintText": "承压回落关：整备阵容迎战星渊深处",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_crystal_warden_earth",
+            "name": "幽晶魔像",
+            "element": "earth",
+            "displayTier": "miniBoss",
+            "baseHp": 1400,
+            "baseAtk": 230,
+            "baseDef": 60,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_damage_void"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_crystal_boss_earth.png",
+            "phases": [
+              {
+                "hpThreshold": 0.5,
+                "label": "晶壳剥落",
+                "addSkillIds": [
+                  "enemy_charge_heavy"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_wuxing_golem_earth",
+            "name": "五行石傀",
+            "element": "earth",
+            "displayTier": "elite",
+            "baseHp": 1350,
+            "baseAtk": 160,
+            "baseDef": 65,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_element_gate"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_golem_bulwark_earth.png"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_24_5",
+      "chapter": 24,
+      "index": 5,
+      "name": "万域交汇",
+      "element": "wood",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.28,
+      "isBoss": false,
+      "starTurnLimit": 10,
+      "mechanics": [
+        "gate_undying",
+        "enemy_absorb"
+      ],
+      "hintTags": [
+        "不灭",
+        "属性吸收"
+      ],
+      "hintText": "双终局精英联动：破吸收与追打无缝接力",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_wuxing_tyrant_wood",
+            "name": "五行魔将",
+            "element": "wood",
+            "displayTier": "miniBoss",
+            "baseHp": 1450,
+            "baseAtk": 225,
+            "baseDef": 40,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_element_gate_boss",
+              "enemy_undying"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_wuxing_tyrant_wood.png"
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_devour_serpent_water",
+            "name": "吞灵寒蛟",
+            "element": "water",
+            "displayTier": "elite",
+            "baseHp": 1250,
+            "baseAtk": 205,
+            "baseDef": 25,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_element_absorb",
+              "enemy_serpent_heal_heavy"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_serpent_water.png"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_24_6",
+      "chapter": 24,
+      "index": 6,
+      "name": "归墟天桥",
+      "element": "water",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.38,
+      "isBoss": false,
+      "starTurnLimit": 12,
+      "mechanics": [
+        "orb_locked_col",
+        "enemy_absorb",
+        "gate_combo"
+      ],
+      "hintTags": [
+        "锁列",
+        "双机制"
+      ],
+      "hintText": "终战前最强精英梯：检验全队抗性与爆发",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_devour_serpent_water",
+            "name": "吞灵寒蛟",
+            "element": "water",
+            "displayTier": "elite",
+            "baseHp": 1250,
+            "baseAtk": 205,
+            "baseDef": 25,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_element_absorb",
+              "enemy_serpent_heal_heavy"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_serpent_water.png"
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_gatelord_metal",
+            "name": "万缚蝎王",
+            "element": "metal",
+            "displayTier": "miniBoss",
+            "baseHp": 1600,
+            "baseAtk": 240,
+            "baseDef": 75,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_combo_gate_boss",
+              "enemy_damage_void"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_scorpion_king_metal.png",
+            "phases": [
+              {
+                "hpThreshold": 0.5,
+                "label": "万缚展开",
+                "addSkillIds": [
+                  "enemy_element_gate_boss"
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_24_7",
+      "chapter": 24,
+      "index": 7,
+      "name": "太初神阶",
+      "element": "fire",
+      "type": "normal",
+      "dropTableId": "dt_trial_normal",
+      "difficulty": 1.24,
+      "isBoss": false,
+      "starTurnLimit": 10,
+      "mechanics": [
+        "enemy_atk_down"
+      ],
+      "hintTags": [
+        "战前喘息",
+        "削攻"
+      ],
+      "hintText": "终极首领前最后歇脚：蓄满全部技能直面玄鲸",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "enemy_bat_king_fire",
+            "name": "焰狱蝠王",
+            "element": "fire",
+            "displayTier": "miniBoss",
+            "baseHp": 1150,
+            "baseAtk": 255,
+            "baseDef": 20,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_lion_charge",
+              "enemy_atk_debuff"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_bat_king_fire.png"
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_wither_bat_fire",
+            "name": "枯翼魔蝠",
+            "element": "fire",
+            "displayTier": "elite",
+            "baseHp": 1320,
+            "baseAtk": 205,
+            "baseDef": 10,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_atk_debuff_heavy",
+              "enemy_poison_team_heavy"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_bat_king_fire.png"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stage_24_8",
+      "chapter": 24,
+      "index": 8,
+      "name": "归墟玄鲸·试炼",
+      "element": "water",
+      "type": "boss",
+      "dropTableId": "dt_ch24_boss",
+      "difficulty": 1.56,
+      "isBoss": true,
+      "starTurnLimit": 28,
+      "mechanics": [
+        "enemy_final_trial",
+        "orb_locked_col",
+        "enemy_absorb",
+        "gate_combo",
+        "rule_comp_penalty"
+      ],
+      "hintTags": [
+        "终极首领",
+        "星渊终试",
+        "双吸收",
+        "天元"
+      ],
+      "hintText": "归墟玄鲸·太初终极试炼：延秒抗缩秒 + 破吸收 + 高连爆发缺一不可",
+      "displayLabel": "",
+      "waves": [
+        {
+          "def": {
+            "id": "pet_022#tier1",
+            "name": "归墟玄鲸·初",
+            "element": "water",
+            "baseHp": 1850,
+            "baseAtk": 242,
+            "baseDef": 42,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_time_squeeze"
+            ],
+            "displayTier": "elite",
+            "image": "subpackages/pkg-enemy-cr/images/enemy/pet_022.png",
+            "creatureId": "pet_022",
+            "tier": "tier1"
+          }
+        },
+        {
+          "def": {
+            "id": "enemy_devour_serpent_water",
+            "name": "吞灵寒蛟",
+            "element": "water",
+            "displayTier": "elite",
+            "baseHp": 1250,
+            "baseAtk": 205,
+            "baseDef": 25,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_element_absorb",
+              "enemy_serpent_heal_heavy"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_serpent_water.png"
+          }
+        },
+        {
+          "def": {
+            "id": "pet_022#tier2",
+            "name": "归墟玄鲸·觉",
+            "element": "water",
+            "baseHp": 3190,
+            "baseAtk": 310,
+            "baseDef": 80,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_element_absorb",
+              "enemy_damage_absorb"
+            ],
+            "phases": [
+              {
+                "hpThreshold": 0.65,
+                "label": "星渊漩涡",
+                "addSkillIds": [
+                  "enemy_time_squeeze_heavy",
+                  "enemy_combo_gate_boss"
+                ]
+              },
+              {
+                "hpThreshold": 0.3,
+                "label": "太初归墟",
+                "addSkillIds": [
+                  "enemy_resolve",
+                  "enemy_heal_block_heavy"
+                ],
+                "atkMult": 1.28
+              }
+            ],
+            "displayTier": "boss",
+            "image": "subpackages/pkg-enemy-cr/images/enemy/pet_022_awakened.png",
+            "creatureId": "pet_022",
+            "tier": "tier2"
+          }
         }
       ]
     }

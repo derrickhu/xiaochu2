@@ -248,16 +248,16 @@ namespace PetTower.Gameplay
             for (int i = 0; i < sr.Tiers.Count; i++) if (sr.Tiers[i].Tier == tier) { baseTier = sr.Tiers[i]; break; }
             if (!baseTier.DynamicScale) return baseTier;
 
-            // Tier 4「绝境」：独立后期高难动态缩放区间（第 14~16 章），奖励与难度严格高于 3 阶高阶封顶
+            // Tier 4「绝境」：独立后期高难动态缩放区间（第 14 章 ~ 终章第 24 章），奖励与难度严格高于 3 阶高阶封顶
             if (baseTier.Tier >= 4)
             {
                 int minScale4 = Math.Max(baseTier.ScaleChapter, sr.Config.HighScaleMin);
                 int maxScale4 = Math.Max(minScale4 + 1, BalanceDatabase.Instance.Root.Meta.ChapterCount);
                 int scale4 = Math.Max(minScale4, Math.Min(maxScale4, clearedChapters));
                 double t4 = (double)(scale4 - minScale4) / Math.Max(1, maxScale4 - minScale4);
-                const double maxLingyu4 = 68.0;
-                const double maxCoins4 = 1680.0;
-                const double maxDiff4 = 1.52;
+                const double maxLingyu4 = 76.0;
+                const double maxCoins4 = 1880.0;
+                const double maxDiff4 = 1.56;
                 const double maxTurn4 = 20.0;
 
                 return new RealmTierDef
@@ -274,8 +274,9 @@ namespace PetTower.Gameplay
                 };
             }
 
+            // Tier 3「高阶」保持原第 8~16 章基准区间（向下 100% 兼容 16 章封顶奖励 48 灵玉 / 1100 币）
             int minScale = sr.Config.HighScaleMin;
-            int maxScale = Math.Max(minScale + 1, BalanceDatabase.Instance.Root.Meta.ChapterCount);
+            int maxScale = Math.Max(minScale + 1, Math.Min(16, BalanceDatabase.Instance.Root.Meta.ChapterCount));
             int scale = Math.Max(minScale, Math.Min(maxScale, clearedChapters));
             double t = (double)(scale - minScale) / Math.Max(1, maxScale - minScale);
             var maxR = sr.Config.HighScaleMaxReward;

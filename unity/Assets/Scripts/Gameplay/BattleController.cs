@@ -1452,6 +1452,56 @@ namespace PetTower.Gameplay
 
             if (!IsTowerSeason && Stage.EffectiveChapter < 3) return null;
 
+            // 第 17~24 章「天元八域」首领专属双机制先制机关：将主线终局升级为高策略解谜博弈
+            if (!IsTowerSeason && Stage.EffectiveChapter >= 17)
+            {
+                switch (Enemy.Def.Element)
+                {
+                    case "metal":
+                        return new BossPreemptiveSpec
+                        {
+                            Title = "天元剑域",
+                            GrantUndying = true,
+                            SealCount = 2,
+                            PoisonCount = 2,
+                            CounterTip = "天元剑域：L字破封 + 五行追打直斩 1 血不灭！",
+                        };
+                    case "wood":
+                        return new BossPreemptiveSpec
+                        {
+                            Title = "天元迷阵",
+                            ShroudCount = 3,
+                            SealCount = 2,
+                            CounterTip = "天元迷阵：十字一键驱散暗幕，L字消破除封珠！",
+                        };
+                    case "water":
+                        return new BossPreemptiveSpec
+                        {
+                            Title = "星渊轮封",
+                            RouletteCount = 2,
+                            SealCount = 2,
+                            CounterTip = "星渊轮封：L字破封再借轮盘变色冲高连，破吸收斩杀！",
+                        };
+                    case "fire":
+                        return new BossPreemptiveSpec
+                        {
+                            Title = "天元炼狱",
+                            SealCount = 3,
+                            GrantUndying = true,
+                            PoisonCount = 2,
+                            CounterTip = "天元炼狱：L字破封 + 五行追打破不灭，及时清毒稳血线！",
+                        };
+                    default: // earth
+                        return new BossPreemptiveSpec
+                        {
+                            Title = "坤元圣壁",
+                            SealCount = 2,
+                            ShroudCount = 2,
+                            CounterTip = "坤元圣壁：十字破暗 + 3×3 九宫格贯通强拆圣岳重甲！",
+                        };
+                }
+            }
+
             switch (Enemy.Def.Element)
             {
                 case "wood":

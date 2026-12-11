@@ -214,7 +214,7 @@ namespace PetTower.Gameplay
                 SpeedTurnLimit = 7,
                 Difficulty = 1.56,
                 MinScaleChapter = 14,
-                MaxScaleChapter = 18,
+                MaxScaleChapter = 22,
             },
         };
 

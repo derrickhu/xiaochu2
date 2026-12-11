@@ -58,8 +58,8 @@ namespace PetTower.UI
             UiKit.Stretch(root);
             UiKit.ClearChildren(root);
 
-            // 1. 等比 Cover 铺满山水底图
-            UiKit.CreateCoverBackground("MapBg", root, "images/bg/title_screen.jpg");
+            // 1. 等比 Cover 铺满六大章域山水仙道底图（第 1~4 章原青翠白玉阶，5~24 章按四章一域渐进切换赤焰/玄冰/星穹/天元金阙/归墟星渊）
+            UiKit.CreateCoverBackground("MapBg", root, ResolveChapterRegionBgPath(_currentChapter));
 
             // 2. 地图路径节点层
             _mapNodesRoot = UiKit.CreateRect("MapNodes", root);
@@ -119,6 +119,52 @@ namespace PetTower.UI
         private RectTransform _homeStartTargetRt;
         private HomeStartGuideHandle _homeStartGuide;
 
+        /// <summary>按 6 大章域（每 4 章一域）解析世界地图底图路径：第 1~4 章走内置首屏 0ms 直出，5~24 章走共享 CDN 章域大地图。</summary>
+        public static string ResolveChapterRegionBgPath(int chapter)
+        {
+            if (chapter <= 4) return "images/bg/title_screen.jpg";
+            if (chapter <= 8) return "subpackages/pkg-scene/images/bg/chapter_region_2.jpg";
+            if (chapter <= 12) return "subpackages/pkg-scene/images/bg/chapter_region_3.jpg";
+            if (chapter <= 16) return "subpackages/pkg-scene/images/bg/chapter_region_4.jpg";
+            if (chapter <= 20) return "subpackages/pkg-scene/images/bg/chapter_region_5.jpg";
+            return "subpackages/pkg-scene/images/bg/chapter_region_6.jpg";
+        }
+
+        // 第 5~24 章（chapter_region_2~6.jpg）统一 S 形盘山仙道石阶中心坐标（已通过双图叠加视觉对齐校核）
+        private static readonly List<MapPointDef> RegionPathPoints = new List<MapPointDef>
+        {
+            new MapPointDef { X = 0.55f, Y = 0.775f },
+            new MapPointDef { X = 0.46f, Y = 0.680f },
+            new MapPointDef { X = 0.58f, Y = 0.600f },
+            new MapPointDef { X = 0.62f, Y = 0.525f },
+            new MapPointDef { X = 0.44f, Y = 0.450f },
+            new MapPointDef { X = 0.64f, Y = 0.365f },
+            new MapPointDef { X = 0.53f, Y = 0.295f },
+            new MapPointDef { X = 0.66f, Y = 0.228f },
+        };
+
+        /// <summary>满关玩家终局智能导流目标分类（彻底消灭通关最高章后的首页断头路）。</summary>
+        public enum EndgameCtaKind
+        {
+            EliteStage,
+            DemonDescent,
+            WeeklyCup,
+            TowerClimb,
+        }
+
+        public static EndgameCtaKind ResolveEndgameCtaKind(PlayerData pd, out StageDef targetEliteBase)
+        {
+            targetEliteBase = pd != null ? pd.FindNextUnclearEliteStage() : null;
+            if (targetEliteBase != null) return EndgameCtaKind.EliteStage;
+            if (pd != null && pd.HasAnyDescentBadge) return EndgameCtaKind.DemonDescent;
+            if (pd != null)
+            {
+                int crownBit = 1 << Math.Max(0, WeeklyCupService.Tiers.Length - 1);
+                if ((pd.WeeklyCupClaimedMask() & crownBit) == 0) return EndgameCtaKind.WeeklyCup;
+            }
+            return EndgameCtaKind.TowerClimb;
+        }
+
         private void BuildPrimaryStartCta(Transform parent)
         {
             var db = BalanceDatabase.Instance;
@@ -156,6 +202,59 @@ namespace PetTower.UI
                 {
                     ChangeChapter(+1);
                 });
+            }
+            else if (_currentChapter >= db.Chapters.Count)
+            {
+                // 主线全章通关终局智能分流：未破精英关 → 魔神天元首通 → 每周公平杯冲冠 → 通天塔冲百层
+                var kind = ResolveEndgameCtaKind(pd, out var nextElite);
+                switch (kind)
+                {
+                    case EndgameCtaKind.EliteStage:
+                    {
+                        var eliteDef = db.GetOrBuildEliteStage(nextElite);
+                        int cost = StaminaService.StageStaminaCost(eliteDef, false, false, db);
+                        string sub = $"精英 {nextElite.Chapter}-{nextElite.Index} {nextElite.Name}";
+                        var capTarget = nextElite;
+                        ChromeWidgets.BuildHomeStartCta(parent, "征战精英关", sub, cost, isAdvanceChapter: true, onTap: () =>
+                        {
+                            _homeStartGuide?.Complete();
+                            if (_currentChapter != capTarget.Chapter)
+                            {
+                                _currentChapter = capTarget.Chapter;
+                                pd.SetHomeChapter(_currentChapter);
+                                BuildScene();
+                            }
+                            _dialogEliteMode = true;
+                            OpenStageDialog(capTarget);
+                        });
+                        break;
+                    }
+                    case EndgameCtaKind.DemonDescent:
+                        ChromeWidgets.BuildHomeStartCta(parent, "魔神降临 ›", "天元首通 · 赢限定 UR 碎片", 0, isAdvanceChapter: true, onTap: () =>
+                        {
+                            _homeStartGuide?.Complete();
+                            _router.OpenOverlay(OverlayKind.DemonDescent);
+                        });
+                        break;
+                    case EndgameCtaKind.WeeklyCup:
+                        ChromeWidgets.BuildHomeStartCta(parent, "公平排位杯 ›", "本周冲王冠 · 零体力争锋", 0, isAdvanceChapter: true, onTap: () =>
+                        {
+                            _homeStartGuide?.Complete();
+                            _router.OpenOverlay(OverlayKind.Rank, "cup");
+                        });
+                        break;
+                    default:
+                    {
+                        int bestFl = pd.Raw.Tower != null ? pd.Raw.Tower.BestFloor : 0;
+                        string sub = bestFl > 0 ? $"最高 {bestFl} 层 · 冲刺百层天尊" : "零体力肉鸽 · 冲击通天百层";
+                        ChromeWidgets.BuildHomeStartCta(parent, "冲刺通天塔 ›", sub, 0, isAdvanceChapter: true, onTap: () =>
+                        {
+                            _homeStartGuide?.Complete();
+                            _router.OpenTower();
+                        });
+                        break;
+                    }
+                }
             }
             else
             {
@@ -263,7 +362,11 @@ namespace PetTower.UI
             var pd = PlayerData.Instance;
             var stages = db.GetStagesOfChapter(_currentChapter);
             List<MapPointDef> points = null;
-            if (db.Root.Defaults.ChapterMapBundledByCount != null
+            if (_currentChapter >= 5 && stages.Count == RegionPathPoints.Count)
+            {
+                points = RegionPathPoints;
+            }
+            else if (db.Root.Defaults.ChapterMapBundledByCount != null
                 && db.Root.Defaults.ChapterMapBundledByCount.TryGetValue(stages.Count.ToString(), out var bundled))
             {
                 points = bundled;

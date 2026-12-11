@@ -1030,10 +1030,15 @@ namespace PetTower.UI
         {
             RankScopeKind? scope = null;
             int? initialTier = null;
+            bool openCup = false;
             if (!string.IsNullOrEmpty(scopeArg))
             {
                 string s = scopeArg.Trim().ToLowerInvariant();
-                if (s == "tier" || s == "cohort")
+                if (s == "cup" || s == "weeklycup")
+                {
+                    openCup = true;
+                }
+                else if (s == "tier" || s == "cohort")
                 {
                     scope = RankScopeKind.Tier;
                 }
@@ -1046,6 +1051,7 @@ namespace PetTower.UI
                 else if (s == "global") scope = RankScopeKind.Global;
             }
             RankHallView.Open(root, router, close, initialScope: scope, initialTier: initialTier);
+            if (openCup) RankHallView.ShowWeeklyCupModal();
         }
 
         // ═══════════ 5. 体力不足（1:1 复刻 StaminaPanel.ts） ═══════════

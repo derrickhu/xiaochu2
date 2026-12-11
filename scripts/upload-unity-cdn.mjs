@@ -294,7 +294,7 @@ async function main() {
   // 同步升级后的 Style A 战斗舞台 + 局外场景背景 + 秘境/通天塔升级贴图（全渠道共享）
   if (fs.existsSync(ART_CDN_BG_DIR)) {
     const bgFiles = fs.readdirSync(ART_CDN_BG_DIR)
-      .filter((name) => /^(battle_(wood|fire|water|metal|earth)|scene_(gacha_egg|shop|pet_detail|pet_pool|codex_cloud|tower|realm)|title_screen)\.jpg$/i.test(name))
+      .filter((name) => /^(battle_(wood|fire|water|metal|earth)|scene_(gacha_egg|shop|pet_detail|pet_pool|codex_cloud|tower|realm)|chapter_region_\d+|title_screen)\.jpg$/i.test(name))
       .map((name) => {
         const local = path.join(ART_CDN_BG_DIR, name);
         const buf = fs.readFileSync(local);
@@ -400,10 +400,17 @@ async function main() {
     }
   }
 
-  // 强制校验本次所有首包 URL 返回 HTTP 200
+  // 强制校验本次所有首包 URL 返回 HTTP 200（新包上传后等待 COS 边缘节点同步 4 秒，避免首探触发 CDN 60s 负缓存）
+  if (packUp.length > 0) {
+    await new Promise((r) => setTimeout(r, 4000));
+  }
   for (const f of packs) {
     const url = `${BASE_URL}/${DATA_PREFIX}/${encodePathname(f.name)}`;
-    const ok = await headOk(url);
+    let ok = await headOk(url);
+    if (!ok) {
+      await new Promise((r) => setTimeout(r, 3000));
+      ok = await headOk(`${url}?v=${Date.now()}`);
+    }
     if (!ok) throw new Error(`共享 CDN HTTP 200 校验失败: ${url}`);
     console.log(`  [200 OK] ${url}`);
   }

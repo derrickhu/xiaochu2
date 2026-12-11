@@ -168,6 +168,117 @@ namespace PetTower.Tests
             Assert.IsTrue(sr4_10.Lingyu > sr3_10.Lingyu && sr4_10.Coins > sr3_10.Coins);
             Assert.IsTrue(sr4_16.Lingyu > sr3_16.Lingyu && sr4_16.Coins > sr3_16.Coins);
             Assert.IsTrue(sr4_16.Lingyu > sr4_10.Lingyu && sr4_16.Coins > sr4_10.Coins);
+
+            // Ch 24 cleared scales Tier 4 further while keeping Tier 3 strictly locked to Ch 16 cap (48 lingyu / 1100 coins)
+            var sr3_24 = SecretRealmService.ResolveTier(3, 24);
+            var sr4_24 = SecretRealmService.ResolveTier(4, 24);
+            Assert.AreEqual(16, sr3_24.ScaleChapter);
+            Assert.AreEqual(48, sr3_24.Lingyu);
+            Assert.AreEqual(1100, sr3_24.Coins);
+            Assert.AreEqual(24, sr4_24.ScaleChapter);
+            Assert.IsTrue(sr4_24.Lingyu > sr4_16.Lingyu && sr4_24.Coins > sr4_16.Coins);
+        }
+
+        [Test]
+        public void CampaignChapters17To24_TianYuanEightRealms_SoftScaledValidAssetsAndRegionMaps()
+        {
+            Assert.AreEqual(24, _db.Root.Meta.ChapterCount, "主线应扩容至 24 章");
+            Assert.AreEqual(24, _db.Chapters.Count);
+            Assert.AreEqual(192, _db.Root.Stages.Count, "24 章 × 8 关应为 192 常规关");
+
+            // Resolve art roots for physical asset verification
+            string assetsDir = Path.GetFullPath("Assets");
+            if (!Directory.Exists(assetsDir)) assetsDir = Path.GetFullPath("unity/Assets");
+            string cdnRoot = Path.Combine(assetsDir, "ArtCdn");
+            string resRoot = Path.Combine(assetsDir, "Resources", "Art");
+
+            // 1. All 6 region backgrounds exist on disk with .meta
+            for (int r = 2; r <= 6; r++)
+            {
+                string rel = $"subpackages/pkg-scene/images/bg/chapter_region_{r}.jpg";
+                string full = Path.Combine(cdnRoot, rel);
+                Assert.IsTrue(File.Exists(full), $"缺少章域底图: {full}");
+                Assert.IsTrue(File.Exists(full + ".meta"), $"缺少章域底图 .meta: {full}.meta");
+            }
+
+            // 2. Ch 17..24: 8 unique UR Bosses, sawtooth cadence, soft-scaled HP/ATK/DR, valid skills & art
+            var seenBossPets = new HashSet<string>(StringComparer.Ordinal);
+            int prevBossHp = 0;
+            int prevBossAtk = 0;
+            for (int ch = 17; ch <= 24; ch++)
+            {
+                string chName = _db.GetChapterName(ch);
+                Assert.IsFalse(string.IsNullOrWhiteSpace(chName), $"缺少第 {ch} 章名称");
+                var list = _db.GetStagesOfChapter(ch);
+                Assert.AreEqual(8, list.Count, $"第 {ch} 章应含 8 关");
+
+                // Sawtooth check
+                Assert.IsTrue(list[2].Difficulty > list[0].Difficulty && list[3].Difficulty < list[2].Difficulty,
+                    $"Ch{ch} 前半程应保持锯齿节奏");
+                Assert.IsTrue(list[5].Difficulty > list[3].Difficulty && list[6].Difficulty < list[5].Difficulty && list[7].Difficulty > list[5].Difficulty,
+                    $"Ch{ch} 后半程应保持锯齿节奏并由首领关登顶");
+
+                // Validate all wave skills & drop tables
+                for (int i = 0; i < list.Count; i++)
+                {
+                    var st = list[i];
+                    Assert.IsNotNull(_db.GetDropTable(st.DropTableId), $"{st.Id} 缺少掉落表 {st.DropTableId}");
+                    for (int w = 0; w < st.Waves.Count; w++)
+                    {
+                        var def = st.Waves[w].Def;
+                        Assert.IsNotNull(def);
+                        Assert.IsTrue(def.BaseAtk <= 330, $"{st.Id} w{w} baseAtk={def.BaseAtk} 超出上限");
+                        if (def.SkillIds != null)
+                        {
+                            for (int s = 0; s < def.SkillIds.Count; s++)
+                                Assert.IsNotNull(_db.GetSkill(def.SkillIds[s]), $"{st.Id} 引用了不存在技能 {def.SkillIds[s]}");
+                        }
+                        if (def.Phases != null)
+                        {
+                            for (int p = 0; p < def.Phases.Count; p++)
+                            {
+                                var adds = def.Phases[p].AddSkillIds;
+                                if (adds == null) continue;
+                                for (int a = 0; a < adds.Count; a++)
+                                    Assert.IsNotNull(_db.GetSkill(adds[a]), $"{st.Id} 转阶段引用了不存在技能 {adds[a]}");
+                            }
+                        }
+                    }
+                }
+
+                // Boss UR pet, awakened portrait, 2-phase transform, soft-capped DR <= 75% & ATK <= 14000
+                var bossStage = list[7];
+                Assert.IsTrue(bossStage.IsBoss);
+                var bossDef = bossStage.Waves[bossStage.Waves.Count - 1].Def;
+                Assert.IsTrue(seenBossPets.Add(bossDef.CreatureId), $"天元八域首领灵宠重复: {bossDef.CreatureId}");
+                var bossPet = _db.GetPet(bossDef.CreatureId);
+                Assert.IsNotNull(bossPet);
+                Assert.AreEqual(4, bossPet.Rarity, $"第 {ch} 章首领 {bossPet.Name} 应为 UR 灵宠");
+                Assert.IsTrue(bossDef.Phases != null && bossDef.Phases.Count >= 2, $"第 {ch} 章首领应具双阶段变身");
+
+                bool artOk = File.Exists(Path.Combine(cdnRoot, bossDef.Image))
+                    || File.Exists(Path.Combine(resRoot, bossDef.Image));
+                Assert.IsTrue(artOk, $"第 {ch} 章首领觉醒立绘缺失: {bossDef.Image}");
+
+                var stats = Formulas.EnemyStatsForStage(bossDef, bossStage, _db);
+                double dr = Formulas.DefenseReduction(stats.Def, _db);
+                Assert.IsTrue(dr <= 0.75, $"第 {ch} 章首领免伤 {dr:P1} 超过软收敛红线 75%");
+                Assert.IsTrue(stats.Atk <= 14000, $"第 {ch} 章首领 ATK={stats.Atk} 超出终局安全承受线");
+                if (prevBossHp > 0)
+                {
+                    Assert.IsTrue(stats.Hp > prevBossHp && stats.Atk > prevBossAtk,
+                        $"第 {ch} 章首领战力应严格高于前一章");
+                }
+                prevBossHp = stats.Hp;
+                prevBossAtk = stats.Atk;
+            }
+            Assert.AreEqual(8, seenBossPets.Count);
+
+            // 3. Tower & Stage extended milestones exist for endgame veterans (60/80/100 floor, 144/192 stages)
+            var towerMs = PlayerData.RankMilestonesOf(RankBoardKind.Tower);
+            var stageMs = PlayerData.RankMilestonesOf(RankBoardKind.Stage);
+            Assert.AreEqual(100, towerMs[towerMs.Length - 1].Target, "通天塔里程碑应延伸至 100 层");
+            Assert.AreEqual(192, stageMs[stageMs.Length - 1].Target, "主线榜里程碑应延伸至 192 关（24 章）");
         }
     }
 }

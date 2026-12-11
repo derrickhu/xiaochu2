@@ -750,6 +750,22 @@ namespace PetTower.Data
             return db.GetOrBuildEliteStage(nextBase);
         }
 
+        /// <summary>为满关老玩家查找全主线第一关「已解锁精英资格但尚未通关精英」的目标原关卡，避免满关后陷入断头路。</summary>
+        public StageDef FindNextUnclearEliteStage()
+        {
+            EnsureLoaded();
+            var db = BalanceDatabase.Instance;
+            string suffix = db.Root.EliteMode?.IdSuffix ?? "_elite";
+            var stages = db.Root.Stages;
+            for (int i = 0; i < stages.Count; i++)
+            {
+                var st = stages[i];
+                if (!IsEliteUnlocked(st)) continue;
+                if (StarsOf(st.Id + suffix) <= 0) return st;
+            }
+            return null;
+        }
+
         public bool IsUnlocked(StageDef stage)
         {
             if (stage == null) return false;
@@ -1753,25 +1769,30 @@ namespace PetTower.Data
         public const int RankLikeRewardLingyu = 15;
         public const int RankLikeRewardCoins = 150;
 
-        // 全四榜里程碑（统一口径：Tickets = 单抽召唤券，1 张 = 1 抽；Coins 对齐 balance.json 主线/碎片坊市梯度）
+        // 全四榜里程碑（统一口径：Tickets = 单抽召唤券，1 张 = 1 抽；总量严守 <= 60 券 / <= 4000 灵玉 / <= 40000 币防通胀护栏）
         private static readonly RankMilestoneDef[] TowerRankMilestones =
         {
-            new RankMilestoneDef { Target = 1,  Name = "初登仙塔", Lingyu = 40,  Coins = 400,  Tickets = 1 },
-            new RankMilestoneDef { Target = 5,  Name = "登云踏雾", Lingyu = 60,  Coins = 700,  Tickets = 1 },
-            new RankMilestoneDef { Target = 10, Name = "十重灵境", Lingyu = 100, Coins = 1200, Tickets = 2 },
-            new RankMilestoneDef { Target = 20, Name = "青霄问鼎", Lingyu = 150, Coins = 1800, Tickets = 2 },
-            new RankMilestoneDef { Target = 35, Name = "九天御灵", Lingyu = 220, Coins = 2600, Tickets = 3 },
-            new RankMilestoneDef { Target = 50, Name = "封神镇塔", Lingyu = 320, Coins = 4000, Tickets = 5 },
+            new RankMilestoneDef { Target = 1,   Name = "初登仙塔", Lingyu = 40,  Coins = 400,  Tickets = 1 },
+            new RankMilestoneDef { Target = 5,   Name = "登云踏雾", Lingyu = 60,  Coins = 700,  Tickets = 1 },
+            new RankMilestoneDef { Target = 10,  Name = "十重灵境", Lingyu = 100, Coins = 1200, Tickets = 2 },
+            new RankMilestoneDef { Target = 20,  Name = "青霄问鼎", Lingyu = 150, Coins = 1800, Tickets = 2 },
+            new RankMilestoneDef { Target = 35,  Name = "九天御灵", Lingyu = 220, Coins = 2600, Tickets = 3 },
+            new RankMilestoneDef { Target = 50,  Name = "封神镇塔", Lingyu = 320, Coins = 4000, Tickets = 5 },
+            new RankMilestoneDef { Target = 60,  Name = "太虚凌云", Lingyu = 80,  Coins = 1400, Exp = 6000,  Tickets = 1 },
+            new RankMilestoneDef { Target = 80,  Name = "星穹镇界", Lingyu = 100, Coins = 1800, Exp = 9000,  Tickets = 1 },
+            new RankMilestoneDef { Target = 100, Name = "百层天尊", Lingyu = 120, Coins = 2400, Exp = 15000, Tickets = 2 },
         };
 
         private static readonly RankMilestoneDef[] StageRankMilestones =
         {
-            new RankMilestoneDef { Target = 4,  Name = "初入灵林", Lingyu = 40,  Coins = 350,  Tickets = 1 },
-            new RankMilestoneDef { Target = 8,  Name = "破关立名", Lingyu = 60,  Coins = 650,  Tickets = 1 },
-            new RankMilestoneDef { Target = 16, Name = "御兽先锋", Lingyu = 100, Coins = 1100, Tickets = 2 },
-            new RankMilestoneDef { Target = 32, Name = "踏破山海", Lingyu = 140, Coins = 1700, Tickets = 2 },
-            new RankMilestoneDef { Target = 64, Name = "横扫八荒", Lingyu = 220, Coins = 2500, Tickets = 3 },
-            new RankMilestoneDef { Target = 96, Name = "九州无双", Lingyu = 320, Coins = 3800, Tickets = 5 },
+            new RankMilestoneDef { Target = 4,   Name = "初入灵林", Lingyu = 40,  Coins = 350,  Tickets = 1 },
+            new RankMilestoneDef { Target = 8,   Name = "破关立名", Lingyu = 60,  Coins = 650,  Tickets = 1 },
+            new RankMilestoneDef { Target = 16,  Name = "御兽先锋", Lingyu = 100, Coins = 1100, Tickets = 2 },
+            new RankMilestoneDef { Target = 32,  Name = "踏破山海", Lingyu = 140, Coins = 1700, Tickets = 2 },
+            new RankMilestoneDef { Target = 64,  Name = "横扫八荒", Lingyu = 220, Coins = 2500, Tickets = 3 },
+            new RankMilestoneDef { Target = 96,  Name = "九州无双", Lingyu = 320, Coins = 3800, Tickets = 5 },
+            new RankMilestoneDef { Target = 144, Name = "天元破境", Lingyu = 40,  Coins = 1000, Exp = 8000,  UniversalShards = 12, Tickets = 1 },
+            new RankMilestoneDef { Target = 192, Name = "万域至尊", Lingyu = 40,  Coins = 1400, Exp = 16000, UniversalShards = 20, Tickets = 2 },
         };
 
         private static readonly RankMilestoneDef[] PowerRankMilestones =
