@@ -9,19 +9,218 @@ using UnityEngine.UI;
 
 namespace PetTower.UI.Battle
 {
-    public sealed class BoardPointerSurface : MonoBehaviour, IPointerDownHandler, IDragHandler, IPointerUpHandler, IEndDragHandler, ICancelHandler
+    /// <summary>
+    /// 纯 C# 确定性抬手看门狗判定器（可供 Headless NUnit 100% 回归验证）：
+    /// 彻底根治微信/抖音小游戏真机 WebGL 快速滑出屏边、iPhone 底部手势栏打断或多指边缘误触导致的 OnPointerUp 丢失卡死问题。
+    /// </summary>
+    public static class BoardDragReleaseGuard
+    {
+        public static bool ShouldForceReleaseOnWatchdog(
+            bool pointerActive,
+            bool startedViaTouch,
+            bool trackedTouchFound,
+            bool trackedTouchEndedOrCanceled,
+            int totalTouchCount,
+            bool mouseButton0Down,
+            int missingTouchFrames,
+            bool isSameDownFrame)
+        {
+            if (!pointerActive || isSameDownFrame) return false;
+            if (startedViaTouch)
+            {
+                if (trackedTouchFound) return trackedTouchEndedOrCanceled;
+                if (totalTouchCount <= 0 && !mouseButton0Down) return true;
+                return missingTouchFrames >= 2;
+            }
+            return !mouseButton0Down && totalTouchCount <= 0;
+        }
+    }
+
+    public sealed class BoardPointerSurface : MonoBehaviour,
+        IPointerDownHandler, IBeginDragHandler, IDragHandler, IPointerUpHandler, IEndDragHandler, ICancelHandler
     {
         public Action<Vector2> OnDown;
         public Action<Vector2> OnMove;
         public Action OnUp;
+        public Func<bool> IsDraggingProvider;
 
-        public void OnPointerDown(PointerEventData eventData) => OnDown?.Invoke(eventData.position);
-        public void OnDrag(PointerEventData eventData) => OnMove?.Invoke(eventData.position);
-        public void OnPointerUp(PointerEventData eventData) => OnUp?.Invoke();
-        public void OnEndDrag(PointerEventData eventData) => OnUp?.Invoke();
-        public void OnCancel(BaseEventData eventData) => OnUp?.Invoke();
-        private void OnApplicationFocus(bool hasFocus) { if (!hasFocus) OnUp?.Invoke(); }
-        private void OnDisable() => OnUp?.Invoke();
+        private bool _pointerActive;
+        private int _activePointerId = int.MinValue;
+        private bool _startedViaTouch;
+        private int _downFrame = -1;
+        private Vector2 _lastPointerPos;
+        private int _missingTouchFrames;
+
+        public void ResetPointerState()
+        {
+            _pointerActive = false;
+            _activePointerId = int.MinValue;
+            _startedViaTouch = false;
+            _downFrame = -1;
+            _missingTouchFrames = 0;
+        }
+
+        private static bool TryFindTouch(int fingerId, out Touch found)
+        {
+            int cnt = Input.touchCount;
+            for (int i = 0; i < cnt; i++)
+            {
+                var t = Input.GetTouch(i);
+                if (t.fingerId == fingerId)
+                {
+                    found = t;
+                    return true;
+                }
+            }
+            found = default;
+            return false;
+        }
+
+        private bool IsTrackedHardwarePointerStillDown()
+        {
+            if (!_pointerActive) return false;
+            if (_startedViaTouch)
+            {
+                return TryFindTouch(_activePointerId, out var t)
+                    && t.phase != TouchPhase.Ended
+                    && t.phase != TouchPhase.Canceled;
+            }
+            return Input.GetMouseButton(0) || Input.touchCount > 0;
+        }
+
+        private void ForceRelease()
+        {
+            bool wasActive = _pointerActive || (IsDraggingProvider != null && IsDraggingProvider());
+            ResetPointerState();
+            if (wasActive) OnUp?.Invoke();
+        }
+
+        public void OnPointerDown(PointerEventData eventData)
+        {
+            if (eventData == null) return;
+            if (_pointerActive)
+            {
+                // 若旧触点早已离开屏幕（系统丢弃了旧 OnPointerUp），立刻补发抬手收尾；若是真双指误触边缘，忽略副指防止抢珠！
+                if (!IsTrackedHardwarePointerStillDown())
+                {
+                    ForceRelease();
+                }
+                return;
+            }
+
+            _pointerActive = true;
+            _activePointerId = eventData.pointerId;
+            _downFrame = Time.frameCount;
+            _lastPointerPos = eventData.position;
+            _missingTouchFrames = 0;
+            _startedViaTouch = TryFindTouch(eventData.pointerId, out _);
+
+            OnDown?.Invoke(eventData.position);
+            if (IsDraggingProvider != null && !IsDraggingProvider())
+            {
+                ResetPointerState();
+            }
+        }
+
+        public void OnBeginDrag(PointerEventData eventData)
+        {
+            if (!_pointerActive || eventData == null || eventData.pointerId != _activePointerId) return;
+            _lastPointerPos = eventData.position;
+            OnMove?.Invoke(eventData.position);
+        }
+
+        public void OnDrag(PointerEventData eventData)
+        {
+            if (!_pointerActive || eventData == null || eventData.pointerId != _activePointerId) return;
+            _lastPointerPos = eventData.position;
+            OnMove?.Invoke(eventData.position);
+        }
+
+        public void OnPointerUp(PointerEventData eventData)
+        {
+            if (!_pointerActive)
+            {
+                if (IsDraggingProvider != null && IsDraggingProvider()) ForceRelease();
+                return;
+            }
+            if (eventData != null && eventData.pointerId != _activePointerId && IsTrackedHardwarePointerStillDown()) return;
+            ForceRelease();
+        }
+
+        public void OnEndDrag(PointerEventData eventData)
+        {
+            if (!_pointerActive)
+            {
+                if (IsDraggingProvider != null && IsDraggingProvider()) ForceRelease();
+                return;
+            }
+            if (eventData != null && eventData.pointerId != _activePointerId && IsTrackedHardwarePointerStillDown()) return;
+            ForceRelease();
+        }
+
+        public void OnCancel(BaseEventData eventData) => ForceRelease();
+        private void OnApplicationFocus(bool hasFocus) { if (!hasFocus) ForceRelease(); }
+        private void OnApplicationPause(bool paused) { if (paused) ForceRelease(); }
+        private void OnDisable() => ForceRelease();
+
+        private void Update()
+        {
+            if (!_pointerActive)
+            {
+                // 兜底防线：若上层仍处于拖珠态但物理屏幕已无任何手指/鼠标按下，立刻强制结算抬手
+                if (IsDraggingProvider != null && IsDraggingProvider()
+                    && Input.touchCount == 0 && !Input.GetMouseButton(0))
+                {
+                    ForceRelease();
+                }
+                return;
+            }
+
+            bool sameDownFrame = Time.frameCount <= _downFrame;
+            bool trackedFound = false;
+            bool trackedEnded = false;
+            Vector2 livePos = _lastPointerPos;
+
+            if (_startedViaTouch)
+            {
+                trackedFound = TryFindTouch(_activePointerId, out var t);
+                if (trackedFound)
+                {
+                    _missingTouchFrames = 0;
+                    trackedEnded = t.phase == TouchPhase.Ended || t.phase == TouchPhase.Canceled;
+                    livePos = t.position;
+                }
+                else
+                {
+                    _missingTouchFrames++;
+                }
+            }
+            else if (Input.GetMouseButton(0))
+            {
+                livePos = (Vector2)Input.mousePosition;
+            }
+
+            if (BoardDragReleaseGuard.ShouldForceReleaseOnWatchdog(
+                _pointerActive,
+                _startedViaTouch,
+                trackedFound,
+                trackedEnded,
+                Input.touchCount,
+                Input.GetMouseButton(0),
+                _missingTouchFrames,
+                sameDownFrame))
+            {
+                ForceRelease();
+                return;
+            }
+
+            // 同步驱动跟手位移：即使手指滑出棋盘边缘导致 EventSystem 暂缓 OnDrag，浮珠依然丝滑贴手
+            if (!sameDownFrame && (livePos - _lastPointerPos).sqrMagnitude > 1.5f)
+            {
+                _lastPointerPos = livePos;
+                OnMove?.Invoke(livePos);
+            }
+        }
     }
 
     /// <summary>
@@ -153,6 +352,7 @@ namespace PetTower.UI.Battle
         private Image _dragFloatEnhancedBadgeImg;
 
         // Drag state (8-way PAD-grade diagonal + orthogonal + CTW multi-drag free arrange)
+        private BoardPointerSurface _pointerSurface;
         private bool _dragging;
         private bool _hasSwapped;
         private int _dragR;
@@ -207,6 +407,7 @@ namespace PetTower.UI.Battle
             {
                 _dragging = false;
                 _hasSwapped = false;
+                _pointerSurface?.ResetPointerState();
                 _dragFloatImg.gameObject.SetActive(false);
                 if (_dragFloatHaloImg != null) _dragFloatHaloImg.gameObject.SetActive(false);
                 if (_dragFloatEnhancedAuraImg != null) _dragFloatEnhancedAuraImg.gameObject.SetActive(false);
@@ -604,10 +805,12 @@ namespace PetTower.UI.Battle
             UiKit.AnchorCenter((RectTransform)_dragFloatEnhancedBadgeImg.transform, dragBadgeOffPx, -dragBadgeOffPx, dragBadgeSzPx, dragBadgeSzPx);
             _dragFloatEnhancedBadgeImg.gameObject.SetActive(false);
 
-            // 5. 透明触摸接收面（稍向外扩 12px 边缘容错）
+            // 5. 透明触摸接收面（稍向外扩 12px 边缘容错 + 真机硬件抬手看门狗与单指锁定）
             var surfaceImg = UiKit.CreateImage("BoardTouchSurface", _boardRootRt, new Color(0, 0, 0, 0), raycast: true);
             UiKit.Stretch((RectTransform)surfaceImg.transform, -12, -12, -12, -12);
             var surface = surfaceImg.gameObject.AddComponent<BoardPointerSurface>();
+            _pointerSurface = surface;
+            surface.IsDraggingProvider = () => _dragging;
             surface.OnDown = HandlePointerDown;
             surface.OnMove = HandlePointerMove;
             surface.OnUp = HandlePointerUp;
@@ -993,6 +1196,7 @@ namespace PetTower.UI.Battle
             if (!_dragging) return;
             _dragging = false;
             _hasSwapped = false;
+            _pointerSurface?.ResetPointerState();
             _dragFloatImg.gameObject.SetActive(false);
             if (_dragFloatHaloImg != null) _dragFloatHaloImg.gameObject.SetActive(false);
             if (_dragFloatEnhancedAuraImg != null) _dragFloatEnhancedAuraImg.gameObject.SetActive(false);
@@ -1152,6 +1356,7 @@ namespace PetTower.UI.Battle
                 // 定格布阵中：放下当前灵珠但不结束回合，保持实时连击高亮并允许继续抓挪其他灵珠！
                 _dragging = false;
                 _hasSwapped = false;
+                _pointerSurface?.ResetPointerState();
                 _dragFloatImg.gameObject.SetActive(false);
                 if (_dragFloatHaloImg != null) _dragFloatHaloImg.gameObject.SetActive(false);
                 if (_dragFloatEnhancedAuraImg != null) _dragFloatEnhancedAuraImg.gameObject.SetActive(false);
@@ -1170,6 +1375,7 @@ namespace PetTower.UI.Battle
             bool didMove = _hasSwapped;
             _dragging = false;
             _hasSwapped = false;
+            _pointerSurface?.ResetPointerState();
             _dragFloatImg.gameObject.SetActive(false);
             if (_dragFloatHaloImg != null) _dragFloatHaloImg.gameObject.SetActive(false);
             if (_dragFloatEnhancedAuraImg != null) _dragFloatEnhancedAuraImg.gameObject.SetActive(false);

@@ -1076,44 +1076,230 @@ namespace PetTower.UI.Battle
             }
         }
 
-        public IEnumerator ShowSkillBannerRoutine(string skillName, Color color)
+        private sealed class CinemaCutinRig
         {
-            if (_floatLayerRt == null) yield break;
-            var txt = UiKit.CreateText("SkillBanner", _floatLayerRt, skillName, _L.FontPx(58f),
-                color, TextAnchor.MiddleCenter, useTitleFont: true, bold: true);
-            txt.horizontalOverflow = HorizontalWrapMode.Overflow;
-            var rt = (RectTransform)txt.transform;
-            _L.SetCenter(rt, BattleLayoutMetrics.LogicW * 0.5f, _L.LogicH * 0.42f, 680f, 110f);
-            UiKit.AddOutline(txt, UiTheme.Hex(0x1A1126), 3.4f);
-
-            var cg = rt.gameObject.AddComponent<CanvasGroup>();
-            float popDur = BattleLayoutMetrics.AnimComboPop;
-            float t = 0f;
-            while (t < popDur && rt != null)
-            {
-                t += Time.deltaTime;
-                float u = Mathf.Clamp01(t / popDur);
-                cg.alpha = u;
-                rt.localScale = Vector3.one * Mathf.LerpUnclamped(1.8f, 1f, BattleEasings.OutBack(u));
-                yield return null;
-            }
-            yield return new WaitForSeconds(BattleLayoutMetrics.AnimSkillBanner * 0.52f);
-            Vector2 startPos = rt != null ? rt.anchoredPosition : Vector2.zero;
-            float fadeDur = BattleLayoutMetrics.AnimSkillBanner * 0.30f;
-            t = 0f;
-            while (t < fadeDur && rt != null)
-            {
-                t += Time.deltaTime;
-                float u = BattleEasings.OutQuad(t / fadeDur);
-                cg.alpha = 1f - u;
-                rt.anchoredPosition = startPos + new Vector2(0f, _L.Px(40f * u));
-                yield return null;
-            }
-            if (rt != null) UnityEngine.Object.Destroy(rt.gameObject);
+            public RectTransform RootRt;
+            public CanvasGroup Cg;
+            public Image CurtainImg;
+            public RectTransform BandRt;
+            public RectTransform SlashFlashRt;
+            public Image SlashFlashImg;
+            public RectTransform TalismanRt;
+            public RectTransform EmblemRt;
+            public RectTransform PortraitRt;
+            public RectTransform TextGroupRt;
+            public RectTransform TitleGlintRt;
+            public Image TitleGlintImg;
+            public Vector2 PortraitTarget;
+            public Vector2 TextTarget;
+            public readonly List<(RectTransform rt, float speedPx, float startX, float endX)> SpeedMotes
+                = new List<(RectTransform, float, float, float)>();
         }
 
         /// <summary>
-        /// 顶级 0.75s UR 灵宠动漫奥义 Cut-in（斜裂速线银金条 + 灵宠立绘特写切入 + 雕金大字奥义名，干脆利落绝不拖沓）。
+        /// 全品级统一水墨流金小奥义演出（0.48s 极速爆发，告别廉价纯浮空字！）：
+        /// 手绘干笔水墨金粉笔触底带 + 灵宠破框立绘切入 + 斜切白金剑光一闪 + 旋转元素微阵。
+        /// </summary>
+        public IEnumerator ShowSkillBannerRoutine(
+            string skillName,
+            Color color,
+            string petName = null,
+            string portraitPath = null,
+            string element = null,
+            float animSpeed = 1f)
+        {
+            if (_floatLayerRt == null) yield break;
+            float speed = Mathf.Max(0.5f, animSpeed);
+            float cutinY = ComputeUrCutinY750();
+
+            var rootRt = UiKit.CreateRect("SkillMiniCutinRoot", _floatLayerRt);
+            UiKit.Stretch(rootRt);
+            var cg = rootRt.gameObject.AddComponent<CanvasGroup>();
+            cg.blocksRaycasts = false;
+            cg.interactable = false;
+
+            // 全屏轻柔影院压暗（绝不出现丑陋局促黑方框）
+            var curtain = UiKit.CreateImage("MiniCurtain", rootRt, new Color(0.02f, 0.05f, 0.08f, 0.34f));
+            UiKit.Stretch((RectTransform)curtain.transform);
+
+            var bandRt = UiKit.CreateRect("MiniBrushBand", rootRt);
+            _L.SetCenter(bandRt, BattleLayoutMetrics.LogicW * 0.5f, cutinY, 728f, 206f);
+
+            var brushSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/skill_cutin_mini_bg.png");
+            var brushImg = UiKit.CreateImage("BrushBg", bandRt, Color.Lerp(Color.white, color, 0.16f));
+            if (brushSp != null)
+            {
+                brushImg.sprite = brushSp;
+                brushImg.preserveAspect = true;
+            }
+            else
+            {
+                brushImg.color = UiTheme.Hex(0x0A1F28, 0.92f);
+            }
+            UiKit.Stretch((RectTransform)brushImg.transform);
+
+            // 斜切白金水墨剑光一闪
+            RectTransform flashRt = null;
+            Image flashImg = null;
+            var slashFlashSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/fx_cutin_slash_flash.png");
+            if (slashFlashSp != null)
+            {
+                flashImg = UiKit.CreateImage("MiniSlashFlash", bandRt, Color.Lerp(Color.white, color, 0.25f));
+                flashImg.sprite = slashFlashSp;
+                flashImg.preserveAspect = true;
+                if (BattleMaterials.Additive != null) flashImg.material = BattleMaterials.Additive;
+                flashRt = UiKit.AnchorCenter((RectTransform)flashImg.transform, 0f, 0f, _L.Px(680f), _L.Px(260f));
+            }
+
+            bool hasPortrait = !string.IsNullOrEmpty(portraitPath);
+
+            RectTransform emblemRt = null;
+            RectTransform portraitRt = null;
+            Vector2 portraitTarget = new Vector2(-_L.Px(194f), _L.Px(10f));
+            if (hasPortrait)
+            {
+                var aura = UiKit.CreateImage("MiniAura", bandRt, new Color(color.r, color.g, color.b, 0.56f));
+                aura.sprite = UiSprites.SoftRadialAura();
+                if (BattleMaterials.Additive != null) aura.material = BattleMaterials.Additive;
+                UiKit.AnchorCenter((RectTransform)aura.transform, portraitTarget.x, 0f, _L.Px(240f), _L.Px(200f));
+
+                if (!string.IsNullOrEmpty(element))
+                {
+                    var elSp = AssetLoader.LoadSpriteSync(ElementalVfxCatalog.ShowcaseBackdropSpritePath(element));
+                    if (elSp != null)
+                    {
+                        var elImg = UiKit.CreateImage("MiniElRing", bandRt, new Color(1f, 1f, 1f, 0.58f));
+                        elImg.sprite = elSp;
+                        elImg.preserveAspect = true;
+                        if (BattleMaterials.Additive != null) elImg.material = BattleMaterials.Additive;
+                        emblemRt = UiKit.AnchorCenter((RectTransform)elImg.transform, portraitTarget.x, 0f, _L.Px(196f), _L.Px(196f));
+                    }
+                }
+
+                // 破框立绘（不加方框裁头，同步命中缓存 + CDN 零白块异步兜底！）
+                portraitRt = UiKit.CreateRect("MiniPortrait", bandRt);
+                UiKit.AnchorCenter(portraitRt, portraitTarget.x, portraitTarget.y, _L.Px(220f), _L.Px(220f));
+                var pImg = UiKit.CreateSpriteImage("PortraitSprite", portraitRt, portraitPath, preserveAspect: true, fadeInSec: 0.06f);
+                UiKit.Stretch((RectTransform)pImg.transform);
+            }
+
+            var textRt = UiKit.CreateRect("MiniTextGroup", bandRt);
+            Vector2 textTarget = hasPortrait ? new Vector2(_L.Px(102f), 0f) : Vector2.zero;
+            UiKit.AnchorCenter(textRt, textTarget.x, textTarget.y, _L.Px(hasPortrait ? 410f : 560f), _L.Px(120f));
+
+            // 技名背底柔光 + 书法大字
+            var tGlow = UiKit.CreateImage("TitleGlow", textRt, new Color(color.r, color.g, color.b, 0.42f));
+            tGlow.sprite = UiSprites.SoftRadialAura();
+            if (BattleMaterials.Additive != null) tGlow.material = BattleMaterials.Additive;
+            UiKit.AnchorCenter((RectTransform)tGlow.transform, hasPortrait ? -_L.Px(36f) : 0f, _L.Px(10f), _L.Px(380f), _L.Px(90f));
+
+            var txt = UiKit.CreateText("SkillBanner", textRt, string.IsNullOrEmpty(skillName) ? "灵宠绝技" : skillName,
+                _L.FontPx(38f), UiTheme.Hex(0xFFFCE8),
+                hasPortrait ? TextAnchor.MiddleLeft : TextAnchor.MiddleCenter, useTitleFont: true, bold: false);
+            txt.horizontalOverflow = HorizontalWrapMode.Overflow;
+            UiKit.AnchorTop((RectTransform)txt.transform, _L.Px(14f), _L.Px(hasPortrait ? 406f : 550f), _L.Px(54f));
+            UiKit.AddOutline(txt, UiTheme.Hex(0x0B1822), 3.2f);
+            UiKit.AddShadow(txt, new Color(0f, 0f, 0f, 0.72f), 0f, -3f);
+
+            if (!string.IsNullOrEmpty(petName))
+            {
+                if (!string.IsNullOrEmpty(element))
+                {
+                    var orb = UiKit.CreateSpriteImage("ElOrb", textRt, AssetLoader.OrbImagePath(element), preserveAspect: true);
+                    UiKit.AnchorBottomLeft((RectTransform)orb.transform, 0f, _L.Px(18f), _L.Px(26f), _L.Px(26f));
+                }
+                var sub = UiKit.CreateText("PetNameSub", textRt, $"{petName} · 灵技发动", _L.FontPx(21f),
+                    Color.Lerp(UiTheme.Hex(0xFFEFC6), color, 0.25f),
+                    hasPortrait ? TextAnchor.MiddleLeft : TextAnchor.MiddleCenter, bold: true);
+                UiKit.AnchorBottomLeft((RectTransform)sub.transform, !string.IsNullOrEmpty(element) ? _L.Px(34f) : 0f, _L.Px(14f), _L.Px(360f), _L.Px(34f));
+                UiKit.AddOutline(sub, UiTheme.Hex(0x09131C), 1.8f);
+            }
+
+            if (!string.IsNullOrEmpty(element))
+            {
+                BurstElement(BattleLayoutMetrics.LogicW * 0.26f, cutinY, element, 8, 280f, 18f, 0.34f);
+            }
+
+            float inDur = 0.12f / speed;
+            float holdDur = 0.24f / speed;
+            float outDur = 0.12f / speed;
+            float totalElapsed = 0f;
+
+            Vector2 pFrom = portraitTarget + new Vector2(-_L.Px(110f), 0f);
+            Vector2 tFrom = textTarget + new Vector2(_L.Px(110f), 0f);
+            float t = 0f;
+            while (t < inDur && rootRt != null)
+            {
+                float step = Time.deltaTime;
+                t += step;
+                totalElapsed += step;
+                float u = Mathf.Clamp01(t / inDur);
+                float ease = BattleEasings.OutCubic(u);
+                cg.alpha = Mathf.Clamp01(u * 1.5f);
+                bandRt.localScale = new Vector3(Mathf.Lerp(0.84f, 1f, ease), Mathf.Lerp(0.24f, 1f, ease), 1f);
+                if (portraitRt != null)
+                {
+                    portraitRt.anchoredPosition = Vector2.Lerp(pFrom, portraitTarget, ease);
+                    portraitRt.localScale = Vector3.one * Mathf.Lerp(1.24f, 1.02f, ease);
+                }
+                textRt.anchoredPosition = Vector2.Lerp(tFrom, textTarget, ease);
+                if (emblemRt != null) emblemRt.localEulerAngles = new Vector3(0f, 0f, -totalElapsed * 56f);
+                if (flashRt != null && flashImg != null)
+                {
+                    flashRt.localScale = new Vector3(Mathf.Lerp(0.45f, 1.25f, ease), Mathf.Lerp(0.6f, 1.05f, ease), 1f);
+                    var fc = flashImg.color;
+                    fc.a = Mathf.Clamp01(1f - u * 0.45f);
+                    flashImg.color = fc;
+                }
+                yield return null;
+            }
+
+            t = 0f;
+            while (t < holdDur && rootRt != null)
+            {
+                float step = Time.deltaTime;
+                t += step;
+                totalElapsed += step;
+                float u = Mathf.Clamp01(t / holdDur);
+                if (portraitRt != null)
+                {
+                    portraitRt.anchoredPosition = portraitTarget + new Vector2(_L.Px(8f * u), 0f);
+                    portraitRt.localScale = Vector3.one * Mathf.Lerp(1.02f, 1.06f, u);
+                }
+                textRt.anchoredPosition = textTarget + new Vector2(-_L.Px(6f * u), 0f);
+                if (emblemRt != null) emblemRt.localEulerAngles = new Vector3(0f, 0f, -totalElapsed * 56f);
+                if (flashRt != null && flashImg != null)
+                {
+                    var fc = flashImg.color;
+                    fc.a = Mathf.Clamp01(0.55f * (1f - u));
+                    flashImg.color = fc;
+                    flashRt.localScale = new Vector3(1.25f + 0.18f * u, 1.05f, 1f);
+                }
+                yield return null;
+            }
+
+            t = 0f;
+            Vector2 pExit = portraitRt != null ? portraitRt.anchoredPosition : portraitTarget;
+            Vector2 tExit = textRt != null ? textRt.anchoredPosition : textTarget;
+            while (t < outDur && rootRt != null)
+            {
+                float step = Time.deltaTime;
+                t += step;
+                totalElapsed += step;
+                float u = BattleEasings.InQuad(Mathf.Clamp01(t / outDur));
+                cg.alpha = 1f - u;
+                bandRt.localScale = new Vector3(1f + 0.06f * u, Mathf.Lerp(1f, 0.22f, u), 1f);
+                if (portraitRt != null) portraitRt.anchoredPosition = pExit + new Vector2(_L.Px(46f * u), 0f);
+                if (textRt != null) textRt.anchoredPosition = tExit + new Vector2(-_L.Px(42f * u), 0f);
+                if (emblemRt != null) emblemRt.localEulerAngles = new Vector3(0f, 0f, -totalElapsed * 56f);
+                yield return null;
+            }
+            if (rootRt != null) UnityEngine.Object.Destroy(rootRt.gameObject);
+        }
+
+        /// <summary>
+        /// 2026 业界顶级 0.76s 影院级 UR 灵宠大招奥义 Cut-in（对标《阴阳师》×《崩铁》）：
+        /// 全屏聚光压暗 + 破空斜切白金剑光一闪 + 手绘雕金云纹墨玉缎带（零程序条纹）+ 双向旋转法阵/元素星涡 + 破框立绘弹入 + 流金扫光与高能流光星粒！
         /// </summary>
         public IEnumerator PlayUrSkillCutinRoutine(
             string petName,
@@ -1126,70 +1312,142 @@ namespace PetTower.UI.Battle
         {
             if (_floatLayerRt == null) yield break;
             float speed = Mathf.Max(0.5f, animSpeed);
-            BuildUrSkillCutinNode(petName, skillName, portraitPath, elColor, element, battleCry,
-                out var rootRt, out var cg, out var bandRt, out var portraitRt, out var textGroupRt,
-                out Vector2 portraitTarget, out Vector2 textTarget);
-            if (rootRt == null) yield break;
+            var rig = BuildUrSkillCutinNode(petName, skillName, portraitPath, elColor, element, battleCry);
+            if (rig == null || rig.RootRt == null) yield break;
 
             ShakeLight();
             float cutinY = ComputeUrCutinY750();
             if (!string.IsNullOrEmpty(element))
             {
-                BurstElement(BattleLayoutMetrics.LogicW * 0.28f, cutinY, element, 12, 360f, 22f, 0.44f);
-                BurstElement(BattleLayoutMetrics.LogicW * 0.72f, cutinY, element, 12, 340f, 22f, 0.44f);
+                BurstElement(BattleLayoutMetrics.LogicW * 0.24f, cutinY, element, 14, 380f, 22f, 0.46f);
+                BurstElement(BattleLayoutMetrics.LogicW * 0.76f, cutinY, element, 12, 340f, 20f, 0.42f);
             }
             else
             {
-                Burst(BattleLayoutMetrics.LogicW * 0.30f, cutinY, UiTheme.Hex(0xFFE680), 14, 340f, 14f, 0.36f, gravity: 30f, additive: true);
-                Burst(BattleLayoutMetrics.LogicW * 0.70f, cutinY, elColor, 12, 320f, 13f, 0.34f, gravity: 20f, additive: true);
+                Burst(BattleLayoutMetrics.LogicW * 0.26f, cutinY, UiTheme.Hex(0xFFE680), 14, 360f, 14f, 0.38f, gravity: 20f, additive: true);
+                Burst(BattleLayoutMetrics.LogicW * 0.74f, cutinY, elColor, 12, 320f, 13f, 0.36f, gravity: 15f, additive: true);
             }
 
-            // 1. 0.14s 急速斜切砸入
+            yield return AnimateCinemaCutinRoutine(rig, speed, holdSec: 0.46f);
+        }
+
+        private IEnumerator AnimateCinemaCutinRoutine(CinemaCutinRig rig, float speed, float holdSec)
+        {
             float inDur = 0.14f / speed;
-            float t = 0f;
-            Vector2 pFrom = portraitTarget + new Vector2(-_L.Px(140f), 0f);
-            Vector2 tFrom = textTarget + new Vector2(_L.Px(150f), 0f);
-            while (t < inDur && rootRt != null)
+            float holdDur = holdSec / speed;
+            float outDur = 0.16f / speed;
+            float elapsed = 0f;
+
+            void TickAmbientLayers(float dt)
             {
-                t += Time.deltaTime;
+                elapsed += dt;
+                if (rig.TalismanRt != null) rig.TalismanRt.localEulerAngles = new Vector3(0f, 0f, elapsed * 38f);
+                if (rig.EmblemRt != null)
+                {
+                    rig.EmblemRt.localEulerAngles = new Vector3(0f, 0f, -elapsed * 54f);
+                    float pulse = 1.0f + 0.05f * Mathf.Sin(elapsed * 9.5f);
+                    rig.EmblemRt.localScale = Vector3.one * pulse;
+                }
+                for (int i = 0; i < rig.SpeedMotes.Count; i++)
+                {
+                    var m = rig.SpeedMotes[i];
+                    if (m.rt == null) continue;
+                    var pos = m.rt.anchoredPosition;
+                    pos.x += m.speedPx * dt;
+                    if (pos.x > m.endX) pos.x = m.startX;
+                    m.rt.anchoredPosition = pos;
+                }
+            }
+
+            // 1. 0.14s 破空剑光撕裂 + 缎带绽开 + 破框立绘弹入
+            Vector2 pFrom = rig.PortraitTarget + new Vector2(-_L.Px(168f), -_L.Px(14f));
+            Vector2 tFrom = rig.TextTarget + new Vector2(_L.Px(176f), 0f);
+            float t = 0f;
+            while (t < inDur && rig.RootRt != null)
+            {
+                float dt = Time.deltaTime;
+                t += dt;
+                TickAmbientLayers(dt);
                 float u = Mathf.Clamp01(t / inDur);
                 float ease = BattleEasings.OutCubic(u);
-                cg.alpha = Mathf.Clamp01(u * 1.4f);
-                bandRt.localScale = new Vector3(1f, Mathf.Lerp(0.18f, 1f, ease), 1f);
-                portraitRt.anchoredPosition = Vector2.Lerp(pFrom, portraitTarget, ease);
-                textGroupRt.anchoredPosition = Vector2.Lerp(tFrom, textTarget, ease);
+                float back = BattleEasings.OutBack(u);
+                rig.Cg.alpha = Mathf.Clamp01(u * 1.6f);
+                rig.BandRt.localScale = new Vector3(1f, Mathf.Lerp(0.10f, 1.03f, ease), 1f);
+                if (rig.PortraitRt != null)
+                {
+                    rig.PortraitRt.anchoredPosition = Vector2.LerpUnclamped(pFrom, rig.PortraitTarget, ease);
+                    rig.PortraitRt.localScale = Vector3.one * Mathf.LerpUnclamped(1.34f, 1.02f, back);
+                }
+                if (rig.TextGroupRt != null)
+                {
+                    rig.TextGroupRt.anchoredPosition = Vector2.Lerp(tFrom, rig.TextTarget, ease);
+                }
+                if (rig.SlashFlashRt != null && rig.SlashFlashImg != null)
+                {
+                    rig.SlashFlashRt.localScale = new Vector3(Mathf.Lerp(0.35f, 1.26f, ease), Mathf.Lerp(0.55f, 1.08f, ease), 1f);
+                    var fc = rig.SlashFlashImg.color;
+                    fc.a = Mathf.Clamp01(1.0f - u * 0.25f);
+                    rig.SlashFlashImg.color = fc;
+                }
                 yield return null;
             }
+            if (rig.BandRt != null) rig.BandRt.localScale = Vector3.one;
 
-            // 2. 0.44s 高燃定格微推进
-            float holdDur = 0.44f / speed;
+            // 2. 高燃定格微推进 + 标题流金扫光划过 + 剑光余辉消散
             t = 0f;
-            while (t < holdDur && rootRt != null)
+            while (t < holdDur && rig.RootRt != null)
             {
-                t += Time.deltaTime;
+                float dt = Time.deltaTime;
+                t += dt;
+                TickAmbientLayers(dt);
                 float u = Mathf.Clamp01(t / holdDur);
-                portraitRt.anchoredPosition = portraitTarget + new Vector2(_L.Px(10f * u), 0f);
-                textGroupRt.anchoredPosition = textTarget + new Vector2(-_L.Px(8f * u), 0f);
+                if (rig.PortraitRt != null)
+                {
+                    rig.PortraitRt.anchoredPosition = rig.PortraitTarget + new Vector2(_L.Px(14f * u), _L.Px(3f * u));
+                    rig.PortraitRt.localScale = Vector3.one * Mathf.Lerp(1.02f, 1.08f, u);
+                }
+                if (rig.TextGroupRt != null)
+                {
+                    rig.TextGroupRt.anchoredPosition = rig.TextTarget + new Vector2(-_L.Px(10f * u), 0f);
+                }
+                if (rig.SlashFlashRt != null && rig.SlashFlashImg != null)
+                {
+                    float flashFade = Mathf.Clamp01(1f - u * 2.4f);
+                    var fc = rig.SlashFlashImg.color;
+                    fc.a = 0.75f * flashFade;
+                    rig.SlashFlashImg.color = fc;
+                    rig.SlashFlashRt.localScale = new Vector3(1.26f + 0.24f * u, 1.08f - 0.16f * u, 1f);
+                }
+                if (rig.TitleGlintRt != null && rig.TitleGlintImg != null)
+                {
+                    float gu = Mathf.Clamp01((u - 0.06f) / 0.68f);
+                    rig.TitleGlintRt.anchoredPosition = new Vector2(Mathf.Lerp(-_L.Px(210f), _L.Px(220f), gu), _L.Px(8f));
+                    float ga = Mathf.Sin(gu * Mathf.PI) * 0.78f;
+                    var gc = rig.TitleGlintImg.color;
+                    gc.a = ga;
+                    rig.TitleGlintImg.color = gc;
+                }
                 yield return null;
             }
 
             // 3. 0.16s 利落斩断收尾
-            float outDur = 0.16f / speed;
             t = 0f;
-            Vector2 pExitStart = portraitRt != null ? portraitRt.anchoredPosition : portraitTarget;
-            Vector2 tExitStart = textGroupRt != null ? textGroupRt.anchoredPosition : textTarget;
-            while (t < outDur && rootRt != null)
+            Vector2 pExitStart = rig.PortraitRt != null ? rig.PortraitRt.anchoredPosition : rig.PortraitTarget;
+            Vector2 tExitStart = rig.TextGroupRt != null ? rig.TextGroupRt.anchoredPosition : rig.TextTarget;
+            while (t < outDur && rig.RootRt != null)
             {
-                t += Time.deltaTime;
+                float dt = Time.deltaTime;
+                t += dt;
+                TickAmbientLayers(dt);
                 float u = BattleEasings.InQuad(Mathf.Clamp01(t / outDur));
-                cg.alpha = 1f - u;
-                bandRt.localScale = new Vector3(1f, Mathf.Lerp(1f, 0.16f, u), 1f);
-                portraitRt.anchoredPosition = pExitStart + new Vector2(_L.Px(64f * u), 0f);
-                textGroupRt.anchoredPosition = tExitStart + new Vector2(-_L.Px(54f * u), 0f);
+                rig.Cg.alpha = 1f - u;
+                rig.BandRt.localScale = new Vector3(1f, Mathf.Lerp(1f, 0.12f, u), 1f);
+                if (rig.PortraitRt != null) rig.PortraitRt.anchoredPosition = pExitStart + new Vector2(_L.Px(74f * u), 0f);
+                if (rig.TextGroupRt != null) rig.TextGroupRt.anchoredPosition = tExitStart + new Vector2(-_L.Px(64f * u), 0f);
                 yield return null;
             }
 
-            if (rootRt != null) UnityEngine.Object.Destroy(rootRt.gameObject);
+            if (rig.RootRt != null) UnityEngine.Object.Destroy(rig.RootRt.gameObject);
         }
 
         /// <summary>供自动化双分辨率 GPU 巡检抓取 UR 动漫奥义 Cut-in 定格帧。</summary>
@@ -1197,65 +1455,52 @@ namespace PetTower.UI.Battle
         {
             ClearAuditUrCutin();
             if (_floatLayerRt == null) return null;
-            BuildUrSkillCutinNode(petName, skillName, portraitPath, elColor, element, battleCry,
-                out var rootRt, out var cg, out var bandRt, out var portraitRt, out var textGroupRt,
-                out Vector2 portraitTarget, out Vector2 textTarget);
-            if (rootRt == null) return null;
-            cg.alpha = 1f;
-            bandRt.localScale = Vector3.one;
-            portraitRt.anchoredPosition = portraitTarget;
-            textGroupRt.anchoredPosition = textTarget;
-            _auditCutinGo = rootRt.gameObject;
+            var rig = BuildUrSkillCutinNode(petName, skillName, portraitPath, elColor, element, battleCry);
+            if (rig == null || rig.RootRt == null) return null;
+            rig.Cg.alpha = 1f;
+            rig.BandRt.localScale = Vector3.one;
+            if (rig.PortraitRt != null) rig.PortraitRt.anchoredPosition = rig.PortraitTarget;
+            if (rig.TextGroupRt != null) rig.TextGroupRt.anchoredPosition = rig.TextTarget;
+            if (rig.SlashFlashImg != null) { var c = rig.SlashFlashImg.color; c.a = 0.24f; rig.SlashFlashImg.color = c; }
+            _auditCutinGo = rig.RootRt.gameObject;
             return _auditCutinGo;
         }
 
         private float ComputeUrCutinY750()
         {
-            float minY = _L.TopSafe750 + 188f;
-            float maxY = Mathf.Max(minY, _L.HeroBarY - 122f);
-            return Mathf.Clamp(_L.EnemyCenterY + 14f, minY, maxY);
+            float minY = _L.TopSafe750 + 216f;
+            float maxY = Mathf.Max(minY, _L.HeroBarY - 132f);
+            return Mathf.Clamp(_L.EnemyCenterY + 12f, minY, maxY);
         }
 
-        private void BuildUrSkillCutinNode(
+        private CinemaCutinRig BuildUrSkillCutinNode(
             string petName,
             string skillName,
             string portraitPath,
             Color elColor,
             string element,
-            string battleCry,
-            out RectTransform rootRt,
-            out CanvasGroup cg,
-            out RectTransform bandRt,
-            out RectTransform portraitRt,
-            out RectTransform textGroupRt,
-            out Vector2 portraitTarget,
-            out Vector2 textTarget)
+            string battleCry)
         {
-            rootRt = null;
-            cg = null;
-            bandRt = null;
-            portraitRt = null;
-            textGroupRt = null;
-            portraitTarget = Vector2.zero;
-            textTarget = Vector2.zero;
-            if (_floatLayerRt == null) return;
+            if (_floatLayerRt == null) return null;
+            var rig = new CinemaCutinRig();
 
             float cutinY = ComputeUrCutinY750();
-            rootRt = UiKit.CreateRect("UrSkillCutinRoot", _floatLayerRt);
-            _L.SetCenter(rootRt, BattleLayoutMetrics.LogicW * 0.5f, cutinY, BattleLayoutMetrics.LogicW, 214f);
-            cg = rootRt.gameObject.AddComponent<CanvasGroup>();
-            cg.blocksRaycasts = false;
-            cg.interactable = false;
+            rig.RootRt = UiKit.CreateRect("UrSkillCutinRoot", _floatLayerRt);
+            UiKit.Stretch(rig.RootRt);
+            rig.Cg = rig.RootRt.gameObject.AddComponent<CanvasGroup>();
+            rig.Cg.blocksRaycasts = false;
+            rig.Cg.interactable = false;
 
-            // 全宽电影暗幕衬带（确保任意战斗场景背景下奥义斩条一眼炸裂清晰）
-            var dim = UiKit.CreateImage("CutinDim", rootRt, new Color(0.02f, 0.03f, 0.08f, 0.58f));
-            UiKit.AnchorCenter((RectTransform)dim.transform, 0f, 0f, _L.Px(BattleLayoutMetrics.LogicW), _L.Px(220f));
+            // 1. 全屏影院聚光暗幕（彻底告别丑陋的局部黑方框边角！）
+            rig.CurtainImg = UiKit.CreateImage("CutinTheaterCurtain", rig.RootRt, new Color(0.02f, 0.04f, 0.08f, 0.56f));
+            UiKit.Stretch((RectTransform)rig.CurtainImg.transform);
 
-            bandRt = UiKit.CreateRect("CutinSlashBand", rootRt);
-            UiKit.AnchorCenter(bandRt, 0f, 0f, _L.Px(BattleLayoutMetrics.LogicW), _L.Px(198f));
+            // 2. 等比 1280×407 手绘雕金云纹墨玉缎带（零程序黄条纹，严格保持原画比例零拉伸！）
+            rig.BandRt = UiKit.CreateRect("CutinSlashBand", rig.RootRt);
+            _L.SetCenter(rig.BandRt, BattleLayoutMetrics.LogicW * 0.5f, cutinY, BattleLayoutMetrics.LogicW, 238f);
 
             var slashSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/ur_cutin_slash_bg.png");
-            var slashImg = UiKit.CreateImage("SlashBg", bandRt, Color.Lerp(Color.white, elColor, 0.22f));
+            var slashImg = UiKit.CreateImage("SlashBg", rig.BandRt, Color.Lerp(Color.white, elColor, 0.14f));
             if (slashSp != null)
             {
                 slashImg.sprite = slashSp;
@@ -1263,84 +1508,156 @@ namespace PetTower.UI.Battle
             }
             else
             {
-                slashImg.color = UiTheme.Hex(0x14182B, 0.94f);
+                slashImg.color = UiTheme.Hex(0x0B1E28, 0.96f);
             }
             UiKit.Stretch((RectTransform)slashImg.transform);
 
-            // 左侧立绘背后的元素圣光 + 专属手绘属性徽阵（火涡/冰环/木莲/金阵/岩裂，一眼区分五行奥义！）
-            var aura = UiKit.CreateImage("PortraitAura", bandRt, new Color(elColor.r, elColor.g, elColor.b, 0.56f));
+            // 3. 左侧英雄焦点的三层旋转仙气光环（外法阵 + 手绘五行元素星涡 + 柔光圣晕）
+            var aura = UiKit.CreateImage("PortraitAura", rig.BandRt, new Color(elColor.r, elColor.g, elColor.b, 0.52f));
             aura.sprite = UiSprites.SoftRadialAura();
             if (BattleMaterials.Additive != null) aura.material = BattleMaterials.Additive;
-            UiKit.AnchorCenter((RectTransform)aura.transform, -_L.Px(196f), 0f, _L.Px(310f), _L.Px(210f));
+            UiKit.AnchorCenter((RectTransform)aura.transform, -_L.Px(196f), 0f, _L.Px(330f), _L.Px(250f));
+
+            var talismanSp = AssetLoader.LoadSpriteSync("images/fx/fx_talisman_ring.png");
+            if (talismanSp != null)
+            {
+                var talImg = UiKit.CreateImage("CutinTalismanRing", rig.BandRt, new Color(1f, 0.90f, 0.62f, 0.36f));
+                talImg.sprite = talismanSp;
+                talImg.preserveAspect = true;
+                if (BattleMaterials.Additive != null) talImg.material = BattleMaterials.Additive;
+                rig.TalismanRt = UiKit.AnchorCenter((RectTransform)talImg.transform, -_L.Px(196f), 0f, _L.Px(262f), _L.Px(262f));
+            }
 
             if (!string.IsNullOrEmpty(element))
             {
                 var elBackdropSp = AssetLoader.LoadSpriteSync(ElementalVfxCatalog.ShowcaseBackdropSpritePath(element));
                 if (elBackdropSp != null)
                 {
-                    var elBg = UiKit.CreateImage("PortraitElementEmblem", bandRt, new Color(1f, 1f, 1f, 0.52f));
+                    var elBg = UiKit.CreateImage("PortraitElementEmblem", rig.BandRt, new Color(1f, 1f, 1f, 0.68f));
                     elBg.sprite = elBackdropSp;
                     elBg.preserveAspect = true;
-                    UiKit.AnchorCenter((RectTransform)elBg.transform, -_L.Px(196f), 0f, _L.Px(220f), _L.Px(220f));
+                    if (BattleMaterials.Additive != null) elBg.material = BattleMaterials.Additive;
+                    rig.EmblemRt = UiKit.AnchorCenter((RectTransform)elBg.transform, -_L.Px(196f), 0f, _L.Px(238f), _L.Px(238f));
                 }
             }
 
-            // 左侧灵宠特写切入窗（RectMask2D 精准裁切，放大上半身呈现日漫大招特写）
-            portraitRt = UiKit.CreateRect("PortraitFrame", bandRt);
-            portraitTarget = new Vector2(-_L.Px(214f), 0f);
-            UiKit.AnchorCenter(portraitRt, portraitTarget.x, portraitTarget.y, _L.Px(248f), _L.Px(162f));
-            portraitRt.gameObject.AddComponent<RectMask2D>();
-
-            var petSp = !string.IsNullOrEmpty(portraitPath) ? AssetLoader.LoadSpriteSync(portraitPath) : null;
-            if (petSp != null)
+            // 4. 高速横飞元素星粒（6 枚，赋予画面真实疾速流动感）
+            string motePath = !string.IsNullOrEmpty(element)
+                ? $"images/fx/fx_mote_{element}.png"
+                : "images/fx/fx_petal_mote.png";
+            var moteSp = AssetLoader.LoadSpriteSync(motePath) ?? AssetLoader.LoadSpriteSync("images/fx/fx_petal_mote.png");
+            if (moteSp != null && !CombatPreferences.LowFxMode)
             {
-                var pImg = UiKit.CreateImage("PortraitSprite", portraitRt, Color.white);
-                pImg.sprite = petSp;
-                pImg.preserveAspect = true;
-                UiKit.AnchorCenter((RectTransform)pImg.transform, 0f, -_L.Px(18f), _L.Px(248f), _L.Px(248f));
+                float[] yOffs = { -58f, -26f, 8f, 44f, -40f, 28f };
+                float[] xStarts = { -320f, -140f, 40f, 210f, -240f, 120f };
+                float[] sizes = { 18f, 14f, 22f, 15f, 16f, 20f };
+                float[] speeds = { 540f, 720f, 460f, 680f, 610f, 520f };
+                for (int i = 0; i < 6; i++)
+                {
+                    var mImg = UiKit.CreateImage($"CutinMote_{i}", rig.BandRt, new Color(1f, 0.96f, 0.84f, 0.72f));
+                    mImg.sprite = moteSp;
+                    mImg.preserveAspect = true;
+                    if (BattleMaterials.Additive != null) mImg.material = BattleMaterials.Additive;
+                    var mrt = UiKit.AnchorCenter((RectTransform)mImg.transform, _L.Px(xStarts[i]), _L.Px(yOffs[i]), _L.Px(sizes[i]), _L.Px(sizes[i]));
+                    rig.SpeedMotes.Add((mrt, _L.Px(speeds[i]), -_L.Px(390f), _L.Px(390f)));
+                }
             }
 
-            // 斜切鎏金剑刃分隔线
-            var slashBlade = UiKit.CreateImage("SlashBlade", bandRt, UiTheme.Hex(0xFFE684, 0.94f));
-            var sbrt = UiKit.AnchorCenter((RectTransform)slashBlade.transform, -_L.Px(82f), 0f, _L.Px(5f), _L.Px(166f));
-            sbrt.localEulerAngles = new Vector3(0f, 0f, -12f);
+            // 5. 破框英雄大立绘（彻底拆除方框切头裁切！灵宠头冠/双耳/兵刃霸气破出雕金上沿，呈现真 3D 纵深层次）
+            rig.PortraitRt = UiKit.CreateRect("PortraitFrame", rig.BandRt);
+            rig.PortraitTarget = new Vector2(-_L.Px(198f), _L.Px(14f));
+            UiKit.AnchorCenter(rig.PortraitRt, rig.PortraitTarget.x, rig.PortraitTarget.y, _L.Px(308f), _L.Px(308f));
 
-            // 右侧奥义徽章 + 巨大雕金技名 + 灵宠署铭
-            textGroupRt = UiKit.CreateRect("TextGroup", bandRt);
-            textTarget = new Vector2(_L.Px(134f), 0f);
-            UiKit.AnchorCenter(textGroupRt, textTarget.x, textTarget.y, _L.Px(436f), _L.Px(156f));
-
-            var tagPill = UiKit.CreatePill("UrTagPill", textGroupRt, UiTheme.Hex(0x3D1E08, 0.96f), UiTheme.Hex(0xFFD966, 0.98f), 2.0f);
-            var tagRt = UiKit.AnchorTopLeft((RectTransform)tagPill.transform, _L.Px(6f), _L.Px(12f), _L.Px(206f), _L.Px(38f));
-            var crownSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/badge_crown_main.png");
-            if (crownSp != null)
+            if (!string.IsNullOrEmpty(portraitPath))
             {
-                var cImg = UiKit.CreateImage("Crown", tagRt, Color.white);
-                cImg.sprite = crownSp;
-                cImg.preserveAspect = true;
-                UiKit.AnchorCenter((RectTransform)cImg.transform, -_L.Px(74f), 0f, _L.Px(24f), _L.Px(24f));
+                var pShadow = UiKit.CreateImage("PortraitBackdropGlow", rig.PortraitRt, new Color(elColor.r, elColor.g, elColor.b, 0.34f));
+                pShadow.sprite = UiSprites.SoftRadialAura();
+                if (BattleMaterials.Additive != null) pShadow.material = BattleMaterials.Additive;
+                UiKit.AnchorCenter((RectTransform)pShadow.transform, 0f, -_L.Px(12f), _L.Px(272f), _L.Px(240f));
+
+                var pImg = UiKit.CreateSpriteImage("PortraitSprite", rig.PortraitRt, portraitPath, preserveAspect: true, fadeInSec: 0.06f);
+                UiKit.Stretch((RectTransform)pImg.transform);
             }
-            var tagTxt = UiKit.CreateText("TagText", tagRt, "UR 奥义发动", _L.FontPx(21f), UiTheme.Hex(0xFFF3B0), TextAnchor.MiddleCenter, bold: true);
-            UiKit.AnchorCenter((RectTransform)tagTxt.transform, crownSp != null ? _L.Px(12f) : 0f, 0f, _L.Px(168f), _L.Px(34f));
+
+            // 6. 右侧书法奥义铭文组（属性珠 + 皇冠尊徽 + 发光奥义大字 + 流金扫光 + 战吼金线语录，严控落于上下金纹内侧净空）
+            rig.TextGroupRt = UiKit.CreateRect("TextGroup", rig.BandRt);
+            rig.TextTarget = new Vector2(_L.Px(134f), 0f);
+            UiKit.AnchorCenter(rig.TextGroupRt, rig.TextTarget.x, rig.TextTarget.y, _L.Px(452f), _L.Px(152f));
+
+            // 技名背底元素圣光托底
+            var titleAura = UiKit.CreateImage("TitleBloom", rig.TextGroupRt, new Color(elColor.r, elColor.g, elColor.b, 0.36f));
+            titleAura.sprite = UiSprites.SoftRadialAura();
+            if (BattleMaterials.Additive != null) titleAura.material = BattleMaterials.Additive;
+            UiKit.AnchorTopLeft((RectTransform)titleAura.transform, -_L.Px(24f), _L.Px(34f), _L.Px(440f), _L.Px(82f));
+
+            bool isAssistCast = !string.IsNullOrEmpty(skillName) && skillName.Contains("灵印");
+            var tagPill = UiKit.CreatePill("UrTagPill", rig.TextGroupRt,
+                isAssistCast ? UiTheme.Hex(0x301146, 0.96f) : UiTheme.Hex(0x3B1D08, 0.96f),
+                isAssistCast ? UiTheme.Hex(0xEE9EFF, 0.98f) : UiTheme.Hex(0xFFE074, 0.98f), 2.0f);
+            var tagRt = UiKit.AnchorTopLeft((RectTransform)tagPill.transform, _L.Px(4f), _L.Px(2f), _L.Px(238f), _L.Px(36f));
+            if (!string.IsNullOrEmpty(element))
+            {
+                var elOrb = UiKit.CreateSpriteImage("TagElOrb", tagRt, AssetLoader.OrbImagePath(element), preserveAspect: true);
+                UiKit.AnchorCenter((RectTransform)elOrb.transform, -_L.Px(90f), 0f, _L.Px(24f), _L.Px(24f));
+            }
+            else
+            {
+                var crownSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/badge_crown_main.png");
+                if (crownSp != null)
+                {
+                    var cImg = UiKit.CreateImage("Crown", tagRt, Color.white);
+                    cImg.sprite = crownSp;
+                    cImg.preserveAspect = true;
+                    UiKit.AnchorCenter((RectTransform)cImg.transform, -_L.Px(90f), 0f, _L.Px(22f), _L.Px(22f));
+                }
+            }
+            var tagTxt = UiKit.CreateText("TagText", tagRt, isAssistCast ? "灵印二段 · 奥义" : "UR 绝世奥义",
+                _L.FontPx(21f), UiTheme.Hex(0xFFF6C2), TextAnchor.MiddleCenter, bold: true);
+            UiKit.AnchorCenter((RectTransform)tagTxt.transform, _L.Px(14f), 0f, _L.Px(188f), _L.Px(32f));
             UiKit.AddOutline(tagTxt, UiTheme.Hex(0x1C0D02), 1.6f);
 
             string safeSkill = string.IsNullOrEmpty(skillName) ? "灵宠奥义" : skillName;
-            var titleTxt = UiKit.CreateText("SkillTitle", textGroupRt, safeSkill, _L.FontPx(34f),
-                UiTheme.Hex(0xFFFCE6), TextAnchor.MiddleLeft, useTitleFont: true, bold: false);
+            var titleTxt = UiKit.CreateText("SkillTitle", rig.TextGroupRt, safeSkill, _L.FontPx(38f),
+                UiTheme.Hex(0xFFFEE8), TextAnchor.MiddleLeft, useTitleFont: true, bold: false);
             titleTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
-            UiKit.AnchorTopLeft((RectTransform)titleTxt.transform, _L.Px(6f), _L.Px(54f), _L.Px(422f), _L.Px(56f));
-            UiKit.AddOutline(titleTxt, UiTheme.Hex(0x1A0C24), 3.0f);
-            UiKit.AddShadow(titleTxt, new Color(0f, 0f, 0f, 0.72f), 0f, -3.5f);
+            UiKit.AnchorTopLeft((RectTransform)titleTxt.transform, _L.Px(4f), _L.Px(42f), _L.Px(440f), _L.Px(54f));
+            UiKit.AddOutline(titleTxt, UiTheme.Hex(0x120A1E), 3.4f);
+            UiKit.AddShadow(titleTxt, new Color(0f, 0f, 0f, 0.78f), 0f, -3.5f);
+
+            // 细雅鎏金分隔发丝线（衬托战吼台词层次）
+            var rule = UiKit.CreateImage("CryRule", rig.TextGroupRt, new Color(1f, 0.88f, 0.56f, 0.52f));
+            UiKit.AnchorBottomLeft((RectTransform)rule.transform, _L.Px(4f), _L.Px(42f), _L.Px(336f), _L.Px(1.8f));
 
             string safePet = string.IsNullOrEmpty(petName) ? "绝世灵宠" : petName;
             string subLine = !string.IsNullOrEmpty(battleCry)
                 ? $"{safePet}：「{battleCry}」"
-                : $"{safePet} · 绝技释放";
-            Color subCol = Color.Lerp(UiTheme.Hex(0xFFF3D4), elColor, 0.30f);
-            var subTxt = UiKit.CreateText("PetSub", textGroupRt, subLine, _L.FontPx(21f),
+                : $"{safePet} · 奥义解放";
+            Color subCol = Color.Lerp(UiTheme.Hex(0xFFF6DC), elColor, 0.24f);
+            var subTxt = UiKit.CreateText("PetSub", rig.TextGroupRt, subLine, _L.FontPx(21f),
                 subCol, TextAnchor.MiddleLeft, bold: true);
-            UiKit.AnchorBottomLeft((RectTransform)subTxt.transform, _L.Px(6f), _L.Px(10f), _L.Px(420f), _L.Px(36f));
-            UiKit.AddOutline(subTxt, UiTheme.Hex(0x120A1A), 1.8f);
+            subTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
+            UiKit.AnchorBottomLeft((RectTransform)subTxt.transform, _L.Px(4f), _L.Px(4f), _L.Px(440f), _L.Px(34f));
+            UiKit.AddOutline(subTxt, UiTheme.Hex(0x0B0814), 2.0f);
+
+            // 标题流金扫光（定格阶段自左向右划过技名！）
+            rig.TitleGlintImg = UiKit.CreateImage("TitleGlint", rig.TextGroupRt, new Color(1f, 0.96f, 0.78f, 0f));
+            rig.TitleGlintImg.sprite = UiSprites.SoftRadialAura();
+            if (BattleMaterials.Additive != null) rig.TitleGlintImg.material = BattleMaterials.Additive;
+            rig.TitleGlintRt = UiKit.AnchorCenter((RectTransform)rig.TitleGlintImg.transform, -_L.Px(210f), _L.Px(8f), _L.Px(150f), _L.Px(68f));
+            rig.TitleGlintRt.localEulerAngles = new Vector3(0f, 0f, -18f);
+
+            // 7. 顶层破空白金水墨剑光一闪（出场瞬间撕开画面，0.28s 消散！）
+            var slashFlashSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/fx_cutin_slash_flash.png");
+            if (slashFlashSp != null)
+            {
+                rig.SlashFlashImg = UiKit.CreateImage("CutinSlashFlash", rig.BandRt, Color.Lerp(Color.white, elColor, 0.20f));
+                rig.SlashFlashImg.sprite = slashFlashSp;
+                rig.SlashFlashImg.preserveAspect = true;
+                if (BattleMaterials.Additive != null) rig.SlashFlashImg.material = BattleMaterials.Additive;
+                rig.SlashFlashRt = UiKit.AnchorCenter((RectTransform)rig.SlashFlashImg.transform, 0f, 0f, _L.Px(740f), _L.Px(320f));
+            }
+
+            return rig;
         }
 
         // ════════════ 10连+ 天元破界 / 首领终结绝杀全屏特写演出 ════════════
@@ -1356,10 +1673,8 @@ namespace PetTower.UI.Battle
             if (_floatLayerRt == null) yield break;
             float speed = Mathf.Max(0.5f, animSpeed);
             Color accent = isBossKill ? UiTheme.Hex(0xFF8C42) : UiTheme.Hex(0xF0A6FF);
-            BuildZenithFinisherNode(combo, leadPetName, leadElement, portraitPath, isBossKill, accent,
-                out var rootRt, out var cg, out var bandRt, out var portraitRt, out var textGroupRt,
-                out Vector2 portraitTarget, out Vector2 textTarget);
-            if (rootRt == null) yield break;
+            var rig = BuildZenithFinisherNode(combo, leadPetName, leadElement, portraitPath, isBossKill, accent);
+            if (rig == null || rig.RootRt == null) yield break;
 
             AudioManager.PlayZenithFinisherSfx(combo, isBossKill);
             Flash(isBossKill ? UiTheme.Hex(0xFFE07A) : UiTheme.Hex(0xF4B8FF), 0.24f, 0.34f);
@@ -1370,53 +1685,7 @@ namespace PetTower.UI.Battle
             Burst(BattleLayoutMetrics.LogicW * 0.24f, cutinY, UiTheme.Hex(0xFFE878), 16, 420f, 16f, 0.42f, gravity: 20f, additive: true);
             Burst(BattleLayoutMetrics.LogicW * 0.76f, cutinY, accent, 16, 420f, 16f, 0.42f, gravity: 20f, additive: true);
 
-            // 1. 0.13s 天元斜斩砸入
-            float inDur = 0.13f / speed;
-            float t = 0f;
-            Vector2 pFrom = portraitTarget + new Vector2(-_L.Px(170f), 0f);
-            Vector2 tFrom = textTarget + new Vector2(_L.Px(170f), 0f);
-            while (t < inDur && rootRt != null)
-            {
-                t += Time.deltaTime;
-                float u = Mathf.Clamp01(t / inDur);
-                float ease = BattleEasings.OutCubic(u);
-                cg.alpha = Mathf.Clamp01(u * 1.5f);
-                bandRt.localScale = new Vector3(1f, Mathf.Lerp(0.14f, 1.04f, ease), 1f);
-                portraitRt.anchoredPosition = Vector2.Lerp(pFrom, portraitTarget, ease);
-                textGroupRt.anchoredPosition = Vector2.Lerp(tFrom, textTarget, ease);
-                yield return null;
-            }
-            if (bandRt != null) bandRt.localScale = Vector3.one;
-
-            // 2. 0.40s 微定格慢推（蓄满压迫感，绝不拖沓）
-            float holdDur = 0.40f / speed;
-            t = 0f;
-            while (t < holdDur && rootRt != null)
-            {
-                t += Time.deltaTime;
-                float u = Mathf.Clamp01(t / holdDur);
-                portraitRt.anchoredPosition = portraitTarget + new Vector2(_L.Px(12f * u), 0f);
-                textGroupRt.anchoredPosition = textTarget + new Vector2(-_L.Px(10f * u), 0f);
-                yield return null;
-            }
-
-            // 3. 0.15s 利落斩断收尾
-            float outDur = 0.15f / speed;
-            t = 0f;
-            Vector2 pExit = portraitRt != null ? portraitRt.anchoredPosition : portraitTarget;
-            Vector2 tExit = textGroupRt != null ? textGroupRt.anchoredPosition : textTarget;
-            while (t < outDur && rootRt != null)
-            {
-                t += Time.deltaTime;
-                float u = BattleEasings.InQuad(Mathf.Clamp01(t / outDur));
-                cg.alpha = 1f - u;
-                bandRt.localScale = new Vector3(1f, Mathf.Lerp(1f, 0.12f, u), 1f);
-                portraitRt.anchoredPosition = pExit + new Vector2(_L.Px(76f * u), 0f);
-                textGroupRt.anchoredPosition = tExit + new Vector2(-_L.Px(64f * u), 0f);
-                yield return null;
-            }
-
-            if (rootRt != null) UnityEngine.Object.Destroy(rootRt.gameObject);
+            yield return AnimateCinemaCutinRoutine(rig, speed, holdSec: 0.42f);
         }
 
         /// <summary>供自动化双分辨率 GPU 巡检抓取 10连+「天元破界」全屏特写定格帧。</summary>
@@ -1425,136 +1694,129 @@ namespace PetTower.UI.Battle
             ClearAuditZenithFinisher();
             if (_floatLayerRt == null) return null;
             Color accent = isBossKill ? UiTheme.Hex(0xFF8C42) : UiTheme.Hex(0xF0A6FF);
-            BuildZenithFinisherNode(combo, leadPetName, leadElement, portraitPath, isBossKill, accent,
-                out var rootRt, out var cg, out var bandRt, out var portraitRt, out var textGroupRt,
-                out Vector2 portraitTarget, out Vector2 textTarget);
-            if (rootRt == null) return null;
-            cg.alpha = 1f;
-            bandRt.localScale = Vector3.one;
-            portraitRt.anchoredPosition = portraitTarget;
-            textGroupRt.anchoredPosition = textTarget;
-            _auditZenithGo = rootRt.gameObject;
+            var rig = BuildZenithFinisherNode(combo, leadPetName, leadElement, portraitPath, isBossKill, accent);
+            if (rig == null || rig.RootRt == null) return null;
+            rig.Cg.alpha = 1f;
+            rig.BandRt.localScale = Vector3.one;
+            if (rig.PortraitRt != null) rig.PortraitRt.anchoredPosition = rig.PortraitTarget;
+            if (rig.TextGroupRt != null) rig.TextGroupRt.anchoredPosition = rig.TextTarget;
+            if (rig.SlashFlashImg != null) { var c = rig.SlashFlashImg.color; c.a = 0.26f; rig.SlashFlashImg.color = c; }
+            _auditZenithGo = rig.RootRt.gameObject;
             return _auditZenithGo;
         }
 
-        private void BuildZenithFinisherNode(
+        private CinemaCutinRig BuildZenithFinisherNode(
             int combo,
             string leadPetName,
             string leadElement,
             string portraitPath,
             bool isBossKill,
-            Color accent,
-            out RectTransform rootRt,
-            out CanvasGroup cg,
-            out RectTransform bandRt,
-            out RectTransform portraitRt,
-            out RectTransform textGroupRt,
-            out Vector2 portraitTarget,
-            out Vector2 textTarget)
+            Color accent)
         {
-            rootRt = null;
-            cg = null;
-            bandRt = null;
-            portraitRt = null;
-            textGroupRt = null;
-            portraitTarget = Vector2.zero;
-            textTarget = Vector2.zero;
-            if (_floatLayerRt == null) return;
+            if (_floatLayerRt == null) return null;
+            var rig = new CinemaCutinRig();
 
             float cutinY = ComputeUrCutinY750();
-            rootRt = UiKit.CreateRect("ZenithFinisherRoot", _floatLayerRt);
-            _L.SetCenter(rootRt, BattleLayoutMetrics.LogicW * 0.5f, cutinY, BattleLayoutMetrics.LogicW, 224f);
-            cg = rootRt.gameObject.AddComponent<CanvasGroup>();
-            cg.blocksRaycasts = false;
-            cg.interactable = false;
+            rig.RootRt = UiKit.CreateRect("ZenithFinisherRoot", _floatLayerRt);
+            UiKit.Stretch(rig.RootRt);
+            rig.Cg = rig.RootRt.gameObject.AddComponent<CanvasGroup>();
+            rig.Cg.blocksRaycasts = false;
+            rig.Cg.interactable = false;
 
-            var dim = UiKit.CreateImage("ZenithDim", rootRt, new Color(0.03f, 0.01f, 0.08f, 0.68f));
-            UiKit.AnchorCenter((RectTransform)dim.transform, 0f, 0f, _L.Px(BattleLayoutMetrics.LogicW), _L.Px(228f));
+            rig.CurtainImg = UiKit.CreateImage("ZenithTheaterCurtain", rig.RootRt, new Color(0.03f, 0.01f, 0.07f, 0.62f));
+            UiKit.Stretch((RectTransform)rig.CurtainImg.transform);
 
-            bandRt = UiKit.CreateRect("ZenithSlashBand", rootRt);
-            UiKit.AnchorCenter(bandRt, 0f, 0f, _L.Px(BattleLayoutMetrics.LogicW), _L.Px(206f));
-            bandRt.gameObject.AddComponent<RectMask2D>();
+            rig.BandRt = UiKit.CreateRect("ZenithSlashBand", rig.RootRt);
+            _L.SetCenter(rig.BandRt, BattleLayoutMetrics.LogicW * 0.5f, cutinY, BattleLayoutMetrics.LogicW, 242f);
 
             var slashSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/ur_cutin_slash_bg.png");
-            var slashImg = UiKit.CreateImage("ZenithBg", bandRt, Color.Lerp(UiTheme.Hex(0x2B1038), accent, 0.28f));
+            var slashImg = UiKit.CreateImage("ZenithBg", rig.BandRt, Color.Lerp(Color.white, accent, 0.24f));
             if (slashSp != null)
             {
                 slashImg.sprite = slashSp;
                 slashImg.preserveAspect = false;
+            }
+            else
+            {
+                slashImg.color = UiTheme.Hex(0x2B1038, 0.96f);
             }
             UiKit.Stretch((RectTransform)slashImg.transform);
 
             var raysSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/combo/combo_rays.png");
             if (raysSp != null)
             {
-                var rays = UiKit.CreateImage("ZenithRays", bandRt, new Color(1f, 0.88f, 0.50f, 0.42f));
+                var rays = UiKit.CreateImage("ZenithRays", rig.BandRt, new Color(1f, 0.90f, 0.54f, 0.46f));
                 rays.sprite = raysSp;
                 rays.preserveAspect = true;
                 if (BattleMaterials.Additive != null) rays.material = BattleMaterials.Additive;
-                UiKit.AnchorCenter((RectTransform)rays.transform, -_L.Px(160f), 0f, _L.Px(440f), _L.Px(440f));
+                rig.EmblemRt = UiKit.AnchorCenter((RectTransform)rays.transform, -_L.Px(190f), 0f, _L.Px(380f), _L.Px(380f));
             }
 
-            // 上下鎏金极光裁边线
-            var topBar = UiKit.CreateImage("TopRim", bandRt, UiTheme.Hex(0xFFE684, 0.96f));
-            UiKit.AnchorTop((RectTransform)topBar.transform, 0f, _L.Px(BattleLayoutMetrics.LogicW), _L.Px(4f));
-            var botBar = UiKit.CreateImage("BotRim", bandRt, UiTheme.Hex(0xFFE684, 0.96f));
-            UiKit.AnchorBottom((RectTransform)botBar.transform, 0f, _L.Px(BattleLayoutMetrics.LogicW), _L.Px(4f));
-
-            var aura = UiKit.CreateImage("ZenithAura", bandRt, new Color(accent.r, accent.g, accent.b, 0.62f));
+            var aura = UiKit.CreateImage("ZenithAura", rig.BandRt, new Color(accent.r, accent.g, accent.b, 0.58f));
             aura.sprite = UiSprites.SoftRadialAura();
             if (BattleMaterials.Additive != null) aura.material = BattleMaterials.Additive;
-            UiKit.AnchorCenter((RectTransform)aura.transform, -_L.Px(200f), 0f, _L.Px(330f), _L.Px(216f));
+            UiKit.AnchorCenter((RectTransform)aura.transform, -_L.Px(198f), 0f, _L.Px(340f), _L.Px(240f));
 
-            portraitRt = UiKit.CreateRect("ZenithPortraitFrame", bandRt);
-            portraitTarget = new Vector2(-_L.Px(214f), 0f);
-            UiKit.AnchorCenter(portraitRt, portraitTarget.x, portraitTarget.y, _L.Px(248f), _L.Px(166f));
-            portraitRt.gameObject.AddComponent<RectMask2D>();
+            // 破框队长立绘（无方框切头！）
+            rig.PortraitRt = UiKit.CreateRect("ZenithPortraitFrame", rig.BandRt);
+            rig.PortraitTarget = new Vector2(-_L.Px(198f), _L.Px(14f));
+            UiKit.AnchorCenter(rig.PortraitRt, rig.PortraitTarget.x, rig.PortraitTarget.y, _L.Px(312f), _L.Px(312f));
 
-            var petSp = !string.IsNullOrEmpty(portraitPath) ? AssetLoader.LoadSpriteSync(portraitPath) : null;
-            if (petSp != null)
+            if (!string.IsNullOrEmpty(portraitPath))
             {
-                var pImg = UiKit.CreateImage("ZenithPortraitSprite", portraitRt, Color.white);
-                pImg.sprite = petSp;
-                pImg.preserveAspect = true;
-                UiKit.AnchorCenter((RectTransform)pImg.transform, 0f, -_L.Px(16f), _L.Px(252f), _L.Px(252f));
+                var pImg = UiKit.CreateSpriteImage("ZenithPortraitSprite", rig.PortraitRt, portraitPath, preserveAspect: true, fadeInSec: 0.06f);
+                UiKit.Stretch((RectTransform)pImg.transform);
             }
 
-            var blade = UiKit.CreateImage("ZenithBlade", bandRt, UiTheme.Hex(0xFFF09E, 0.98f));
-            var bRt = UiKit.AnchorCenter((RectTransform)blade.transform, -_L.Px(82f), 0f, _L.Px(6f), _L.Px(174f));
-            bRt.localEulerAngles = new Vector3(0f, 0f, -12f);
-
-            textGroupRt = UiKit.CreateRect("ZenithTextGroup", bandRt);
-            textTarget = new Vector2(_L.Px(134f), 0f);
-            UiKit.AnchorCenter(textGroupRt, textTarget.x, textTarget.y, _L.Px(436f), _L.Px(162f));
+            rig.TextGroupRt = UiKit.CreateRect("ZenithTextGroup", rig.BandRt);
+            rig.TextTarget = new Vector2(_L.Px(134f), 0f);
+            UiKit.AnchorCenter(rig.TextGroupRt, rig.TextTarget.x, rig.TextTarget.y, _L.Px(452f), _L.Px(174f));
 
             string badgeStr = isBossKill ? "终结绝杀 · 首领破灭" : $"天元破界 · {Math.Max(10, combo)} 连神威";
-            var badgePill = UiKit.CreatePill("ZenithBadge", textGroupRt, UiTheme.Hex(0x4A1120, 0.96f), UiTheme.Hex(0xFFE07A, 0.98f), 2.2f);
-            var bprt = UiKit.AnchorTopLeft((RectTransform)badgePill.transform, _L.Px(6f), _L.Px(10f), _L.Px(292f), _L.Px(40f));
+            var badgePill = UiKit.CreatePill("ZenithBadge", rig.TextGroupRt, UiTheme.Hex(0x4A1120, 0.96f), UiTheme.Hex(0xFFE07A, 0.98f), 2.2f);
+            var bprt = UiKit.AnchorTopLeft((RectTransform)badgePill.transform, _L.Px(4f), _L.Px(10f), _L.Px(292f), _L.Px(40f));
             var badgeTxt = UiKit.CreateText("BadgeTxt", bprt, badgeStr, _L.FontPx(21f), UiTheme.Hex(0xFFF4B8), TextAnchor.MiddleCenter, bold: true);
             UiKit.Stretch((RectTransform)badgeTxt.transform, _L.Px(10f), 1f, _L.Px(10f), 1f);
             UiKit.AddOutline(badgeTxt, UiTheme.Hex(0x1C0808), 1.6f);
 
             string mainHeadline = isBossKill ? "天元斩灭！" : "十连破天！";
-            var mainTxt = UiKit.CreateText("ZenithTitle", textGroupRt, mainHeadline, _L.FontPx(38f),
+            var mainTxt = UiKit.CreateText("ZenithTitle", rig.TextGroupRt, mainHeadline, _L.FontPx(42f),
                 UiTheme.Hex(0xFFFDE6), TextAnchor.MiddleLeft, useTitleFont: true, bold: false);
             mainTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
-            UiKit.AnchorTopLeft((RectTransform)mainTxt.transform, _L.Px(6f), _L.Px(54f), _L.Px(422f), _L.Px(60f));
-            UiKit.AddOutline(mainTxt, UiTheme.Hex(0x280B34), 3.2f);
-            UiKit.AddShadow(mainTxt, new Color(0f, 0f, 0f, 0.78f), 0f, -3.5f);
+            UiKit.AnchorTopLeft((RectTransform)mainTxt.transform, _L.Px(4f), _L.Px(54f), _L.Px(440f), _L.Px(60f));
+            UiKit.AddOutline(mainTxt, UiTheme.Hex(0x280B34), 3.4f);
+            UiKit.AddShadow(mainTxt, new Color(0f, 0f, 0f, 0.78f), 0f, -4.0f);
 
             string safePet = string.IsNullOrEmpty(leadPetName) ? "队长灵宠" : leadPetName;
             string subStr = isBossKill
                 ? $"{safePet}领衔 · {Math.Max(1, combo)}连绝杀收官"
                 : $"{safePet}领衔 · 全军疾速连射爆发";
-            var subLine = UiKit.CreateText("ZenithSub", textGroupRt, subStr, _L.FontPx(21f),
+            var subLine = UiKit.CreateText("ZenithSub", rig.TextGroupRt, subStr, _L.FontPx(22f),
                 UiTheme.Hex(0xFFE8B4), TextAnchor.MiddleLeft, bold: true);
-            UiKit.AnchorBottomLeft((RectTransform)subLine.transform, _L.Px(6f), _L.Px(8f), _L.Px(422f), _L.Px(36f));
+            UiKit.AnchorBottomLeft((RectTransform)subLine.transform, _L.Px(4f), _L.Px(10f), _L.Px(440f), _L.Px(36f));
             UiKit.AddOutline(subLine, UiTheme.Hex(0x120A1A), 1.8f);
+
+            rig.TitleGlintImg = UiKit.CreateImage("ZenithGlint", rig.TextGroupRt, new Color(1f, 0.96f, 0.78f, 0f));
+            rig.TitleGlintImg.sprite = UiSprites.SoftRadialAura();
+            if (BattleMaterials.Additive != null) rig.TitleGlintImg.material = BattleMaterials.Additive;
+            rig.TitleGlintRt = UiKit.AnchorCenter((RectTransform)rig.TitleGlintImg.transform, -_L.Px(210f), _L.Px(8f), _L.Px(150f), _L.Px(68f));
+            rig.TitleGlintRt.localEulerAngles = new Vector3(0f, 0f, -18f);
+
+            var slashFlashSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/fx_cutin_slash_flash.png");
+            if (slashFlashSp != null)
+            {
+                rig.SlashFlashImg = UiKit.CreateImage("ZenithSlashFlash", rig.BandRt, Color.Lerp(Color.white, accent, 0.25f));
+                rig.SlashFlashImg.sprite = slashFlashSp;
+                rig.SlashFlashImg.preserveAspect = true;
+                if (BattleMaterials.Additive != null) rig.SlashFlashImg.material = BattleMaterials.Additive;
+                rig.SlashFlashRt = UiKit.AnchorCenter((RectTransform)rig.SlashFlashImg.transform, 0f, 0f, _L.Px(740f), _L.Px(320f));
+            }
+
+            return rig;
         }
 
         /// <summary>
-        /// Milestone 8: 首领 50% 超根性锁血碎盾二阶段全屏过场（0.55s 极速爆发，不拖节奏）：
-        /// 锁血破碎闪白 + 赤金暗纹战带「首领二阶段 · 碎盾狂暴！」+ 晶盾展开提示 + 震屏与碎晶迸裂！
+        /// Milestone 8 + 影院重制：首领 50% 超根性锁血碎盾二阶段过场（0.58s 极速爆发，手绘赤金云纹缎带 + 破空剑光 + 碎晶迸裂！）。
         /// </summary>
         public IEnumerator PlayBossPhaseBreakRoutine(string bossName, string element, float animSpeed = 1f)
         {
@@ -1570,52 +1832,106 @@ namespace PetTower.UI.Battle
 
             float cutinY = ComputeUrCutinY750();
             var rootRt = UiKit.CreateRect("BossPhaseBreakRoot", _floatLayerRt);
-            _L.SetCenter(rootRt, BattleLayoutMetrics.LogicW * 0.5f, cutinY, BattleLayoutMetrics.LogicW, 178f);
+            UiKit.Stretch(rootRt);
             var cg = rootRt.gameObject.AddComponent<CanvasGroup>();
             cg.blocksRaycasts = false;
             cg.interactable = false;
 
-            var band = UiKit.CreateImage("Band", rootRt, Color.Lerp(UiTheme.Hex(0x2A0A12, 0.94f), elCol, 0.22f));
-            UiKit.AnchorCenter((RectTransform)band.transform, 0f, 0f, _L.Px(BattleLayoutMetrics.LogicW), _L.Px(164f));
+            var curtain = UiKit.CreateImage("PhaseCurtain", rootRt, new Color(0.14f, 0.02f, 0.04f, 0.52f));
+            UiKit.Stretch((RectTransform)curtain.transform);
 
-            var topLine = UiKit.CreateImage("TopGold", rootRt, UiTheme.Hex(0xFFD966, 0.95f));
-            UiKit.AnchorTop((RectTransform)topLine.transform, _L.Px(6f), _L.Px(BattleLayoutMetrics.LogicW), _L.Px(4f));
-            var botLine = UiKit.CreateImage("BotGold", rootRt, UiTheme.Hex(0x78EBFF, 0.95f));
-            UiKit.AnchorBottom((RectTransform)botLine.transform, _L.Px(6f), _L.Px(BattleLayoutMetrics.LogicW), _L.Px(4f));
+            var bandRt = UiKit.CreateRect("PhaseSash", rootRt);
+            _L.SetCenter(bandRt, BattleLayoutMetrics.LogicW * 0.5f, cutinY, BattleLayoutMetrics.LogicW, 224f);
+
+            var slashSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/ur_cutin_slash_bg.png");
+            var band = UiKit.CreateImage("Band", bandRt, Color.Lerp(UiTheme.Hex(0xFF9488), elCol, 0.22f));
+            if (slashSp != null)
+            {
+                band.sprite = slashSp;
+                band.preserveAspect = false;
+            }
+            else
+            {
+                band.color = Color.Lerp(UiTheme.Hex(0x2A0A12, 0.94f), elCol, 0.22f);
+            }
+            UiKit.Stretch((RectTransform)band.transform);
+
+            var talSp = AssetLoader.LoadSpriteSync("images/fx/fx_talisman_ring.png");
+            RectTransform talRt = null;
+            if (talSp != null)
+            {
+                var tal = UiKit.CreateImage("PhaseTalisman", bandRt, new Color(1f, 0.56f, 0.44f, 0.36f));
+                tal.sprite = talSp;
+                tal.preserveAspect = true;
+                if (BattleMaterials.Additive != null) tal.material = BattleMaterials.Additive;
+                talRt = UiKit.AnchorCenter((RectTransform)tal.transform, 0f, 0f, _L.Px(250f), _L.Px(250f));
+            }
 
             string safeName = string.IsNullOrEmpty(bossName) ? "首领" : bossName;
-            var title = UiKit.CreateText("PhaseTitle", rootRt, "首领二阶段 · 碎盾狂暴！", _L.FontPx(34f),
+            var title = UiKit.CreateText("PhaseTitle", bandRt, "首领二阶段 · 碎盾狂暴！", _L.FontPx(38f),
                 UiTheme.Hex(0xFFF6D2), TextAnchor.MiddleCenter, useTitleFont: true, bold: false);
             title.horizontalOverflow = HorizontalWrapMode.Overflow;
-            UiKit.AnchorCenter((RectTransform)title.transform, 0f, _L.Px(22f), _L.Px(680f), _L.Px(54f));
-            UiKit.AddOutline(title, UiTheme.Hex(0x3B080A), 3.0f);
+            UiKit.AnchorCenter((RectTransform)title.transform, 0f, _L.Px(22f), _L.Px(680f), _L.Px(56f));
+            UiKit.AddOutline(title, UiTheme.Hex(0x3B080A), 3.4f);
+            UiKit.AddShadow(title, new Color(0f, 0f, 0f, 0.72f), 0f, -3.5f);
 
-            var sub = UiKit.CreateText("PhaseSub", rootRt, $"{safeName} 展开 2 层晶盾 · 5+连或阵形消击碎享 +35% 易伤", _L.FontPx(21f),
+            var sub = UiKit.CreateText("PhaseSub", bandRt, $"{safeName} 展开 2 层晶盾 · 5+连或阵形消击碎享 +35% 易伤", _L.FontPx(21f),
                 UiTheme.Hex(0xA6F8FF), TextAnchor.MiddleCenter, bold: true);
             UiKit.AnchorCenter((RectTransform)sub.transform, 0f, -_L.Px(34f), _L.Px(680f), _L.Px(38f));
-            UiKit.AddOutline(sub, UiTheme.Hex(0x0B1A24), 2.0f);
+            UiKit.AddOutline(sub, UiTheme.Hex(0x0B1A24), 2.2f);
+
+            var slashFlashSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/fx_cutin_slash_flash.png");
+            Image pFlashImg = null;
+            RectTransform pFlashRt = null;
+            if (slashFlashSp != null)
+            {
+                pFlashImg = UiKit.CreateImage("PhaseSlashFlash", bandRt, UiTheme.Hex(0xFF7A5A, 0.95f));
+                pFlashImg.sprite = slashFlashSp;
+                pFlashImg.preserveAspect = true;
+                if (BattleMaterials.Additive != null) pFlashImg.material = BattleMaterials.Additive;
+                pFlashRt = UiKit.AnchorCenter((RectTransform)pFlashImg.transform, 0f, 0f, _L.Px(740f), _L.Px(300f));
+            }
 
             float inDur = 0.14f / speed;
-            float holdDur = 0.34f / speed;
+            float holdDur = 0.36f / speed;
             float outDur = 0.16f / speed;
+            float elapsed = 0f;
             float t = 0f;
-            while (t < inDur)
+            while (t < inDur && rootRt != null)
             {
-                t += Time.unscaledDeltaTime;
+                float dt = Time.unscaledDeltaTime;
+                t += dt;
+                elapsed += dt;
                 float u = Mathf.Clamp01(t / inDur);
+                float ease = BattleEasings.OutCubic(u);
                 cg.alpha = u;
-                rootRt.localScale = new Vector3(1f, 0.55f + 0.45f * u, 1f);
+                bandRt.localScale = new Vector3(1f, 0.24f + 0.76f * ease, 1f);
+                if (talRt != null) talRt.localEulerAngles = new Vector3(0f, 0f, elapsed * 50f);
+                if (pFlashRt != null) pFlashRt.localScale = new Vector3(Mathf.Lerp(0.4f, 1.25f, ease), 1f, 1f);
                 yield return null;
             }
-            cg.alpha = 1f;
-            rootRt.localScale = Vector3.one;
-            yield return new WaitForSecondsRealtime(holdDur);
+            if (bandRt != null) bandRt.localScale = Vector3.one;
             t = 0f;
-            while (t < outDur)
+            while (t < holdDur && rootRt != null)
             {
-                t += Time.unscaledDeltaTime;
+                float dt = Time.unscaledDeltaTime;
+                t += dt;
+                elapsed += dt;
+                float u = Mathf.Clamp01(t / holdDur);
+                if (talRt != null) talRt.localEulerAngles = new Vector3(0f, 0f, elapsed * 50f);
+                if (pFlashImg != null) { var fc = pFlashImg.color; fc.a = 0.95f * Mathf.Clamp01(1f - u * 2.2f); pFlashImg.color = fc; }
+                yield return null;
+            }
+            t = 0f;
+            while (t < outDur && rootRt != null)
+            {
+                float dt = Time.unscaledDeltaTime;
+                t += dt;
+                elapsed += dt;
                 float u = Mathf.Clamp01(t / outDur);
                 cg.alpha = 1f - u;
+                bandRt.localScale = new Vector3(1f, Mathf.Lerp(1f, 0.20f, u), 1f);
+                if (talRt != null) talRt.localEulerAngles = new Vector3(0f, 0f, elapsed * 50f);
                 yield return null;
             }
             if (rootRt != null) UnityEngine.Object.Destroy(rootRt.gameObject);

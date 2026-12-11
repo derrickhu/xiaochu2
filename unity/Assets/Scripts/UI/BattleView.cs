@@ -1856,7 +1856,7 @@ namespace PetTower.UI
 
         private IEnumerator CastSkillRoutine(int petIndex)
         {
-            if (_busy || _resultOpen || !_ctrl.CanCastSkill(petIndex)) yield break;
+            if (_busy || _resultOpen || (_boardView != null && _boardView.Dragging) || !_ctrl.CanCastSkill(petIndex)) yield break;
             _busy = true;
             _petBar.DismissPreviewBubble();
 
@@ -1886,16 +1886,16 @@ namespace PetTower.UI
             if (pet.Star >= 3 || castSkinDef != null || pet.Def.Rarity >= 4) AudioManager.PlayPetSkill();
             if (PlatformService.IsRecorderSupported()) PlatformService.RecordVideoHighlightClip();
             _fx.Flash(elColor, 0.25f, 0.38f);
-            if (pet.Def.Rarity >= 4)
+            string portraitPath = AssetLoader.PetShowcasePath(pet.Def.Id, pet.Star, castSkinId);
+            if (pet.Def.Rarity >= 4 || res.IsAssistSkillCast)
             {
-                string portraitPath = AssetLoader.PetShowcasePath(pet.Def.Id, pet.Star, castSkinId);
                 string battleCry = AudioManager.UrBattleCryOf(pet.Def.Id);
                 AudioManager.PlayUrSkillVoice(pet.Def.Id);
                 yield return _fx.PlayUrSkillCutinRoutine(pet.Def.Name, bannerTitle, portraitPath, elColor, AnimSpeed, element: pet.Def.Element, battleCry: battleCry);
             }
             else
             {
-                yield return _fx.ShowSkillBannerRoutine(bannerTitle, elColor);
+                yield return _fx.ShowSkillBannerRoutine(bannerTitle, elColor, pet.Def.Name, portraitPath, pet.Def.Element, AnimSpeed);
             }
 
             // 1. 直伤 / 全队齐射 / 精确 N 段连击 / 双段重力+元素爆发 / 纯重力（用本次实际释放的 res.Skill 编排，防止变身换技后错配首放特效）
