@@ -56,6 +56,7 @@ namespace PetTower.Core
         private static float _sfxVolume = 1.0f;
         private static float _trackBaseVol = MainBgmBaseVol;
         private static float _duckFactor = 1.0f;
+        private static bool _bossPhaseEscalated;
         private static bool _adMuted;
         private static string _currentBgmPath;
         private static float _lastSwapAt = -1f;
@@ -76,7 +77,10 @@ namespace PetTower.Core
         public static float SfxVolume => _sfxEnabled ? _sfxVolume : 0f;
 
         private static string AudioVolSettingsKey => PlatformService.ScopedStorageKey("audio_settings");
-        private static float EffectiveBgmVolume => (BgmEnabled && !_adMuted && !_audioInterrupted) ? Mathf.Clamp01(_trackBaseVol * _bgmVolume * _duckFactor) : 0f;
+        public static bool IsBossPhaseEscalated => _bossPhaseEscalated;
+        private static float EffectiveBgmVolume => (BgmEnabled && !_adMuted && !_audioInterrupted)
+            ? Mathf.Clamp01(_trackBaseVol * _bgmVolume * _duckFactor * (_bossPhaseEscalated ? 1.18f : 1.0f))
+            : 0f;
 
         private sealed class AudioLifecycleBridge : MonoBehaviour
         {
@@ -297,11 +301,46 @@ namespace PetTower.Core
             if (muted && _stingSource != null && _stingSource.isPlaying) _stingSource.Stop();
         }
 
-        public static void PlayMainBgm() => PlayBgm("subpackages/pkg-audio/bgm/bgm.mp3", MainBgmBaseVol);
+        public static void PlayMainBgm()
+        {
+            _bossPhaseEscalated = false;
+            if (_bgmSource != null) _bgmSource.pitch = 1.0f;
+            PlayBgm("subpackages/pkg-audio/bgm/bgm.mp3", MainBgmBaseVol);
+        }
 
-        public static void PlayBattleBgm(bool isBoss) => PlayBgm(
-            isBoss ? "subpackages/pkg-audio/bgm/boss_bgm.mp3" : "subpackages/pkg-audio/bgm/battle_bgm.mp3",
-            isBoss ? BossBgmBaseVol : BattleBgmBaseVol);
+        public static void PlayBattleBgm(bool isBoss)
+        {
+            _bossPhaseEscalated = false;
+            if (_bgmSource != null) _bgmSource.pitch = 1.0f;
+            PlayBgm(
+                isBoss ? "subpackages/pkg-audio/bgm/boss_bgm.mp3" : "subpackages/pkg-audio/bgm/battle_bgm.mp3",
+                isBoss ? BossBgmBaseVol : BattleBgmBaseVol);
+        }
+
+        /// <summary>Boss 二阶段狂暴动态音轨升级（切换/强化 Boss BGM 能量并略微提速至 1.075× 紧张态）。</summary>
+        public static void SetBossPhaseEscalation(bool active)
+        {
+            _bossPhaseEscalated = active;
+            if (active && _currentBgmPath != "subpackages/pkg-audio/bgm/boss_bgm.mp3")
+            {
+                PlayBgm("subpackages/pkg-audio/bgm/boss_bgm.mp3", BossBgmBaseVol);
+            }
+            if (_bgmSource != null)
+            {
+                _bgmSource.pitch = active ? 1.075f : 1.0f;
+            }
+            ApplyBgmState();
+        }
+
+        /// <summary>首领 50% 锁血二阶段破盾瞬间高潮转场（0.38s 呼吸抽空 + 相变碎盾 + 狂暴战鼓 + BGM 升温）。</summary>
+        public static void PlayBossPhaseBreakClimax()
+        {
+            DuckBgm(0.18f, 0.38f);
+            PlaySfxEx("phase_shift", 0.96f, 0.92f);
+            PlayDelayedSfx("gate_broken", 0.14f, 0.88f, 1.06f);
+            PlayDelayedSfx("boss", 0.30f, 0.92f, 1.08f);
+            SetBossPhaseEscalation(true);
+        }
 
         public static void PlayBgm(string path, float baseVol = MainBgmBaseVol)
         {
@@ -378,6 +417,7 @@ namespace PetTower.Core
             if (_bgmSource == null || clip == null) return;
             _bgmSource.clip = clip;
             _bgmSource.mute = !(BgmEnabled && !_adMuted);
+            _bgmSource.pitch = _bossPhaseEscalated ? 1.075f : 1.0f;
             _bgmSource.volume = EffectiveBgmVolume;
             if (BgmEnabled && !_adMuted) _bgmSource.Play();
         }
@@ -437,6 +477,8 @@ namespace PetTower.Core
         /// <summary>离场结算页立即掐断 8.5s victory / 2.8s gameover 并恢复 BGM（对齐 SfxManager.ts:397-401）。</summary>
         public static void StopSettlementSting()
         {
+            _bossPhaseEscalated = false;
+            if (_bgmSource != null) _bgmSource.pitch = 1.0f;
             if (_stingSource != null && _stingSource.isPlaying)
             {
                 _stingSource.Stop();

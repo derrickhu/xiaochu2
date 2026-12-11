@@ -229,12 +229,24 @@ namespace PetTower.UI
                 int pct = Mathf.RoundToInt((float)(banner.FeaturedTierShare * 100.0));
                 int ssrCnt = banner.FeaturedSsr != null ? banner.FeaturedSsr.Count : 0;
                 string upLine = ssrCnt > 0
-                    ? $"◆ 本期 UP：{upPet?.Name ?? banner.FeaturedUr} {pct}% · 另 {ssrCnt} 只 SSR 同步提升 ◆"
-                    : $"◆ 本期 UP：{upPet?.Name ?? banner.FeaturedUr} {pct}% ◆";
+                    ? $"◆ 本期 UP：{upPet?.Name ?? banner.FeaturedUr} {pct}% · {ssrCnt} SSR 同步提升"
+                    : $"◆ 本期 UP：{upPet?.Name ?? banner.FeaturedUr} {pct}%";
                 var upPill = UiKit.CreatePill("UpRateBg", pcrt, UiTheme.Hex(0x163E38, 0.94f), new Color(UiTheme.ChampagneGold.r, UiTheme.ChampagneGold.g, UiTheme.ChampagneGold.b, 0.72f), 1.6f);
-                var uprt = UiKit.AnchorBottom((RectTransform)upPill.transform, 14f, 908f, 46f);
-                var upTxt = UiKit.CreateText("UpRate", uprt, upLine, 30, UiTheme.PlaqueGoldText, TextAnchor.MiddleCenter, false, true);
-                UiKit.Stretch((RectTransform)upTxt.transform, 14, 2, 14, 2);
+                var uprt = UiKit.AnchorBottom((RectTransform)upPill.transform, 12f, 924f, 54f);
+                var upTxt = UiKit.CreateText("UpRate", uprt, upLine, 30, UiTheme.PlaqueGoldText, TextAnchor.MiddleLeft, false, true);
+                UiKit.AnchorTopLeft((RectTransform)upTxt.transform, 18f, 4f, 650f, 46f);
+
+                // 当期 UP 满配 UR 0 体力免费试玩关（首通送 1 召唤券 + 50 灵玉，开局满充能爽放绝技！）
+                string bannerId = GachaTrialService.ResolveActiveBannerId(db);
+                bool trialClaimed = pd.IsGachaTrialClaimed(bannerId);
+                string trialLabel = trialClaimed ? "满配试玩" : "试玩+1券";
+                var trialBtn = UiKit.CreateWarmGoldCtaButton("UpTrialBtn", uprt, trialLabel, 224f, 44f, () =>
+                {
+                    AudioManager.PlayUiClick();
+                    var st = GachaTrialService.BuildAndRegisterTrialStage(db);
+                    _router.OpenBattle(new BattleLaunchContext { Mode = "trial", StageId = st.Id });
+                }, fontSize: 30);
+                UiKit.AnchorTopRight((RectTransform)trialBtn.transform, 8f, 5f, 224f, 44f);
             }
 
             // 5. 中央敞开金蛋点按热区 + 暖金引导字
@@ -251,21 +263,21 @@ namespace PetTower.UI
             UiKit.AddOutline(eggHint, UiTheme.Hex(0x2A1806), 2.8f);
             UiKit.AddShadow(eggHint, UiTheme.Hex(0x120A02, 0.78f), 0f, -4f);
 
-            // 6. 底部三钮（关闭默认 ui_click，点击直入召唤蓄力玉磬声）
+            // 6. 底部三钮（免费单抽广告按钮统一使用宝蓝底板 + 立体播放图标防误触设计）
             int freeAdLeft = pd.AdRemainingToday("free_gacha_pull");
             if (freeAdLeft > 0)
             {
-                var adBtn = UiKit.CreateActionButton(
-                    "FreeAdPull", root, "看广告免费单抽", $"今日剩 {freeAdLeft} 次",
-                    518f, 114f, "success", async () =>
+                var adBtn = UiKit.CreateShopPillButton(
+                    "FreeAdPull", root, $"看视频免费单抽 · 今日剩 {freeAdLeft} 次", "ad",
+                    616f, 96f, async () =>
                     {
                         bool ok = await PlatformService.ShowPlacementRewardedAdAsync("free_gacha_pull");
                         if (this == null || !gameObject.activeInHierarchy) return;
                         if (!ok) { AudioManager.PlayErrorDenied(); UiKit.ShowToast("广告未看完，未触发免费召唤"); return; }
                         if (!pd.ConsumeAdUsage("free_gacha_pull")) { AudioManager.PlayErrorDenied(); UiKit.ShowToast("今日免费召唤次数已用完"); return; }
                         DoPull(1, free: true);
-                    }, fontSize: 38, playDefaultClick: false);
-                UiKit.AnchorBottom((RectTransform)adBtn.transform, 254f + botSafe, 518f, 114f);
+                    }, iconPath: "images/ui/shop/shop_icon_play.png", fontSize: 33);
+                UiKit.AnchorBottom((RectTransform)adBtn.transform, 258f + botSafe, 616f, 96f);
             }
 
             var singleCost = GachaService.ResolvePullCost(1, pd.Tickets, pd.Lingyu, gCfg.SingleCost, gCfg.TenCost);

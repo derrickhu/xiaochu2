@@ -110,6 +110,7 @@ namespace PetTower.UI
             bool isDescent = _ctx.Mode == "descent";
             bool isPractice = _ctx.Mode == "practice";
             bool isWeeklyCup = _ctx.Mode == "weeklyCup";
+            bool isTrial = _ctx.Mode == "trial";
 
             _cupTotalCombos = 0;
             _cupMaxTurnDamage = 0;
@@ -120,17 +121,25 @@ namespace PetTower.UI
                 var cupStage = WeeklyCupService.BuildAndRegisterCupStage(_activeCup, pd.ClearedChapterCount, db);
                 _ctx.StageId = cupStage.Id;
             }
+            if (isTrial && db.GetStage(_ctx.StageId) == null)
+            {
+                var trialStage = GachaTrialService.BuildAndRegisterTrialStage(db);
+                _ctx.StageId = trialStage.Id;
+            }
 
-            IReadOnlyList<string> battleTeam = (isWeeklyCup && _activeCup != null && _activeCup.IsFixedTeam && _activeCup.FixedTeamIds != null)
-                ? (IReadOnlyList<string>)_activeCup.FixedTeamIds
-                : pd.Team;
-            Func<string, (int level, int star)> battleLevelStarOf = (isWeeklyCup && _activeCup != null && _activeCup.IsFixedTeam)
-                ? (Func<string, (int level, int star)>)(_ => (_activeCup.FixedPetLevel, _activeCup.FixedPetStar))
-                : (id => (pd.PetLevel(id), pd.PetStar(id)));
-            var battlePetAssists = (isWeeklyCup && _activeCup != null && _activeCup.IsFixedTeam)
+            bool useFixedCupTeam = isWeeklyCup && _activeCup != null && _activeCup.IsFixedTeam && _activeCup.FixedTeamIds != null;
+            IReadOnlyList<string> battleTeam = isTrial
+                ? (IReadOnlyList<string>)GachaTrialService.BuildTrialShowcaseTeam(db)
+                : (useFixedCupTeam ? (IReadOnlyList<string>)_activeCup.FixedTeamIds : pd.Team);
+            Func<string, (int level, int star)> battleLevelStarOf = isTrial
+                ? (Func<string, (int level, int star)>)(_ => (GachaTrialService.TrialPetLevel, GachaTrialService.TrialPetStar))
+                : (useFixedCupTeam
+                    ? (Func<string, (int level, int star)>)(_ => (_activeCup.FixedPetLevel, _activeCup.FixedPetStar))
+                    : (id => (pd.PetLevel(id), pd.PetStar(id))));
+            var battlePetAssists = (isTrial || useFixedCupTeam)
                 ? null
                 : pd.SnapshotPetAssistsForBattle();
-            var assistSpec = isWeeklyCup ? null : pd.ConsumeActiveAssistForBattle();
+            var assistSpec = (isWeeklyCup || isTrial) ? null : pd.ConsumeActiveAssistForBattle();
             _ctrl = new BattleController(
                 _ctx.StageId,
                 battleTeam,
@@ -138,19 +147,20 @@ namespace PetTower.UI
                 battleLevelStarOf,
                 db,
                 isTower ? TowerService.AggregateBlessModifiers() : null,
-                (isWeeklyCup && _activeCup != null && _activeCup.IsFixedTeam) ? SkinCombatMods.Empty() : SkinCombatMods.FromPlayerData(pd, db),
+                (isTrial || useFixedCupTeam) ? SkinCombatMods.Empty() : SkinCombatMods.FromPlayerData(pd, db),
                 assistPet: assistSpec,
                 isTowerBattle: isTower,
                 petAssists: battlePetAssists);
+            if (isTrial) _ctrl.PrechargeAllSkillsForTrial();
 
             // 1:1 对齐 BattleScene.ts onEnter：将开战扣体力/记关/引导标/秘境次数合并为单次防抖延迟落盘，
             // 彻底消除点击「开始战斗」当帧 2~4 次同步 JSON 序列化 + 微信同步磁盘双槽 I/O 冻结！
-            int stamCost = (isDescent || isPractice || isWeeklyCup) ? 0 : StaminaService.StageStaminaCost(_ctrl.Stage, isTower, isRealm, db);
+            int stamCost = (isDescent || isPractice || isWeeklyCup || isTrial) ? 0 : StaminaService.StageStaminaCost(_ctrl.Stage, isTower, isRealm, db);
             pd.RunWithDeferredSave(() =>
             {
                 if (stamCost > 0) pd.SpendStamina(stamCost);
 
-                if (!isTower && !isRealm && !isDescent && !isPractice && !isWeeklyCup)
+                if (!isTower && !isRealm && !isDescent && !isPractice && !isWeeklyCup && !isTrial)
                 {
                     pd.SetHomeStage(_ctrl.Stage.Id);
                     if (db.Root.Stages.Count > 0 && _ctrl.Stage.Id == db.Root.Stages[0].Id)
@@ -203,7 +213,7 @@ namespace PetTower.UI
             }
 
             // 1-1 首战视觉拖珠手势示范（1:1 BattleDragHint.ts）
-            if (!isTower && !isRealm && !isDescent && !isPractice && db.Root.Stages.Count > 0 && _ctrl.Stage.Id == db.Root.Stages[0].Id
+            if (!isTower && !isRealm && !isDescent && !isPractice && !isTrial && db.Root.Stages.Count > 0 && _ctrl.Stage.Id == db.Root.Stages[0].Id
                 && !pd.IsTutorialDone("dragHint") && _guideLayer != null && _boardView?.BoardAreaRt != null)
             {
                 var go = new GameObject("BattleDragHint", typeof(RectTransform));
@@ -237,6 +247,11 @@ namespace PetTower.UI
                     : $"{_activeCup.Title} · 自由构筑极速冲分！";
                 _fx.SpawnStatusAnnounceFloat(cupIntro, _L.StatusAnnounceX, _L.StatusAnnounceY, UiTheme.Hex(0xFFE466));
                 yield return new WaitForSeconds(0.75f);
+            }
+            else if (_ctx.Mode == "trial")
+            {
+                _fx.SpawnStatusAnnounceFloat("当期 UP 满配体验 · 全员满充能，请尽情释放绝技！", _L.StatusAnnounceX, _L.StatusAnnounceY, UiTheme.Hex(0xFFE678));
+                yield return new WaitForSeconds(0.80f);
             }
 
             if (_ctrl.Use7x6Board)
@@ -1209,7 +1224,7 @@ namespace PetTower.UI
                         }
                         int hpBeforeKill = _ctrl.HeroHp;
                         int targetBefore = _ctrl.TargetEnemyIndex;
-                        var hits = _ctrl.ApplyPetAttackWithTargets(atk.Damage, atk.IsMassAttack);
+                        var hits = _ctrl.ApplyPetAttackWithTargets(atk.Damage, atk.IsMassAttack, atk.PetIndex, atk.IsSubElement);
                         bool dead = _ctrl.AllEnemiesDead;
                         if (dead && _ctrl.HeroHp > hpBeforeKill) _hud.RefreshHeroHp();
                         if (_ctrl.BossPhase2JustTriggered)
@@ -1296,11 +1311,13 @@ namespace PetTower.UI
                 yield break;
             }
 
-            // Milestone 8: 首领 50% 超根性锁血触发二阶段碎盾狂暴过场 + 盘面荆棘与仙雾重排
+            // Milestone 8 + Sprint 4A: 首领 50% 超根性锁血二阶段碎盾狂暴过场 + 动态音乐提速变奏 + 赤焰升温氛围
             if (_ctrl.BossPhase2JustTriggered && _ctrl.Enemy != null && _ctrl.Enemy.Hp > 0)
             {
                 _ctrl.BossPhase2JustTriggered = false;
-                AudioManager.PlayBossPreemptiveHorn();
+                AudioManager.PlayBossPhaseBreakClimax();
+                _fx.Flash(UiTheme.Hex(0xE02840), 0.34f, 0.32f);
+                _fx.SpawnStatusAnnounceFloat("首领二阶段狂暴 · 灵压暴走！", _L.StatusAnnounceX, _L.StatusAnnounceY, UiTheme.Hex(0xFF826C));
                 yield return _fx.PlayBossPhaseBreakRoutine(_ctrl.Enemy.Def?.Name, _ctrl.Enemy.Def?.Element, AnimSpeed);
                 _board.SpawnThorn(2);
                 _board.ApplyRandomCloud2x2(2);
@@ -2513,6 +2530,7 @@ namespace PetTower.UI
             int grantedLingyu = 0;
             int grantedUniv = raw.Universal;
             int grantedTowerMarks = 0;
+            int grantedTickets = 0;
             int realmTierLingyu = 0;
             int realmTierCoins = 0;
             int towerMilestoneLingyu = 0;
@@ -2627,6 +2645,29 @@ namespace PetTower.UI
                 }
                 pd.ReportQuest("stageClear", 1);
             }
+            else if (_ctx.Mode == "trial")
+            {
+                grantedCoins = 0;
+                grantedExp = 0;
+                grantedUniv = 0;
+                string bannerId = GachaTrialService.ResolveActiveBannerId(db);
+                var (trialFirst, tk, ly) = pd.ClaimGachaTrialFirstClear(
+                    bannerId,
+                    GachaTrialService.FirstClearRewardTickets,
+                    GachaTrialService.FirstClearRewardLingyu);
+                grantedTickets = tk;
+                grantedLingyu = ly;
+                isMainlineFirstClear = trialFirst;
+                string upName = db.GetPet(GachaTrialService.ResolveFeaturedUrId(db))?.Name ?? "当期限定 UR";
+                if (trialFirst)
+                {
+                    extraLines.Add($"★ 首次完成【{upName}】满配试玩！已发放召唤券 +{tk}、灵玉 +{ly}");
+                }
+                else
+                {
+                    extraLines.Add($"◆ 已领过本期试玩首通礼 · 喜欢【{upName}】的话快去召唤坛请回仙队吧！");
+                }
+            }
             else
             {
                 bool repeat = pd.IsRepeatClear(_ctrl.Stage.Id);
@@ -2680,7 +2721,7 @@ namespace PetTower.UI
                 RenderVictoryCard(raw, grantedCoins, grantedExp, grantedLingyu, grantedUniv,
                     grantedTowerMarks, realmTierLingyu, realmTierCoins, towerMilestoneLingyu,
                     isMainlineFirstClear, extraLines, newPets,
-                    descentShardPetId, descentFirstClearShards);
+                    descentShardPetId, descentFirstClearShards, grantedTickets);
             }
 
             if (newPets.Count > 0 && _guideLayer != null)
@@ -2812,7 +2853,7 @@ namespace PetTower.UI
             int grantedCoins, int grantedExp, int grantedLingyu, int grantedUniv,
             int grantedTowerMarks, int realmTierLingyu, int realmTierCoins, int towerMilestoneLingyu,
             bool isMainlineFirstClear, List<string> extraLines, List<string> newPets,
-            string descentShardPetId = null, int descentFirstClearShards = 0)
+            string descentShardPetId = null, int descentFirstClearShards = 0, int grantedTickets = 0)
         {
             var pd = PlayerData.Instance;
             var db = BalanceDatabase.Instance;
@@ -2910,8 +2951,14 @@ namespace PetTower.UI
             var statTxt = UiKit.CreateText("StatText", sprt, $"{stageCaption}   ·   {raw.TurnsUsed} 回合   ·   最高 {_maxCombo} 连击", 30, UiTheme.PlaqueGoldText, TextAnchor.MiddleCenter, bold: true);
             UiKit.Stretch((RectTransform)statTxt.transform, 16f, 2f, 16f, 2f);
 
+            // 顶左：5 宠 MVP 输出拆解入口（所有胜利局常驻，一眼看清谁是输出王牌与副属/绝技占比）
+            var dmgBtn = UiKit.CreateButton("DmgBreakdownBtn", hrt, "伤害统计",
+                UiTheme.Hex(0x102C38, 0.96f), UiTheme.Hex(0x88F6DC), 30,
+                () => ShowBattleDamageBreakdownModal(), cornerRadius: 20);
+            UiKit.AnchorTopLeft((RectTransform)dmgBtn.transform, 18f, 18f, 184f, 54f);
+
             // 高光战报一键炫耀徽章（高连 >= 7 / 魔神降临 / 每周公平杯 / 首领击破时常驻顶右，一键生成全屏仙侠鎏金战报分享卡！）
-            bool showHighlightCta = _maxCombo >= 7 || _ctx.Mode == "weeklyCup" || _ctx.Mode == "descent" || (_ctrl?.Stage?.IsBoss ?? false);
+            bool showHighlightCta = _maxCombo >= 7 || _ctx.Mode == "weeklyCup" || _ctx.Mode == "descent" || _ctx.Mode == "trial" || (_ctrl?.Stage?.IsBoss ?? false);
             if (showHighlightCta)
             {
                 var hlBtn = UiKit.CreateWarmGoldCtaButton("HighlightCardBtn", hrt, "炫耀战报", 196f, 54f,
@@ -2933,6 +2980,8 @@ namespace PetTower.UI
             curY += 46f;
 
             var rewardItems = new List<(string icon, string label, int amount, bool doublable, string tag, bool rare)>();
+            if (grantedTickets > 0)
+                rewardItems.Add(("images/ui/icon/currency_ticket.png", "召唤券", grantedTickets, false, "试玩礼", true));
             if (descentFirstClearShards > 0 && !string.IsNullOrEmpty(descentShardPetId))
                 rewardItems.Add((AssetLoader.PetAvatarPath(descentShardPetId), "限定碎片", descentFirstClearShards, false, "首通", true));
             if (grantedTowerMarks > 0) rewardItems.Add(("subpackages/pkg-scene/images/ui/tower/tower_currency_seal.png", "登塔印记", grantedTowerMarks, true, "", true));
@@ -3137,6 +3186,22 @@ namespace PetTower.UI
                 }, width: 720f, height: 86f);
                 UiKit.AnchorBottom((RectTransform)homeBtn.transform, 40f, 720f, 86f);
             }
+            else if (_ctx.Mode == "trial")
+            {
+                var gachaBtn = UiKit.CreateActionButton("TrialGoGacha", crt, "立即去召唤 · 迎请本期 UP", null, 720f, 98f, "gold", () =>
+                {
+                    AudioManager.StopSettlementSting();
+                    _router.OpenGacha();
+                }, fontSize: 38);
+                UiKit.AnchorBottom((RectTransform)gachaBtn.transform, 152f, 720f, 98f);
+
+                var retryTrial = CreateSettlementSecondaryButton("TrialRetry", crt, "再试玩一次", () =>
+                {
+                    AudioManager.StopSettlementSting();
+                    _router.OpenBattle(new BattleLaunchContext { Mode = "trial", StageId = _ctrl.Stage.Id });
+                }, width: 720f, height: 86f);
+                UiKit.AnchorBottom((RectTransform)retryTrial.transform, 40f, 720f, 86f);
+            }
             else
             {
                 StageDef nextStage = pd.IsEliteStageId(_ctrl.Stage.Id)
@@ -3258,7 +3323,7 @@ namespace PetTower.UI
                     StageFailStreaks[_ctrl.Stage.Id] = projectedFailStreak;
                     if (defeatExp > 0) pd.AddExp(defeatExp);
                     if (_ctx.Mode == "tower") TowerService.FailTowerFloor();
-                    else if (_ctx.Mode != "realm") ShopLiveOpsService.RecordStageOutcome(pd, _ctrl.Stage.Id, victory: false);
+                    else if (_ctx.Mode != "realm" && _ctx.Mode != "trial") ShopLiveOpsService.RecordStageOutcome(pd, _ctrl.Stage.Id, victory: false);
                     ShopLiveOpsService.ConsumeTrialAfterBattle(pd, pd.Team);
                     _ctrl.Finish(false);
                     AnalyticsService.Instance.TrackLevelFail(_ctrl.Stage.Id, _ctrl.Stage.Name, durationMs, _ctrl.TurnsUsed, "defeat");
@@ -3279,7 +3344,7 @@ namespace PetTower.UI
             topAura.sprite = UiSprites.SoftRadialAura();
             UiKit.AnchorCenter((RectTransform)topAura.transform, 0f, 380f, 640f, 640f);
 
-            bool isMainlineMode = _ctx.Mode != "tower" && _ctx.Mode != "realm" && _ctx.Mode != "descent";
+            bool isMainlineMode = _ctx.Mode != "tower" && _ctx.Mode != "realm" && _ctx.Mode != "descent" && _ctx.Mode != "trial" && _ctx.Mode != "weeklyCup";
             int reviveLimit = Math.Max(1, pd.BattleReviveDailyLimit);
             int revivesLeft = auditReviveRemaining.HasValue
                 ? Mathf.Clamp(auditReviveRemaining.Value, 0, reviveLimit)
@@ -3306,6 +3371,10 @@ namespace PetTower.UI
 
             var plaque = UiKit.CreateNamePlaque("DefeatPlaque", crt, "虽败犹荣", plate: "modal", width: 640f, height: 148f, fontSize: 52);
             UiKit.AnchorTop(plaque, -54f, 640f, 148f);
+            var defeatDmgBtn = UiKit.CreateButton("DefeatDmgBtn", hrt, "伤害统计",
+                UiTheme.Hex(0x102C38, 0.96f), UiTheme.Hex(0x88F6DC), 30,
+                () => ShowBattleDamageBreakdownModal(), cornerRadius: 20);
+            UiKit.AnchorTopLeft((RectTransform)defeatDmgBtn.transform, 18f, 18f, 184f, 54f);
             if (PlatformService.IsRecorderSupported())
             {
                 PlatformService.StopVideoRecording();
@@ -3570,7 +3639,7 @@ namespace PetTower.UI
             }
 
             // 5. 底部对称操作按钮组（严格紧贴复活区，零松散留白）
-            string leftLabel = _ctx.Mode == "tower" ? "返回通天塔" : (_ctx.Mode == "realm" ? "返回秘境" : (_ctx.Mode == "descent" ? "返回降临" : (_ctx.Mode == "weeklyCup" ? "再冲公平杯" : "重新挑战")));
+            string leftLabel = _ctx.Mode == "tower" ? "返回通天塔" : (_ctx.Mode == "realm" ? "返回秘境" : (_ctx.Mode == "descent" ? "返回降临" : (_ctx.Mode == "weeklyCup" ? "再冲公平杯" : (_ctx.Mode == "trial" ? "再试玩一次" : "重新挑战"))));
             Action onLeftTap = () =>
             {
                 if (isMainlineMode)
@@ -3615,7 +3684,8 @@ namespace PetTower.UI
                 var leftBtn = CreateSettlementSecondaryButton("LeftBtn", crt, leftLabel, onLeftTap, accentJade: true);
                 UiKit.AnchorBottom((RectTransform)leftBtn.transform, 30f, 368f, 88f, -196f);
 
-                var homeBtn = CreateSettlementSecondaryButton("HomeBtn", crt, "返回主页", () => CommitDefeat(() => _router.OpenHome()));
+                var homeBtn = CreateSettlementSecondaryButton("HomeBtn", crt, _ctx.Mode == "trial" ? "返回召唤坛" : "返回主页",
+                    () => CommitDefeat(() => { if (_ctx.Mode == "trial") _router.OpenGacha(); else _router.OpenHome(); }));
                 UiKit.AnchorBottom((RectTransform)homeBtn.transform, 30f, 368f, 88f, 196f);
             }
         }
@@ -3887,7 +3957,7 @@ namespace PetTower.UI
                 UiKit.AnchorBottom((RectTransform)lt.transform, 18f, 250f, 40f);
             }
 
-            // 出战 5 宠阵容条 + 觉醒总数
+            // 出战 5 宠阵容条 + 觉醒总数 + 本局 MVP 输出核心
             var squadBox = UiKit.CreateRoundedPanel("SquadBox", crt, UiTheme.Hex(0x08161E, 0.94f), UiTheme.Hex(0x66B8A8, 0.65f), 20, 1.8f);
             var sqRt = UiKit.AnchorTop((RectTransform)squadBox.transform, 704f, 840f, 200f);
             int totalAwk = 0;
@@ -3895,8 +3965,13 @@ namespace PetTower.UI
                 if (_ctrl.Team[i].Awakenings != null)
                     for (int k = 0; k < _ctrl.Team[i].Awakenings.Count; k++)
                         if (_ctrl.Team[i].Awakenings[k].Unlocked) totalAwk++;
-            var sqHdr = UiKit.CreateText("SqHdr", sqRt, $"出战五灵宠阵容 · 已激活 {totalAwk} 枚独立觉醒", 30, UiTheme.Hex(0x98F2D6), TextAnchor.MiddleCenter, false, true);
-            UiKit.AnchorTop((RectTransform)sqHdr.transform, 12f, 800f, 40f);
+            var dmgReport = _ctrl.BuildPetDamageReport();
+            var mvpRep = dmgReport.Count > 0 && dmgReport[0].IsMvp ? dmgReport[0] : null;
+            string sqTitle = mvpRep != null
+                ? $"本局 MVP：{mvpRep.PetName}（占 {Mathf.RoundToInt((float)(mvpRep.SharePct * 100.0))}% 输出）· {totalAwk} 觉醒"
+                : $"出战五灵宠阵容 · 已激活 {totalAwk} 枚独立觉醒";
+            var sqHdr = UiKit.CreateText("SqHdr", sqRt, sqTitle, 30, UiTheme.Hex(0x98F2D6), TextAnchor.MiddleCenter, false, true);
+            UiKit.AnchorTop((RectTransform)sqHdr.transform, 12f, 808f, 40f);
 
             int cnt = Math.Min(5, _ctrl.Team.Count);
             float avSz = 114f;
@@ -3925,6 +4000,92 @@ namespace PetTower.UI
                 Destroy(wrap.gameObject);
             }, cornerRadius: 20);
             UiKit.AnchorBottom((RectTransform)closeBtn.transform, 24f, 320f, 70f);
+        }
+
+        /// <summary>战后 5 宠 MVP 输出拆解弹层：清晰展示每只灵宠总伤害、占比柱状条、副属性与绝技贡献。</summary>
+        private void ShowBattleDamageBreakdownModal()
+        {
+            if (_resultRoot == null || _ctrl == null) return;
+            AudioManager.PlayUiClick();
+            var pd = PlayerData.Instance;
+            var reports = _ctrl.BuildPetDamageReport();
+            long grandTotal = 0;
+            long maxDmg = 1;
+            for (int i = 0; i < reports.Count; i++)
+            {
+                grandTotal += reports[i].TotalDamage;
+                if (reports[i].TotalDamage > maxDmg) maxDmg = reports[i].TotalDamage;
+            }
+
+            var wrap = UiKit.CreateRect("BattleDmgBreakdownOverlay", _resultRoot);
+            UiKit.Stretch(wrap);
+            var mask = UiKit.CreateImage("Mask", wrap, UiTheme.Hex(0x040B10, 0.84f), raycast: true);
+            UiKit.Stretch((RectTransform)mask.transform);
+            mask.gameObject.AddComponent<Button>().onClick.AddListener(() => Destroy(wrap.gameObject));
+
+            var card = UiKit.CreateRoundedPanel("DmgCard", wrap, UiTheme.Hex(0x0B1B24, 0.98f), UiTheme.ChampagneGold, 28, 3.0f, raycast: true);
+            var crt = UiKit.AnchorCenter((RectTransform)card.transform, 0f, 0f, 920f, 1060f);
+
+            var hdr = UiKit.CreateText("Hdr", crt, "◆ 灵宠输出拆解 · 战局复盘 ◆", 38, UiTheme.PlaqueGoldText, TextAnchor.MiddleCenter, useTitleFont: true, bold: false);
+            UiKit.AnchorTop((RectTransform)hdr.transform, 26f, 840f, 52f);
+
+            string totalFmt = grandTotal > 0 ? LeaderArchetypeEngine.FormatPadAttackPower((int)Math.Min(int.MaxValue, grandTotal)) : "0";
+            var sub = UiKit.CreateText("Sub", crt, $"全队累计有效输出：{totalFmt}   ·   共 {_ctrl.TurnsUsed} 回合", 30, UiTheme.Hex(0xB8E4DC), TextAnchor.MiddleCenter, false, true);
+            UiKit.AnchorTop((RectTransform)sub.transform, 84f, 840f, 40f);
+
+            float rowY = 142f;
+            const float rowH = 144f;
+            const float rowGap = 14f;
+            for (int i = 0; i < reports.Count && i < 5; i++)
+            {
+                var r = reports[i];
+                Color rowBorder = r.IsMvp ? UiTheme.Hex(0xFFE074, 0.96f) : UiTheme.Hex(0x46707C, 0.65f);
+                Color rowBg = r.IsMvp ? UiTheme.Hex(0x163038, 0.98f) : UiTheme.Hex(0x0E222B, 0.95f);
+                var row = UiKit.CreateRoundedPanel($"DmgRow_{i}", crt, rowBg, rowBorder, 20, r.IsMvp ? 2.4f : 1.6f);
+                var rrt = UiKit.AnchorTop((RectTransform)row.transform, rowY + i * (rowH + rowGap), 856f, rowH);
+
+                var av = UiKit.CreateSpriteImage("Av", rrt, AssetLoader.PetAvatarPath(r.PetId, r.Star, pd.EffectiveSkinOf(r.PetId)), preserveAspect: true);
+                UiKit.AnchorTopLeft((RectTransform)av.transform, 18f, 22f, 100f, 100f);
+
+                var elOrb = UiKit.CreateSpriteImage("El", rrt, AssetLoader.OrbImagePath(r.Element), preserveAspect: true);
+                UiKit.AnchorTopLeft((RectTransform)elOrb.transform, 134f, 18f, 34f, 34f);
+
+                string titleLine = r.IsMvp ? $"{r.PetName}  ★MVP" : r.PetName;
+                var nm = UiKit.CreateText("Nm", rrt, titleLine, 32,
+                    r.IsMvp ? UiTheme.Hex(0xFFE678) : UiTheme.Hex(0xFFF6E2), TextAnchor.MiddleLeft, false, true);
+                UiKit.AnchorTopLeft((RectTransform)nm.transform, 174f, 14f, 360f, 42f);
+
+                int pctInt = Mathf.RoundToInt((float)(r.SharePct * 100.0));
+                string dmgFmt = r.TotalDamage > 0 ? LeaderArchetypeEngine.FormatPadAttackPower((int)Math.Min(int.MaxValue, r.TotalDamage)) : "0";
+                var dmgLbl = UiKit.CreateText("Dmg", rrt, $"{dmgFmt}（{pctInt}%）", 30,
+                    r.IsMvp ? UiTheme.Hex(0xFFE886) : UiTheme.Hex(0x98F0D8), TextAnchor.MiddleRight, false, true);
+                UiKit.AnchorTopRight((RectTransform)dmgLbl.transform, 20f, 14f, 300f, 42f);
+
+                // 比例输出柱状条（MVP 满条，其余等比对照）
+                var track = UiKit.CreateRoundedPanel("BarTrack", rrt, UiTheme.Hex(0x071218, 0.96f), UiTheme.Hex(0x2F4E58, 0.65f), 10, 1.2f);
+                var trt = UiKit.AnchorTopLeft((RectTransform)track.transform, 134f, 64f, 700f, 22f);
+                float fillRatio = r.TotalDamage > 0 ? Mathf.Clamp01((float)r.TotalDamage / Math.Max(1L, maxDmg)) : 0.02f;
+                Color barCol = UiTheme.ElementColor(r.Element);
+                var fill = UiKit.CreateRoundedPanel("Fill", trt, barCol, Color.clear, 8, 0f);
+                UiKit.AnchorTopLeft((RectTransform)fill.transform, 2f, 2f, Mathf.Max(16f, 696f * fillRatio), 18f);
+
+                // 细项说明（副属/绝技/觉醒一目了然，直接指导配队调优）
+                var detailParts = new List<string>(3);
+                if (r.SubElementDamage > 0)
+                    detailParts.Add($"副属 {LeaderArchetypeEngine.FormatPadAttackPower((int)Math.Min(int.MaxValue, r.SubElementDamage))}");
+                int casts = r.ActiveSkillCasts + r.AssistSkillCasts;
+                if (casts > 0) detailParts.Add($"绝技 {casts} 次");
+                detailParts.Add($"{r.UnlockedAwakenings} 觉醒");
+                var det = UiKit.CreateText("Det", rrt, string.Join("  ·  ", detailParts), 30, UiTheme.Hex(0xAECED0), TextAnchor.MiddleLeft, false, true);
+                UiKit.AnchorBottomLeft((RectTransform)det.transform, 134f, 12f, 700f, 38f);
+            }
+
+            var closeBtn = UiKit.CreateButton("CloseDmgBtn", crt, "返回结算", UiTheme.Hex(0x1E3642), UiTheme.Hex(0xE8F6F2), 34, () =>
+            {
+                AudioManager.PlayUiBack();
+                Destroy(wrap.gameObject);
+            }, cornerRadius: 20);
+            UiKit.AnchorBottom((RectTransform)closeBtn.transform, 26f, 360f, 74f);
         }
 
         private void TriggerAiRouteGuide()
@@ -4016,6 +4177,10 @@ namespace PetTower.UI
             {
                 _router.OpenHome();
                 _router.OpenOverlay(OverlayKind.Rank);
+            }
+            else if (_ctx.Mode == "trial")
+            {
+                _router.OpenGacha();
             }
             else _router.OpenHome();
         }

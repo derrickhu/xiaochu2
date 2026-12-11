@@ -174,6 +174,15 @@ namespace PetTower.Data
         [JsonExtensionData] public Dictionary<string, JToken> ExtraFields;
     }
 
+    public sealed class SavedTeamDeckData
+    {
+        [JsonProperty("name")] public string Name = "";
+        [JsonProperty("team")] public List<string> Team = new List<string>();
+        [JsonProperty("petAssists")] public Dictionary<string, string> PetAssists = new Dictionary<string, string>();
+
+        [JsonExtensionData] public Dictionary<string, JToken> ExtraFields;
+    }
+
     public sealed class SaveData
     {
         public const int CurrentVersion = 10;
@@ -212,6 +221,9 @@ namespace PetTower.Data
         [JsonProperty("descent")] public DescentStateData Descent = new DescentStateData();
         [JsonProperty("petAssists")] public Dictionary<string, string> PetAssists = new Dictionary<string, string>();
         [JsonProperty("weeklyCup")] public WeeklyCupStateData WeeklyCup = new WeeklyCupStateData();
+        [JsonProperty("activeDeckIndex")] public int ActiveDeckIndex = 0;
+        [JsonProperty("teamDecks")] public List<SavedTeamDeckData> TeamDecks = new List<SavedTeamDeckData>();
+        [JsonProperty("claimedTrialBanners")] public List<string> ClaimedTrialBanners = new List<string>();
 
         [JsonExtensionData] public Dictionary<string, JToken> ExtraFields;
     }

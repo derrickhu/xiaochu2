@@ -556,6 +556,8 @@ namespace PetTower.Data
             if (_data.Team.Count >= BalanceDatabase.Instance.Root.Defaults.TeamSize) return false;
             if (_data.Team.Contains(petId)) return false;
             _data.Team.Add(petId);
+            SanitizePetAssists();
+            SyncCurrentTeamToActiveDeck();
             SaveDeferred(0.35f);
             return true;
         }
@@ -566,6 +568,7 @@ namespace PetTower.Data
             int idx = _data.Team.IndexOf(petId);
             if (idx < 0) return false;
             _data.Team.RemoveAt(idx);
+            SyncCurrentTeamToActiveDeck();
             SaveDeferred(0.35f);
             return true;
         }
@@ -577,6 +580,7 @@ namespace PetTower.Data
             string prev = _data.Team[0];
             _data.Team[0] = petId;
             _data.Team[idx] = prev;
+            SyncCurrentTeamToActiveDeck();
             SaveDeferred(0.35f);
             return true;
         }
@@ -590,6 +594,7 @@ namespace PetTower.Data
             string prev = _data.Team[coSlot];
             _data.Team[coSlot] = petId;
             _data.Team[idx] = prev;
+            SyncCurrentTeamToActiveDeck();
             SaveDeferred(0.35f);
             return true;
         }
@@ -613,6 +618,8 @@ namespace PetTower.Data
             if (next.Count == 0) return false;
             _data.Team.Clear();
             _data.Team.AddRange(next);
+            SanitizePetAssists();
+            SyncCurrentTeamToActiveDeck();
             SaveDeferred(0.35f);
             return true;
         }
@@ -649,6 +656,7 @@ namespace PetTower.Data
             string tmp = _data.Team[a];
             _data.Team[a] = _data.Team[b];
             _data.Team[b] = tmp;
+            SyncCurrentTeamToActiveDeck();
             SaveDeferred(0.35f);
             return true;
         }
@@ -677,6 +685,7 @@ namespace PetTower.Data
                 string other = _data.Team[clamped];
                 _data.Team[clamped] = petId;
                 _data.Team[existingIdx] = other;
+                SyncCurrentTeamToActiveDeck();
                 SaveDeferred(0.35f);
                 return new TeamPlaceResult(TeamPlaceKind.Swapped, clamped, other, existingIdx == 0 || clamped == 0);
             }
@@ -685,6 +694,8 @@ namespace PetTower.Data
             {
                 string prev = _data.Team[slot];
                 _data.Team[slot] = petId;
+                SanitizePetAssists();
+                SyncCurrentTeamToActiveDeck();
                 SaveDeferred(0.35f);
                 return new TeamPlaceResult(TeamPlaceKind.Replaced, slot, prev, slot == 0);
             }
@@ -694,6 +705,8 @@ namespace PetTower.Data
 
             _data.Team.Add(petId);
             int addedAt = _data.Team.Count - 1;
+            SanitizePetAssists();
+            SyncCurrentTeamToActiveDeck();
             SaveDeferred(0.35f);
             return new TeamPlaceResult(TeamPlaceKind.Added, addedAt, null, addedAt == 0);
         }

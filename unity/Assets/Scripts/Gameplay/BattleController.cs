@@ -34,6 +34,31 @@ namespace PetTower.Gameplay
         public PetAssistCombatBonus AssistBonus;
         public int AssistChargeMax;
         public bool IsAssistSkillReady => AssistBonus?.AssistSkill != null && AssistChargeMax > ChargeMax && Charge >= AssistChargeMax;
+
+        // 本局战斗伤害拆解统计（零每帧分配，战后直出 5 宠 MVP 伤害柱状条与副属/绝技占比）
+        public long TotalDamageDealt;
+        public long SubElementDamageDealt;
+        public long SkillDamageDealt;
+        public int ActiveSkillCasts;
+        public int AssistSkillCasts;
+        public int HitsCount;
+    }
+
+    public sealed class BattlePetDamageReport
+    {
+        public int PetIndex;
+        public string PetId;
+        public string PetName;
+        public string Element;
+        public int Star;
+        public long TotalDamage;
+        public long SubElementDamage;
+        public long SkillDamage;
+        public int ActiveSkillCasts;
+        public int AssistSkillCasts;
+        public int UnlockedAwakenings;
+        public double SharePct;
+        public bool IsMvp;
     }
 
     public sealed class EnemyChargeState
@@ -1119,17 +1144,82 @@ namespace PetTower.Gameplay
             return (dmg, HeroHp <= 0);
         }
 
+        /// <summary>当期 UP 满配免费试玩关：开局全队技能 100% 满充能，首回合即可直接施展大招与 0.8s 战吼特写！</summary>
+        public void PrechargeAllSkillsForTrial()
+        {
+            for (int i = 0; i < Team.Count; i++)
+            {
+                Team[i].Charge = Math.Max(Team[i].Charge, Team[i].ChargeMax);
+            }
+        }
+
+        public void RecordPetDamage(int petIndex, long damage, bool isSubElement = false, bool isSkill = false)
+        {
+            if (petIndex < 0 || petIndex >= Team.Count || damage <= 0) return;
+            var u = Team[petIndex];
+            u.TotalDamageDealt += damage;
+            if (isSubElement) u.SubElementDamageDealt += damage;
+            if (isSkill) u.SkillDamageDealt += damage;
+            u.HitsCount++;
+        }
+
+        /// <summary>生成本局 5 宠 MVP 伤害拆解报告（按总伤害降序，自动标注 MVP 与各项占比）。</summary>
+        public List<BattlePetDamageReport> BuildPetDamageReport()
+        {
+            var list = new List<BattlePetDamageReport>(Team.Count);
+            long grandTotal = 0;
+            for (int i = 0; i < Team.Count; i++) grandTotal += Math.Max(0, Team[i].TotalDamageDealt);
+
+            for (int i = 0; i < Team.Count; i++)
+            {
+                var u = Team[i];
+                int awkCnt = 0;
+                if (u.Awakenings != null)
+                {
+                    for (int k = 0; k < u.Awakenings.Count; k++)
+                        if (u.Awakenings[k].Unlocked) awkCnt++;
+                }
+                double share = grandTotal > 0 ? (double)Math.Max(0, u.TotalDamageDealt) / grandTotal : 0.0;
+                list.Add(new BattlePetDamageReport
+                {
+                    PetIndex = i,
+                    PetId = u.Def?.Id ?? "",
+                    PetName = u.Def?.Name ?? "灵宠",
+                    Element = u.Def?.Element ?? "metal",
+                    Star = u.Star,
+                    TotalDamage = Math.Max(0, u.TotalDamageDealt),
+                    SubElementDamage = Math.Max(0, u.SubElementDamageDealt),
+                    SkillDamage = Math.Max(0, u.SkillDamageDealt),
+                    ActiveSkillCasts = u.ActiveSkillCasts,
+                    AssistSkillCasts = u.AssistSkillCasts,
+                    UnlockedAwakenings = awkCnt,
+                    SharePct = share,
+                });
+            }
+
+            list.Sort((a, b) =>
+            {
+                int cmp = b.TotalDamage.CompareTo(a.TotalDamage);
+                return cmp != 0 ? cmp : a.PetIndex.CompareTo(b.PetIndex);
+            });
+            if (list.Count > 0 && list[0].TotalDamage > 0) list[0].IsMvp = true;
+            return list;
+        }
+
         /// <summary>多色追打流固定真伤追击（在全队常规攻击后触发，无视防御/减伤并直接终结 1 血不灭根性残血；多目标波次自动全体扫射！）。</summary>
         public bool ApplyAutoFollowUpTrueDamage(int trueDmg)
         {
             if (trueDmg <= 0 || AllEnemiesDead) return AllEnemiesDead;
             bool anyKilled = false;
+            int hitCount = 0;
             for (int i = 0; i < Enemies.Count; i++)
             {
                 if (Enemies[i].Hp <= 0) continue;
                 Enemies[i].Hp = Math.Max(0, Enemies[i].Hp - trueDmg);
+                hitCount++;
                 if (Enemies[i].Hp <= 0) anyKilled = true;
             }
+            if (hitCount > 0 && Team.Count > 0) RecordPetDamage(0, (long)trueDmg * hitCount);
             if (anyKilled && RunMods.KillHealPct > 0.0)
             {
                 ApplyHeal((int)Math.Floor(HeroMaxHp * RunMods.KillHealPct));
@@ -1148,7 +1238,7 @@ namespace PetTower.Gameplay
         /// 统一支持单体锁敌集火（3~4 消）与 5+消/横排/十字/九宫全体群攻（同时扫射全部存活敌怪）！
         /// 返回本次出招实际命中的全部敌怪索引、伤害与击杀状态。
         /// </summary>
-        public List<EnemyHitOutcome> ApplyPetAttackWithTargets(int damage, bool isMassAttack)
+        public List<EnemyHitOutcome> ApplyPetAttackWithTargets(int damage, bool isMassAttack, int petIndex = -1, bool isSubElement = false)
         {
             var hits = new List<EnemyHitOutcome>();
             if (AllEnemiesDead || damage <= 0) return hits;
@@ -1163,6 +1253,7 @@ namespace PetTower.Gameplay
                     hits.Add(new EnemyHitOutcome(i, damage, killed));
                     if (killed) anyKilled = true;
                 }
+                if (petIndex >= 0 && hits.Count > 0) RecordPetDamage(petIndex, (long)damage * hits.Count, isSubElement: isSubElement);
                 if (anyKilled && RunMods.KillHealPct > 0.0)
                 {
                     ApplyHeal((int)Math.Floor(HeroMaxHp * RunMods.KillHealPct));
@@ -1177,6 +1268,7 @@ namespace PetTower.Gameplay
             {
                 bool killed = DamageEnemyAt(idx, damage);
                 hits.Add(new EnemyHitOutcome(idx, damage, killed));
+                if (petIndex >= 0) RecordPetDamage(petIndex, damage, isSubElement: isSubElement);
                 if (killed && RunMods.KillHealPct > 0.0)
                 {
                     ApplyHeal((int)Math.Floor(HeroMaxHp * RunMods.KillHealPct));
@@ -1508,6 +1600,9 @@ namespace PetTower.Gameplay
             result.TotalDamage = dmg;
             result.TotalHeal = heal;
             result.EnemyDead = AllEnemiesDead;
+            if (castAssist) pet.AssistSkillCasts++;
+            else pet.ActiveSkillCasts++;
+            if (dmg > 0) RecordPetDamage(petIndex, dmg, isSkill: true);
             return result;
         }
 

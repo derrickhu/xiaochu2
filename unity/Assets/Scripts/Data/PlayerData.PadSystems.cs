@@ -78,6 +78,7 @@ namespace PetTower.Data
             string prevHost = FindHostOfAssist(assistPetId);
             if (!string.IsNullOrEmpty(prevHost)) map.Remove(prevHost);
             map[hostPetId] = assistPetId;
+            SyncCurrentTeamToActiveDeck();
             Save();
             return true;
         }
@@ -87,6 +88,7 @@ namespace PetTower.Data
             if (string.IsNullOrEmpty(hostPetId)) return false;
             var map = EnsurePetAssists();
             if (!map.Remove(hostPetId)) return false;
+            SyncCurrentTeamToActiveDeck();
             Save();
             return true;
         }
@@ -206,6 +208,167 @@ namespace PetTower.Data
             outcome.TotalCrowns = st.Crowns;
             Save();
             return outcome;
+        }
+
+        // ════════════ 3. 五套自建编队槽位（Deck 1~5，独立保存 5 宠 + 5 枚灵印附灵快照） ════════════
+
+        public const int TeamDeckCount = 5;
+        private static readonly string[] DefaultDeckNames = { "一队", "二队", "三队", "四队", "五队" };
+
+        private List<SavedTeamDeckData> EnsureTeamDecks()
+        {
+            EnsureLoaded();
+            if (_data.TeamDecks == null) _data.TeamDecks = new List<SavedTeamDeckData>();
+            if (_data.ActiveDeckIndex < 0 || _data.ActiveDeckIndex >= TeamDeckCount) _data.ActiveDeckIndex = 0;
+
+            bool freshInit = _data.TeamDecks.Count == 0;
+            while (_data.TeamDecks.Count < TeamDeckCount)
+            {
+                int idx = _data.TeamDecks.Count;
+                _data.TeamDecks.Add(new SavedTeamDeckData
+                {
+                    Name = DefaultDeckNames[idx],
+                    Team = new List<string>(),
+                    PetAssists = new Dictionary<string, string>(StringComparer.Ordinal),
+                });
+            }
+            for (int i = 0; i < TeamDeckCount; i++)
+            {
+                var d = _data.TeamDecks[i];
+                if (d == null)
+                {
+                    d = new SavedTeamDeckData { Name = DefaultDeckNames[i] };
+                    _data.TeamDecks[i] = d;
+                }
+                if (string.IsNullOrWhiteSpace(d.Name)) d.Name = DefaultDeckNames[i];
+                if (d.Team == null) d.Team = new List<string>();
+                if (d.PetAssists == null) d.PetAssists = new Dictionary<string, string>(StringComparer.Ordinal);
+            }
+
+            // 老存档无损迁移：首次初始化或当前活跃槽为空时，将现行主队与灵印完整镜像至当前槽位
+            var curDeck = _data.TeamDecks[_data.ActiveDeckIndex];
+            if ((freshInit || curDeck.Team.Count == 0) && _data.Team != null && _data.Team.Count > 0)
+            {
+                curDeck.Team = new List<string>(_data.Team);
+                curDeck.PetAssists = new Dictionary<string, string>(_data.PetAssists ?? new Dictionary<string, string>(), StringComparer.Ordinal);
+            }
+            return _data.TeamDecks;
+        }
+
+        public int ActiveTeamDeckIndex
+        {
+            get
+            {
+                EnsureTeamDecks();
+                return _data.ActiveDeckIndex;
+            }
+        }
+
+        public SavedTeamDeckData GetTeamDeck(int index)
+        {
+            var decks = EnsureTeamDecks();
+            int idx = Math.Max(0, Math.Min(TeamDeckCount - 1, index));
+            return decks[idx];
+        }
+
+        public string GetTeamDeckName(int index)
+        {
+            var deck = GetTeamDeck(index);
+            int idx = Math.Max(0, Math.Min(TeamDeckCount - 1, index));
+            return string.IsNullOrWhiteSpace(deck.Name) ? DefaultDeckNames[idx] : deck.Name;
+        }
+
+        /// <summary>同步当前出战队伍与灵印附灵至活跃编队槽（确保每次调阵/一键预设/附灵均自动保鲜）。</summary>
+        public void SyncCurrentTeamToActiveDeck()
+        {
+            var decks = EnsureTeamDecks();
+            var deck = decks[_data.ActiveDeckIndex];
+            deck.Team = new List<string>(_data.Team ?? new List<string>());
+            deck.PetAssists = new Dictionary<string, string>(_data.PetAssists ?? new Dictionary<string, string>(), StringComparer.Ordinal);
+        }
+
+        /// <summary>一键切换至第 index (0..4) 套编队，自动保存原槽位并恢复目标槽位的 5 宠与 5 枚灵印附灵。</summary>
+        public bool SwitchTeamDeck(int index)
+        {
+            var decks = EnsureTeamDecks();
+            if (index < 0 || index >= TeamDeckCount) return false;
+            if (index == _data.ActiveDeckIndex) return true;
+
+            // 先快照保存切出槽位
+            SyncCurrentTeamToActiveDeck();
+
+            _data.ActiveDeckIndex = index;
+            var target = decks[index];
+            var db = BalanceDatabase.Instance;
+            int maxSize = Math.Max(1, db?.Root?.Defaults?.TeamSize ?? 5);
+
+            var validTeam = new List<string>(maxSize);
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            if (target.Team != null)
+            {
+                for (int i = 0; i < target.Team.Count && validTeam.Count < maxSize; i++)
+                {
+                    string pid = target.Team[i];
+                    if (string.IsNullOrEmpty(pid) || !seen.Add(pid)) continue;
+                    if (!IsOwned(pid)) continue;
+                    if (db != null && db.GetPet(pid) == null) continue;
+                    validTeam.Add(pid);
+                }
+            }
+
+            // 目标槽首次启用尚为空时，以当前队伍为起手基底，绝不出现 0 宠非法空队
+            if (validTeam.Count == 0 && _data.Team != null && _data.Team.Count > 0)
+            {
+                validTeam.AddRange(_data.Team);
+                target.Team = new List<string>(validTeam);
+                target.PetAssists = new Dictionary<string, string>(_data.PetAssists ?? new Dictionary<string, string>(), StringComparer.Ordinal);
+            }
+            else
+            {
+                _data.Team.Clear();
+                _data.Team.AddRange(validTeam);
+                _data.PetAssists = new Dictionary<string, string>(target.PetAssists ?? new Dictionary<string, string>(), StringComparer.Ordinal);
+            }
+
+            SanitizePetAssists();
+            SyncCurrentTeamToActiveDeck();
+            SaveDeferred(0.25f);
+            return true;
+        }
+
+        public bool RenameTeamDeck(int index, string newName)
+        {
+            var decks = EnsureTeamDecks();
+            if (index < 0 || index >= TeamDeckCount || string.IsNullOrWhiteSpace(newName)) return false;
+            string clean = newName.Trim();
+            if (clean.Length > 8) clean = clean.Substring(0, 8);
+            decks[index].Name = clean;
+            SaveDeferred(0.25f);
+            return true;
+        }
+
+        // ════════════ 4. 当期 UP 满配 UR 试玩关首通奖励幂等记录 ════════════
+
+        public bool IsGachaTrialClaimed(string bannerId)
+        {
+            EnsureLoaded();
+            if (string.IsNullOrEmpty(bannerId) || _data.ClaimedTrialBanners == null) return false;
+            return _data.ClaimedTrialBanners.Contains(bannerId);
+        }
+
+        public (bool firstClear, int grantedTickets, int grantedLingyu) ClaimGachaTrialFirstClear(string bannerId, int rewardTickets = 1, int rewardLingyu = 50)
+        {
+            EnsureLoaded();
+            if (string.IsNullOrEmpty(bannerId)) return (false, 0, 0);
+            if (_data.ClaimedTrialBanners == null) _data.ClaimedTrialBanners = new List<string>();
+            if (_data.ClaimedTrialBanners.Contains(bannerId)) return (false, 0, 0);
+            _data.ClaimedTrialBanners.Add(bannerId);
+            int tk = Math.Max(0, rewardTickets);
+            int ly = Math.Max(0, rewardLingyu);
+            _data.Tickets += tk;
+            _data.Lingyu += ly;
+            Save();
+            return (true, tk, ly);
         }
     }
 }

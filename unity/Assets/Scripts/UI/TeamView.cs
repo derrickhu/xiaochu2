@@ -392,6 +392,7 @@ namespace PetTower.UI
         // 局部刷新宿主（换宠时保留候选池滚动位置，不整页销毁跳顶）
         private RectTransform _rootRt;
         private RectTransform _intelHost;
+        private RectTransform _deckBarHost;
         private RectTransform _stageHost;
         private RectTransform _summaryHost;
         private RectTransform _poolHost;
@@ -587,16 +588,20 @@ namespace PetTower.UI
             UiKit.AnchorTop((RectTransform)stageSub.transform, headerCenterY + 50f, 1020f, 38f);
             UiKit.AddOutline(stageSub, UiTheme.Hex(0x0A1B23, 0.92f), 1.8f);
 
-            // 3. 固定分区宿主
+            // 3. 固定分区宿主（含 5 套自建编队槽位切换条，自动快照保存每套编队的 5 宠 + 5 枚灵印附灵）
             float intelTop = headerCenterY + 94f;
             _intelHost = UiKit.CreateRect("IntelHost", _rootRt);
             UiKit.AnchorTop(_intelHost, intelTop, 1080f, 96f);
 
-            float stageTop = intelTop + 102f;
-            _stageHost = UiKit.CreateRect("StageHost", _rootRt);
-            UiKit.AnchorTop(_stageHost, stageTop, 1080f, 496f);
+            float deckTop = intelTop + 100f;
+            _deckBarHost = UiKit.CreateRect("DeckBarHost", _rootRt);
+            UiKit.AnchorTop(_deckBarHost, deckTop, 1080f, 54f);
 
-            float summaryTop = stageTop + 500f;
+            float stageTop = deckTop + 58f;
+            _stageHost = UiKit.CreateRect("StageHost", _rootRt);
+            UiKit.AnchorTop(_stageHost, stageTop, 1080f, 484f);
+
+            float summaryTop = stageTop + 488f;
             _summaryHost = UiKit.CreateRect("SummaryHost", _rootRt);
             UiKit.AnchorTop(_summaryHost, summaryTop, 1080f, 88f);
 
@@ -618,6 +623,7 @@ namespace PetTower.UI
             _skillBubbleLayer.gameObject.SetActive(false);
 
             RebuildEnemyIntel(stage);
+            RebuildDeckSwitcher();
             RebuildStage();
             RebuildSummary();
             RebuildCandidatePool(preserveScroll: false, explicitRestoreY: restorePoolScrollY);
@@ -639,6 +645,7 @@ namespace PetTower.UI
         private void RefreshAfterTeamMutation(int landedSlotIdx = -1)
         {
             var pd = PlayerData.Instance;
+            RebuildDeckSwitcher();
             RebuildStage();
             RebuildSummary();
             // 就地切换候选格绿罩，不重建 ScrollRect 保持滚动位置零抖动
@@ -771,6 +778,72 @@ namespace PetTower.UI
             }
         }
 
+        // ═══════════ 1B. 五套自建编队槽位切换条（1028×52，独立记忆 5 宠 + 5 枚灵印附灵） ═══════════
+
+        private void RebuildDeckSwitcher()
+        {
+            if (_deckBarHost == null) return;
+            UiKit.ClearChildren(_deckBarHost);
+            var pd = PlayerData.Instance;
+            var db = BalanceDatabase.Instance;
+            int activeIdx = pd.ActiveTeamDeckIndex;
+
+            const int count = PlayerData.TeamDeckCount;
+            const float btnW = 196f;
+            const float gap = 12f;
+            float totalW = count * btnW + (count - 1) * gap; // 1028f，严格齐宽敌情栏与队长牌匾
+            float startX = (1080f - totalW) * 0.5f;
+
+            for (int i = 0; i < count; i++)
+            {
+                int deckIdx = i;
+                bool active = deckIdx == activeIdx;
+                var deck = pd.GetTeamDeck(deckIdx);
+                string leadId = deck != null && deck.Team != null && deck.Team.Count > 0 ? deck.Team[0] : null;
+                var leadPet = !string.IsNullOrEmpty(leadId) ? db.GetPet(leadId) : null;
+
+                Color bg = active ? UiTheme.Hex(0x164E48, 0.98f) : UiTheme.Hex(0x0A1C24, 0.88f);
+                Color border = active ? UiTheme.Hex(0xFFE078, 0.98f) : UiTheme.Hex(0x527A82, 0.62f);
+                var pill = UiKit.CreatePill($"DeckSlot_{i}", _deckBarHost, bg, border, active ? 2.4f : 1.6f);
+                var prt = UiKit.AnchorTopLeft((RectTransform)pill.transform, startX + i * (btnW + gap), 1f, btnW, 50f);
+
+                if (leadPet != null)
+                {
+                    var orb = UiKit.CreateSpriteImage("Orb", prt, AssetLoader.OrbImagePath(leadPet.Element), preserveAspect: true);
+                    orb.color = active ? Color.white : new Color(0.86f, 0.90f, 0.92f, 0.82f);
+                    UiKit.AnchorCenter((RectTransform)orb.transform, -56f, 0f, 30f, 30f);
+                }
+
+                string label = pd.GetTeamDeckName(deckIdx);
+                var txt = UiKit.CreateText("Lbl", prt, label, 30,
+                    active ? UiTheme.Hex(0xFFF6D2) : UiTheme.Hex(0xB8D2D4),
+                    TextAnchor.MiddleCenter, false, true);
+                UiKit.AnchorCenter((RectTransform)txt.transform, leadPet != null ? 16f : 0f, 0f, 128f, 44f);
+                if (active) UiKit.AddOutline(txt, UiTheme.Hex(0x082220), 1.6f);
+
+                pill.raycastTarget = true;
+                var btn = pill.gameObject.AddComponent<Button>();
+                btn.targetGraphic = pill;
+                btn.transition = Selectable.Transition.None;
+                pill.gameObject.AddComponent<PressScaleFeedback>();
+                btn.onClick.AddListener(() =>
+                {
+                    if (deckIdx == pd.ActiveTeamDeckIndex) return;
+                    CancelTapReplaceMode();
+                    ClosePetDecisionSheet();
+                    if (pd.SwitchTeamDeck(deckIdx))
+                    {
+                        AudioManager.PlayTeamEquip();
+                        PlatformService.VibrateShort("light");
+                        int assistCnt = pd.SnapshotPetAssistsForBattle().Count;
+                        string sub = assistCnt > 0 ? $" · 已恢复 {assistCnt} 枚灵印" : "";
+                        UiKit.ShowToast($"已切换至【{pd.GetTeamDeckName(deckIdx)}】{sub}");
+                        RefreshAfterTeamMutation();
+                    }
+                });
+            }
+        }
+
         // ═══════════ 2. 开放式五槽透视舞台（支持拖入替换 / 互换 / 下拖下阵 / 实时队长技预览） ═══════════
 
         private void RebuildStage()
@@ -789,11 +862,11 @@ namespace PetTower.UI
             // 视觉位 0..4 = team[3, 1, 0(中路队长), 2, 4]，按由远到近绘制顺序 [3, 4, 1, 2, 0]
             var slotDefs = new (int teamIdx, float x, float yFromBottom, float scale, bool isLeader)[]
             {
-                (3, -374f, 68f, 0.96f, false),
-                (4,  374f, 68f, 0.96f, false),
-                (1, -187f, 74f, 1.00f, false),
-                (2,  187f, 74f, 1.00f, false),
-                (0,    0f, 80f, 1.12f, true),
+                (3, -374f, 56f, 0.96f, false),
+                (4,  374f, 56f, 0.96f, false),
+                (1, -187f, 62f, 1.00f, false),
+                (2,  187f, 62f, 1.00f, false),
+                (0,    0f, 68f, 1.12f, true),
             };
 
             // 顶部双队长协同指令牌（1028×94：主队长[中路] × 副队长[右翼/助战] 流派规则与最高乘算倍率一目了然！）
