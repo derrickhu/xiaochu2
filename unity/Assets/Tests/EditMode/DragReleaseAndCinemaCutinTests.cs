@@ -113,24 +113,29 @@ namespace PetTower.Tests
 
             string[] requiredAssets =
             {
-                "ur_cutin_slash_bg.png",
-                "skill_cutin_mini_bg.png",
+                "ur_cutin_diagonal_rift.png",
+                "fx_cutin_speedlines_diag.png",
+                "ur_cutin_vermilion_seal.png",
                 "fx_cutin_slash_flash.png",
             };
             for (int i = 0; i < requiredAssets.Length; i++)
             {
                 string full = Path.Combine(battleUiDir, requiredAssets[i]);
-                Assert.IsTrue(File.Exists(full), $"缺少影院级技能奥义手绘贴图: {requiredAssets[i]}");
+                Assert.IsTrue(File.Exists(full), $"缺少电影级技能奥义手绘贴图: {requiredAssets[i]}");
                 Assert.Greater(new FileInfo(full).Length, 20000, $"贴图体积异常偏小，疑似占位图: {requiredAssets[i]}");
                 Assert.IsTrue(File.Exists(full + ".meta"), $"缺少 Unity .meta 文件: {requiredAssets[i]}.meta");
             }
 
             string fxSrc = File.ReadAllText(Path.Combine(assetsDir, "Scripts", "UI", "Battle", "BattleFxController.cs"));
-            Assert.IsTrue(fxSrc.Contains("CutinTheaterCurtain"), "UR 奥义须使用全屏聚光暗幕 CutinTheaterCurtain");
+            string battleSrc = File.ReadAllText(Path.Combine(assetsDir, "Scripts", "UI", "BattleView.cs"));
+            Assert.IsTrue(fxSrc.Contains("ur_cutin_diagonal_rift.png"), "UR 奥义须使用斜切星空金雷空间裂隙 ur_cutin_diagonal_rift.png（彻底废除水平横幅条）");
+            Assert.IsTrue(fxSrc.Contains("fx_cutin_speedlines_diag.png"), "UR 奥义须接入动漫疾速流光线 fx_cutin_speedlines_diag.png");
+            Assert.IsTrue(fxSrc.Contains("ur_cutin_vermilion_seal.png"), "UR 奥义须接入精雕朱红篆印 ur_cutin_vermilion_seal.png");
             Assert.IsTrue(fxSrc.Contains("fx_cutin_slash_flash.png"), "技能奥义须接入破空白金剑光 fx_cutin_slash_flash.png");
-            Assert.IsTrue(fxSrc.Contains("skill_cutin_mini_bg.png"), "非 UR 技能须接入水墨金粉笔触小奥义 skill_cutin_mini_bg.png");
-            Assert.IsTrue(fxSrc.Contains("CutinTalismanRing"), "UR 奥义须接入旋转法阵 CutinTalismanRing");
-            Assert.IsTrue(fxSrc.Contains("TitleGlint"), "UR 奥义须接入标题流金扫光 TitleGlint");
+            Assert.IsTrue(fxSrc.Contains("GhostPortrait"), "UR 奥义须具备 520px 巨型属性视差剪影残影 GhostPortrait");
+            Assert.IsTrue(fxSrc.Contains("PlayInPlaceSkillCallout"), "非 UR 常规技须走零横幅原位无框战术飞印 PlayInPlaceSkillCallout");
+            Assert.IsTrue(battleSrc.Contains("PlaySkillCastPop"), "施法瞬间须联动宠物槽位原地跃起爆发 PlaySkillCastPop");
+            Assert.IsTrue(battleSrc.Contains("_urCinemaPlayedThisBattle"), "UR 大招须具备同局次放疾风压缩防疲劳机制");
             Assert.IsFalse(fxSrc.Contains("\"SlashBlade\""), "已淘汰的 5px 程序黄竖棍 SlashBlade 不应残留");
             Assert.IsFalse(fxSrc.Contains("\"CutinDim\""), "已淘汰的局促黑方框 CutinDim 不应残留");
         }

@@ -116,6 +116,8 @@ namespace PetTower.UI.Battle
             public RectTransform LeaderCrownRt;
             public float LeaderCrownPunchT;
             public float PowerSurgePunchT;
+            public float CastPopT;
+            public bool AuditCastPopActive;
         }
 
         private readonly BattleController _ctrl;
@@ -575,6 +577,61 @@ namespace PetTower.UI.Battle
             }
         }
 
+        /// <summary>
+        /// 业界顶级零横幅「原位卡槽跃起爆发」（对标《PAD》×《蔚蓝档案》）：
+        /// 点击/上滑施法瞬间，对应灵宠槽位物理跃升 +30px、放大 1.22× 并冲至最顶层叠加属性闪爆，
+        /// 让视线全程锁死在战场与棋盘上，零停顿直连技能生效！
+        /// </summary>
+        public void PlaySkillCastPop(int petIndex, Color elColor)
+        {
+            if (petIndex < 0 || petIndex >= _slots.Count) return;
+            var sv = _slots[petIndex];
+            sv.CastPopT = 0.42f;
+            sv.ReadyFlashT = Mathf.Max(sv.ReadyFlashT, 0.36f);
+            sv.FlashOverrideCol = elColor;
+            sv.UseFlashOverride = true;
+            if (sv.RootRt != null) sv.RootRt.SetAsLastSibling();
+        }
+
+        /// <summary>供 Unity GPU 双分辨率巡检定格「非 UR 零横幅原位施法」卡槽跃升巅峰态。</summary>
+        public void SetAuditSkillCastPop(int petIndex, Color elColor)
+        {
+            ClearAuditSkillCastPop();
+            if (petIndex < 0 || petIndex >= _slots.Count) return;
+            var sv = _slots[petIndex];
+            sv.AuditCastPopActive = true;
+            if (sv.RootRt != null)
+            {
+                sv.RootRt.SetAsLastSibling();
+                sv.RootRt.anchoredPosition = _L.Pos(sv.BaseX750, sv.BaseY750 - 26f);
+                sv.RootRt.localScale = Vector3.one * 1.18f;
+                sv.ScaleDirty = true;
+            }
+            if (sv.ReadyFlashImg != null)
+            {
+                sv.ReadyFlashImg.gameObject.SetActive(true);
+                sv.ReadyFlashImg.color = new Color(elColor.r, elColor.g, elColor.b, 0.85f);
+                sv.ReadyFlashImg.rectTransform.localScale = Vector3.one * 1.12f;
+            }
+        }
+
+        public void ClearAuditSkillCastPop()
+        {
+            for (int i = 0; i < _slots.Count; i++)
+            {
+                var sv = _slots[i];
+                if (!sv.AuditCastPopActive) continue;
+                sv.AuditCastPopActive = false;
+                if (sv.RootRt != null)
+                {
+                    sv.RootRt.anchoredPosition = _L.Pos(sv.BaseX750, sv.BaseY750);
+                    sv.RootRt.localScale = Vector3.one;
+                    sv.ScaleDirty = false;
+                }
+                if (sv.ReadyFlashImg != null) sv.ReadyFlashImg.gameObject.SetActive(false);
+            }
+        }
+
         public void ClearAllRollingMultipliers()
         {
             for (int i = 0; i < _slots.Count; i++)
@@ -643,7 +700,29 @@ namespace PetTower.UI.Battle
                     float u = 1f - sv.LeaderCrownPunchT / 0.28f;
                     sv.LeaderCrownRt.localScale = Vector3.one * Mathf.LerpUnclamped(1.42f, 1f, BattleEasings.OutBack(u));
                 }
-                if (sv.PowerSurgePunchT > 0f)
+                if (sv.CastPopT > 0f && !sv.AuditCastPopActive)
+                {
+                    sv.CastPopT = Mathf.Max(0f, sv.CastPopT - dt);
+                    if (!isSwipingThis && sv.RootRt != null)
+                    {
+                        float p = 1f - sv.CastPopT / 0.42f;
+                        float liftFrac = p < 0.28f
+                            ? BattleEasings.OutCubic(p / 0.28f)
+                            : (1f - BattleEasings.OutCubic((p - 0.28f) / 0.72f));
+                        float lift750 = 30f * liftFrac;
+                        float sc = 1f + 0.22f * liftFrac;
+                        sv.RootRt.anchoredPosition = _L.Pos(sv.BaseX750, sv.BaseY750 - lift750);
+                        sv.RootRt.localScale = Vector3.one * sc;
+                        sv.ScaleDirty = true;
+                        if (sv.CastPopT <= 0f)
+                        {
+                            sv.RootRt.anchoredPosition = _L.Pos(sv.BaseX750, sv.BaseY750);
+                            sv.RootRt.localScale = Vector3.one;
+                            sv.ScaleDirty = false;
+                        }
+                    }
+                }
+                else if (sv.PowerSurgePunchT > 0f && !sv.AuditCastPopActive)
                 {
                     sv.PowerSurgePunchT = Mathf.Max(0f, sv.PowerSurgePunchT - dt);
                     if (!isSwipingThis && sv.RootRt != null)
@@ -674,7 +753,7 @@ namespace PetTower.UI.Battle
                 if (sv.ReadyFxGo.activeSelf != showReady) sv.ReadyFxGo.SetActive(showReady);
                 if (!showReady)
                 {
-                    if (!isSwipingThis && sv.PowerSurgePunchT <= 0f && sv.ScaleDirty)
+                    if (!isSwipingThis && !sv.AuditCastPopActive && sv.CastPopT <= 0f && sv.PowerSurgePunchT <= 0f && sv.ScaleDirty)
                     {
                         sv.RootRt.localScale = Vector3.one;
                         sv.ScaleDirty = false;

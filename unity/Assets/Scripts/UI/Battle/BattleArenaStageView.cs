@@ -601,6 +601,23 @@ namespace PetTower.UI.Battle
             return new Vector2(fallbackSlotPos750.x, fallbackSlotPos750.y - 60f);
         }
 
+        /// <summary>主动技触发瞬间让舞台上对应的活体灵宠本体原地跃起并亮起属性蓄力光环，与下方卡槽形成空间联动！</summary>
+        public void TriggerPetSkillCastPose(int petIndex, string element)
+        {
+            if (petIndex < 0 || petIndex >= _petRigs.Count || _petRigs[petIndex] == null) return;
+            var rig = _petRigs[petIndex];
+            rig.TriggerChargeHop();
+            _fxUber?.PlayCastChargeHalo(rig.CenterWorld750, rig.Archetype, element);
+        }
+
+        /// <summary>电影大招推镜：仅推近舞台战斗实体层，保持顶部关名牌匾与底部棋盘 100% 稳固零裁切！</summary>
+        public void SetCinemaZoom(float zoom)
+        {
+            if (_stageRootRt == null) return;
+            float z = Mathf.Clamp(zoom, 1.0f, 1.12f);
+            _stageRootRt.localScale = new Vector3(z, z, 1f);
+        }
+
         public Vector2 GetEnemyImpactPos750()
         {
             if (_enemyRig != null) return _enemyRig.CenterWorld750;

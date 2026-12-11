@@ -69,6 +69,7 @@ namespace PetTower.UI
         };
 
         private RectTransform _shakeRoot;
+        private RectTransform _arenaBgRt;
         private RectTransform _guideLayer;
         private RectTransform _enemyDetailLayer;
         private RectTransform _blessLayer;
@@ -103,6 +104,7 @@ namespace PetTower.UI
         private GameObject _routeAdConfirmGo;
         private int _freeRouteHintsLeft = 1;
         private bool _hasRecorderTop;
+        private readonly HashSet<string> _urCinemaPlayedThisBattle = new HashSet<string>(StringComparer.Ordinal);
         private const string BattleFastStorageKey = "xc2_battle_fast_v1";
         private float AnimSpeed => _fastMode ? 1.65f : 1f;
 
@@ -123,6 +125,7 @@ namespace PetTower.UI
             _cupTotalCombos = 0;
             _cupMaxTurnDamage = 0;
             _cupSpecialShapes = 0;
+            _urCinemaPlayedThisBattle.Clear();
             _activeCup = isWeeklyCup ? WeeklyCupService.GetCurrentCup() : null;
             if (isWeeklyCup && db.GetStage(_ctx.StageId) == null)
             {
@@ -434,7 +437,8 @@ namespace PetTower.UI
             _L.SetBox(arenaBgMask, 0f, 0f, BattleLayoutMetrics.LogicW, _L.ArenaBottom + 8f);
             BattleSubCanvas.Attach(arenaBgMask, interactive: false);
             arenaBgMask.gameObject.AddComponent<RectMask2D>();
-            UiKit.CreateCoverBackground("BattleBg", arenaBgMask, AssetLoader.BattleBgPath(_ctrl.Stage.Element));
+            var bgImg = UiKit.CreateCoverBackground("BattleBg", arenaBgMask, AssetLoader.BattleBgPath(_ctrl.Stage.Element));
+            _arenaBgRt = bgImg != null ? (RectTransform)bgImg.transform : null;
 
             bool showStarTurn = _ctx.Mode != "tower";
             _hud = new BattleHudView(_ctrl, _L, this, showStarTurn);
@@ -1862,6 +1866,85 @@ namespace PetTower.UI
 
         // ════════════ 1:1 宠物主动技演出（对齐 battleSkillPresenter.ts） ════════════
 
+        private void SetStageCinemaZoom(float zoom)
+        {
+            float z = Mathf.Clamp(zoom, 1.0f, 1.10f);
+            if (_arenaBgRt != null) _arenaBgRt.localScale = new Vector3(z, z, 1f);
+            _arenaStage?.SetCinemaZoom(z);
+        }
+
+        /// <summary>从本次真实技能结算结果提炼 1 句高信息量战术结果短签，彻底取代毫无意义的「XX·灵技发动」废话！</summary>
+        private static string BuildSkillTacticalSummary(SkillResult res, string petElement)
+        {
+            if (res == null) return "灵技爆发";
+            var tags = new List<string>(2);
+            if (res.BoardRequests != null)
+            {
+                for (int i = 0; i < res.BoardRequests.Count && tags.Count < 2; i++)
+                {
+                    var req = res.BoardRequests[i];
+                    if (req.Type == "boardWash")
+                    {
+                        tags.Add(req.Colors != null && req.Colors.Count <= 2 ? "二色花火洗盘" : "全盘洗阵");
+                    }
+                    else if (req.Type == "convertOrbs")
+                    {
+                        string elName = !string.IsNullOrEmpty(req.To) ? BalanceDatabase.ElementName(req.To) : BalanceDatabase.ElementName(petElement);
+                        if (req.Shape == "vdp3x3") tags.Add($"九宫{elName}阵");
+                        else if (req.Shape == "bottomRow" || req.Shape == "row") tags.Add($"横排转{elName}");
+                        else if (req.Shape == "cross5" || req.Shape == "cross") tags.Add($"十字转{elName}");
+                        else tags.Add($"转{elName}珠 ×{Math.Max(3, req.Count)}");
+                    }
+                    else if (req.Type == "unseal" || req.Type == "unlock")
+                    {
+                        tags.Add("全盘解封");
+                    }
+                    else if (req.Type == "enhanceOrbs")
+                    {
+                        tags.Add("灵耀增伤珠");
+                    }
+                }
+            }
+            if (res.StatusEvents != null)
+            {
+                for (int i = 0; i < res.StatusEvents.Count && tags.Count < 2; i++)
+                {
+                    var st = res.StatusEvents[i];
+                    string kind = st.Status ?? "";
+                    if (kind == "pierceVoid") tags.Add("破无伤盾");
+                    else if (kind == "pierceAbsorb") tags.Add("破吸收盾");
+                    else if (kind == "shield" || kind == "damageReduction") tags.Add("全队护盾");
+                    else if (kind == "atkUp" || kind == "elementBuff") tags.Add("爆发增伤");
+                    else if (kind == "defDown") tags.Add("破甲削防");
+                    else if (kind == "extendTime" || kind == "dragTimeBonus") tags.Add("转珠延秒");
+                    else if (kind == "stun") tags.Add("震慑眩晕");
+                }
+            }
+            if (res.TotalHeal > 0 && tags.Count < 2)
+            {
+                tags.Add($"+{res.TotalHeal:N0} 生命");
+            }
+            if (res.EnemyAttackDelay > 0 && tags.Count < 2)
+            {
+                tags.Add($"威慑 +{res.EnemyAttackDelay}回");
+            }
+            if (res.CleanseTeam && tags.Count < 2)
+            {
+                tags.Add("全队净化");
+            }
+            if (res.TeamCdDelta > 0 && tags.Count < 2)
+            {
+                tags.Add($"全队充能 +{res.TeamCdDelta}");
+            }
+            if (res.TotalDamage > 0 && tags.Count < 2)
+            {
+                string elName = BalanceDatabase.ElementName(petElement);
+                int hits = res.DamageEvents != null ? res.DamageEvents.Count : 1;
+                tags.Add(hits > 1 ? $"{hits}段{elName}系斩击" : $"{elName}系重击");
+            }
+            return tags.Count > 0 ? string.Join(" · ", tags) : "灵技爆发";
+        }
+
         private IEnumerator CastSkillRoutine(int petIndex)
         {
             if (_busy || _resultOpen || (_boardView != null && _boardView.Dragging) || !_ctrl.CanCastSkill(petIndex)) yield break;
@@ -1890,20 +1973,43 @@ namespace PetTower.UI
             _petBar.RefreshSkills();
             _hud.RefreshStatusIcons();
 
+            string tacticalTag = BuildSkillTacticalSummary(res, pet.Def.Element);
+            Vector2 casterSlotPos = _petBar.SlotPos750(petIndex);
+
+            // 空间原位瞬发反馈：灵宠槽物理跃起 + 舞台本体同步蓄力起跳（无论何品级零延迟！）
+            _petBar.PlaySkillCastPop(petIndex, elColor);
+            _arenaStage?.TriggerPetSkillCastPose(petIndex, pet.Def.Element);
+
             AudioManager.PlaySkill();
             if (pet.Star >= 3 || castSkinDef != null || pet.Def.Rarity >= 4) AudioManager.PlayPetSkill();
             if (PlatformService.IsRecorderSupported()) PlatformService.RecordVideoHighlightClip();
-            _fx.Flash(elColor, 0.25f, 0.38f);
+            _fx.Flash(elColor, 0.18f, 0.28f);
             string portraitPath = AssetLoader.PetShowcasePath(pet.Def.Id, pet.Star, castSkinId);
             if (pet.Def.Rarity >= 4 || res.IsAssistSkillCast)
             {
                 string battleCry = AudioManager.UrBattleCryOf(pet.Def.Id);
                 AudioManager.PlayUrSkillVoice(pet.Def.Id);
-                yield return _fx.PlayUrSkillCutinRoutine(pet.Def.Name, bannerTitle, portraitPath, elColor, AnimSpeed, element: pet.Def.Element, battleCry: battleCry);
+                bool fullCinema = !CombatPreferences.LowFxMode
+                    && (_ctrl.WaveIndex == _ctrl.TotalWaves - 1
+                        || _urCinemaPlayedThisBattle.Add(pet.Def.Id)
+                        || res.IsAssistSkillCast);
+                yield return _fx.PlayUrSkillCutinRoutine(
+                    pet.Def.Name,
+                    bannerTitle,
+                    portraitPath,
+                    elColor,
+                    AnimSpeed,
+                    element: pet.Def.Element,
+                    battleCry: battleCry,
+                    tacticalTag: tacticalTag,
+                    quickRepeat: !fullCinema,
+                    onCameraZoom: SetStageCinemaZoom);
             }
             else
             {
-                yield return _fx.ShowSkillBannerRoutine(bannerTitle, elColor, pet.Def.Name, portraitPath, pet.Def.Element, AnimSpeed);
+                // 常规/功能技（R/SR/SSR）：彻底零横幅、0ms 硬等待！并行起播无框战术飞印并直入效果！
+                _fx.PlayInPlaceSkillCallout(casterSlotPos, bannerTitle, tacticalTag, elColor, pet.Def.Element, AnimSpeed);
+                yield return new WaitForSeconds(0.05f / AnimSpeed);
             }
 
             // 1. 直伤 / 全队齐射 / 精确 N 段连击 / 双段重力+元素爆发 / 纯重力（用本次实际释放的 res.Skill 编排，防止变身换技后错配首放特效）
@@ -4358,7 +4464,7 @@ namespace PetTower.UI
             }
         }
 
-        /// <summary>Milestone 2B 顶级 0.75s UR 动漫奥义 Cut-in 定格帧实机巡检态。</summary>
+        /// <summary>4 拍电影级斜切空间裂隙 UR 奥义定格帧实机巡检态（含朱红篆印、420px 主立绘、520px 视差剪影与舞台推镜）。</summary>
         public void PrepareAuditUrCutinShowcase()
         {
             if (_ctrl == null || _fx == null) return;
@@ -4377,11 +4483,45 @@ namespace PetTower.UI
             }
             if (urPet == null) urPet = db.GetPet("pet_002") ?? db.Root.Pets[0];
             var skill = db.GetSkill(urPet.SkillId);
-            string skillName = skill != null ? skill.Name : "绝世剑鸣";
+            string skillName = skill != null ? skill.Name : "剑舞乱斩";
             string skinId = PlayerData.Instance.EffectiveSkinOf(urPet.Id);
             string portrait = AssetLoader.PetShowcasePath(urPet.Id, star, skinId);
             Color elCol = BattleLayoutMetrics.FxElementColor(urPet.Element);
-            _fx.ShowAuditUrCutinPreview(urPet.Name, skillName, portrait, elCol, element: urPet.Element);
+            string battleCry = AudioManager.UrBattleCryOf(urPet.Id);
+            string elName = BalanceDatabase.ElementName(urPet.Element);
+            SetStageCinemaZoom(1.065f);
+            _fx.ShowAuditUrCutinPreview(urPet.Name, skillName, portrait, elCol,
+                element: urPet.Element,
+                battleCry: battleCry,
+                tacticalTag: $"4段{elName}系斩击 · 破无伤盾");
+        }
+
+        /// <summary>非 UR 常规技「零横幅原位卡槽跃起 + 能量直连棋盘 + 无框战术飞印」定格帧实机巡检态。</summary>
+        public void PrepareAuditInPlaceSkillShowcase()
+        {
+            if (_ctrl == null || _fx == null || _petBar == null) return;
+            ClearAuditPadShowcase();
+            int targetIdx = Mathf.Min(2, Math.Max(0, _ctrl.Team.Count - 1));
+            for (int i = 0; i < _ctrl.Team.Count; i++)
+            {
+                if (_ctrl.Team[i].Def != null && _ctrl.Team[i].Def.Rarity < 4)
+                {
+                    targetIdx = i;
+                    break;
+                }
+            }
+            var pet = _ctrl.Team[targetIdx];
+            Color elCol = BattleLayoutMetrics.FxElementColor(pet.Def.Element);
+            string elName = BalanceDatabase.ElementName(pet.Def.Element);
+            string skillName = pet.Skill != null ? pet.Skill.Name : "沧澜灵潮";
+            Vector2 slotPos = _petBar.SlotPos750(targetIdx);
+            Vector2 boardCenter = _boardView != null
+                ? _boardView.WorldPos750Of(new BoardCell(2, Math.Min(3, _board.Cols - 1)))
+                : new Vector2(BattleLayoutMetrics.LogicW * 0.5f, _L.PetBarY + 280f);
+
+            _petBar.SetAuditSkillCastPop(targetIdx, elCol);
+            _arenaStage?.TriggerPetSkillCastPose(targetIdx, pet.Def.Element);
+            _fx.ShowAuditInPlaceSkillPreview(slotPos, skillName, $"转{elName}珠 ×6 · 破甲削防", elCol, pet.Def.Element, boardCenter);
         }
 
         /// <summary>Milestone 3A 灵耀增伤珠「六色同款发光与本色元素彗星升空灌注」满帧视觉实拍态（水/木/火三色同屏印证）。</summary>
@@ -4440,11 +4580,14 @@ namespace PetTower.UI
         public void ClearAuditPadShowcase()
         {
             _auditDragBarRatio = null;
+            SetStageCinemaZoom(1.0f);
             UiTooltipKit.DismissToast();
             _fx?.ClearAllFloats();
             _fx?.ClearAuditUrCutin();
+            _fx?.ClearAuditInPlaceSkill();
             _fx?.ClearAuditStarSurge();
             _fx?.ClearAuditZenithFinisher();
+            _petBar?.ClearAuditSkillCastPop();
             _hud?.SetDragBar(false, 1f);
             _hud?.HideMasterMultiplier();
             _hud?.HideRouteGuideBanner();

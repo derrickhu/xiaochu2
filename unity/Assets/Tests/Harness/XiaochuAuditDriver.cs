@@ -446,9 +446,20 @@ namespace PetTower.TestHarness
                 new AuditScenario
                 {
                     Id = "battle_ur_cutin",
-                    Label = "战斗实战态（UR 灵宠动漫奥义 Cut-in 定格）",
+                    Label = "战斗实战态（UR 灵宠 4 拍斜切空间裂隙电影奥义定格）",
                     IsGameplayStage = true,
                     EnterRoutine = PrepareBattleUrCutinRoutine,
+                    ExitRoutine = ClearBattlePadShowcaseRoutine,
+                    SettleFrames = 4,
+                    ExtraWaitSec = 0.12f,
+                },
+                // 5f5b. L3 交互态：非 UR 技能「零横幅原位卡槽跃起 + 能量直连 + 无框战术飞印」定格帧实拍
+                new AuditScenario
+                {
+                    Id = "battle_inplace_skill",
+                    Label = "战斗实战态（非 UR 技能零横幅原位卡槽跃起与无框战术飞印）",
+                    IsGameplayStage = true,
+                    EnterRoutine = PrepareBattleInPlaceSkillRoutine,
                     ExitRoutine = ClearBattlePadShowcaseRoutine,
                     SettleFrames = 4,
                     ExtraWaitSec = 0.12f,
@@ -1237,6 +1248,14 @@ namespace PetTower.TestHarness
             var bv = UnityEngine.Object.FindObjectOfType<BattleView>();
             if (bv == null) yield break;
             bv.PrepareAuditUrCutinShowcase();
+            yield return null;
+        }
+
+        private IEnumerator PrepareBattleInPlaceSkillRoutine()
+        {
+            var bv = UnityEngine.Object.FindObjectOfType<BattleView>();
+            if (bv == null) yield break;
+            bv.PrepareAuditInPlaceSkillShowcase();
             yield return null;
         }
 
