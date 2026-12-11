@@ -27,6 +27,8 @@ namespace PetTower.Tests
             public bool IsMinigame { get; set; } = true;
             public bool IsHarmonyOS { get; set; } = false;
             public string MockLoginCode { get; set; } = "wx_code_123";
+            public Func<string> LoginCodeProvider { get; set; }
+            public int LoginCodeCalls { get; private set; }
             public Dictionary<string, string> Storage { get; } = new Dictionary<string, string>();
             public List<(string url, string body, Dictionary<string, string> headers)> Requests { get; } = new List<(string, string, Dictionary<string, string>)>();
             public Func<string, string, Dictionary<string, string>, HttpResponseData> Handler { get; set; }
@@ -34,7 +36,11 @@ namespace PetTower.Tests
             public string GetStorageSync(string key) => Storage.TryGetValue(key, out var v) ? v : null;
             public void SetStorageSync(string key, string value) => Storage[key] = value;
             public void RemoveStorageSync(string key) => Storage.Remove(key);
-            public Task<string> LoginCodeAsync() => Task.FromResult(MockLoginCode);
+            public Task<string> LoginCodeAsync()
+            {
+                LoginCodeCalls++;
+                return Task.FromResult(LoginCodeProvider != null ? LoginCodeProvider() : MockLoginCode);
+            }
             public Task<HuaweiAccountData> LoginHuaweiAccountAsync() => Task.FromResult<HuaweiAccountData>(null);
 
             public Task<HttpResponseData> PostJsonAsync(string url, string jsonBody, Dictionary<string, string> headers, int timeoutMs)
@@ -661,6 +667,54 @@ namespace PetTower.Tests
             PlayerData.Instance.Load();
             Assert.AreEqual(0, PlayerData.Instance.Coins);
             Assert.AreEqual(0, PlayerData.Instance.Raw.Stars.Count);
+        }
+
+        [Test]
+        public void PublishSdkLogin_RetriesOnceWhenFirstLoginCodeIsEmpty()
+        {
+            long futureExp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 3600_000L;
+            int codeAttempt = 0;
+            _host.LoginCodeProvider = () => ++codeAttempt == 1 ? "" : "wx_code_retry_ok";
+            _host.Handler = (url, body, headers) =>
+            {
+                if (url.EndsWith(CloudConfig.PublishAuthLoginPath))
+                {
+                    var req = JObject.Parse(body);
+                    Assert.AreEqual("wx_code_retry_ok", req["code"].Value<string>());
+                    return MakePublishAuthReply("wx:oRetryCode", "oRetryCode", "wechat", "tok_retry_code", futureExp);
+                }
+                return new HttpResponseData { StatusCode = 404 };
+            };
+
+            var tok = BackendService.Instance.EnsureTokenAsync(refreshIdentity: true).GetAwaiter().GetResult();
+            Assert.AreEqual(2, _host.LoginCodeCalls, "空 code 时应自动重试一次 WX.Login");
+            Assert.AreEqual("wx:oRetryCode", tok.UserId);
+            Assert.AreEqual("tok_retry_code", tok.Token);
+        }
+
+        [Test]
+        public void PublishSdkLogin_RetriesOnceOnTransient5xx_AndRecovers()
+        {
+            long futureExp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 3600_000L;
+            int authAttempts = 0;
+            _host.Handler = (url, body, headers) =>
+            {
+                if (url.EndsWith(CloudConfig.PublishAuthLoginPath))
+                {
+                    authAttempts++;
+                    if (authAttempts == 1)
+                    {
+                        return new HttpResponseData { StatusCode = 502, RawText = "{\"ok\":false,\"code\":\"BAD_GATEWAY\",\"error\":\"transient\"}" };
+                    }
+                    return MakePublishAuthReply("wx:oRetry5xx", "oRetry5xx", "wechat", "tok_retry_5xx", futureExp);
+                }
+                return new HttpResponseData { StatusCode = 404 };
+            };
+
+            var tok = BackendService.Instance.EnsureTokenAsync(refreshIdentity: true).GetAwaiter().GetResult();
+            Assert.AreEqual(2, authAttempts, "瞬态 5xx 应自动重试一次 publish-auth 登录");
+            Assert.AreEqual("wx:oRetry5xx", tok.UserId);
+            Assert.AreEqual("tok_retry_5xx", tok.Token);
         }
     }
 }

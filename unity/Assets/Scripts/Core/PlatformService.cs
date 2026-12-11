@@ -870,14 +870,30 @@ namespace PetTower.Core
         {
 #if UNITY_WEIXINMINIGAME && WECHAT_WASM_SDK && !UNITY_EDITOR
             var tcs = new TaskCompletionSource<string>();
-            WeChatWASM.WX.Login(new WeChatWASM.LoginOption
+            try
             {
-                success = res => tcs.TrySetResult(res?.code ?? ""),
-                fail = err =>
+                WeChatWASM.WX.Login(new WeChatWASM.LoginOption
                 {
-                    Debug.LogWarning($"[Platform] WX.Login fail: {err?.errMsg}");
-                    tcs.TrySetResult("");
-                },
+                    success = res => tcs.TrySetResult(res?.code ?? ""),
+                    fail = err =>
+                    {
+                        Debug.LogWarning($"[Platform] WX.Login fail: {err?.errMsg}");
+                        tcs.TrySetResult("");
+                    },
+                });
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[Platform] WX.Login threw: {ex.Message}");
+                tcs.TrySetResult("");
+                return tcs.Task;
+            }
+            GameCoroutineRunner.Delay(6f, () =>
+            {
+                if (tcs.TrySetResult(""))
+                {
+                    Debug.LogWarning("[Platform] WX.Login timeout (6s), settling empty code to avoid hang");
+                }
             });
             return tcs.Task;
 #elif (DOUYIN_MINIGAME || KUAISHOU_MINIGAME || TAPTAP_MINIGAME) && UNITY_WEBGL && !UNITY_EDITOR
@@ -1208,64 +1224,79 @@ namespace PetTower.Core
 #if UNITY_WEIXINMINIGAME && WECHAT_WASM_SDK && !UNITY_EDITOR
             if (_wxSdkInited) return Task.CompletedTask;
             var tcs = new TaskCompletionSource<bool>();
-            WeChatWASM.WX.InitSDK(code =>
+            try
             {
-                _wxSdkInited = true;
-                Debug.Log($"[Platform] WX.InitSDK done code={code}");
-                try
+                WeChatWASM.WX.InitSDK(code =>
                 {
-                    var menu = WeChatWASM.WX.GetMenuButtonBoundingClientRect();
-                    if (menu != null && menu.bottom > 0)
+                    _wxSdkInited = true;
+                    Debug.Log($"[Platform] WX.InitSDK done code={code}");
+                    try
                     {
-                        var info = WeChatWASM.WX.GetWindowInfo();
-                        float dpr = info != null && info.pixelRatio > 0 ? (float)info.pixelRatio : 1f;
-                        PortraitViewport.SetHostCapsuleBottomPx((float)menu.bottom * dpr + 8f);
-                    }
-                }
-                catch (Exception ex) { Debug.LogWarning($"[Platform] WX safe area read skipped: {ex.Message}"); }
-
-                try
-                {
-                    WeChatWASM.WX.GetWXFont(null, f =>
-                    {
-                        if (f != null) AssetLoader.SetWxFallbackFont(f);
-                    });
-                }
-                catch { /* ignore */ }
-
-                try
-                {
-                    WeChatWASM.WX.OnError(err =>
-                    {
-                        Backend.AnalyticsService.Instance.TrackAppError(err?.message ?? "wx_js_error", "wx_onerror", "");
-                    });
-                }
-                catch { /* ignore */ }
-
-                try
-                {
-                    var upd = WeChatWASM.WX.GetUpdateManager();
-                    if (upd != null)
-                    {
-                        upd.OnUpdateReady(_ =>
+                        var menu = WeChatWASM.WX.GetMenuButtonBoundingClientRect();
+                        if (menu != null && menu.bottom > 0)
                         {
-                            WeChatWASM.WX.ShowModal(new WeChatWASM.ShowModalOption
-                            {
-                                title = "版本更新提示",
-                                content = "新版本已准备好，是否立即重启体验？",
-                                confirmText = "立即重启",
-                                cancelText = "稍后",
-                                showCancel = true,
-                                success = r => { if (r != null && r.confirm) upd.ApplyUpdate(); },
-                            });
+                            var info = WeChatWASM.WX.GetWindowInfo();
+                            float dpr = info != null && info.pixelRatio > 0 ? (float)info.pixelRatio : 1f;
+                            PortraitViewport.SetHostCapsuleBottomPx((float)menu.bottom * dpr + 8f);
+                        }
+                    }
+                    catch (Exception ex) { Debug.LogWarning($"[Platform] WX safe area read skipped: {ex.Message}"); }
+
+                    try
+                    {
+                        WeChatWASM.WX.GetWXFont(null, f =>
+                        {
+                            if (f != null) AssetLoader.SetWxFallbackFont(f);
                         });
                     }
-                }
-                catch { /* ignore */ }
+                    catch { /* ignore */ }
 
+                    try
+                    {
+                        WeChatWASM.WX.OnError(err =>
+                        {
+                            Backend.AnalyticsService.Instance.TrackAppError(err?.message ?? "wx_js_error", "wx_onerror", "");
+                        });
+                    }
+                    catch { /* ignore */ }
+
+                    try
+                    {
+                        var upd = WeChatWASM.WX.GetUpdateManager();
+                        if (upd != null)
+                        {
+                            upd.OnUpdateReady(_ =>
+                            {
+                                WeChatWASM.WX.ShowModal(new WeChatWASM.ShowModalOption
+                                {
+                                    title = "版本更新提示",
+                                    content = "新版本已准备好，是否立即重启体验？",
+                                    confirmText = "立即重启",
+                                    cancelText = "稍后",
+                                    showCancel = true,
+                                    success = r => { if (r != null && r.confirm) upd.ApplyUpdate(); },
+                                });
+                            });
+                        }
+                    }
+                    catch { /* ignore */ }
+
+                    tcs.TrySetResult(true);
+                });
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[Platform] WX.InitSDK threw: {ex.Message}");
                 tcs.TrySetResult(true);
+                return tcs.Task;
+            }
+            GameCoroutineRunner.Delay(3f, () =>
+            {
+                if (tcs.TrySetResult(true))
+                {
+                    Debug.LogWarning("[Platform] WX.InitSDK timeout (3s), continuing boot");
+                }
             });
-            GameCoroutineRunner.Delay(3f, () => tcs.TrySetResult(true));
             return tcs.Task;
 #elif (DOUYIN_MINIGAME || KUAISHOU_MINIGAME || TAPTAP_MINIGAME || HUAWEI_QUICKGAME) && UNITY_WEBGL && !UNITY_EDITOR
             PetTowerHostCallback.EnsureCreated();

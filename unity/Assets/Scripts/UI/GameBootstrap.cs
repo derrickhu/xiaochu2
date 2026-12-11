@@ -185,9 +185,29 @@ namespace PetTower.UI
             yield return null;
             PlatformService.HideWeChatLoadingPage();
 
-            // 必须等待 WX.InitSDK 回调完成再调用 Login / Storage / Share / Lifecycle（对齐 WXBase.cs:54）
-            var sdkTask = PlatformService.InitHostSdkAsync();
-            while (!sdkTask.IsCompleted) yield return null;
+            // 必须等待 WX.InitSDK 回调完成再调用 Login / Storage / Share / Lifecycle（对齐 WXBase.cs:54），
+            // 同时施加 5s 硬墙钟看门狗 + 异常隔离，绝不因宿主回调丢失而永久卡死在初始化封面。
+            System.Threading.Tasks.Task sdkTask = null;
+            try
+            {
+                sdkTask = PlatformService.InitHostSdkAsync();
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[Boot] InitHostSdkAsync threw: {ex.Message}");
+            }
+            if (sdkTask != null)
+            {
+                float sdkDeadline = Time.realtimeSinceStartup + 5f;
+                while (!sdkTask.IsCompleted && Time.realtimeSinceStartup < sdkDeadline)
+                {
+                    yield return null;
+                }
+                if (!sdkTask.IsCompleted)
+                {
+                    Debug.LogWarning("[Boot] InitHostSdkAsync wall-clock watchdog triggered (5s), continuing boot");
+                }
+            }
 
             var db = BalanceDatabase.Instance;
             if (db.Root.Cloud?.ShareTitles != null)
@@ -202,14 +222,34 @@ namespace PetTower.UI
             CloudSyncManager.Instance.Prewarm();
 
             SetLoadingProgress(0.24f, "正在连接云端存档...");
-            var syncTask = CloudSyncManager.Instance.AwaitStartupSyncAsync();
-            while (!syncTask.IsCompleted)
+            System.Threading.Tasks.Task<CloudStartupSyncResult> syncTask = null;
+            try
             {
-                yield return null;
+                syncTask = CloudSyncManager.Instance.AwaitStartupSyncAsync();
             }
-            var syncResult = syncTask.IsFaulted
-                ? new CloudStartupSyncResult { Status = "cache-only", Reason = "exception" }
-                : syncTask.Result;
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[Boot] AwaitStartupSyncAsync threw: {ex.Message}");
+            }
+            CloudStartupSyncResult syncResult = new CloudStartupSyncResult { Status = "cache-only", Reason = "watchdog" };
+            if (syncTask != null)
+            {
+                float syncDeadline = Time.realtimeSinceStartup + (CloudConfig.StartupTimeoutMs / 1000f) + 2f;
+                while (!syncTask.IsCompleted && Time.realtimeSinceStartup < syncDeadline)
+                {
+                    yield return null;
+                }
+                if (syncTask.IsCompleted)
+                {
+                    syncResult = syncTask.IsFaulted
+                        ? new CloudStartupSyncResult { Status = "cache-only", Reason = "exception" }
+                        : (syncTask.Result ?? syncResult);
+                }
+                else
+                {
+                    Debug.LogWarning("[Boot] AwaitStartupSyncAsync wall-clock watchdog triggered, entering game with local cache");
+                }
+            }
 
             SetLoadingProgress(0.62f, "正在载入灵宠档案...");
             string uid = CloudSyncManager.Instance.UserId;

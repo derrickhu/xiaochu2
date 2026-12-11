@@ -154,9 +154,28 @@ def patch_unity_namespace_cache(unity_root: Path) -> None:
     # 3. 清理本机局域网调试 bootConfig，避免真机尝试连内网 player-connection-ip
     updated = re.sub(r"bootConfig:\s*'player-connection-ip=[^']*'", "bootConfig: ''", updated)
 
+    # 4. 开发者工具淘汰线须明显大于当前首包体积（~52MB），防止 DevTools 拒绝缓存首包卡死在「初始化中」
+    updated = re.sub(r"unityNamespace\.maxStorage\s*=\s*64\s*;", "unityNamespace.maxStorage = 128;", updated)
+
     if updated != src:
         ns_path.write_text(updated, encoding="utf-8")
-        print("已修补 unity-namespace.js（开启 assets_cdn 真机本地闪存缓存 + 兼容稳定查询串 + 清理调试 bootConfig）")
+        print("已修补 unity-namespace.js（开启 assets_cdn 真机本地闪存缓存 + DevTools maxStorage=128 + 清理调试 bootConfig）")
+
+
+def patch_project_config(unity_root: Path) -> None:
+    cfg_path = unity_root / "wechat-minigame/minigame/project.config.json"
+    if not cfg_path.exists():
+        return
+    data = json.loads(cfg_path.read_text(encoding="utf-8"))
+    setting = data.setdefault("setting", {})
+    changed = False
+    for key in ("ignoreUploadUnusedFiles", "ignoreDevUnusedFiles"):
+        if setting.get(key) is not False:
+            setting[key] = False
+            changed = True
+    if changed:
+        cfg_path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        print("已修补 project.config.json（显式关闭 ignoreUploadUnusedFiles/ignoreDevUnusedFiles，防止动态 WASM 分包被误裁剪）")
 
 
 def main() -> int:
@@ -168,6 +187,7 @@ def main() -> int:
     compose_cover_and_patch_game_js(unity_root)
     patch_unity_sdk(unity_root)
     patch_unity_namespace_cache(unity_root)
+    patch_project_config(unity_root)
     return 0
 
 

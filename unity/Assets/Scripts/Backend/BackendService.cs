@@ -566,59 +566,94 @@ namespace PetTower.Backend
 
         private async Task<StoredToken> LoginViaPublishAuthAsync(string backendPlatform)
         {
-            var body = new JObject
-            {
-                ["game_key"] = CloudConfig.BaseGameKey,
-                ["platform"] = ToPublishAuthPlatform(backendPlatform),
-            };
+            const int maxAttempts = 2;
+            BackendException lastEx = null;
 
-            if (backendPlatform == "wx" || backendPlatform == "dy" || backendPlatform == "ks")
+            for (int attempt = 1; attempt <= maxAttempts; attempt++)
             {
-                string code = await PlatformService.LoginCodeAsync();
-                if (string.IsNullOrEmpty(code))
+                var body = new JObject
                 {
-                    string errCode = backendPlatform == "wx" ? "NO_WX_CODE"
-                        : backendPlatform == "dy" ? "NO_TT_CODE"
-                        : "NO_KS_CODE";
-                    throw new BackendException(0, errCode, $"{backendPlatform} login did not return code");
+                    ["game_key"] = CloudConfig.BaseGameKey,
+                    ["platform"] = ToPublishAuthPlatform(backendPlatform),
+                };
+
+                if (backendPlatform == "wx" || backendPlatform == "dy" || backendPlatform == "ks")
+                {
+                    string code = await PlatformService.LoginCodeAsync();
+                    if (string.IsNullOrEmpty(code) && attempt < maxAttempts)
+                    {
+                        Debug.LogWarning($"[Backend] {backendPlatform} LoginCodeAsync returned empty on attempt {attempt}, retrying...");
+                        await DelayMsAsync(350);
+                        continue;
+                    }
+                    if (string.IsNullOrEmpty(code))
+                    {
+                        string errCode = backendPlatform == "wx" ? "NO_WX_CODE"
+                            : backendPlatform == "dy" ? "NO_TT_CODE"
+                            : "NO_KS_CODE";
+                        throw new BackendException(0, errCode, $"{backendPlatform} login did not return code");
+                    }
+                    body["code"] = code;
                 }
-                body["code"] = code;
-            }
-            else
-            {
-                body["anon_id"] = GetOrCreateAnonId();
-            }
+                else
+                {
+                    body["anon_id"] = GetOrCreateAnonId();
+                }
 
-            var resp = await RequestAsync(CloudConfig.PublishAuthLoginPath, body, null);
-            var env = TryParseEnvelope(resp.RawText);
+                var resp = await RequestAsync(CloudConfig.PublishAuthLoginPath, body, null);
+                var env = TryParseEnvelope(resp.RawText);
 
-            if (resp.StatusCode != 200
-                || env == null
-                || env["ok"]?.Value<bool>() != true
-                || string.IsNullOrEmpty(env["token"]?.Value<string>())
-                || string.IsNullOrEmpty(env["user_id"]?.Value<string>()))
-            {
-                string code = env?["code"]?.Value<string>() ?? "PUBLISH_LOGIN_FAIL";
+                if (resp.StatusCode == 200
+                    && env != null
+                    && env["ok"]?.Value<bool>() == true
+                    && !string.IsNullOrEmpty(env["token"]?.Value<string>())
+                    && !string.IsNullOrEmpty(env["user_id"]?.Value<string>()))
+                {
+                    string userId = env["user_id"].Value<string>();
+                    string openId = env["open_id"]?.Value<string>() ?? ExtractOpenIdFromUserId(userId);
+                    string unionId = env["union_id"]?.Value<string>() ?? "";
+                    string normPlatform = NormalizeBackendPlatform(env["platform"]?.Value<string>(), userId);
+
+                    return new StoredToken
+                    {
+                        Token = env["token"].Value<string>(),
+                        UserId = userId,
+                        OpenId = openId,
+                        UnionId = unionId,
+                        Platform = normPlatform,
+                        GameKey = env["game_key"]?.Value<string>() ?? CloudConfig.BaseGameKey,
+                        AuthSource = "publish-auth",
+                        ExpiresAt = env["expires_at"]?.Value<long>() ?? (NowMs() + 7L * 24 * 3600 * 1000),
+                    };
+                }
+
+                string codeStr = env?["code"]?.Value<string>() ?? "PUBLISH_LOGIN_FAIL";
                 string msg = env?["error"]?.Value<string>() ?? $"publish-auth login failed (status={resp.StatusCode} err={resp.Error})";
-                throw new BackendException(resp.StatusCode, code, msg, env);
+                lastEx = new BackendException(resp.StatusCode, codeStr, msg, env);
+
+                bool transient = resp.StatusCode == 0 || resp.StatusCode >= 500 || resp.StatusCode == 429;
+                if (transient && attempt < maxAttempts)
+                {
+                    Debug.LogWarning($"[Backend] publish-auth transient error (status={resp.StatusCode}, code={codeStr}), retrying attempt {attempt + 1}...");
+                    await DelayMsAsync(400);
+                    continue;
+                }
+                throw lastEx;
             }
 
-            string userId = env["user_id"].Value<string>();
-            string openId = env["open_id"]?.Value<string>() ?? ExtractOpenIdFromUserId(userId);
-            string unionId = env["union_id"]?.Value<string>() ?? "";
-            string normPlatform = NormalizeBackendPlatform(env["platform"]?.Value<string>(), userId);
+            throw lastEx ?? new BackendException(0, "PUBLISH_LOGIN_FAIL", "publish-auth login exhausted retries");
+        }
 
-            return new StoredToken
+        private static Task DelayMsAsync(int ms)
+        {
+            if (ms <= 0) return Task.CompletedTask;
+            if (Application.isPlaying)
             {
-                Token = env["token"].Value<string>(),
-                UserId = userId,
-                OpenId = openId,
-                UnionId = unionId,
-                Platform = normPlatform,
-                GameKey = env["game_key"]?.Value<string>() ?? CloudConfig.BaseGameKey,
-                AuthSource = "publish-auth",
-                ExpiresAt = env["expires_at"]?.Value<long>() ?? (NowMs() + 7L * 24 * 3600 * 1000),
-            };
+                var tcs = new TaskCompletionSource<bool>();
+                GameCoroutineRunner.Delay(ms / 1000f, () => tcs.TrySetResult(true));
+                return tcs.Task;
+            }
+            return Task.CompletedTask;
         }
 
         private async Task<StoredToken> LoginViaLegacyApiAsync(string backendPlatform)
