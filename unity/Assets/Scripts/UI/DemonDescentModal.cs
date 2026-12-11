@@ -54,7 +54,7 @@ namespace PetTower.UI
 
             _selectedBossIdx = Mathf.Clamp(_selectedBossIdx, 0, DemonDescentService.Bosses.Length - 1);
             var boss = DemonDescentService.Bosses[_selectedBossIdx];
-            _selectedTier = Mathf.Clamp(_selectedTier, 1, 2);
+            _selectedTier = Mathf.Clamp(_selectedTier, 1, DemonDescentService.Tiers.Length);
             if (!DemonDescentService.IsTierUnlocked(pd, boss.Id, _selectedTier))
             {
                 _selectedTier = 1;
@@ -137,7 +137,16 @@ namespace PetTower.UI
             {
                 var b = DemonDescentService.Bosses[i];
                 bool sel = i == _selectedBossIdx;
-                bool hasFirst = !pd.IsDescentFirstCleared(b.Id, 1) || (DemonDescentService.IsTierUnlocked(pd, b.Id, 2) && !pd.IsDescentFirstCleared(b.Id, 2));
+                bool hasFirst = false;
+                for (int t = 0; t < DemonDescentService.Tiers.Length; t++)
+                {
+                    int tn = DemonDescentService.Tiers[t].Tier;
+                    if (DemonDescentService.IsTierUnlocked(pd, b.Id, tn) && !pd.IsDescentFirstCleared(b.Id, tn))
+                    {
+                        hasFirst = true;
+                        break;
+                    }
+                }
                 int capIdx = i;
                 int row = i / 3;
                 int col = i % 3;
@@ -263,24 +272,31 @@ namespace PetTower.UI
             var ctrLine2 = UiKit.CreateText("CtrL2", cbrt, boss.RecommendStyle, 30, UiTheme.Hex(0xFFE698), TextAnchor.MiddleLeft, false, true);
             UiKit.AnchorTopLeft((RectTransform)ctrLine2.transform, 16f, 52f, 536f, 38f);
 
-            // 4. 双档难度立体浮雕按钮（初阶 / 绝狱）
-            for (int t = 0; t < DemonDescentService.Tiers.Length; t++)
+            // 4. 三档难度立体浮雕按钮（初阶 / 绝狱 / 天元，等宽严齐 916px 情报舱与战利品舱）
+            int tierCount = Math.Max(1, DemonDescentService.Tiers.Length);
+            const float tierRowX = 40f;
+            const float tierRowW = 916f;
+            const float tierGap = 17f;
+            float tierBtnW = (tierRowW - tierGap * (tierCount - 1)) / tierCount;
+            for (int t = 0; t < tierCount; t++)
             {
                 var td = DemonDescentService.Tiers[t];
                 bool sel = td.Tier == _selectedTier;
                 bool unl = DemonDescentService.IsTierUnlocked(pd, boss.Id, td.Tier);
                 bool tCleared = pd.IsDescentFirstCleared(boss.Id, td.Tier);
                 int capTier = td.Tier;
+                int capUnlockCh = td.UnlockChapter;
+                string shortTier = td.Name.Replace("降临·", "");
                 string label = !unl
-                    ? $"{td.Name}（需第{td.UnlockChapter}章）"
-                    : (tCleared ? $"{td.Name} · 已首通" : td.Name);
+                    ? $"{shortTier}·{td.UnlockChapter}章解锁"
+                    : (tCleared ? $"{shortTier}·已首通" : td.Name);
 
                 var tBtn = UiKit.CreateActionButton(
                     $"TierBtn_{td.Tier}",
                     crt,
                     label,
                     null,
-                    446f,
+                    tierBtnW,
                     78f,
                     sel ? "gold" : "obsidian",
                     () =>
@@ -288,7 +304,10 @@ namespace PetTower.UI
                         if (!unl)
                         {
                             AudioManager.PlayErrorDenied();
-                            UiKit.ShowToast(capTier >= 2 ? "通关初阶或第 4 章解锁绝狱难度" : "通关第 1 章解锁魔神降临");
+                            string lockMsg = capTier >= 3
+                                ? $"通关绝狱或第 {capUnlockCh} 章解锁天元难度"
+                                : (capTier == 2 ? $"通关初阶或第 {capUnlockCh} 章解锁绝狱难度" : "通关第 1 章解锁魔神降临");
+                            UiKit.ShowToast(lockMsg);
                             return;
                         }
                         if (_selectedTier == capTier) return;
@@ -302,7 +321,7 @@ namespace PetTower.UI
                 {
                     tBtn.targetGraphic.color = new Color(0.76f, 0.78f, 0.82f, 0.88f);
                 }
-                UiKit.AnchorTopLeft((RectTransform)tBtn.transform, 40f + t * 470f, 756f, 446f, 76f);
+                UiKit.AnchorTopLeft((RectTransform)tBtn.transform, tierRowX + t * (tierBtnW + tierGap), 756f, tierBtnW, 76f);
             }
 
             // 5. 战利品陈列舱（916×226）

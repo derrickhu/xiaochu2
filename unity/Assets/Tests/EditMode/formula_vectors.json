@@ -16,7 +16,7 @@
       "atk": 71,
       "hp": 373,
       "rcv": 44,
-      "expToNext": 160
+      "expToNext": 119
     },
     {
       "petId": "pet_001",
@@ -25,7 +25,7 @@
       "atk": 149,
       "hp": 782,
       "rcv": 93,
-      "expToNext": 984
+      "expToNext": 478
     },
     {
       "petId": "pet_001",
@@ -34,7 +34,7 @@
       "atk": 366,
       "hp": 1921,
       "rcv": 228,
-      "expToNext": 9520
+      "expToNext": 2720
     },
     {
       "petId": "pet_001",
@@ -43,7 +43,7 @@
       "atk": 1035,
       "hp": 5435,
       "rcv": 647,
-      "expToNext": 144900
+      "expToNext": 21905
     },
     {
       "petId": "pet_003",
@@ -61,7 +61,7 @@
       "atk": 98,
       "hp": 324,
       "rcv": 19,
-      "expToNext": 160
+      "expToNext": 119
     },
     {
       "petId": "pet_003",
@@ -70,7 +70,7 @@
       "atk": 218,
       "hp": 666,
       "rcv": 38,
-      "expToNext": 984
+      "expToNext": 478
     },
     {
       "petId": "pet_003",
@@ -79,7 +79,7 @@
       "atk": 579,
       "hp": 1595,
       "rcv": 89,
-      "expToNext": 9520
+      "expToNext": 2720
     },
     {
       "petId": "pet_003",
@@ -88,7 +88,7 @@
       "atk": 1800,
       "hp": 4371,
       "rcv": 237,
-      "expToNext": 144900
+      "expToNext": 21905
     },
     {
       "petId": "pet_005",
@@ -106,7 +106,7 @@
       "atk": 71,
       "hp": 373,
       "rcv": 44,
-      "expToNext": 160
+      "expToNext": 119
     },
     {
       "petId": "pet_005",
@@ -115,7 +115,7 @@
       "atk": 149,
       "hp": 782,
       "rcv": 93,
-      "expToNext": 984
+      "expToNext": 478
     },
     {
       "petId": "pet_005",
@@ -124,7 +124,7 @@
       "atk": 366,
       "hp": 1921,
       "rcv": 228,
-      "expToNext": 9520
+      "expToNext": 2720
     },
     {
       "petId": "pet_005",
@@ -133,7 +133,7 @@
       "atk": 1035,
       "hp": 5435,
       "rcv": 647,
-      "expToNext": 144900
+      "expToNext": 21905
     },
     {
       "petId": "pet_007",
@@ -151,7 +151,7 @@
       "atk": 98,
       "hp": 324,
       "rcv": 19,
-      "expToNext": 160
+      "expToNext": 119
     },
     {
       "petId": "pet_007",
@@ -160,7 +160,7 @@
       "atk": 218,
       "hp": 666,
       "rcv": 38,
-      "expToNext": 984
+      "expToNext": 478
     },
     {
       "petId": "pet_007",
@@ -169,7 +169,7 @@
       "atk": 579,
       "hp": 1595,
       "rcv": 89,
-      "expToNext": 9520
+      "expToNext": 2720
     },
     {
       "petId": "pet_007",
@@ -178,7 +178,7 @@
       "atk": 1800,
       "hp": 4371,
       "rcv": 237,
-      "expToNext": 144900
+      "expToNext": 21905
     },
     {
       "petId": "pet_009",
@@ -196,7 +196,7 @@
       "atk": 64,
       "hp": 544,
       "rcv": 33,
-      "expToNext": 160
+      "expToNext": 119
     },
     {
       "petId": "pet_009",
@@ -205,7 +205,7 @@
       "atk": 133,
       "hp": 1236,
       "rcv": 68,
-      "expToNext": 984
+      "expToNext": 478
     },
     {
       "petId": "pet_009",
@@ -214,7 +214,7 @@
       "atk": 319,
       "hp": 3364,
       "rcv": 163,
-      "expToNext": 9520
+      "expToNext": 2720
     },
     {
       "petId": "pet_009",
@@ -223,7 +223,7 @@
       "atk": 874,
       "hp": 10787,
       "rcv": 449,
-      "expToNext": 144900
+      "expToNext": 21905
     },
     {
       "petId": "pet_017",
@@ -241,7 +241,7 @@
       "atk": 117,
       "hp": 389,
       "rcv": 22,
-      "expToNext": 160
+      "expToNext": 119
     },
     {
       "petId": "pet_017",
@@ -250,7 +250,7 @@
       "atk": 262,
       "hp": 800,
       "rcv": 45,
-      "expToNext": 984
+      "expToNext": 478
     },
     {
       "petId": "pet_017",
@@ -259,7 +259,7 @@
       "atk": 695,
       "hp": 1914,
       "rcv": 107,
-      "expToNext": 9520
+      "expToNext": 2720
     },
     {
       "petId": "pet_017",
@@ -268,7 +268,7 @@
       "atk": 2161,
       "hp": 5246,
       "rcv": 284,
-      "expToNext": 144900
+      "expToNext": 21905
     },
     {
       "petId": "pet_025",
@@ -286,7 +286,7 @@
       "atk": 103,
       "hp": 541,
       "rcv": 64,
-      "expToNext": 160
+      "expToNext": 119
     },
     {
       "petId": "pet_025",
@@ -295,7 +295,7 @@
       "atk": 216,
       "hp": 1135,
       "rcv": 135,
-      "expToNext": 984
+      "expToNext": 478
     },
     {
       "petId": "pet_025",
@@ -304,7 +304,7 @@
       "atk": 530,
       "hp": 2786,
       "rcv": 331,
-      "expToNext": 9520
+      "expToNext": 2720
     },
     {
       "petId": "pet_025",
@@ -313,7 +313,7 @@
       "atk": 1501,
       "hp": 7880,
       "rcv": 938,
-      "expToNext": 144900
+      "expToNext": 21905
     },
     {
       "petId": "pet_100",
@@ -331,7 +331,7 @@
       "atk": 124,
       "hp": 653,
       "rcv": 77,
-      "expToNext": 160
+      "expToNext": 119
     },
     {
       "petId": "pet_100",
@@ -340,7 +340,7 @@
       "atk": 260,
       "hp": 1369,
       "rcv": 163,
-      "expToNext": 984
+      "expToNext": 478
     },
     {
       "petId": "pet_100",
@@ -349,7 +349,7 @@
       "atk": 640,
       "hp": 3363,
       "rcv": 400,
-      "expToNext": 9520
+      "expToNext": 2720
     },
     {
       "petId": "pet_100",
@@ -358,7 +358,7 @@
       "atk": 1811,
       "hp": 9511,
       "rcv": 1132,
-      "expToNext": 144900
+      "expToNext": 21905
     }
   ],
   "teamVectors": [
@@ -690,14 +690,14 @@
       "starsAtLimit": 2,
       "starsOverLimit": 1,
       "wave0Stats": {
-        "hp": 3301,
-        "atk": 307,
-        "def": 45
+        "hp": 3355,
+        "atk": 290,
+        "def": 41
       },
       "lastWaveStats": {
-        "hp": 5777,
-        "atk": 393,
-        "def": 90
+        "hp": 5872,
+        "atk": 371,
+        "def": 83
       },
       "coins3Star": 86,
       "drops3Star": {
@@ -719,14 +719,14 @@
       "starsAtLimit": 2,
       "starsOverLimit": 1,
       "wave0Stats": {
-        "hp": 4857,
-        "atk": 2125,
-        "def": 57
+        "hp": 6015,
+        "atk": 552,
+        "def": 43
       },
       "lastWaveStats": {
-        "hp": 8501,
-        "atk": 2719,
-        "def": 126
+        "hp": 10526,
+        "atk": 696,
+        "def": 95
       },
       "coins3Star": 107,
       "drops3Star": {
@@ -748,14 +748,14 @@
       "starsAtLimit": 2,
       "starsOverLimit": 1,
       "wave0Stats": {
-        "hp": 18256,
-        "atk": 2904,
-        "def": 239
+        "hp": 19110,
+        "atk": 1159,
+        "def": 133
       },
       "lastWaveStats": {
-        "hp": 31949,
-        "atk": 3721,
-        "def": 454
+        "hp": 33442,
+        "atk": 1449,
+        "def": 254
       },
       "coins3Star": 169,
       "drops3Star": {
@@ -777,14 +777,14 @@
       "starsAtLimit": 2,
       "starsOverLimit": 1,
       "wave0Stats": {
-        "hp": 86915,
-        "atk": 11934,
-        "def": 998
+        "hp": 106815,
+        "atk": 4875,
+        "def": 319
       },
       "lastWaveStats": {
-        "hp": 152102,
-        "atk": 15255,
-        "def": 1896
+        "hp": 186927,
+        "atk": 6232,
+        "def": 606
       },
       "coins3Star": 420,
       "drops3Star": {

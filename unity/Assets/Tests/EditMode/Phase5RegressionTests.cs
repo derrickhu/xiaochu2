@@ -56,7 +56,7 @@ namespace PetTower.Tests
             pd.Load();
 
             Assert.AreEqual(6, DemonDescentService.Bosses.Length);
-            Assert.AreEqual(2, DemonDescentService.Tiers.Length);
+            Assert.AreEqual(3, DemonDescentService.Tiers.Length);
 
             foreach (var boss in DemonDescentService.Bosses)
             {

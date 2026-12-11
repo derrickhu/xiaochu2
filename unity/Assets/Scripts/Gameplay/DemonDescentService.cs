@@ -55,9 +55,9 @@ namespace PetTower.Gameplay
 
     /// <summary>
     /// 限时「魔神降临」高难首领副本服务：
-    /// - 6 位全五行觉醒 UR 魔神首领（玄冰龙皇 / 焚天魔将 / 混沌骨狐 / 锋芒剑姬 / 后土神麒 / 归墟玄鲸），各配 2 档难度（初阶 / 绝狱）
+    /// - 6 位全五行觉醒 UR 魔神首领（玄冰龙皇 / 焚天魔将 / 混沌骨狐 / 锋芒剑姬 / 后土神麒 / 归墟玄鲸），各配 3 档难度（初阶 / 绝狱 / 天元，共 18 场深度首领战）
     /// - 专属首领开场先制机关组合，强制联动「一键流派配队」、独立觉醒与 PAD 形状破局（十字破暗 / L字破封 / 九宫格贯通 / 破吸收 / 五行追打）
-    /// - 首通必得限定 UR 灵宠本体碎片 + 大额灵玉，6 回合内通关授予「极速认证」战绩印记；零体力门槛、仅胜利消耗每日奖励次数（3 次/日）
+    /// - 首通必得限定 UR 灵宠本体碎片 + 大额灵玉，限回合内通关授予「极速认证」战绩印记；零体力门槛、仅胜利消耗每日奖励次数（3 次/日）
     /// </summary>
     public static class DemonDescentService
     {
@@ -201,6 +201,21 @@ namespace PetTower.Gameplay
                 MinScaleChapter = 6,
                 MaxScaleChapter = 16,
             },
+            new DemonDescentTierDef
+            {
+                Tier = 3,
+                Name = "降临·天元",
+                UnlockChapter = 10,
+                FirstClearShards = 30,
+                FirstClearLingyu = 360,
+                RepeatCoins = 880,
+                RepeatExp = 720,
+                RepeatUniversal = 14,
+                SpeedTurnLimit = 7,
+                Difficulty = 1.56,
+                MinScaleChapter = 14,
+                MaxScaleChapter = 18,
+            },
         };
 
         public static string EntryKey(string bossId, int tier) => $"{bossId}_t{Math.Max(1, tier)}";
@@ -225,14 +240,15 @@ namespace PetTower.Gameplay
             var t = GetTier(tier);
             int cleared = pd != null ? pd.ClearedChapterCount : 0;
             if (tier <= 1) return cleared >= t.UnlockChapter;
-            if (pd != null && pd.IsDescentFirstCleared(bossId, 1)) return true;
+            if (pd != null && pd.IsDescentFirstCleared(bossId, tier - 1)) return true;
             return cleared >= t.UnlockChapter;
         }
 
         public static int ResolveScaleChapter(int tier, int clearedChapters)
         {
             var t = GetTier(tier);
-            return Math.Max(t.MinScaleChapter, Math.Min(t.MaxScaleChapter, Math.Max(t.MinScaleChapter, clearedChapters + (tier >= 2 ? 1 : 0))));
+            int bonus = tier >= 3 ? 2 : (tier >= 2 ? 1 : 0);
+            return Math.Max(t.MinScaleChapter, Math.Min(t.MaxScaleChapter, clearedChapters + bonus));
         }
 
         public static bool IsDescentStageId(string stageId) =>
@@ -269,8 +285,8 @@ namespace PetTower.Gameplay
                 new EnemyPhaseDef
                 {
                     HpThreshold = 0.45,
-                    Label = tDef.Tier >= 2 ? "绝狱暴走" : "魔神觉醒",
-                    AtkMult = tDef.Tier >= 2 ? 1.25 : 1.15,
+                    Label = tDef.Tier >= 3 ? "天元暴走" : (tDef.Tier >= 2 ? "绝狱暴走" : "魔神觉醒"),
+                    AtkMult = tDef.Tier >= 3 ? 1.28 : (tDef.Tier >= 2 ? 1.25 : 1.15),
                     AddSkillIds = boss.Element == "fire"
                         ? new List<string> { "enemy_seal_orbs_heavy" }
                         : (boss.Element == "wood"
@@ -288,9 +304,9 @@ namespace PetTower.Gameplay
                 Id = $"{boss.BossMobId}_t{tDef.Tier}",
                 Name = boss.Name,
                 Element = boss.Element,
-                BaseHp = tDef.Tier >= 2 ? 2980 : 2320,
-                BaseAtk = tDef.Tier >= 2 ? 320 : 255,
-                BaseDef = tDef.Tier >= 2 ? 78 : 54,
+                BaseHp = tDef.Tier >= 3 ? 3980 : (tDef.Tier >= 2 ? 2980 : 2320),
+                BaseAtk = tDef.Tier >= 3 ? 340 : (tDef.Tier >= 2 ? 320 : 255),
+                BaseDef = tDef.Tier >= 3 ? 86 : (tDef.Tier >= 2 ? 78 : 54),
                 AttackInterval = 1,
                 DisplayTier = "boss",
                 SkillIds = bossSkillIds,
@@ -358,58 +374,71 @@ namespace PetTower.Gameplay
         public static BossPreemptiveSpec ResolveDescentBossPreemptive(string stageId)
         {
             if (!TryParseStageId(stageId, out string bossId, out int tier)) return null;
+            bool apex = tier >= 3;
             bool hard = tier >= 2;
             switch (bossId)
             {
                 case "descent_dragon":
                     return new BossPreemptiveSpec
                     {
-                        Title = hard ? "极寒轮封" : "沧澜轮转",
-                        RouletteCount = hard ? 2 : 1,
-                        SealCount = hard ? 2 : 1,
-                        CounterTip = "借轮盘变色凑高连，L字消破除冰封！",
+                        Title = apex ? "天元极寒" : (hard ? "极寒轮封" : "沧澜轮转"),
+                        RouletteCount = apex ? 3 : (hard ? 2 : 1),
+                        SealCount = apex ? 3 : (hard ? 2 : 1),
+                        CounterTip = apex
+                            ? "天元三轮封阵：先 L 字破封再借轮盘拉高连击，半血破吸收斩杀！"
+                            : "借轮盘变色凑高连，L字消破除冰封！",
                     };
                 case "descent_demon":
                     return new BossPreemptiveSpec
                     {
-                        Title = hard ? "焚天不灭" : "炎锁金身",
-                        SealCount = hard ? 3 : 2,
+                        Title = apex ? "天元焚天" : (hard ? "焚天不灭" : "炎锁金身"),
+                        SealCount = apex ? 4 : (hard ? 3 : 2),
                         GrantUndying = true,
-                        PoisonCount = hard ? 2 : 0,
-                        CounterTip = "L字破封 + 五行追打直斩 1 血不灭！",
+                        PoisonCount = apex ? 3 : (hard ? 2 : 0),
+                        CounterTip = apex
+                            ? "天元焚界：L字破封 + 五行追打直斩不灭，备好清毒与破吸收！"
+                            : "L字破封 + 五行追打直斩 1 血不灭！",
                     };
                 case "descent_fox":
                     return new BossPreemptiveSpec
                     {
-                        Title = hard ? "混沌妖幕" : "幽暗结界",
-                        ShroudCount = hard ? 3 : 2,
-                        SealCount = hard ? 2 : 1,
-                        RouletteCount = hard ? 1 : 0,
-                        CounterTip = "十字消一键驱散暗黑，L字消破除封印！",
+                        Title = apex ? "天元妖幕" : (hard ? "混沌妖幕" : "幽暗结界"),
+                        ShroudCount = apex ? 4 : (hard ? 3 : 2),
+                        SealCount = apex ? 3 : (hard ? 2 : 1),
+                        RouletteCount = apex ? 2 : (hard ? 1 : 0),
+                        CounterTip = apex
+                            ? "天元迷阵：十字一键驱散暗幕，搭配天元 7×6 稳打高连破界！"
+                            : "十字消一键驱散暗黑，L字消破除封印！",
                     };
                 case "descent_blade":
                     return new BossPreemptiveSpec
                     {
-                        Title = hard ? "万刃绝界" : "剑气封脉",
-                        SealCount = hard ? 2 : 1,
-                        RouletteCount = hard ? 1 : 0,
-                        CounterTip = "3×3 九宫格贯通或主动破无伤直穿剑域盾！",
+                        Title = apex ? "天元剑域" : (hard ? "万刃绝界" : "剑气封脉"),
+                        SealCount = apex ? 3 : (hard ? 2 : 1),
+                        RouletteCount = apex ? 2 : (hard ? 1 : 0),
+                        CounterTip = apex
+                            ? "天元剑阵：3×3 九宫格贯通或主动破无伤直穿剑盾，注意半血反击！"
+                            : "3×3 九宫格贯通或主动破无伤直穿剑域盾！",
                     };
                 case "descent_qilin":
                     return new BossPreemptiveSpec
                     {
-                        Title = hard ? "坤元吸伤" : "厚土岩壁",
-                        SealCount = hard ? 2 : 1,
-                        ShroudCount = hard ? 2 : 1,
-                        CounterTip = "开启破吸收技能 + 十字驱暗冲破厚土壁垒！",
+                        Title = apex ? "天元圣岳" : (hard ? "坤元吸伤" : "厚土岩壁"),
+                        SealCount = apex ? 3 : (hard ? 2 : 1),
+                        ShroudCount = apex ? 3 : (hard ? 2 : 1),
+                        CounterTip = apex
+                            ? "天元重岳：主动破吸收 + 4连/九宫格破甲击穿圣岳高防！"
+                            : "开启破吸收技能 + 十字驱暗冲破厚土壁垒！",
                     };
                 case "descent_abyss":
                     return new BossPreemptiveSpec
                     {
-                        Title = hard ? "归墟漩涡" : "沧溟暗潮",
-                        RouletteCount = hard ? 2 : 1,
-                        PoisonCount = hard ? 2 : 1,
-                        CounterTip = "携带延秒觉醒抵御缩秒，破吸收一击斩杀！",
+                        Title = apex ? "天元归墟" : (hard ? "归墟漩涡" : "沧溟暗潮"),
+                        RouletteCount = apex ? 3 : (hard ? 2 : 1),
+                        PoisonCount = apex ? 3 : (hard ? 2 : 1),
+                        CounterTip = apex
+                            ? "天元漩涡：延秒觉醒抗缩秒 + 破属性吸收连携爆发一击定胜！"
+                            : "携带延秒觉醒抵御缩秒，破吸收一击斩杀！",
                     };
                 default:
                     return null;

@@ -221,8 +221,12 @@ namespace PetTower.UI
             // 4A. 统一单行墨玉鎏金指令舱（左：五行克制对策 | 右：挑战奖励双筹码）
             BuildBottomIntelDeck(root, realm, counterEl, resolvedTier, deckBottom, deckH);
 
-            // 4B. 3 档缎金/墨玉难度选择钮
-            for (int i = 0; i < sr.Tiers.Count; i++)
+            // 4B. 4 档缎金/墨玉难度选择钮（初阶 / 中阶 / 高阶 / 绝境，按档位数自动等距居中排布）
+            int tierCount = Math.Max(1, sr.Tiers.Count);
+            float tierBtnW = tierCount >= 4 ? 236f : 314f;
+            float tierStride = tierCount >= 4 ? 250f : 336f;
+            int tierFontSize = tierCount >= 4 ? 30 : 32;
+            for (int i = 0; i < tierCount; i++)
             {
                 var tDef = SecretRealmService.ResolveTier(sr.Tiers[i].Tier, pd.ClearedChapterCount);
                 bool sel = tDef.Tier == _selectedTier;
@@ -249,14 +253,15 @@ namespace PetTower.UI
                     BuildScene();
                 }, sliced: false, preserveAspect: false, placeholderSprite: tierPh);
                 if (!unl) btn.targetGraphic.color = new Color(0.70f, 0.72f, 0.74f, 0.76f);
-                var trt = UiKit.AnchorBottom((RectTransform)btn.transform, diffBottom, 314f, diffH, (i - 1) * 336f);
+                float offsetX = (i - (tierCount - 1) * 0.5f) * tierStride;
+                var trt = UiKit.AnchorBottom((RectTransform)btn.transform, diffBottom, tierBtnW, diffH, offsetX);
 
                 string tierLabel = tDef.Tier == 1
                     ? tDef.Name
                     : (unl ? $"{tDef.Name}·{tDef.ScaleChapter}章" : $"{tDef.Name}·{tDef.UnlockChapter}章");
                 Color txtCol = sel ? UiTheme.Hex(0x2E1804) : (unl ? UiTheme.Hex(0xEDF5F2) : UiTheme.Hex(0x9BB0B4));
-                var nTxt = UiKit.CreateText("N", trt, tierLabel, 32, txtCol, TextAnchor.MiddleCenter, false, true);
-                UiKit.Stretch((RectTransform)nTxt.transform, 14, 4, 14, 4);
+                var nTxt = UiKit.CreateText("N", trt, tierLabel, tierFontSize, txtCol, TextAnchor.MiddleCenter, false, true);
+                UiKit.Stretch((RectTransform)nTxt.transform, 10, 4, 10, 4);
                 if (sel) UiKit.AddOutline(nTxt, UiTheme.Hex(0xFFF4D4, 0.65f), 1.0f);
             }
 

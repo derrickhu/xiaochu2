@@ -80,7 +80,7 @@ namespace PetTower.Tests
                     || File.Exists(Path.Combine(resArtRoot, boss.BossSpritePath));
                 Assert.IsTrue(spriteExists, $"首领 {boss.Id} 觉醒立绘缺失: {boss.BossSpritePath}");
 
-                for (int tier = 1; tier <= 2; tier++)
+                for (int tier = 1; tier <= DemonDescentService.Tiers.Length; tier++)
                 {
                     var st = DemonDescentService.BuildAndRegisterDescentStage(boss.Id, tier, clearedChapters: 12, db: _db);
                     Assert.IsNotNull(st);

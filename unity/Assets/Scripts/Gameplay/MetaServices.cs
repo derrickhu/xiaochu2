@@ -248,6 +248,32 @@ namespace PetTower.Gameplay
             for (int i = 0; i < sr.Tiers.Count; i++) if (sr.Tiers[i].Tier == tier) { baseTier = sr.Tiers[i]; break; }
             if (!baseTier.DynamicScale) return baseTier;
 
+            // Tier 4「绝境」：独立后期高难动态缩放区间（第 14~16 章），奖励与难度严格高于 3 阶高阶封顶
+            if (baseTier.Tier >= 4)
+            {
+                int minScale4 = Math.Max(baseTier.ScaleChapter, sr.Config.HighScaleMin);
+                int maxScale4 = Math.Max(minScale4 + 1, BalanceDatabase.Instance.Root.Meta.ChapterCount);
+                int scale4 = Math.Max(minScale4, Math.Min(maxScale4, clearedChapters));
+                double t4 = (double)(scale4 - minScale4) / Math.Max(1, maxScale4 - minScale4);
+                const double maxLingyu4 = 68.0;
+                const double maxCoins4 = 1680.0;
+                const double maxDiff4 = 1.52;
+                const double maxTurn4 = 20.0;
+
+                return new RealmTierDef
+                {
+                    Tier = baseTier.Tier,
+                    Name = baseTier.Name,
+                    UnlockChapter = baseTier.UnlockChapter,
+                    ScaleChapter = scale4,
+                    DynamicScale = true,
+                    Lingyu = Formulas.JsRoundInt(baseTier.Lingyu + (maxLingyu4 - baseTier.Lingyu) * t4),
+                    Coins = Formulas.JsRoundInt(baseTier.Coins + (maxCoins4 - baseTier.Coins) * t4),
+                    Difficulty = Formulas.JsRoundInt((baseTier.Difficulty + (maxDiff4 - baseTier.Difficulty) * t4) * 100.0) / 100.0,
+                    StarTurnLimit = Formulas.JsRoundInt(baseTier.StarTurnLimit + (maxTurn4 - baseTier.StarTurnLimit) * t4),
+                };
+            }
+
             int minScale = sr.Config.HighScaleMin;
             int maxScale = Math.Max(minScale + 1, BalanceDatabase.Instance.Root.Meta.ChapterCount);
             int scale = Math.Max(minScale, Math.Min(maxScale, clearedChapters));
@@ -666,15 +692,34 @@ namespace PetTower.Gameplay
             return cfg.HealPctPerFloor + Math.Max(0.0, AggregateLegacy().HealPctBonus);
         }
 
-        public static double TowerChapterFloat(int floor) =>
-            1.0 + (double)(floor - 1) / Math.Max(1, BalanceDatabase.Instance.Root.Tower.Config.FloorsPerChapter);
+        /// <summary>通天塔 50 层后启用软收敛：防止章节折算与难度倍率双指数叠加导致 80~120 层数值秒杀失控。</summary>
+        public const int SoftCapFloor = 50;
+        public const double PostSoftCapFloorsPerChapter = 14.0;
+        public const double PostSoftCapDifficultyGrowth = 1.012;
+
+        public static double TowerChapterFloat(int floor)
+        {
+            int fpc = Math.Max(1, BalanceDatabase.Instance.Root.Tower.Config.FloorsPerChapter);
+            if (floor <= SoftCapFloor)
+                return 1.0 + (double)(floor - 1) / fpc;
+            double atCap = 1.0 + (double)(SoftCapFloor - 1) / fpc;
+            return atCap + (double)(floor - SoftCapFloor) / PostSoftCapFloorsPerChapter;
+        }
+
+        public static double TowerBaseDifficulty(int floor)
+        {
+            var cfg = BalanceDatabase.Instance.Root.Tower.Config;
+            if (floor <= SoftCapFloor)
+                return cfg.DifficultyBase * Math.Pow(cfg.DifficultyGrowth, floor);
+            double atCap = cfg.DifficultyBase * Math.Pow(cfg.DifficultyGrowth, SoftCapFloor);
+            return atCap * Math.Pow(PostSoftCapDifficultyGrowth, floor - SoftCapFloor);
+        }
 
         public static double TowerEquivalentChapter(int floor)
         {
             var db = BalanceDatabase.Instance;
-            var cfg = db.Root.Tower.Config;
             double g = db.Root.Growth.Enemy.ChapterGrowthHp;
-            double baseDiff = cfg.DifficultyBase * Math.Pow(cfg.DifficultyGrowth, floor);
+            double baseDiff = TowerBaseDifficulty(floor);
             double scale = Math.Pow(g, TowerChapterFloat(floor) - 1.0) * baseDiff;
             return 1.0 + Math.Log(scale) / Math.Log(g);
         }
@@ -846,7 +891,7 @@ namespace PetTower.Gameplay
                 }
             }
 
-            double baseDiff = cfg.Config.DifficultyBase * Math.Pow(cfg.Config.DifficultyGrowth, floor);
+            double baseDiff = TowerBaseDifficulty(floor);
             double diff = (milestone ? baseDiff * cfg.Config.MilestoneDifficultyMult : baseDiff) * Math.Max(0.1, kindDef.DifficultyMult);
             double chapterFloat = TowerChapterFloat(floor);
 

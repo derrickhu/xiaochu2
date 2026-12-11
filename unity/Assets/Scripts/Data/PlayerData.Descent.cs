@@ -60,10 +60,12 @@ namespace PetTower.Data
                 for (int i = 0; i < DemonDescentService.Bosses.Length; i++)
                 {
                     var b = DemonDescentService.Bosses[i];
-                    if (DemonDescentService.IsTierUnlocked(this, b.Id, 1) && !IsDescentFirstCleared(b.Id, 1))
-                        return true;
-                    if (DemonDescentService.IsTierUnlocked(this, b.Id, 2) && !IsDescentFirstCleared(b.Id, 2))
-                        return true;
+                    for (int t = 0; t < DemonDescentService.Tiers.Length; t++)
+                    {
+                        int tierNum = DemonDescentService.Tiers[t].Tier;
+                        if (DemonDescentService.IsTierUnlocked(this, b.Id, tierNum) && !IsDescentFirstCleared(b.Id, tierNum))
+                            return true;
+                    }
                 }
                 return false;
             }

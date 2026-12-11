@@ -1,0 +1,173 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using NUnit.Framework;
+using PetTower.Data;
+using PetTower.Gameplay;
+
+namespace PetTower.Tests
+{
+    /// <summary>
+    /// 数值校准与纵向扩容回归守卫单测（v2.38）：
+    /// 1. 杜绝主线 16 章首领异常 baseAtk 秒杀尖刺（原 3-8/4-8/8-8 翻倍/四倍错配），确保全主线 Boss baseAtk <= 330；
+    /// 2. 守卫第 16 章终章 Boss 防御免伤 <= 68%（告别旧 86% 刮痧与 15k 秒杀失衡）；
+    /// 3. 守卫第 4~16 章 8 关锯齿节奏（第 4 关与第 7 关承压回落、第 8 关首领登顶）；
+    /// 4. 守卫 Lv1->99 5 宠经验总量处于健康养成周期（150 万~450 万，扫荡/复刷系数 >= 0.40）；
+    /// 5. 守卫通天塔 50 层后软收敛生效（80/100 层 Boss 攻击不再双指数爆炸至数万秒杀）；
+    /// 6. 守卫纵向扩容：魔神降临 6 首领 × 3 档（含天元共 18 场）与五行秘境 4 阶（含绝境动态缩放）严格递增且零缺失。
+    /// </summary>
+    public sealed class BalanceAndVerticalExpansionTests
+    {
+        private BalanceDatabase _db;
+
+        [OneTimeSetUp]
+        public void SetUp()
+        {
+            string[] candidates =
+            {
+                Path.GetFullPath("Assets/Resources/Data/balance.json"),
+                Path.GetFullPath("unity/Assets/Resources/Data/balance.json"),
+            };
+            string path = null;
+            for (int i = 0; i < candidates.Length; i++)
+            {
+                if (File.Exists(candidates[i])) { path = candidates[i]; break; }
+            }
+            Assert.IsNotNull(path, "Cannot locate balance.json");
+            _db = BalanceDatabase.LoadFromJson(File.ReadAllText(path));
+        }
+
+        [Test]
+        public void CampaignBosses_NoOneShotBaseAtkOutliers_AndCh16DefReductionBounded()
+        {
+            for (int ch = 1; ch <= 16; ch++)
+            {
+                var st = _db.GetStage($"stage_{ch}_8");
+                Assert.IsNotNull(st, $"缺少第 {ch} 章首领关");
+                Assert.Greater(st.Waves.Count, 0);
+                for (int w = 0; w < st.Waves.Count; w++)
+                {
+                    var def = st.Waves[w].Def;
+                    Assert.IsTrue(def.BaseAtk <= 330,
+                        $"{st.Id} wave{w} ({def.Name}) baseAtk={def.BaseAtk} 超出安全上限 330，存在秒杀尖刺风险");
+                }
+            }
+
+            // 第 4 章星河烛龙与第 8 章昆仑玉蛟终态攻击不得反超下一章
+            var st4 = _db.GetStage("stage_4_8");
+            var st5 = _db.GetStage("stage_5_8");
+            var st8 = _db.GetStage("stage_8_8");
+            var st9 = _db.GetStage("stage_9_8");
+            var s4 = Formulas.EnemyStatsForStage(st4.Waves[st4.Waves.Count - 1].Def, st4, _db);
+            var s5 = Formulas.EnemyStatsForStage(st5.Waves[st5.Waves.Count - 1].Def, st5, _db);
+            var s8 = Formulas.EnemyStatsForStage(st8.Waves[st8.Waves.Count - 1].Def, st8, _db);
+            var s9 = Formulas.EnemyStatsForStage(st9.Waves[st9.Waves.Count - 1].Def, st9, _db);
+            Assert.IsTrue(s4.Atk <= s5.Atk, $"4-8 Boss ATK({s4.Atk}) 不应反超 5-8({s5.Atk})");
+            Assert.IsTrue(s8.Atk <= s9.Atk, $"8-8 Boss ATK({s8.Atk}) 不应反超 9-8({s9.Atk})");
+
+            // 第 16 章终章 Boss 免伤应控制在 68% 以内，避免后期刮痧
+            var st16 = _db.GetStage("stage_16_8");
+            var s16 = Formulas.EnemyStatsForStage(st16.Waves[st16.Waves.Count - 1].Def, st16, _db);
+            double dr16 = Formulas.DefenseReduction(s16.Def, _db);
+            Assert.IsTrue(dr16 <= 0.68, $"16-8 Boss 防御免伤 {dr16:P1} 超过 68% 健康上限");
+            Assert.IsTrue(s16.Atk <= 7500, $"16-8 Boss ATK({s16.Atk}) 超过后期健康承受上限");
+        }
+
+        [Test]
+        public void CampaignChapters4To16_FollowSawtoothDifficultyHeartbeat()
+        {
+            for (int ch = 4; ch <= 16; ch++)
+            {
+                var diffs = new double[9];
+                for (int idx = 1; idx <= 8; idx++)
+                {
+                    var st = _db.GetStage($"stage_{ch}_{idx}");
+                    Assert.IsNotNull(st, $"missing stage_{ch}_{idx}");
+                    diffs[idx] = st.Difficulty;
+                }
+                Assert.IsTrue(diffs[3] > diffs[1], $"Ch{ch} 第3小高潮({diffs[3]})应高于第1关({diffs[1]})");
+                Assert.IsTrue(diffs[4] < diffs[3], $"Ch{ch} 第4关({diffs[4]})应较第3关({diffs[3]})形成锯齿回落");
+                Assert.IsTrue(diffs[6] > diffs[4], $"Ch{ch} 第6精英峰({diffs[6]})应高于第4关({diffs[4]})");
+                Assert.IsTrue(diffs[7] < diffs[6], $"Ch{ch} 第7关战前喘息({diffs[7]})应低于第6关({diffs[6]})");
+                Assert.IsTrue(diffs[8] > diffs[6], $"Ch{ch} 第8首领关({diffs[8]})应为全章最高峰");
+            }
+        }
+
+        [Test]
+        public void PetLv99ExpEconomy_UnblockedAndRepeatClearGenerous()
+        {
+            long singlePetLv99 = 0;
+            for (int lv = 1; lv < 99; lv++)
+            {
+                singlePetLv99 += Formulas.PetExpToNext(lv, _db);
+            }
+            long fivePetsLv99 = singlePetLv99 * 5L;
+            Assert.IsTrue(fivePetsLv99 >= 1500000L && fivePetsLv99 <= 4500000L,
+                $"5 宠 Lv1->99 总经验 {fivePetsLv99:N0} 偏离健康养成区间 [1.5M, 4.5M]");
+            Assert.IsTrue(_db.Root.Economy.Coin.RepeatClearPct >= 0.40,
+                $"复刷/扫荡系数 {_db.Root.Economy.Coin.RepeatClearPct} 过低，易拖慢后期养成");
+        }
+
+        [Test]
+        public void TowerPostSoftCap_PreventsDoubleExponentialExplosion()
+        {
+            // F1..F50 保持连续单调递增
+            double ch50 = TowerService.TowerChapterFloat(50);
+            double ch60 = TowerService.TowerChapterFloat(60);
+            double ch100 = TowerService.TowerChapterFloat(100);
+            Assert.IsTrue(ch60 > ch50 && ch100 > ch60, "通天塔折算章节必须严格单调递增");
+
+            // 软收敛后 100 层守卫 Boss 攻击不应超过 18,000（旧版双指数高达 116,144）
+            var f80 = TowerService.BuildAndRegisterTowerStage(80, "guard");
+            var f100 = TowerService.BuildAndRegisterTowerStage(100, "guard");
+            var b80 = Formulas.EnemyStatsForStage(f80.Waves[f80.Waves.Count - 1].Def, f80, _db);
+            var b100 = Formulas.EnemyStatsForStage(f100.Waves[f100.Waves.Count - 1].Def, f100, _db);
+
+            Assert.IsTrue(b80.Atk < 12000, $"通天塔 80 层守卫 ATK={b80.Atk} 偏高");
+            Assert.IsTrue(b100.Atk < 18000, $"通天塔 100 层守卫 ATK={b100.Atk} 发生双指数爆炸");
+            Assert.IsTrue(b100.Hp > b80.Hp && b100.Atk > b80.Atk, "通天塔 100 层仍需严格高于 80 层");
+        }
+
+        [Test]
+        public void VerticalExpansion_DemonDescentTier3_And_SecretRealmTier4_StrictlyScale()
+        {
+            // 1. Demon Descent: 6 bosses × 3 tiers = 18 endgame fights, strictly ascending HP/Rewards
+            Assert.AreEqual(6, DemonDescentService.Bosses.Length);
+            Assert.AreEqual(3, DemonDescentService.Tiers.Length);
+            var t1 = DemonDescentService.GetTier(1);
+            var t2 = DemonDescentService.GetTier(2);
+            var t3 = DemonDescentService.GetTier(3);
+            Assert.AreEqual("降临·天元", t3.Name);
+            Assert.IsTrue(t3.FirstClearShards > t2.FirstClearShards && t2.FirstClearShards > t1.FirstClearShards);
+            Assert.IsTrue(t3.FirstClearLingyu > t2.FirstClearLingyu && t2.FirstClearLingyu > t1.FirstClearLingyu);
+            Assert.IsTrue(t3.RepeatExp > t2.RepeatExp && t3.RepeatCoins > t2.RepeatCoins);
+
+            for (int i = 0; i < DemonDescentService.Bosses.Length; i++)
+            {
+                string bid = DemonDescentService.Bosses[i].Id;
+                var st2 = DemonDescentService.BuildAndRegisterDescentStage(bid, 2, clearedChapters: 16, db: _db);
+                var st3 = DemonDescentService.BuildAndRegisterDescentStage(bid, 3, clearedChapters: 16, db: _db);
+                var e2 = Formulas.EnemyStatsForStage(st2.Waves[2].Def, st2, _db);
+                var e3 = Formulas.EnemyStatsForStage(st3.Waves[2].Def, st3, _db);
+                Assert.IsTrue(e3.Hp > e2.Hp && e3.Atk > e2.Atk, $"{bid} 天元档战力必须严格高于绝狱档");
+                var pre3 = DemonDescentService.ResolveDescentBossPreemptive(st3.Id);
+                Assert.IsNotNull(pre3);
+                Assert.IsTrue(pre3.Title.StartsWith("天元"), $"{bid} T3 先制标题应体现天元层级: {pre3.Title}");
+            }
+
+            // 2. Secret Realm: 4 tiers (初阶/中阶/高阶/绝境), T4 strictly higher than T3 at both Ch10 and Ch16
+            Assert.AreEqual(4, _db.Root.SecretRealm.Tiers.Count);
+            var sr3_10 = SecretRealmService.ResolveTier(3, 10);
+            var sr4_10 = SecretRealmService.ResolveTier(4, 10);
+            var sr3_16 = SecretRealmService.ResolveTier(3, 16);
+            var sr4_16 = SecretRealmService.ResolveTier(4, 16);
+
+            Assert.AreEqual("绝境", sr4_10.Name);
+            Assert.AreEqual(14, sr4_10.ScaleChapter);
+            Assert.AreEqual(16, sr4_16.ScaleChapter);
+            Assert.IsTrue(sr4_10.Lingyu > sr3_10.Lingyu && sr4_10.Coins > sr3_10.Coins);
+            Assert.IsTrue(sr4_16.Lingyu > sr3_16.Lingyu && sr4_16.Coins > sr3_16.Coins);
+            Assert.IsTrue(sr4_16.Lingyu > sr4_10.Lingyu && sr4_16.Coins > sr4_10.Coins);
+        }
+    }
+}

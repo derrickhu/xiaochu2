@@ -262,7 +262,7 @@ namespace PetTower.Tests
             int l1 = pd.Lingyu;
             int repeatLingyu = pd.RecordClear("stage_1_1", 3, 200);
             Assert.AreEqual(0, repeatLingyu);
-            Assert.AreEqual(c1 + 50, pd.Coins, "Repeat clear coins must be 25%");
+            Assert.AreEqual(c1 + 90, pd.Coins, "Repeat clear coins must be 45%");
             Assert.AreEqual(l1, pd.Lingyu);
 
             // Elite unlocks on 3-star clear of each non-boss normal stage (src/balance/eliteMode.ts)
