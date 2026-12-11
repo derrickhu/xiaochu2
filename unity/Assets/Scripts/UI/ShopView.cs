@@ -27,6 +27,27 @@ namespace PetTower.UI
         private bool _adBusy;
         private RectTransform _popupLayer;
         private RectTransform _fxPreviewLayer;
+        private ScrollRect _activeScroll;
+        private Text _topCoinValTxt;
+        private ShardMarketLiveRefs _shardLive;
+
+        private sealed class ShardCardLiveRef
+        {
+            public string PetId;
+            public int Cost;
+            public Text ProgTxt;
+            public Button BuyBtn;
+        }
+
+        private sealed class ShardMarketLiveRefs
+        {
+            public Text UniversalSubTxt;
+            public Button UniversalBtn;
+            public int UniversalCost;
+            public Button QuickRecBtn;
+            public int QuickRecCost;
+            public readonly List<ShardCardLiveRef> Cards = new List<ShardCardLiveRef>(48);
+        }
 
         private const float PadX = 32f;
         private const float ContentW = PortraitViewport.DesignW - PadX * 2f; // 1016px 绝对居中！
@@ -64,10 +85,10 @@ namespace PetTower.UI
             _tab = NormalizeTab(initialTab);
             _onBack = onBack;
             _showOriginalCompare = false;
-            BuildScene();
+            BuildScene(preserveScroll: false);
         }
 
-        public void Refresh() => BuildScene();
+        public void Refresh() => BuildScene(preserveScroll: true);
 
         private static string NormalizeTab(string tab)
         {
@@ -78,8 +99,13 @@ namespace PetTower.UI
             return "deals";
         }
 
-        private void BuildScene()
+        private void BuildScene(bool preserveScroll = true)
         {
+            float? restoreScrollY = preserveScroll ? UiKit.CaptureScrollY(_activeScroll) : null;
+            _activeScroll = null;
+            _topCoinValTxt = null;
+            _shardLive = null;
+
             var root = (RectTransform)transform;
             UiKit.Stretch(root);
             UiKit.ClearChildren(root);
@@ -127,10 +153,10 @@ namespace PetTower.UI
             float contentBot = DockH + botSafe + 14f;
 
             // 3. 全宽对称主内容区（x=32..1048，绝对居中！）
-            if (_tab == "deals") BuildDealsShowcase(root, contentTop, contentBot, pd, db);
+            if (_tab == "deals") BuildDealsShowcase(root, contentTop, contentBot, pd, db, restoreScrollY);
             else if (_tab == "skin") BuildSkinBoutique(root, contentTop, contentBot, pd, db);
-            else if (_tab == "honor") BuildHonorVault(root, contentTop, contentBot, pd, db);
-            else BuildShardMarket(root, contentTop, contentBot, pd, db);
+            else if (_tab == "honor") BuildHonorVault(root, contentTop, contentBot, pd, db, restoreScrollY);
+            else BuildShardMarket(root, contentTop, contentBot, pd, db, restoreScrollY);
 
             // 4. 底部全宽统一底栏（左返回 + 4 等宽页签，零占左右宽度！）
             BuildBottomDock(root, botSafe, pd);
@@ -165,6 +191,7 @@ namespace PetTower.UI
 
             var txt = UiKit.CreateText("Val", prt, valStr, 31, UiTheme.PlaqueGoldText, TextAnchor.MiddleCenter, false, true);
             UiKit.Stretch((RectTransform)txt.transform, 58f, 4f, 14f, 4f);
+            _topCoinValTxt = txt;
 
             var b = pill.gameObject.AddComponent<Button>();
             b.targetGraphic = pill;
@@ -259,7 +286,7 @@ namespace PetTower.UI
                     AudioManager.PlayUiTab();
                     _tab = capId;
                     _showOriginalCompare = false;
-                    BuildScene();
+                    BuildScene(preserveScroll: false);
                 });
             }
         }
@@ -268,7 +295,7 @@ namespace PetTower.UI
         // TAB 1: 「特惠」全宽像素对齐多风格精选橱窗（极简扫读 + 实时倒计时 + 全部限时礼可重开）
         // ═══════════════════════════════════════════════════════════════════════════════
 
-        private void BuildDealsShowcase(RectTransform root, float top, float bot, PlayerData pd, BalanceDatabase db)
+        private void BuildDealsShowcase(RectTransform root, float top, float bot, PlayerData pd, BalanceDatabase db, float? restoreScrollY = null)
         {
             var ops = ShopLiveOpsService.EnsureShopOps(pd.Raw);
             var (sr, _, contentRt) = UiKit.CreateVerticalScrollView(
@@ -280,6 +307,7 @@ namespace PetTower.UI
                 top: top,
                 spacing: 22f,
                 padding: new RectOffset(0, 0, 6, 28));
+            _activeScroll = sr;
 
             long nowMs = ShopLiveOpsService.NowMs();
             var activeOffers = ShopLiveOpsService.GetActiveReopenableOffers(pd, nowMs);
@@ -395,7 +423,7 @@ namespace PetTower.UI
                     BuildScene();
                 });
 
-            UiKit.FinalizeScrollLayout(sr, snapToTop: true);
+            UiKit.FinalizeScrollLayout(sr, snapToTop: !restoreScrollY.HasValue, restoreContentY: restoreScrollY);
         }
 
         private void BuildHeroOfferBanner(RectTransform contentRt, LiveOfferKind kind, PlayerData pd)
@@ -976,7 +1004,7 @@ namespace PetTower.UI
         // TAB 3: 「碎片」宝石光束四阶品质大卡（与十连抽卡 100% 同源品质识别 + 3 列全宽对称）
         // ═══════════════════════════════════════════════════════════════════════════════
 
-        private void BuildShardMarket(RectTransform root, float top, float bot, PlayerData pd, BalanceDatabase db)
+        private void BuildShardMarket(RectTransform root, float top, float bot, PlayerData pd, BalanceDatabase db, float? restoreScrollY = null)
         {
             var shop = db.Root.Economy.Shop;
             var (sr, _, contentRt) = UiKit.CreateVerticalScrollView(
@@ -988,6 +1016,8 @@ namespace PetTower.UI
                 top: top,
                 spacing: 18f,
                 padding: new RectOffset(0, 0, 6, 28));
+            _activeScroll = sr;
+            _shardLive = new ShardMarketLiveRefs { UniversalCost = shop.UniversalPackCost };
 
             // 1. 顶部智能克制 1 行推荐条
             var (stageLbl, enemyEl, counterEl, recPets) = ShopLiveOpsService.ResolveStageCounterRecommendation(pd);
@@ -1016,9 +1046,11 @@ namespace PetTower.UI
                     if (!pd.BuyPetShardPack(topRec.Id)) { AudioManager.PlayErrorDenied(); UiKit.ShowToast("灵宠币不足"); return; }
                     AudioManager.PlaySfx("shop_purchase", 0.86f);
                     UiKit.ShowToast($"{topRec.Name} +{shop.PackSize} 碎片！");
-                    BuildScene();
+                    RefreshShardMarketInPlace(pd);
                 }, fontSize: 30, enabled: pd.Coins >= recCost);
                 UiKit.AnchorTopRight((RectTransform)qBtn.transform, 18f, 40f, 224f, 70f);
+                _shardLive.QuickRecBtn = qBtn;
+                _shardLive.QuickRecCost = recCost;
             }
 
             // 2. 万能碎片条（玄墨鎏金）
@@ -1033,6 +1065,7 @@ namespace PetTower.UI
             UiKit.AnchorTopLeft((RectTransform)uTitle.transform, 108f, 18f, 630f, 38f);
             var uSub = UiKit.CreateText("Sub", urt, $"持有 {pd.UniversalShards} · 任意稀有度升星通用", 30, UiTheme.Hex(0xE8DEC4), TextAnchor.MiddleLeft, false, true);
             UiKit.AnchorBottomLeft((RectTransform)uSub.transform, 108f, 18f, 630f, 36f);
+            _shardLive.UniversalSubTxt = uSub;
 
             var uBtn = UiKit.CreateShopPillButton("BuyUniversalBtn", urt, $"{shop.UniversalPackCost}",
                 pd.Coins >= shop.UniversalPackCost ? "gold" : "slate", 232f, 66f, () =>
@@ -1040,9 +1073,10 @@ namespace PetTower.UI
                     if (!pd.BuyUniversalShardPack()) { AudioManager.PlayErrorDenied(); UiKit.ShowToast("灵宠币不足"); return; }
                     AudioManager.PlaySfx("shop_purchase", 0.85f);
                     UiKit.ShowToast($"获得通用碎片 +{shop.UniversalPackSize}");
-                    BuildScene();
+                    RefreshShardMarketInPlace(pd);
                 }, iconPath: "images/ui/icon/currency_coin.png", fontSize: 31, enabled: pd.Coins >= shop.UniversalPackCost);
             UiKit.AnchorTopRight((RectTransform)uBtn.transform, 20f, 24f, 232f, 66f);
+            _shardLive.UniversalBtn = uBtn;
 
             // 3. 3 列宝石光束四阶品质碎片卡（1016px = 3×324 + 2×22，高 446px）
             var sorted = new List<PetDef>();
@@ -1064,25 +1098,72 @@ namespace PetTower.UI
             const float cardGap = 22f;
             float cardW = (ContentW - cardGap * 2f) / 3f; // 324px exact
             const float cardH = 446f;
+            const float headerBlockH = 6f + 152f + 18f + 114f + 18f;
+            float targetY = restoreScrollY ?? 0f;
 
             for (int i = 0; i < sorted.Count; i += 3)
             {
-                var row = new GameObject($"ShardRow_{i / 3}", typeof(RectTransform), typeof(LayoutElement));
+                int rowIdx = i / 3;
+                var row = new GameObject($"ShardRow_{rowIdx}", typeof(RectTransform), typeof(LayoutElement));
                 row.transform.SetParent(contentRt, false);
                 var rle = row.GetComponent<LayoutElement>();
                 rle.preferredHeight = cardH;
                 rle.minHeight = cardH;
                 var rrt = (RectTransform)row.transform;
 
+                float rowTop = headerBlockH + rowIdx * (cardH + 18f);
+                float rowBot = rowTop + cardH;
+                bool rowImmediate = rowBot >= targetY - 240f && rowTop <= targetY + 1850f;
+
                 for (int k = 0; k < 3 && i + k < sorted.Count; k++)
                 {
                     int cardIdx = i + k;
                     BuildRadiantShardCard(rrt, sr, sorted[cardIdx], k * (cardW + cardGap), cardW, cardH,
-                        sorted[cardIdx].Element == counterEl, cardIdx < 9, pd, db);
+                        sorted[cardIdx].Element == counterEl, rowImmediate || cardIdx < 9, pd, db);
                 }
             }
 
-            UiKit.FinalizeScrollLayout(sr, snapToTop: true);
+            UiKit.FinalizeScrollLayout(sr, snapToTop: !restoreScrollY.HasValue, restoreContentY: restoreScrollY);
+        }
+
+        /// <summary>碎片坊市零销毁原位刷新：连续点选任意下方灵宠碎片购买时零跳顶、零重建卡顿、零立绘闪烁。</summary>
+        private void RefreshShardMarketInPlace(PlayerData pd)
+        {
+            if (pd == null) return;
+            if (_topCoinValTxt != null)
+            {
+                _topCoinValTxt.text = ChromeWidgets.FormatNum(pd.Coins);
+            }
+            if (_shardLive == null) return;
+            if (_shardLive.UniversalSubTxt != null)
+            {
+                _shardLive.UniversalSubTxt.text = $"持有 {pd.UniversalShards} · 任意稀有度升星通用";
+            }
+            if (_shardLive.UniversalBtn != null)
+            {
+                UiKit.UpdateShopPillButtonVisual(_shardLive.UniversalBtn, "gold", pd.Coins >= _shardLive.UniversalCost);
+            }
+            if (_shardLive.QuickRecBtn != null)
+            {
+                UiKit.UpdateShopPillButtonVisual(_shardLive.QuickRecBtn, "gold", pd.Coins >= _shardLive.QuickRecCost);
+            }
+            for (int i = 0; i < _shardLive.Cards.Count; i++)
+            {
+                var c = _shardLive.Cards[i];
+                if (c == null) continue;
+                if (c.ProgTxt != null)
+                {
+                    int shards = pd.PetShards(c.PetId);
+                    var need = pd.StarUpCost(c.PetId);
+                    bool enoughForStar = need.HasValue && shards >= need.Value;
+                    c.ProgTxt.text = need.HasValue ? $"持有 {shards}/{need.Value}" : $"满星 · 持{shards}";
+                    c.ProgTxt.color = enoughForStar ? UiTheme.Hex(0x88F8CA) : UiTheme.Hex(0xC6D8E4);
+                }
+                if (c.BuyBtn != null)
+                {
+                    UiKit.UpdateShopPillButtonVisual(c.BuyBtn, "gold", pd.Coins >= c.Cost);
+                }
+            }
         }
 
         private void BuildRadiantShardCard(
@@ -1152,16 +1233,24 @@ namespace PetTower.UI
                     if (!pd.BuyPetShardPack(capId)) { AudioManager.PlayErrorDenied(); UiKit.ShowToast("灵宠币不足"); return; }
                     AudioManager.PlaySfx("shop_purchase", 0.85f);
                     UiKit.ShowToast($"{capPet.Name} +{shop.PackSize} 碎片");
-                    BuildScene();
+                    RefreshShardMarketInPlace(pd);
                 }, iconPath: "images/ui/icon/currency_coin.png", fontSize: 30, enabled: pd.Coins >= cost);
             UiKit.AnchorBottom((RectTransform)buyBtn.transform, 18f, cardW - 32f, 64f);
+
+            _shardLive?.Cards.Add(new ShardCardLiveRef
+            {
+                PetId = capId,
+                Cost = cost,
+                ProgTxt = prog,
+                BuyBtn = buyBtn,
+            });
         }
 
         // ═══════════════════════════════════════════════════════════════════════════════
         // TAB 4: 「宝库」全宽对称通天宝库（周限秘匣 + 三列印记 + 登塔进度）
         // ═══════════════════════════════════════════════════════════════════════════════
 
-        private void BuildHonorVault(RectTransform root, float top, float bot, PlayerData pd, BalanceDatabase db)
+        private void BuildHonorVault(RectTransform root, float top, float bot, PlayerData pd, BalanceDatabase db, float? restoreScrollY = null)
         {
             var ops = ShopLiveOpsService.EnsureShopOps(pd.Raw);
             var exchanges = db.Root.Tower?.Exchanges;
@@ -1175,6 +1264,7 @@ namespace PetTower.UI
                 top: top,
                 spacing: 22f,
                 padding: new RectOffset(0, 0, 6, 28));
+            _activeScroll = sr;
 
             int bestFloor = pd.Raw.Tower.BestFloor;
             int treasureCost = ShopLiveOpsService.WeeklyTowerTreasureCost(pd);
@@ -1288,7 +1378,7 @@ namespace PetTower.UI
             }, fontSize: 31);
             UiKit.AnchorTopRight((RectTransform)goTower.transform, 22f, 30f, 232f, 68f);
 
-            UiKit.FinalizeScrollLayout(sr, snapToTop: true);
+            UiKit.FinalizeScrollLayout(sr, snapToTop: !restoreScrollY.HasValue, restoreContentY: restoreScrollY);
         }
 
         // ════════════ 通用组件（标题+实时倒计时行 / 灵宠预览弹层 / 激励广告安全协程） ════════════

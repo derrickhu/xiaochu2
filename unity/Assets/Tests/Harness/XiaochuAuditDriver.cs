@@ -752,16 +752,12 @@ namespace PetTower.TestHarness
                         return Empty();
                     },
                 },
-                // 12. 商店 - 灵宠碎片页（智能克制推荐 + 四阶品质边框）
+                // 12. 商店 - 灵宠碎片页（智能克制推荐 + 四阶品质边框 + L3 实机连点购买零回顶门禁）
                 new AuditScenario
                 {
                     Id = "shop_shard",
                     Label = "珍宝阁（碎片与智能克制推荐页）",
-                    EnterRoutine = () =>
-                    {
-                        _boot.OpenShop("shard", () => _boot.OpenHome(3));
-                        return Empty();
-                    },
+                    EnterRoutine = VerifyShopShardScrollAndRapidBuyRoutine,
                 },
                 // 13. 商店 - 通天宝库页（每周限购宝匣 + 阶梯折扣）
                 new AuditScenario
@@ -796,9 +792,19 @@ namespace PetTower.TestHarness
                         return Empty();
                     },
                 },
-                // 15-20. 全局高频弹层（基于首页拉起，逐个干净销毁）
+                // 15-20. 全局高频弹层（基于首页拉起，逐个干净销毁；每日任务附 L3 领奖保位实测）
                 MakeOverlayScenario("modal_checkin", "七日签到弹窗", OverlayKind.Checkin),
-                MakeOverlayScenario("modal_daily_quest", "每日任务弹窗", OverlayKind.DailyQuest),
+                new AuditScenario
+                {
+                    Id = "modal_daily_quest",
+                    Label = "每日任务弹窗",
+                    EnterRoutine = VerifyDailyQuestScrollRebuildRoutine,
+                    ExitRoutine = () =>
+                    {
+                        CloseActiveOverlay();
+                        return Empty();
+                    },
+                },
                 // 15c-15e. 仙灵荣光榜四榜全屏大厅 + 5 宠阵容名片 + 冲榜进度奖励宝箱（仅测试期注入 Mock，退场立即清空）
                 new AuditScenario
                 {
@@ -1537,6 +1543,140 @@ namespace PetTower.TestHarness
         {
             var bv = UnityEngine.Object.FindObjectOfType<BattleView>();
             bv?.TriggerDefeatOverlayForAudit(auditReviveRemaining: 0, auditRevivesUsedInBattle: 3);
+            yield return null;
+        }
+
+        private IEnumerator VerifyShopShardScrollAndRapidBuyRoutine()
+        {
+            _boot.OpenShop("shard", () => _boot.OpenHome(3));
+            for (int f = 0; f < 3; f++) yield return null;
+
+            var shopView = UnityEngine.Object.FindObjectOfType<ShopView>();
+            if (shopView != null)
+            {
+                var sr = shopView.GetComponentInChildren<ScrollRect>(false);
+                if (sr != null && sr.content != null)
+                {
+                    var vp = sr.viewport != null ? sr.viewport : (RectTransform)sr.transform;
+                    float maxScroll = Mathf.Max(0f, sr.content.rect.height - (vp != null ? vp.rect.height : 0f));
+                    if (maxScroll > 120f)
+                    {
+                        float targetY = Mathf.Min(560f, maxScroll * 0.85f);
+                        UiKit.RestoreVerticalScrollY(sr, targetY);
+                        yield return null;
+                        float beforeY = sr.content.anchoredPosition.y;
+
+                        // 找到靠下的一张碎片卡并连续点击购买 2 次，验证零销毁原位保位（不回顶）
+                        Button targetBuy = null;
+                        var allBtns = sr.content.GetComponentsInChildren<Button>(false);
+                        for (int i = allBtns.Length - 1; i >= 0; i--)
+                        {
+                            if (allBtns[i] != null && allBtns[i].gameObject.name == "BuyBtn")
+                            {
+                                targetBuy = allBtns[i];
+                                break;
+                            }
+                        }
+
+                        if (targetBuy != null)
+                        {
+                            int coinsBefore = PlayerData.Instance.Coins;
+                            targetBuy.onClick.Invoke();
+                            yield return null;
+                            targetBuy.onClick.Invoke();
+                            for (int f = 0; f < 3; f++) yield return null;
+
+                            float afterBuyY = sr != null && sr.content != null ? sr.content.anchoredPosition.y : -1f;
+                            if (Mathf.Abs(afterBuyY - beforeY) > 2f)
+                            {
+                                Debug.LogError($"[ScrollAudit] FAIL shop_shard rapid-buy jumped scroll: before={beforeY:F1}, after={afterBuyY:F1}");
+                            }
+                            else if (PlayerData.Instance.Coins >= coinsBefore)
+                            {
+                                Debug.LogError($"[ScrollAudit] FAIL shop_shard rapid-buy did not spend coins: before={coinsBefore}, after={PlayerData.Instance.Coins}");
+                            }
+                            else
+                            {
+                                // 再测整树 Refresh() 重建路径（模拟关闭二级弹窗回刷），校验 ScrollViewAutoRefit.Start 绝不回顶
+                                shopView.Refresh();
+                                for (int f = 0; f < 4; f++) yield return null;
+                                var rebuiltSr = shopView.GetComponentInChildren<ScrollRect>(false);
+                                float afterRefreshY = rebuiltSr != null && rebuiltSr.content != null ? rebuiltSr.content.anchoredPosition.y : -1f;
+                                if (Mathf.Abs(afterRefreshY - beforeY) > 2f)
+                                {
+                                    Debug.LogError($"[ScrollAudit] FAIL shop_shard Refresh() jumped scroll: before={beforeY:F1}, after={afterRefreshY:F1}");
+                                }
+                                else
+                                {
+                                    Debug.Log($"[ScrollAudit] PASS shop_shard: before={beforeY:F1}, rapidBuy={afterBuyY:F1}, afterRefresh={afterRefreshY:F1}, coins={coinsBefore}->{PlayerData.Instance.Coins}");
+                                }
+                                if (rebuiltSr != null) UiKit.FinalizeScrollLayout(rebuiltSr, snapToTop: true);
+                            }
+                        }
+                    }
+                }
+            }
+            // 清掉 L3 实测购买触发的浮层 Toast，避免残影进入后续 shop_honor / secret_realm 截图
+            if (PortraitViewport.FloatLayer != null) UiKit.ClearChildren(PortraitViewport.FloatLayer);
+            yield return null;
+        }
+
+        private IEnumerator VerifyDailyQuestScrollRebuildRoutine()
+        {
+            CloseActiveOverlay();
+            _boot.OpenHome(3);
+            _activeOverlay = ModalOverlays.Show(OverlayKind.DailyQuest, _boot);
+            for (int f = 0; f < 3; f++) yield return null;
+
+            if (_activeOverlay != null)
+            {
+                var sr = _activeOverlay.GetComponentInChildren<ScrollRect>(false);
+                if (sr != null && sr.content != null)
+                {
+                    var vp = sr.viewport != null ? sr.viewport : (RectTransform)sr.transform;
+                    float maxScroll = Mathf.Max(0f, sr.content.rect.height - (vp != null ? vp.rect.height : 0f));
+                    if (maxScroll > 100f)
+                    {
+                        float targetY = Mathf.Min(240f, maxScroll * 0.75f);
+                        UiKit.RestoreVerticalScrollY(sr, targetY);
+                        yield return null;
+                        float beforeY = sr.content.anchoredPosition.y;
+
+                        // 找靠下的一条可领取任务点击「领取」触发 ModalOverlays.rebuild()，验证重建后不回顶
+                        Button claimBtn = null;
+                        var btns = sr.content.GetComponentsInChildren<Button>(false);
+                        for (int i = btns.Length - 1; i >= 0; i--)
+                        {
+                            var b = btns[i];
+                            if (b == null) continue;
+                            var lbl = b.GetComponentInChildren<Text>(false);
+                            if (lbl != null && lbl.text == "领取")
+                            {
+                                claimBtn = b;
+                                break;
+                            }
+                        }
+
+                        if (claimBtn != null)
+                        {
+                            claimBtn.onClick.Invoke();
+                            for (int f = 0; f < 4; f++) yield return null;
+                            var rebuiltSr = _activeOverlay != null ? _activeOverlay.GetComponentInChildren<ScrollRect>(false) : null;
+                            float afterY = rebuiltSr != null && rebuiltSr.content != null ? rebuiltSr.content.anchoredPosition.y : -1f;
+                            if (Mathf.Abs(afterY - beforeY) > 2f)
+                            {
+                                Debug.LogError($"[ScrollAudit] FAIL modal_daily_quest claim jumped scroll: before={beforeY:F1}, after={afterY:F1}");
+                            }
+                            else
+                            {
+                                Debug.Log($"[ScrollAudit] PASS modal_daily_quest: before={beforeY:F1}, afterRebuild={afterY:F1}");
+                            }
+                            if (rebuiltSr != null) UiKit.FinalizeScrollLayout(rebuiltSr, snapToTop: true);
+                        }
+                    }
+                }
+            }
+            if (PortraitViewport.FloatLayer != null) UiKit.ClearChildren(PortraitViewport.FloatLayer);
             yield return null;
         }
 

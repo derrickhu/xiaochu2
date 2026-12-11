@@ -59,6 +59,8 @@ namespace PetTower.UI
             rebuild = () =>
             {
                 if (holder == null) return;
+                // 重建前采集任意活跃滚动容器像素偏移（日常任务 / 游戏圈 / 新秀加速 / GM 等统一保位不回顶）
+                var savedScroll = UiKit.CaptureFirstScrollState(holder);
                 UiKit.ClearChildren(holder);
                 switch (kind)
                 {
@@ -157,6 +159,10 @@ namespace PetTower.UI
                             rebuild();
                         });
                         break;
+                }
+                if (savedScroll.Valid)
+                {
+                    UiKit.RestoreScrollState(holder, savedScroll);
                 }
             };
 

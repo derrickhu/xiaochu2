@@ -288,11 +288,13 @@ namespace PetTower.UI
         }
     }
 
-    /// <summary>首帧与重建后强制刷新 ScrollRect 布局并归顶，杜绝内容高度未算完导致无法拖动或位置偏移。</summary>
+    /// <summary>首帧与重建后强制刷新 ScrollRect 布局：默认归顶，若设置了 SavedContentY 则精确还原像素滚动位置，杜绝弹回顶部。</summary>
     public sealed class ScrollViewAutoRefit : MonoBehaviour
     {
         public ScrollRect ScrollRect;
         public RectTransform Content;
+        public bool HasSavedContentY;
+        public float SavedContentY;
         private bool _initialized;
 
         private void Start()
@@ -300,19 +302,51 @@ namespace PetTower.UI
             if (!_initialized)
             {
                 _initialized = true;
-                Rebuild(snapToTop: true);
+                if (HasSavedContentY)
+                {
+                    float target = SavedContentY;
+                    HasSavedContentY = false;
+                    RebuildAndRestore(target, keepPendingForStart: false);
+                }
+                else
+                {
+                    Rebuild(snapToTop: true);
+                }
+            }
+            else if (HasSavedContentY)
+            {
+                float target = SavedContentY;
+                HasSavedContentY = false;
+                RebuildAndRestore(target, keepPendingForStart: false);
             }
         }
 
         public void Rebuild(bool snapToTop = true)
         {
+            _initialized = true;
+            if (snapToTop) HasSavedContentY = false;
             if (Content == null) return;
+            Canvas.ForceUpdateCanvases();
             LayoutRebuilder.ForceRebuildLayoutImmediate(Content);
             if (snapToTop && ScrollRect != null)
             {
                 ScrollRect.StopMovement();
                 ScrollRect.verticalNormalizedPosition = 1f;
+                var pos = Content.anchoredPosition;
+                Content.anchoredPosition = new Vector2(pos.x, 0f);
             }
+        }
+
+        public void RebuildAndRestore(float savedContentY, bool keepPendingForStart = true)
+        {
+            _initialized = true;
+            SavedContentY = Mathf.Max(0f, savedContentY);
+            HasSavedContentY = keepPendingForStart;
+            if (Content == null || ScrollRect == null) return;
+            Canvas.ForceUpdateCanvases();
+            LayoutRebuilder.ForceRebuildLayoutImmediate(Content);
+            UiKit.ApplyClampedScrollY(ScrollRect, SavedContentY);
+            UiKit.NotifyLazySpritesIn(ScrollRect);
         }
     }
 
@@ -863,6 +897,11 @@ namespace PetTower.UI
                 CheckVisibility();
             }
 
+            public void ForceCheckVisibility()
+            {
+                CheckVisibility();
+            }
+
             private void CheckVisibility()
             {
                 if (_requested || _img == null || !gameObject.activeInHierarchy) return;
@@ -1365,6 +1404,56 @@ namespace PetTower.UI
                 onClick?.Invoke();
             });
             return btn;
+        }
+
+        /// <summary>原位切换琉璃雕金胶囊按钮的视觉态（gold/jade/ad/slate），零销毁、零滚动跳动，供商店连点购买等热路径复用。</summary>
+        public static void UpdateShopPillButtonVisual(Button btn, string variant, bool enabled)
+        {
+            if (btn == null) return;
+            string v = !enabled ? "slate" : (string.IsNullOrEmpty(variant) ? "gold" : variant);
+            var img = btn.targetGraphic as Image ?? btn.GetComponent<Image>();
+            if (img != null)
+            {
+                string spPath = $"images/ui/shop/shop_btn_{v}.png";
+                var sp = AssetLoader.LoadSpriteSync(spPath);
+                if (sp != null)
+                {
+                    img.sprite = sp;
+                    img.type = Image.Type.Sliced;
+                    var rt = (RectTransform)img.transform;
+                    float h = rt.rect.height > 1f ? rt.rect.height : rt.sizeDelta.y;
+                    float w = rt.rect.width > 1f ? rt.rect.width : rt.sizeDelta.x;
+                    if (sp.border != Vector4.zero) ApplySmartNineSlice(img, h, w);
+                }
+                else
+                {
+                    AssetLoader.LoadSpriteAsync(spPath, loaded =>
+                    {
+                        if (img == null || loaded == null) return;
+                        img.sprite = loaded;
+                        img.type = Image.Type.Sliced;
+                        var rt = (RectTransform)img.transform;
+                        float h = rt.rect.height > 1f ? rt.rect.height : rt.sizeDelta.y;
+                        float w = rt.rect.width > 1f ? rt.rect.width : rt.sizeDelta.x;
+                        if (loaded.border != Vector4.zero) ApplySmartNineSlice(img, h, w);
+                    }, battleScoped: false, priority: AssetLoadPriority.Immediate, owner: img);
+                }
+            }
+
+            Color fg = v == "gold" ? UiTheme.Hex(0x3B1804)
+                : (v == "slate" ? UiTheme.Hex(0xE8EFF8) : UiTheme.Hex(0xFFFDF6));
+            var titleTr = btn.transform.Find("Title") ?? btn.transform.Find("Row/Title");
+            var txt = titleTr != null ? titleTr.GetComponent<Text>() : btn.GetComponentInChildren<Text>(true);
+            if (txt != null)
+            {
+                txt.color = fg;
+                txt.font = v != "slate" ? (UiTheme.TitleFont ?? UiTheme.BodyFont) : UiTheme.BodyFont;
+                txt.fontStyle = v == "slate" ? FontStyle.Bold : FontStyle.Normal;
+                var outline = txt.GetComponent<Outline>();
+                if (outline != null) outline.enabled = (v == "jade" || v == "ad");
+                var shadow = txt.GetComponent<Shadow>();
+                if (shadow != null && shadow != outline) shadow.enabled = (v == "gold");
+            }
         }
 
         public static LiveCountdownLabel AttachCountdown(
@@ -2085,10 +2174,126 @@ namespace PetTower.UI
             return le;
         }
 
-        /// <summary>填充完滚动项后立即刷新布局并归顶。</summary>
-        public static void FinalizeScrollLayout(ScrollRect sr, bool snapToTop = true)
+        /// <summary>跨整树重建还原滚动位置时使用的快照。</summary>
+        public struct ScrollStateSnapshot
+        {
+            public bool Valid;
+            public string ScrollName;
+            public float ContentY;
+        }
+
+        /// <summary>纯数学计算安全裁剪后的竖向像素滚动位置（委托 ScrollMath，供全游与无头单元测试共享）。</summary>
+        public static float ComputeClampedScrollY(float savedContentY, float contentHeight, float viewportHeight) =>
+            Gameplay.ScrollMath.ComputeClampedScrollY(savedContentY, contentHeight, viewportHeight);
+
+        /// <summary>按当前视口滚动偏移与行步进计算应优先同步构建的网格索引区间 [start, endExclusive)，避免深滚还原时出现空白闪烁。</summary>
+        public static (int startIndex, int endExclusive) ComputeVisibleGridRange(
+            float scrollY,
+            float viewportHeight,
+            float padTop,
+            float rowHeight,
+            float rowGap,
+            int cols,
+            int totalCount,
+            int minSyncCount = 12) =>
+            Gameplay.ScrollMath.ComputeVisibleGridRange(scrollY, viewportHeight, padTop, rowHeight, rowGap, cols, totalCount, minSyncCount);
+
+        /// <summary>采集指定 ScrollRect 当前的竖向像素滚动偏移（无效返回 null）。</summary>
+        public static float? CaptureScrollY(ScrollRect sr)
+        {
+            if (sr == null || sr.content == null) return null;
+            return Mathf.Max(0f, sr.content.anchoredPosition.y);
+        }
+
+        /// <summary>采集容器内第一个活跃竖向 ScrollRect 的滚动位置快照（供 ModalOverlays 等整树重建弹窗自动保位）。</summary>
+        public static ScrollStateSnapshot CaptureFirstScrollState(Transform root)
+        {
+            if (root == null) return default;
+            var scrolls = root.GetComponentsInChildren<ScrollRect>(includeInactive: false);
+            for (int i = 0; i < scrolls.Length; i++)
+            {
+                var sr = scrolls[i];
+                if (sr == null || !sr.vertical || sr.content == null) continue;
+                return new ScrollStateSnapshot
+                {
+                    Valid = true,
+                    ScrollName = sr.gameObject.name,
+                    ContentY = Mathf.Max(0f, sr.content.anchoredPosition.y),
+                };
+            }
+            return default;
+        }
+
+        /// <summary>向重建后的容器还原滚动快照（优先匹配同名 ScrollRect，其次首个竖向 ScrollRect）。</summary>
+        public static bool RestoreScrollState(Transform root, ScrollStateSnapshot snapshot)
+        {
+            if (!snapshot.Valid || root == null) return false;
+            var scrolls = root.GetComponentsInChildren<ScrollRect>(includeInactive: false);
+            ScrollRect target = null;
+            for (int i = 0; i < scrolls.Length; i++)
+            {
+                var sr = scrolls[i];
+                if (sr == null || !sr.vertical || sr.content == null) continue;
+                if (!string.IsNullOrEmpty(snapshot.ScrollName) && sr.gameObject.name == snapshot.ScrollName)
+                {
+                    target = sr;
+                    break;
+                }
+                if (target == null) target = sr;
+            }
+            if (target == null) return false;
+            RestoreVerticalScrollY(target, snapshot.ContentY);
+            return true;
+        }
+
+        /// <summary>精确还原任意竖向 ScrollRect（自动布局或手动布局均可）至指定像素偏移，并同步唤醒视口内懒加载立绘。</summary>
+        public static void RestoreVerticalScrollY(ScrollRect sr, float savedContentY)
         {
             if (sr == null || sr.content == null) return;
+            var refit = sr.GetComponent<ScrollViewAutoRefit>();
+            if (refit != null)
+            {
+                refit.RebuildAndRestore(savedContentY, keepPendingForStart: true);
+                return;
+            }
+            Canvas.ForceUpdateCanvases();
+            ApplyClampedScrollY(sr, savedContentY);
+            NotifyLazySpritesIn(sr);
+        }
+
+        /// <summary>把 ScrollRect.content 精确夹紧并定位到目标像素偏移，清零残余惯性速度。</summary>
+        public static void ApplyClampedScrollY(ScrollRect sr, float savedContentY)
+        {
+            if (sr == null || sr.content == null) return;
+            var vp = sr.viewport != null ? sr.viewport : (RectTransform)sr.transform;
+            float contentH = Mathf.Max(sr.content.rect.height, sr.content.sizeDelta.y);
+            float viewportH = vp != null ? Mathf.Max(0f, vp.rect.height) : 0f;
+            float clampedY = ComputeClampedScrollY(savedContentY, contentH, viewportH);
+            sr.StopMovement();
+            var pos = sr.content.anchoredPosition;
+            sr.content.anchoredPosition = new Vector2(pos.x, clampedY);
+        }
+
+        /// <summary>滚动位置程序化还原后，立即触发视口内所有懒加载立绘的可见性检测，避免短暂空白。</summary>
+        public static void NotifyLazySpritesIn(ScrollRect sr)
+        {
+            if (sr == null || sr.content == null) return;
+            var lazies = sr.content.GetComponentsInChildren<ViewportLazySprite>(includeInactive: false);
+            for (int i = 0; i < lazies.Length; i++)
+            {
+                lazies[i]?.ForceCheckVisibility();
+            }
+        }
+
+        /// <summary>填充完滚动项后立即刷新布局；传 restoreContentY 时保位不归顶，否则按 snapToTop 归顶。</summary>
+        public static void FinalizeScrollLayout(ScrollRect sr, bool snapToTop = true, float? restoreContentY = null)
+        {
+            if (sr == null || sr.content == null) return;
+            if (restoreContentY.HasValue)
+            {
+                RestoreVerticalScrollY(sr, restoreContentY.Value);
+                return;
+            }
             var refit = sr.GetComponent<ScrollViewAutoRefit>();
             if (refit != null)
             {
@@ -2101,6 +2306,8 @@ namespace PetTower.UI
             {
                 sr.StopMovement();
                 sr.verticalNormalizedPosition = 1f;
+                var pos = sr.content.anchoredPosition;
+                sr.content.anchoredPosition = new Vector2(pos.x, 0f);
             }
         }
 

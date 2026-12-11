@@ -400,6 +400,11 @@ namespace PetTower.UI
         private RectTransform _skillBubbleLayer;
         private ScrollRect _poolScroll;
 
+        // 从编队进入灵宠详情再返回时一次性恢复筛选与候选池滚动位置
+        private static bool _hasPendingReturnScroll;
+        private static string _pendingReturnFilter;
+        private static float _pendingReturnScrollY;
+
         // 队伍属性总览条缓存引用（拖拽悬停 / 下拖时 0 GC 实时预览 +Δ/-Δ 与五行覆盖）
         private Text _summaryHpTxt;
         private Text _summaryAtkTxt;
@@ -493,17 +498,29 @@ namespace PetTower.UI
             _stageId = stageId;
             _ctx = customBattle ?? new BattleLaunchContext { Mode = "mainline", StageId = stageId };
             _waveIdx = 0;
-            _filterElement = "all";
-            BuildFullScene();
+            float? returnScrollY = null;
+            if (_hasPendingReturnScroll)
+            {
+                _hasPendingReturnScroll = false;
+                _filterElement = string.IsNullOrEmpty(_pendingReturnFilter) ? "all" : _pendingReturnFilter;
+                returnScrollY = _pendingReturnScrollY;
+            }
+            else
+            {
+                _filterElement = "all";
+            }
+            BuildFullScene(preserveScroll: false, explicitRestoreY: returnScrollY);
             // 战场底图与后续波次敌人改在编队首屏全部入队后以 Prewarm 低优静默预热，绝不抢占编队立绘首屏带宽！
             var preStage = BalanceDatabase.Instance?.GetStage(_stageId);
             if (preStage != null) AssetLoader.PrewarmBattleStageAssets(preStage, AssetLoadPriority.Prewarm);
         }
 
-        public void Refresh() => BuildFullScene();
+        public void Refresh() => BuildFullScene(preserveScroll: true);
 
-        private void BuildFullScene()
+        private void BuildFullScene(bool preserveScroll = true, float? explicitRestoreY = null)
         {
+            float? restorePoolScrollY = explicitRestoreY ?? (preserveScroll ? UiKit.CaptureScrollY(_poolScroll) : null);
+            _poolScroll = null;
             StopPoolBuild();
             StopCancelAnim();
             ResetDragStateImmediate();
@@ -603,7 +620,7 @@ namespace PetTower.UI
             RebuildEnemyIntel(stage);
             RebuildStage();
             RebuildSummary();
-            RebuildCandidatePool();
+            RebuildCandidatePool(preserveScroll: false, explicitRestoreY: restorePoolScrollY);
             RebuildCta(stage);
 
             if (_ctx.Mode == "mainline")
@@ -667,11 +684,9 @@ namespace PetTower.UI
 
         private void OnWaveSwitched(StageDef stage)
         {
-            float savedScroll = _poolScroll != null ? _poolScroll.verticalNormalizedPosition : 1f;
             RebuildEnemyIntel(stage);
             RebuildStage();
-            RebuildCandidatePool();
-            if (_poolScroll != null) _poolScroll.verticalNormalizedPosition = Mathf.Clamp01(savedScroll);
+            RebuildCandidatePool(preserveScroll: true);
             if (!string.IsNullOrEmpty(_inspectedPetId)) OpenPetDecisionSheet(_inspectedPetId);
         }
 
@@ -1899,7 +1914,15 @@ namespace PetTower.UI
                         ClosePetDecisionSheet();
                         string backStage = _stageId;
                         var backCtx = _ctx;
-                        _router?.OpenPetDetail(pid, () => _router?.OpenTeam(backStage, backCtx), preview: false);
+                        string curFilter = _filterElement;
+                        float curScrollY = UiKit.CaptureScrollY(_poolScroll) ?? 0f;
+                        _router?.OpenPetDetail(pid, () =>
+                        {
+                            _hasPendingReturnScroll = true;
+                            _pendingReturnFilter = curFilter;
+                            _pendingReturnScrollY = curScrollY;
+                            _router?.OpenTeam(backStage, backCtx);
+                        }, preview: false);
                     },
                 });
         }
@@ -2155,8 +2178,9 @@ namespace PetTower.UI
 
         // ═══════════ 4. 候选灵宠区（6 属性筛选 + 5 列方格 + 零冲突顺滑滚 & 长按即拖直换） ═══════════
 
-        private void RebuildCandidatePool()
+        private void RebuildCandidatePool(bool preserveScroll = false, float? explicitRestoreY = null)
         {
+            float? restoreScrollY = explicitRestoreY ?? (preserveScroll ? UiKit.CaptureScrollY(_poolScroll) : null);
             StopPoolBuild();
             CancelPetDrag();
             CancelTapReplaceMode();
@@ -2194,7 +2218,7 @@ namespace PetTower.UI
                         UiKit.ShowToast("已卸下仙友助战灵宠（不消耗今日助战次数）");
                         RebuildStage();
                         RebuildSummary();
-                        RebuildCandidatePool();
+                        RebuildCandidatePool(preserveScroll: true);
                     }, cornerRadius: 16, addLabelOutline: false);
                 UiKit.AnchorTopRight((RectTransform)unequipBtn.transform, 4f, 1f, 118f, 58f);
 
@@ -2242,7 +2266,7 @@ namespace PetTower.UI
                     if (_filterElement == key) return;
                     AudioManager.PlayUiTab();
                     _filterElement = key;
-                    RebuildCandidatePool();
+                    RebuildCandidatePool(preserveScroll: false);
                 });
                 string chipLabel = isCounterFilter ? $"{filters[i].label}·克" : filters[i].label;
                 Color txtCol = active
@@ -2299,34 +2323,48 @@ namespace PetTower.UI
                 contentHeight: contentH);
             _poolScroll = sr;
 
-            const int firstBatch = 12;
-            int syncCount = Math.Min(firstBatch, list.Count);
-            for (int i = 0; i < syncCount; i++)
+            float targetY = restoreScrollY ?? 0f;
+            float estViewH = sr.viewport != null && sr.viewport.rect.height > 100f
+                ? sr.viewport.rect.height
+                : 720f;
+            var (syncStart, syncEnd) = UiKit.ComputeVisibleGridRange(
+                targetY, estViewH, padTop, cellH, gapY, cols, list.Count, minSyncCount: 12);
+            for (int i = syncStart; i < syncEnd; i++)
             {
                 BuildCandidateCellAt(contentRt, list[i], i, cols, startGridX, padTop, cellW, cellH, gapX, gapY, pd, db, isImmediateVisible: true);
             }
 
-            if (syncCount < list.Count)
+            if (restoreScrollY.HasValue)
             {
-                // 空闲期柔顺预热下一屏（第 12..19 只），仅在首屏 12 只 Immediate 完成后才使用低优 Prewarm 槽，滑动时零等待
-                int lookaheadEnd = Math.Min(list.Count, syncCount + 8);
-                var nextRowPaths = new List<string>(lookaheadEnd - syncCount);
-                for (int k = syncCount; k < lookaheadEnd; k++)
+                UiKit.RestoreVerticalScrollY(sr, restoreScrollY.Value);
+            }
+
+            if (syncStart > 0 || syncEnd < list.Count)
+            {
+                // 空闲期柔顺预热下一屏，仅在当前屏 Immediate 完成后使用低优 Prewarm 槽，滑动时零等待
+                int lookaheadStart = syncEnd;
+                int lookaheadEnd = Math.Min(list.Count, lookaheadStart + 8);
+                if (lookaheadEnd > lookaheadStart)
                 {
-                    var lp = list[k];
-                    nextRowPaths.Add(AssetLoader.PetShowcasePath(lp.Id, pd.PetStar(lp.Id), pd.EffectiveSkinOf(lp.Id)));
+                    var nextRowPaths = new List<string>(lookaheadEnd - lookaheadStart);
+                    for (int k = lookaheadStart; k < lookaheadEnd; k++)
+                    {
+                        var lp = list[k];
+                        nextRowPaths.Add(AssetLoader.PetShowcasePath(lp.Id, pd.PetStar(lp.Id), pd.EffectiveSkinOf(lp.Id)));
+                    }
+                    AssetLoader.PrewarmSprites(nextRowPaths, battleScoped: false, priority: AssetLoadPriority.Prewarm);
                 }
-                AssetLoader.PrewarmSprites(nextRowPaths, battleScoped: false, priority: AssetLoadPriority.Prewarm);
 
                 _poolBuildCo = StartCoroutine(BuildRemainingPoolRoutine(
-                    contentRt, list, syncCount, cols, startGridX, padTop, cellW, cellH, gapX, gapY, pd, db));
+                    contentRt, list, syncStart, syncEnd, cols, startGridX, padTop, cellW, cellH, gapX, gapY, pd, db));
             }
         }
 
         private IEnumerator BuildRemainingPoolRoutine(
             RectTransform contentRt,
             List<PetDef> list,
-            int startIndex,
+            int skipStart,
+            int skipEnd,
             int cols,
             float startGridX,
             float padTop,
@@ -2339,16 +2377,18 @@ namespace PetTower.UI
         {
             // 每帧仅实例化 4 张屏外卡片（<1.5ms/帧），且立绘挂视口懒加载，绝不造成首屏掉帧或网络并发风暴
             const int perFrame = 4;
-            int i = startIndex;
-            while (i < list.Count)
+            int builtInFrame = 0;
+            for (int i = 0; i < list.Count; i++)
             {
-                yield return null;
-                if (this == null || contentRt == null || !gameObject.activeInHierarchy) yield break;
-                int end = Math.Min(i + perFrame, list.Count);
-                for (; i < end; i++)
+                if (i >= skipStart && i < skipEnd) continue;
+                if (builtInFrame == 0)
                 {
-                    BuildCandidateCellAt(contentRt, list[i], i, cols, startGridX, padTop, cellW, cellH, gapX, gapY, pd, db, isImmediateVisible: false);
+                    yield return null;
+                    if (this == null || contentRt == null || !gameObject.activeInHierarchy) yield break;
                 }
+                BuildCandidateCellAt(contentRt, list[i], i, cols, startGridX, padTop, cellW, cellH, gapX, gapY, pd, db, isImmediateVisible: false);
+                builtInFrame++;
+                if (builtInFrame >= perFrame) builtInFrame = 0;
             }
             _poolBuildCo = null;
         }

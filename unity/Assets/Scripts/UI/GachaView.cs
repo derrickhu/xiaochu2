@@ -1166,17 +1166,17 @@ namespace PetTower.UI
 
             // 灵宠名匾 + 五行/定位/品质情报舱
             var plaqueBand = UiKit.CreateRoundedPanel("PlaqueBand", spotRoot, UiTheme.Hex(0x0A1B23, 0.94f), tc, 26, 2.8f);
-            var pbrt = UiKit.AnchorBottom((RectTransform)plaqueBand.transform, 168f + botSafe, 932f, 314f);
+            var pbrt = UiKit.AnchorBottom((RectTransform)plaqueBand.transform, 154f + botSafe, 932f, 342f);
 
             // 左上品质徽标 + 五行玉珠
             var rb = UiKit.CreateRarityBadge(pbrt, pet.Rarity, 78f);
-            UiKit.AnchorTopLeft(rb, 30f, 24f, rb.sizeDelta.x, rb.sizeDelta.y);
+            UiKit.AnchorTopLeft(rb, 30f, 22f, rb.sizeDelta.x, rb.sizeDelta.y);
 
             var elOrb = UiKit.CreateSpriteImage("ElOrb", pbrt, AssetLoader.OrbImagePath(pet.Element), preserveAspect: true);
-            UiKit.AnchorTopRight((RectTransform)elOrb.transform, 32f, 24f, 74f, 74f);
+            UiKit.AnchorTopRight((RectTransform)elOrb.transform, 32f, 22f, 74f, 74f);
 
             var nameTxt = UiKit.CreateText("SpotPetName", pbrt, pet.Name, 54, UiTheme.Hex(0xFFFBF0), TextAnchor.MiddleCenter, useTitleFont: true, bold: false);
-            UiKit.AnchorTop((RectTransform)nameTxt.transform, 20f, 600f, 70f);
+            UiKit.AnchorTop((RectTransform)nameTxt.transform, 18f, 600f, 70f);
             UiKit.AddOutline(nameTxt, UiTheme.Hex(0x1E1206), 2.6f);
 
             var roleDef = db.GetRole(pet.Role);
@@ -1185,21 +1185,27 @@ namespace PetTower.UI
                 : $"已结缘灵宠  ·  转化 +{o.Shards} 碎片{(o.Universal > 0 ? $" · 通用 +{o.Universal}" : "")}";
             var tagPill = UiKit.CreatePill("TagPill", pbrt, !o.Duplicate ? UiTheme.Hex(0x145242, 0.96f) : UiTheme.Hex(0x1A2E38, 0.94f),
                 !o.Duplicate ? UiTheme.Hex(0x7EF2CC) : UiTheme.ChampagneGold, 1.8f);
-            var tgrt = UiKit.AnchorTop((RectTransform)tagPill.transform, 102f, 720f, 48f);
+            var tgrt = UiKit.AnchorTop((RectTransform)tagPill.transform, 98f, 720f, 48f);
             var tgt = UiKit.CreateText("T", tgrt, tagLine, 30, !o.Duplicate ? UiTheme.Hex(0xD8FFF2) : UiTheme.PlaqueGoldText, TextAnchor.MiddleCenter, false, true);
             UiKit.Stretch((RectTransform)tgt.transform, 14, 2, 14, 2);
 
             var sk = SkillEngine.SkillForPet(pet, 1, 1, db);
             if (sk != null)
             {
-                var skIc = UiKit.CreateSkillCircleIcon(pbrt, AssetLoader.SkillIconPath(sk.Id), 76f, false, tc, sk.Name);
-                UiKit.AnchorBottomLeft(skIc, 32f, 36f, 76f, 76f);
+                var skCard = UiKit.CreateRoundedPanel("SkCard", pbrt, UiTheme.Hex(0x07131A, 0.80f), new Color(tc.r, tc.g, tc.b, 0.36f), 18, 1.6f);
+                var skRt = UiKit.AnchorBottom((RectTransform)skCard.transform, 18f, 884f, 152f);
 
-                var skTitle = UiKit.CreateText("SkNm", pbrt, $"绝技 · {sk.Name}", 32, tc, TextAnchor.MiddleLeft, false, true);
-                UiKit.AnchorBottomLeft((RectTransform)skTitle.transform, 124f, 88f, 770f, 38f);
+                var skIc = UiKit.CreateSkillCircleIcon(skRt, AssetLoader.SkillIconPath(sk.Id), 76f, false, tc, sk.Name);
+                UiKit.AnchorTopLeft(skIc, 18f, 38f, 76f, 76f);
 
-                var skDesc = UiKit.CreateText("SkDesc", pbrt, sk.Desc ?? "", 30, UiTheme.Hex(0xDCECE8), TextAnchor.UpperLeft, false, false);
-                UiKit.AnchorBottomLeft((RectTransform)skDesc.transform, 124f, 18f, 770f, 66f);
+                var skTitle = UiKit.CreateText("SkNm", skRt, $"绝技 · {sk.Name}", 32, tc, TextAnchor.MiddleLeft, false, true);
+                UiKit.AnchorTopLeft((RectTransform)skTitle.transform, 110f, 14f, 756f, 38f);
+
+                var skDesc = UiKit.CreateText("SkDesc", skRt, sk.Desc ?? "", 30, UiTheme.Hex(0xDCECE8), TextAnchor.UpperLeft, false, false);
+                skDesc.resizeTextForBestFit = true;
+                skDesc.resizeTextMinSize = 27;
+                skDesc.resizeTextMaxSize = 30;
+                UiKit.AnchorBottomLeft((RectTransform)skDesc.transform, 110f, 14f, 756f, 84f);
             }
 
             // 底部呼吸继续提示

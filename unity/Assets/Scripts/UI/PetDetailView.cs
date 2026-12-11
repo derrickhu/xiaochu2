@@ -165,6 +165,7 @@ namespace PetTower.UI
         private bool _preview;
         private RectTransform _fullscreenRoot;
         private bool _skinAdBusy;
+        private ScrollRect _infoScroll;
 
         // ── 零销毁原位升级刷新缓存引用（彻底消灭连点卡顿！） ──
         private RectTransform _fxOverlayRt;
@@ -281,13 +282,16 @@ namespace PetTower.UI
             _petId = petId;
             _onBack = onBack;
             _preview = preview;
-            BuildScene();
+            BuildScene(preserveScroll: false);
         }
 
-        public void Refresh() => BuildScene();
+        public void Refresh() => BuildScene(preserveScroll: true);
 
-        private void BuildScene()
+        private void BuildScene(bool preserveScroll = true)
         {
+            float? restoreScrollY = preserveScroll ? UiKit.CaptureScrollY(_infoScroll) : null;
+            _infoScroll = null;
+
             var root = (RectTransform)transform;
             UiKit.Stretch(root);
             UiKit.ClearChildren(root);
@@ -377,8 +381,8 @@ namespace PetTower.UI
             float sheetTop = stageEndY + 14f;
             float sheetBottom = dockTotalH + 14f;
 
-            // 5. 杂志式深墨青玉滚动档案卡（3 列属性卡 + 精工技能分卡）
-            BuildEditorialInfoSheet(root, pet, lv, star, maxLv, readOnly, sheetTop, sheetBottom, db);
+            // 5. 杂志式深墨青玉滚动档案卡（3 列属性卡 + 精工技能分卡，保位不回顶）
+            BuildEditorialInfoSheet(root, pet, lv, star, maxLv, readOnly, sheetTop, sheetBottom, db, restoreScrollY);
 
             // 6. 底部深墨青玉养成操作坞（或预览条）
             if (readOnly)
@@ -724,7 +728,8 @@ namespace PetTower.UI
             bool readOnly,
             float topY,
             float bottomReserve,
-            BalanceDatabase db)
+            BalanceDatabase db,
+            float? restoreScrollY = null)
         {
             var sheetFrame = UiKit.CreateRoundedPanel(
                 "InfoSheet",
@@ -745,6 +750,7 @@ namespace PetTower.UI
                 top: 8f,
                 spacing: 16f,
                 padding: new RectOffset((int)padX, (int)padX, 16, 36));
+            _infoScroll = sr;
 
             float contentInnerW = InnerW - 12f - padX * 2f; // 944
 
@@ -1071,7 +1077,7 @@ namespace PetTower.UI
                 }
             }
 
-            UiKit.FinalizeScrollLayout(sr, snapToTop: true);
+            UiKit.FinalizeScrollLayout(sr, snapToTop: !restoreScrollY.HasValue, restoreContentY: restoreScrollY);
         }
 
         private void ShowAssistPickerModal(PetDef hostPet, BalanceDatabase db)
@@ -1466,7 +1472,7 @@ namespace PetTower.UI
             if (idx < 0) idx = 0;
             _petId = owned[(idx + delta + owned.Count) % owned.Count];
             AudioManager.PlayUiTab();
-            BuildScene();
+            BuildScene(preserveScroll: false);
         }
 
         private void OnToggleTeam(string petId, bool inTeam)

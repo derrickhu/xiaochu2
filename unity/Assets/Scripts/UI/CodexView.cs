@@ -26,6 +26,11 @@ namespace PetTower.UI
         private Coroutine _gridBuildCo;
         private Dictionary<string, (string stageName, int chapter)> _bossDropMap;
 
+        // 从图鉴进入灵宠详情再返回时一次性恢复筛选与滚动位置（顶部/底栏正常切换仍归顶）
+        private static bool _hasPendingReturnScroll;
+        private static string _pendingReturnFilter;
+        private static float _pendingReturnScrollY;
+
         private void OnDestroy() => StopGridBuild();
 
         private void StopGridBuild()
@@ -40,15 +45,25 @@ namespace PetTower.UI
         public void Init(IAppRouter router)
         {
             _router = router;
-            _filter = "all";
+            float? returnScrollY = null;
+            if (_hasPendingReturnScroll)
+            {
+                _hasPendingReturnScroll = false;
+                _filter = string.IsNullOrEmpty(_pendingReturnFilter) ? "all" : _pendingReturnFilter;
+                returnScrollY = _pendingReturnScrollY;
+            }
+            else
+            {
+                _filter = "all";
+            }
             BuildBossDropIndex();
-            BuildScene();
+            BuildScene(preserveScroll: false, explicitRestoreY: returnScrollY);
         }
 
         public void Refresh()
         {
             BuildBossDropIndex();
-            BuildScene();
+            BuildScene(preserveScroll: true);
         }
 
         private void BuildBossDropIndex()
@@ -75,8 +90,10 @@ namespace PetTower.UI
             }
         }
 
-        private void BuildScene()
+        private void BuildScene(bool preserveScroll = true, float? explicitRestoreY = null)
         {
+            float? restoreScrollY = explicitRestoreY ?? (preserveScroll ? UiKit.CaptureScrollY(_scrollRect) : null);
+            _scrollRect = null;
             StopGridBuild();
             var root = (RectTransform)transform;
             UiKit.Stretch(root);
@@ -112,7 +129,7 @@ namespace PetTower.UI
 
             // 5. 全宽 3 列可滚动图鉴网格（新宝石丝绒收藏卡）
             float listTop = tabCenterY + 50f;
-            BuildPetGrid(root, listTop, db, pd);
+            BuildPetGrid(root, listTop, db, pd, restoreScrollY);
 
             // 7. 弹窗层（收集奖励 & 招募确认）
             _modalLayer = UiKit.CreateRect("CodexModal", root);
@@ -248,12 +265,12 @@ namespace PetTower.UI
                     if (_filter == tid) return;
                     AudioManager.PlayUiTab();
                     _filter = tid;
-                    BuildScene();
+                    BuildScene(preserveScroll: false);
                 });
             }
         }
 
-        private void BuildPetGrid(RectTransform root, float topY, BalanceDatabase db, PlayerData pd)
+        private void BuildPetGrid(RectTransform root, float topY, BalanceDatabase db, PlayerData pd, float? restoreScrollY = null)
         {
             // 对齐 CodexScene.petPoolGrid：1080 宽，marginX=35，3 列，cardGap=23，cardW=321，cardH=411（1:1.28）
             // 改用 O(1) 手动定位滚动容器 + 首帧 12 张首屏直出 + 剩余每帧 6 张渐进挂载，彻底消灭 100 卡单帧 ~1500 GO 布局重建卡顿！
@@ -319,25 +336,35 @@ namespace PetTower.UI
             int nextRecruitPrice = pd.NextRecruitPrice();
             bool affordable = pd.Coins >= nextRecruitPrice;
 
-            // 首帧仅实例化前 12 张（4 行×3 列，已完整铺满 1080×1920 与 1080×2340 整屏，Immediate 严格 FIFO 拉图！）
-            const int firstBatch = 12;
-            int syncCount = Math.Min(firstBatch, pool.Count);
-            for (int i = 0; i < syncCount; i++)
+            // 优先同步实例化当前视口可见区间（首次归顶为 0..11；深滚还原时直接直出当前屏，零空白闪烁！）
+            float targetY = restoreScrollY ?? 0f;
+            float estViewH = sr.viewport != null && sr.viewport.rect.height > 100f
+                ? sr.viewport.rect.height
+                : Mathf.Max(900f, PortraitViewport.DesignH - topY - 20f);
+            var (syncStart, syncEnd) = UiKit.ComputeVisibleGridRange(
+                targetY, estViewH, padTop, cardH, cardGap, cols, pool.Count, minSyncCount: 12);
+            for (int i = syncStart; i < syncEnd; i++)
             {
                 BuildGridCardAt(contentRt, pool[i], i, cols, startX, padTop, cardW, cardH, cardGap, pd, nextRecruitId, nextRecruitPrice, affordable, isImmediateVisible: true);
             }
 
-            if (syncCount < pool.Count)
+            if (restoreScrollY.HasValue)
+            {
+                UiKit.RestoreVerticalScrollY(sr, restoreScrollY.Value);
+            }
+
+            if (syncStart > 0 || syncEnd < pool.Count)
             {
                 _gridBuildCo = StartCoroutine(BuildRemainingCardsRoutine(
-                    contentRt, pool, syncCount, cols, startX, padTop, cardW, cardH, cardGap, pd, nextRecruitId, nextRecruitPrice, affordable));
+                    contentRt, pool, syncStart, syncEnd, cols, startX, padTop, cardW, cardH, cardGap, pd, nextRecruitId, nextRecruitPrice, affordable));
             }
         }
 
         private IEnumerator BuildRemainingCardsRoutine(
             RectTransform contentRt,
             List<PetDef> pool,
-            int startIndex,
+            int skipStart,
+            int skipEnd,
             int cols,
             float startX,
             float padTop,
@@ -351,16 +378,18 @@ namespace PetTower.UI
         {
             // 每帧 4 张屏外卡 + 视口懒加载，杜绝百宠图鉴一口气触发 100 条 CDN 请求
             const int perFrame = 4;
-            int i = startIndex;
-            while (i < pool.Count)
+            int builtInFrame = 0;
+            for (int i = 0; i < pool.Count; i++)
             {
-                yield return null;
-                if (this == null || contentRt == null || !gameObject.activeInHierarchy) yield break;
-                int end = Math.Min(i + perFrame, pool.Count);
-                for (; i < end; i++)
+                if (i >= skipStart && i < skipEnd) continue;
+                if (builtInFrame == 0)
                 {
-                    BuildGridCardAt(contentRt, pool[i], i, cols, startX, padTop, cardW, cardH, cardGap, pd, nextRecruitId, nextRecruitPrice, affordable, isImmediateVisible: false);
+                    yield return null;
+                    if (this == null || contentRt == null || !gameObject.activeInHierarchy) yield break;
                 }
+                BuildGridCardAt(contentRt, pool[i], i, cols, startX, padTop, cardW, cardH, cardGap, pd, nextRecruitId, nextRecruitPrice, affordable, isImmediateVisible: false);
+                builtInFrame++;
+                if (builtInFrame >= perFrame) builtInFrame = 0;
             }
             _gridBuildCo = null;
         }
@@ -440,7 +469,15 @@ namespace PetTower.UI
             string capId = pet.Id;
             UiKit.AttachScrollSafeClick(card.gameObject, () =>
             {
-                _router.OpenPetDetail(capId, () => _router.OpenCodex(), preview: false);
+                string curFilter = _filter;
+                float curScrollY = UiKit.CaptureScrollY(_scrollRect) ?? 0f;
+                _router.OpenPetDetail(capId, () =>
+                {
+                    _hasPendingReturnScroll = true;
+                    _pendingReturnFilter = curFilter;
+                    _pendingReturnScrollY = curScrollY;
+                    _router.OpenCodex();
+                }, preview: false);
             });
             return crt;
         }

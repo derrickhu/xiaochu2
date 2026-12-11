@@ -1412,9 +1412,20 @@ namespace PetTower.UI
 
         // ════════════ 二级弹窗 B：四榜 24 档「冲榜进度奖励」宝箱弹窗 ════════════
 
-        private static void ShowProgressRewards(RankBoardKind tabBoard)
+        private static float _savedRewardScrollY;
+
+        private static void ShowProgressRewards(RankBoardKind tabBoard, bool preserveScroll = false)
         {
             if (!Alive || _ctx.ModalLayer == null) return;
+            if (preserveScroll)
+            {
+                var snap = UiKit.CaptureFirstScrollState(_ctx.ModalLayer);
+                if (snap.Valid) _savedRewardScrollY = snap.ContentY;
+            }
+            else
+            {
+                _savedRewardScrollY = 0f;
+            }
             UiKit.ClearChildren(_ctx.ModalLayer);
 
             Action closeSub = () =>
@@ -1460,7 +1471,7 @@ namespace PetTower.UI
                     {
                         if (b == tabBoard) return;
                         AudioManager.PlaySfx("ui_click", 0.75f);
-                        ShowProgressRewards(b);
+                        ShowProgressRewards(b, preserveScroll: false);
                     }, cornerRadius: 18, addLabelOutline: false);
                 var trt = UiKit.AnchorTop((RectTransform)tBtn.transform, 94f, tabW, 62f, tabLeft0 + i * (tabW + tabGap));
 
@@ -1496,7 +1507,7 @@ namespace PetTower.UI
                     UiKit.ShowToast($"已领取 {got.ClaimedCount} 档冲榜奖励：{FormatRewardSummary(got)}");
                     _ctx?.Router?.RefreshActiveScene();
                     ReRenderInPlace();
-                    ShowProgressRewards(tabBoard);
+                    ShowProgressRewards(tabBoard, preserveScroll: true);
                 });
                 UiKit.AnchorTopRight((RectTransform)claimAll.transform, 22f, 25f, 206f, 68f);
             }
@@ -1592,7 +1603,7 @@ namespace PetTower.UI
                         UiKit.ShowToast($"领取成功：{FormatRewardSummary(got)}");
                         _ctx?.Router?.RefreshActiveScene();
                         ReRenderInPlace();
-                        ShowProgressRewards(tabBoard);
+                        ShowProgressRewards(tabBoard, preserveScroll: true);
                     });
                     UiKit.AnchorTopRight((RectTransform)btn.transform, 20f, 46f, 162f, 72f);
                 }
@@ -1613,6 +1624,10 @@ namespace PetTower.UI
             sr.vertical = true;
             sr.movementType = ScrollRect.MovementType.Elastic;
             sr.scrollSensitivity = 40f;
+            if (preserveScroll && _savedRewardScrollY > 0.5f)
+            {
+                UiKit.RestoreVerticalScrollY(sr, _savedRewardScrollY);
+            }
         }
 
         // ════════════ 通用精细子控件（雕花称号 / 头像青金框 / 点赞玉心章 / 分享） ════════════
