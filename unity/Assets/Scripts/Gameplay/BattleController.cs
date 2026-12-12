@@ -1395,17 +1395,14 @@ namespace PetTower.Gameplay
         {
             double waveSkinRed = (_waveFirstHitPending && SkinMods.HasPerk("temple_guard")) ? 0.06 : 0.0;
             _waveFirstHitPending = false;
-            int reduced = Formulas.ApplyDamageReduction(raw, TeamDamageReduction + waveSkinRed, _db);
-            double crossDr = Statuses.CrossGuardReduction();
-            if (crossDr > 0.0)
-            {
-                reduced = Math.Max(0, (int)Math.Floor(reduced * (1.0 - Math.Min(0.5, crossDr))));
-            }
-            double leaderDr = Statuses.LeaderGuardReduction();
-            if (leaderDr > 0.0)
-            {
-                reduced = Math.Max(0, (int)Math.Floor(reduced * (1.0 - Math.Min(0.45, leaderDr))));
-            }
+            double totalCap = Math.Max(0.0, Math.Min(0.85, _db.Root.Combat.DamageReductionCap));
+            double teamDr = Math.Max(0.0, Math.Min(totalCap, TeamDamageReduction + waveSkinRed));
+            double crossDr = Math.Max(0.0, Math.Min(0.50, Statuses.CrossGuardReduction()));
+            double leaderDr = Math.Max(0.0, Math.Min(0.45, Statuses.LeaderGuardReduction()));
+            // 三层减伤（被动全队减伤 × 心十字铁壁 × 双队长护体）乘算后统一受全局减伤上限（60%）封顶，杜绝叠满减伤把 Boss 压成 0 伤刮痧
+            double combinedKeep = (1.0 - teamDr) * (1.0 - crossDr) * (1.0 - leaderDr);
+            double effectiveDr = Math.Min(totalCap, 1.0 - combinedKeep);
+            int reduced = Math.Max(0, (int)Math.Floor(raw * (1.0 - effectiveDr)));
             int absorbed = Statuses.ConsumeShield(reduced);
             int damage = reduced - absorbed;
             HeroHp = Math.Max(0, HeroHp - damage);
@@ -1690,7 +1687,7 @@ namespace PetTower.Gameplay
                             continue;
                         }
 
-                        int rawFlank = Math.Max(1, (int)Math.Floor(unit.Atk * 0.52));
+                        int rawFlank = Math.Max(1, (int)Math.Floor(unit.Atk * 0.72));
                         var hit = ApplyEnemyDamage(rawFlank);
                         res.SquadStrikes.Add(new SquadEnemyStrike
                         {

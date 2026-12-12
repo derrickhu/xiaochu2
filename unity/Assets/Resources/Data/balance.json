@@ -93,7 +93,7 @@
     "healBonusCap": 1,
     "defenseScale": 300,
     "heroBaseHp": 600,
-    "rcvPerHeartOrb": 0.6,
+    "rcvPerHeartOrb": 0.46,
     "elements": [
       "metal",
       "wood",
@@ -267,11 +267,12 @@
       "expGrowth": 1.072
     },
     "enemy": {
-      "chapterGrowthHp": 1.24,
-      "hpScale": 1.58,
-      "chapterGrowthAtk": 1.19,
+      "chapterGrowthHp": 1.29,
+      "hpScale": 2.0,
+      "chapterGrowthAtk": 1.235,
       "chapterGrowthDef": 1.115,
-      "initialAttackCountdown": 1
+      "initialAttackCountdown": 1,
+      "atkScale": 1.15
     },
     "maxPetStar": 5,
     "starProfiles": {
@@ -353,11 +354,12 @@
     },
     "powerCurve": {
       "enemy": {
-        "chapterGrowthHp": 1.24,
-        "chapterGrowthAtk": 1.19,
+        "chapterGrowthHp": 1.29,
+        "chapterGrowthAtk": 1.235,
         "chapterGrowthDef": 1.115,
-        "hpScale": 1.58,
-        "initialAttackCountdown": 1
+        "hpScale": 2.0,
+        "initialAttackCountdown": 1,
+        "atkScale": 1.15
       },
       "economyChapterGrowth": 1.18
     },
@@ -709,7 +711,7 @@
           "name": "生生不息",
           "effect": {
             "kind": "regen",
-            "base": 0.035
+            "base": 0.022
           }
         },
         {
@@ -724,7 +726,7 @@
           "name": "普济",
           "effect": {
             "kind": "regen",
-            "base": 0.025
+            "base": 0.016
           }
         }
       ],
@@ -733,7 +735,7 @@
           "name": "磐石",
           "effect": {
             "kind": "startShield",
-            "base": 0.12
+            "base": 0.08
           }
         },
         {
@@ -748,7 +750,7 @@
           "name": "不动",
           "effect": {
             "kind": "startShield",
-            "base": 0.04
+            "base": 0.03
           }
         }
       ],
@@ -11430,7 +11432,7 @@
       "element": "fire",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.12,
+      "difficulty": 1.21,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [],
@@ -11485,7 +11487,7 @@
       "element": "fire",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.2,
+      "difficulty": 1.3,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -11543,7 +11545,7 @@
       "element": "fire",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.32,
+      "difficulty": 1.42,
       "isBoss": false,
       "starTurnLimit": 20,
       "mechanics": [
@@ -11615,7 +11617,7 @@
       "element": "fire",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.18,
+      "difficulty": 1.27,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [],
@@ -11669,7 +11671,7 @@
       "element": "fire",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.28,
+      "difficulty": 1.38,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -11727,7 +11729,7 @@
       "element": "fire",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.38,
+      "difficulty": 1.49,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -11783,7 +11785,7 @@
       "element": "fire",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.24,
+      "difficulty": 1.34,
       "isBoss": false,
       "starTurnLimit": 20,
       "mechanics": [
@@ -11948,7 +11950,7 @@
       "element": "metal",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.12,
+      "difficulty": 1.21,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -12005,7 +12007,7 @@
       "element": "metal",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.2,
+      "difficulty": 1.3,
       "isBoss": false,
       "starTurnLimit": 20,
       "mechanics": [
@@ -12077,7 +12079,7 @@
       "element": "metal",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.32,
+      "difficulty": 1.42,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -12134,7 +12136,7 @@
       "element": "metal",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.18,
+      "difficulty": 1.27,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [],
@@ -12187,7 +12189,7 @@
       "element": "metal",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.28,
+      "difficulty": 1.38,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -12243,7 +12245,7 @@
       "element": "metal",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.38,
+      "difficulty": 1.49,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [],
@@ -12296,7 +12298,7 @@
       "element": "metal",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.24,
+      "difficulty": 1.34,
       "isBoss": false,
       "starTurnLimit": 20,
       "mechanics": [
@@ -12454,7 +12456,7 @@
       "element": "earth",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.12,
+      "difficulty": 1.21,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [],
@@ -12507,7 +12509,7 @@
       "element": "earth",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.2,
+      "difficulty": 1.3,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -12563,7 +12565,7 @@
       "element": "earth",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.32,
+      "difficulty": 1.42,
       "isBoss": false,
       "starTurnLimit": 20,
       "mechanics": [
@@ -12635,7 +12637,7 @@
       "element": "earth",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.18,
+      "difficulty": 1.27,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -12691,7 +12693,7 @@
       "element": "earth",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.28,
+      "difficulty": 1.38,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [],
@@ -12745,7 +12747,7 @@
       "element": "earth",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.38,
+      "difficulty": 1.49,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [],
@@ -12799,7 +12801,7 @@
       "element": "earth",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.24,
+      "difficulty": 1.34,
       "isBoss": false,
       "starTurnLimit": 20,
       "mechanics": [
@@ -12958,7 +12960,7 @@
       "element": "earth",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.12,
+      "difficulty": 1.21,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [],
@@ -13012,7 +13014,7 @@
       "element": "earth",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.2,
+      "difficulty": 1.3,
       "isBoss": false,
       "starTurnLimit": 20,
       "mechanics": [
@@ -13085,7 +13087,7 @@
       "element": "earth",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.32,
+      "difficulty": 1.42,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -13141,7 +13143,7 @@
       "element": "earth",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.18,
+      "difficulty": 1.27,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [],
@@ -13194,7 +13196,7 @@
       "element": "earth",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.28,
+      "difficulty": 1.38,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -13252,7 +13254,7 @@
       "element": "earth",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.38,
+      "difficulty": 1.49,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -13307,7 +13309,7 @@
       "element": "earth",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.24,
+      "difficulty": 1.34,
       "isBoss": false,
       "starTurnLimit": 20,
       "mechanics": [
@@ -13466,7 +13468,7 @@
       "element": "wood",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.12,
+      "difficulty": 1.21,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -13521,7 +13523,7 @@
       "element": "wood",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.2,
+      "difficulty": 1.3,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [],
@@ -13575,7 +13577,7 @@
       "element": "wood",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.32,
+      "difficulty": 1.42,
       "isBoss": false,
       "starTurnLimit": 20,
       "mechanics": [
@@ -13649,7 +13651,7 @@
       "element": "wood",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.18,
+      "difficulty": 1.27,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -13706,7 +13708,7 @@
       "element": "wood",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.28,
+      "difficulty": 1.38,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [],
@@ -13759,7 +13761,7 @@
       "element": "wood",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.38,
+      "difficulty": 1.49,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -13816,7 +13818,7 @@
       "element": "wood",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.24,
+      "difficulty": 1.34,
       "isBoss": false,
       "starTurnLimit": 20,
       "mechanics": [
@@ -13990,7 +13992,7 @@
       "element": "metal",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.12,
+      "difficulty": 1.21,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [],
@@ -14043,7 +14045,7 @@
       "element": "metal",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.2,
+      "difficulty": 1.3,
       "isBoss": false,
       "starTurnLimit": 20,
       "mechanics": [
@@ -14116,7 +14118,7 @@
       "element": "metal",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.32,
+      "difficulty": 1.42,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -14173,7 +14175,7 @@
       "element": "metal",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.18,
+      "difficulty": 1.27,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [],
@@ -14226,7 +14228,7 @@
       "element": "metal",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.28,
+      "difficulty": 1.38,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -14283,7 +14285,7 @@
       "element": "metal",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.38,
+      "difficulty": 1.49,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [],
@@ -14336,7 +14338,7 @@
       "element": "metal",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.24,
+      "difficulty": 1.34,
       "isBoss": false,
       "starTurnLimit": 20,
       "mechanics": [
@@ -14491,7 +14493,7 @@
       "element": "wood",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.12,
+      "difficulty": 1.21,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [],
@@ -14544,7 +14546,7 @@
       "element": "wood",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.2,
+      "difficulty": 1.3,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [],
@@ -14598,7 +14600,7 @@
       "element": "wood",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.32,
+      "difficulty": 1.42,
       "isBoss": false,
       "starTurnLimit": 20,
       "mechanics": [
@@ -14674,7 +14676,7 @@
       "element": "wood",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.18,
+      "difficulty": 1.27,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -14732,7 +14734,7 @@
       "element": "wood",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.28,
+      "difficulty": 1.38,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [],
@@ -14786,7 +14788,7 @@
       "element": "wood",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.38,
+      "difficulty": 1.49,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -14842,7 +14844,7 @@
       "element": "wood",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.24,
+      "difficulty": 1.34,
       "isBoss": false,
       "starTurnLimit": 20,
       "mechanics": [
@@ -15023,7 +15025,7 @@
       "element": "water",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.12,
+      "difficulty": 1.21,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -15088,7 +15090,7 @@
       "element": "water",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.2,
+      "difficulty": 1.3,
       "isBoss": false,
       "starTurnLimit": 20,
       "mechanics": [
@@ -15161,7 +15163,7 @@
       "element": "water",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.32,
+      "difficulty": 1.42,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -15217,7 +15219,7 @@
       "element": "water",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.18,
+      "difficulty": 1.27,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [],
@@ -15270,7 +15272,7 @@
       "element": "water",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.28,
+      "difficulty": 1.38,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -15328,7 +15330,7 @@
       "element": "water",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.38,
+      "difficulty": 1.49,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -15385,7 +15387,7 @@
       "element": "water",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.24,
+      "difficulty": 1.34,
       "isBoss": false,
       "starTurnLimit": 20,
       "mechanics": [
@@ -15543,7 +15545,7 @@
       "element": "fire",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.12,
+      "difficulty": 1.21,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -15600,7 +15602,7 @@
       "element": "fire",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.2,
+      "difficulty": 1.3,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [],
@@ -15653,7 +15655,7 @@
       "element": "fire",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.32,
+      "difficulty": 1.42,
       "isBoss": false,
       "starTurnLimit": 20,
       "mechanics": [
@@ -15731,7 +15733,7 @@
       "element": "fire",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.18,
+      "difficulty": 1.27,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -15796,7 +15798,7 @@
       "element": "fire",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.28,
+      "difficulty": 1.38,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -15851,7 +15853,7 @@
       "element": "fire",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.38,
+      "difficulty": 1.49,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -15908,7 +15910,7 @@
       "element": "fire",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.24,
+      "difficulty": 1.34,
       "isBoss": false,
       "starTurnLimit": 20,
       "mechanics": [
@@ -16065,7 +16067,7 @@
       "element": "earth",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.12,
+      "difficulty": 1.21,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -16122,7 +16124,7 @@
       "element": "earth",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.2,
+      "difficulty": 1.3,
       "isBoss": false,
       "starTurnLimit": 20,
       "mechanics": [
@@ -16199,7 +16201,7 @@
       "element": "earth",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.32,
+      "difficulty": 1.42,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -16255,7 +16257,7 @@
       "element": "earth",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.18,
+      "difficulty": 1.27,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -16312,7 +16314,7 @@
       "element": "earth",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.28,
+      "difficulty": 1.38,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [],
@@ -16366,7 +16368,7 @@
       "element": "earth",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.38,
+      "difficulty": 1.49,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -16431,7 +16433,7 @@
       "element": "earth",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.24,
+      "difficulty": 1.34,
       "isBoss": false,
       "starTurnLimit": 20,
       "mechanics": [
@@ -16588,7 +16590,7 @@
       "element": "fire",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.12,
+      "difficulty": 1.21,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -16647,7 +16649,7 @@
       "element": "fire",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.2,
+      "difficulty": 1.3,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -16704,7 +16706,7 @@
       "element": "fire",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.32,
+      "difficulty": 1.42,
       "isBoss": false,
       "starTurnLimit": 20,
       "mechanics": [
@@ -16778,7 +16780,7 @@
       "element": "fire",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.18,
+      "difficulty": 1.27,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -16843,7 +16845,7 @@
       "element": "fire",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.28,
+      "difficulty": 1.38,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -16900,7 +16902,7 @@
       "element": "fire",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.38,
+      "difficulty": 1.49,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -16956,7 +16958,7 @@
       "element": "fire",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.24,
+      "difficulty": 1.34,
       "isBoss": false,
       "starTurnLimit": 20,
       "mechanics": [
@@ -17118,7 +17120,7 @@
       "element": "water",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.12,
+      "difficulty": 1.21,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -17175,7 +17177,7 @@
       "element": "water",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.2,
+      "difficulty": 1.3,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -17234,7 +17236,7 @@
       "element": "water",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.32,
+      "difficulty": 1.42,
       "isBoss": false,
       "starTurnLimit": 20,
       "mechanics": [
@@ -17320,7 +17322,7 @@
       "element": "water",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.18,
+      "difficulty": 1.27,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -17377,7 +17379,7 @@
       "element": "water",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.28,
+      "difficulty": 1.38,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -17434,7 +17436,7 @@
       "element": "water",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.38,
+      "difficulty": 1.49,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -17499,7 +17501,7 @@
       "element": "water",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.24,
+      "difficulty": 1.34,
       "isBoss": false,
       "starTurnLimit": 20,
       "mechanics": [
@@ -17669,7 +17671,7 @@
       "element": "wood",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.12,
+      "difficulty": 1.21,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -17728,7 +17730,7 @@
       "element": "wood",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.2,
+      "difficulty": 1.3,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -17785,7 +17787,7 @@
       "element": "wood",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.32,
+      "difficulty": 1.42,
       "isBoss": false,
       "starTurnLimit": 20,
       "mechanics": [
@@ -17871,7 +17873,7 @@
       "element": "wood",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.18,
+      "difficulty": 1.27,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -17928,7 +17930,7 @@
       "element": "wood",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.28,
+      "difficulty": 1.38,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -17987,7 +17989,7 @@
       "element": "wood",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.38,
+      "difficulty": 1.49,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -18052,7 +18054,7 @@
       "element": "wood",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.24,
+      "difficulty": 1.34,
       "isBoss": false,
       "starTurnLimit": 20,
       "mechanics": [
@@ -18251,7 +18253,7 @@
       "element": "metal",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.12,
+      "difficulty": 1.21,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -18307,7 +18309,7 @@
       "element": "metal",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.2,
+      "difficulty": 1.3,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -18362,7 +18364,7 @@
       "element": "metal",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.32,
+      "difficulty": 1.42,
       "isBoss": false,
       "starTurnLimit": 12,
       "mechanics": [
@@ -18429,7 +18431,7 @@
       "element": "fire",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.18,
+      "difficulty": 1.27,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -18485,7 +18487,7 @@
       "element": "metal",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.28,
+      "difficulty": 1.38,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -18541,7 +18543,7 @@
       "element": "metal",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.38,
+      "difficulty": 1.49,
       "isBoss": false,
       "starTurnLimit": 12,
       "mechanics": [
@@ -18608,7 +18610,7 @@
       "element": "earth",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.24,
+      "difficulty": 1.34,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -18781,7 +18783,7 @@
       "element": "wood",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.12,
+      "difficulty": 1.21,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -18838,7 +18840,7 @@
       "element": "wood",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.2,
+      "difficulty": 1.3,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -18894,7 +18896,7 @@
       "element": "wood",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.32,
+      "difficulty": 1.42,
       "isBoss": false,
       "starTurnLimit": 12,
       "mechanics": [
@@ -18952,7 +18954,7 @@
       "element": "water",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.18,
+      "difficulty": 1.27,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -19006,7 +19008,7 @@
       "element": "wood",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.28,
+      "difficulty": 1.38,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -19063,7 +19065,7 @@
       "element": "wood",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.38,
+      "difficulty": 1.49,
       "isBoss": false,
       "starTurnLimit": 12,
       "mechanics": [
@@ -19121,7 +19123,7 @@
       "element": "metal",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.24,
+      "difficulty": 1.34,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -19276,7 +19278,7 @@
       "element": "water",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.12,
+      "difficulty": 1.21,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -19330,7 +19332,7 @@
       "element": "water",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.2,
+      "difficulty": 1.3,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -19386,7 +19388,7 @@
       "element": "water",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.32,
+      "difficulty": 1.42,
       "isBoss": false,
       "starTurnLimit": 12,
       "mechanics": [
@@ -19443,7 +19445,7 @@
       "element": "wood",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.18,
+      "difficulty": 1.27,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -19498,7 +19500,7 @@
       "element": "water",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.28,
+      "difficulty": 1.38,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -19556,7 +19558,7 @@
       "element": "water",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.38,
+      "difficulty": 1.49,
       "isBoss": false,
       "starTurnLimit": 12,
       "mechanics": [
@@ -19614,7 +19616,7 @@
       "element": "earth",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.24,
+      "difficulty": 1.34,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -19767,7 +19769,7 @@
       "element": "fire",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.12,
+      "difficulty": 1.21,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -19821,7 +19823,7 @@
       "element": "fire",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.2,
+      "difficulty": 1.3,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -19878,7 +19880,7 @@
       "element": "fire",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.32,
+      "difficulty": 1.42,
       "isBoss": false,
       "starTurnLimit": 12,
       "mechanics": [
@@ -19936,7 +19938,7 @@
       "element": "water",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.18,
+      "difficulty": 1.27,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -19989,7 +19991,7 @@
       "element": "fire",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.28,
+      "difficulty": 1.38,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -20047,7 +20049,7 @@
       "element": "fire",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.38,
+      "difficulty": 1.49,
       "isBoss": false,
       "starTurnLimit": 12,
       "mechanics": [
@@ -20105,7 +20107,7 @@
       "element": "metal",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.24,
+      "difficulty": 1.34,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -20260,7 +20262,7 @@
       "element": "earth",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.12,
+      "difficulty": 1.21,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -20316,7 +20318,7 @@
       "element": "earth",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.2,
+      "difficulty": 1.3,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -20379,7 +20381,7 @@
       "element": "earth",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.32,
+      "difficulty": 1.42,
       "isBoss": false,
       "starTurnLimit": 12,
       "mechanics": [
@@ -20444,7 +20446,7 @@
       "element": "metal",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.18,
+      "difficulty": 1.27,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -20499,7 +20501,7 @@
       "element": "earth",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.28,
+      "difficulty": 1.38,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -20556,7 +20558,7 @@
       "element": "earth",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.38,
+      "difficulty": 1.49,
       "isBoss": false,
       "starTurnLimit": 12,
       "mechanics": [
@@ -20622,7 +20624,7 @@
       "element": "wood",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.24,
+      "difficulty": 1.34,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -20776,7 +20778,7 @@
       "element": "wood",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.12,
+      "difficulty": 1.21,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -20833,7 +20835,7 @@
       "element": "wood",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.2,
+      "difficulty": 1.3,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -20889,7 +20891,7 @@
       "element": "wood",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.32,
+      "difficulty": 1.42,
       "isBoss": false,
       "starTurnLimit": 12,
       "mechanics": [
@@ -20947,7 +20949,7 @@
       "element": "fire",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.18,
+      "difficulty": 1.27,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -21002,7 +21004,7 @@
       "element": "water",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.28,
+      "difficulty": 1.38,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -21060,7 +21062,7 @@
       "element": "wood",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.38,
+      "difficulty": 1.49,
       "isBoss": false,
       "starTurnLimit": 12,
       "mechanics": [
@@ -21118,7 +21120,7 @@
       "element": "earth",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.24,
+      "difficulty": 1.34,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -21273,7 +21275,7 @@
       "element": "fire",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.12,
+      "difficulty": 1.21,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -21331,7 +21333,7 @@
       "element": "metal",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.2,
+      "difficulty": 1.3,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -21398,7 +21400,7 @@
       "element": "fire",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.32,
+      "difficulty": 1.42,
       "isBoss": false,
       "starTurnLimit": 12,
       "mechanics": [
@@ -21465,7 +21467,7 @@
       "element": "water",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.18,
+      "difficulty": 1.27,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -21520,7 +21522,7 @@
       "element": "fire",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.28,
+      "difficulty": 1.38,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -21578,7 +21580,7 @@
       "element": "fire",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.38,
+      "difficulty": 1.49,
       "isBoss": false,
       "starTurnLimit": 12,
       "mechanics": [
@@ -21636,7 +21638,7 @@
       "element": "wood",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.24,
+      "difficulty": 1.34,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -21800,7 +21802,7 @@
       "element": "water",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.12,
+      "difficulty": 1.21,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -21857,7 +21859,7 @@
       "element": "water",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.2,
+      "difficulty": 1.3,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -21915,7 +21917,7 @@
       "element": "metal",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.32,
+      "difficulty": 1.42,
       "isBoss": false,
       "starTurnLimit": 12,
       "mechanics": [
@@ -21982,7 +21984,7 @@
       "element": "earth",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.18,
+      "difficulty": 1.27,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -22046,7 +22048,7 @@
       "element": "wood",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.28,
+      "difficulty": 1.38,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [
@@ -22104,7 +22106,7 @@
       "element": "water",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.38,
+      "difficulty": 1.49,
       "isBoss": false,
       "starTurnLimit": 12,
       "mechanics": [
@@ -22172,7 +22174,7 @@
       "element": "fire",
       "type": "normal",
       "dropTableId": "dt_trial_normal",
-      "difficulty": 1.24,
+      "difficulty": 1.34,
       "isBoss": false,
       "starTurnLimit": 10,
       "mechanics": [

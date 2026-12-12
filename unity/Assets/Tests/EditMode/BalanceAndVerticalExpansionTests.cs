@@ -65,12 +65,12 @@ namespace PetTower.Tests
             Assert.IsTrue(s4.Atk <= s5.Atk, $"4-8 Boss ATK({s4.Atk}) 不应反超 5-8({s5.Atk})");
             Assert.IsTrue(s8.Atk <= s9.Atk, $"8-8 Boss ATK({s8.Atk}) 不应反超 9-8({s9.Atk})");
 
-            // 第 16 章终章 Boss 免伤应控制在 68% 以内，避免后期刮痧
+            // 第 16 章终章 Boss 免伤应控制在 68% 以内，攻击校准在 [9000, 14500] 区间（既稳破坦奶开局盾又绝不秒杀）
             var st16 = _db.GetStage("stage_16_8");
             var s16 = Formulas.EnemyStatsForStage(st16.Waves[st16.Waves.Count - 1].Def, st16, _db);
             double dr16 = Formulas.DefenseReduction(s16.Def, _db);
             Assert.IsTrue(dr16 <= 0.68, $"16-8 Boss 防御免伤 {dr16:P1} 超过 68% 健康上限");
-            Assert.IsTrue(s16.Atk <= 7500, $"16-8 Boss ATK({s16.Atk}) 超过后期健康承受上限");
+            Assert.IsTrue(s16.Atk >= 9000 && s16.Atk <= 14500, $"16-8 Boss ATK({s16.Atk}) 偏离健康承受区间 [9000, 14500]");
         }
 
         [Test]
@@ -117,14 +117,14 @@ namespace PetTower.Tests
             double ch100 = TowerService.TowerChapterFloat(100);
             Assert.IsTrue(ch60 > ch50 && ch100 > ch60, "通天塔折算章节必须严格单调递增");
 
-            // 软收敛后 100 层守卫 Boss 攻击不应超过 18,000（旧版双指数高达 116,144）
+            // 软收敛后 100 层守卫 Boss 攻击不应超过 30,000（旧版双指数高达 116,144，适配 Lv99 满配 ~11.7 万队血）
             var f80 = TowerService.BuildAndRegisterTowerStage(80, "guard");
             var f100 = TowerService.BuildAndRegisterTowerStage(100, "guard");
             var b80 = Formulas.EnemyStatsForStage(f80.Waves[f80.Waves.Count - 1].Def, f80, _db);
             var b100 = Formulas.EnemyStatsForStage(f100.Waves[f100.Waves.Count - 1].Def, f100, _db);
 
-            Assert.IsTrue(b80.Atk < 12000, $"通天塔 80 层守卫 ATK={b80.Atk} 偏高");
-            Assert.IsTrue(b100.Atk < 18000, $"通天塔 100 层守卫 ATK={b100.Atk} 发生双指数爆炸");
+            Assert.IsTrue(b80.Atk < 18000, $"通天塔 80 层守卫 ATK={b80.Atk} 偏高");
+            Assert.IsTrue(b100.Atk < 30000, $"通天塔 100 层守卫 ATK={b100.Atk} 发生双指数爆炸");
             Assert.IsTrue(b100.Hp > b80.Hp && b100.Atk > b80.Atk, "通天塔 100 层仍需严格高于 80 层");
         }
 
@@ -263,7 +263,7 @@ namespace PetTower.Tests
                 var stats = Formulas.EnemyStatsForStage(bossDef, bossStage, _db);
                 double dr = Formulas.DefenseReduction(stats.Def, _db);
                 Assert.IsTrue(dr <= 0.75, $"第 {ch} 章首领免伤 {dr:P1} 超过软收敛红线 75%");
-                Assert.IsTrue(stats.Atk <= 14000, $"第 {ch} 章首领 ATK={stats.Atk} 超出终局安全承受线");
+                Assert.IsTrue(stats.Atk <= 36000, $"第 {ch} 章首领 ATK={stats.Atk} 超出终局安全承受线");
                 if (prevBossHp > 0)
                 {
                     Assert.IsTrue(stats.Hp > prevBossHp && stats.Atk > prevBossAtk,
@@ -279,6 +279,38 @@ namespace PetTower.Tests
             var stageMs = PlayerData.RankMilestonesOf(RankBoardKind.Stage);
             Assert.AreEqual(100, towerMs[towerMs.Length - 1].Target, "通天塔里程碑应延伸至 100 层");
             Assert.AreEqual(192, stageMs[stageMs.Length - 1].Target, "主线榜里程碑应延伸至 192 关（24 章）");
+        }
+
+        [Test]
+        public void DefenseReductionCapAndEndgameBossPressure_PreventZeroDamageRegression()
+        {
+            // 1. 三层减伤（全队被动减伤 × 心十字铁壁 × 双队长护体）叠满后严格受 60% 全局上限封顶
+            var tankTeam = new List<string> { "pet_009", "pet_030", "pet_002", "pet_018", "pet_058" };
+            var drCtrl = new BattleController("stage_16_8", tankTeam, () => 0.99, _ => (70, 4), _db);
+            drCtrl.Statuses.Remove("team", "shield");
+            drCtrl.Statuses.Add(new StatusInstance { Id = "t_cg", Kind = "crossGuard", Owner = "team", Value = 0.35, TurnsLeft = 1, Stack = "replace" });
+            drCtrl.Statuses.Add(new StatusInstance { Id = "t_lg", Kind = "leaderGuard", Owner = "team", Value = 0.45, TurnsLeft = 1, Stack = "replace" });
+            var drHit = drCtrl.ApplyEnemyDamage(10000);
+            Assert.GreaterOrEqual(drHit.damage, 4000,
+                $"叠满三层减伤后实伤={drHit.damage} 跌破全局 60% 减伤封顶保底 4000");
+
+            // 2. Lv70 ★4 平衡 5UR 坦奶队打 Ch16-8 终章 Boss：首刀稳破开局护盾见血，且实伤远超每回合被动自回
+            var urBal = new List<string> { "pet_002", "pet_006", "pet_030", "pet_018", "pet_058" };
+            var bossCtrl = new BattleController("stage_16_8", urBal, () => 0.99, _ => (70, 4), _db);
+            int openingShield = bossCtrl.Shield;
+            Assert.Greater(openingShield, 0, "带坦克 UR 队应正常享有开局护盾");
+
+            // 模拟带 15% 队长减伤下的 Boss 普攻
+            bossCtrl.Statuses.Add(new StatusInstance { Id = "t_lg15", Kind = "leaderGuard", Owner = "team", Value = 0.15, TurnsLeft = 1, Stack = "replace" });
+            var firstHit = bossCtrl.ApplyEnemyDamage(bossCtrl.Enemy.Atk);
+            int totalPostDr = firstHit.damage + firstHit.absorbed;
+            Assert.Greater(firstHit.damage, 0,
+                $"Ch16-8 终章 Boss 首刀实伤({totalPostDr})未能击穿开局盾({openingShield})，重现零掉血回归");
+            Assert.Greater(totalPostDr, bossCtrl.PassiveRegenPerTurn * 2,
+                $"Ch16-8 Boss 单刀实伤({totalPostDr})应显著高于被动自回({bossCtrl.PassiveRegenPerTurn})，避免不消心珠白嫖回满");
+            double hitPct = (double)totalPostDr / bossCtrl.HeroMaxHp;
+            Assert.IsTrue(hitPct >= 0.16 && hitPct <= 0.36,
+                $"Ch16-8 Boss 实伤占比 {hitPct:P1} 偏离健康压迫区间 [16%, 36%]");
         }
     }
 }

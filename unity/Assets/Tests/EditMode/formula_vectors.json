@@ -418,10 +418,10 @@
       ],
       "effects": {
         "damageReduction": 0.06,
-        "healBonus": 0,
+        "healBonus": 0.0,
         "teamDamageMult": 1.26,
-        "startShieldPct": 0,
-        "regenPct": 0
+        "startShieldPct": 0.0,
+        "regenPct": 0.0
       }
     },
     {
@@ -479,11 +479,11 @@
         198
       ],
       "effects": {
-        "damageReduction": 0,
+        "damageReduction": 0.0,
         "healBonus": 0.264,
         "teamDamageMult": 1.7355,
-        "startShieldPct": 0,
-        "regenPct": 0.044
+        "startShieldPct": 0.0,
+        "regenPct": 0.027
       }
     }
   ],
@@ -608,14 +608,14 @@
       "heartCount": 3,
       "combo": 2,
       "healBonus": 0,
-      "expectedHeal": 305
+      "expectedHeal": 233
     },
     {
       "teamRcvTotal": 420,
       "heartCount": 5,
       "combo": 6,
       "healBonus": 0.35,
-      "expectedHeal": 2806
+      "expectedHeal": 2151
     }
   ],
   "stageVectors": [
@@ -632,13 +632,13 @@
       "starsAtLimit": 2,
       "starsOverLimit": 1,
       "wave0Stats": {
-        "hp": 284,
-        "atk": 131,
+        "hp": 360,
+        "atk": 151,
         "def": 12
       },
       "lastWaveStats": {
-        "hp": 284,
-        "atk": 131,
+        "hp": 360,
+        "atk": 151,
         "def": 12
       },
       "coins3Star": 38,
@@ -661,13 +661,13 @@
       "starsAtLimit": 2,
       "starsOverLimit": 1,
       "wave0Stats": {
-        "hp": 755,
-        "atk": 198,
+        "hp": 956,
+        "atk": 228,
         "def": 32
       },
       "lastWaveStats": {
-        "hp": 1322,
-        "atk": 254,
+        "hp": 1674,
+        "atk": 293,
         "def": 65
       },
       "coins3Star": 76,
@@ -690,13 +690,13 @@
       "starsAtLimit": 2,
       "starsOverLimit": 1,
       "wave0Stats": {
-        "hp": 3355,
-        "atk": 290,
+        "hp": 4418,
+        "atk": 346,
         "def": 41
       },
       "lastWaveStats": {
-        "hp": 5872,
-        "atk": 371,
+        "hp": 7733,
+        "atk": 443,
         "def": 83
       },
       "coins3Star": 86,
@@ -719,13 +719,13 @@
       "starsAtLimit": 2,
       "starsOverLimit": 1,
       "wave0Stats": {
-        "hp": 6015,
-        "atk": 552,
+        "hp": 8573,
+        "atk": 709,
         "def": 43
       },
       "lastWaveStats": {
-        "hp": 10526,
-        "atk": 696,
+        "hp": 15002,
+        "atk": 895,
         "def": 95
       },
       "coins3Star": 107,
@@ -748,13 +748,13 @@
       "starsAtLimit": 2,
       "starsOverLimit": 1,
       "wave0Stats": {
-        "hp": 19110,
-        "atk": 1159,
+        "hp": 31901,
+        "atk": 1729,
         "def": 133
       },
       "lastWaveStats": {
-        "hp": 33442,
-        "atk": 1449,
+        "hp": 55827,
+        "atk": 2161,
         "def": 254
       },
       "coins3Star": 169,
@@ -777,13 +777,13 @@
       "starsAtLimit": 2,
       "starsOverLimit": 1,
       "wave0Stats": {
-        "hp": 106815,
-        "atk": 4875,
+        "hp": 244640,
+        "atk": 9784,
         "def": 319
       },
       "lastWaveStats": {
-        "hp": 186927,
-        "atk": 6232,
+        "hp": 428121,
+        "atk": 12507,
         "def": 606
       },
       "coins3Star": 420,

@@ -274,6 +274,7 @@ namespace PetTower.Data
     {
         [JsonProperty("chapterGrowthHp")] public double ChapterGrowthHp;
         [JsonProperty("hpScale")] public double HpScale;
+        [JsonProperty("atkScale")] public double AtkScale = 1.0;
         [JsonProperty("chapterGrowthAtk")] public double ChapterGrowthAtk;
         [JsonProperty("chapterGrowthDef")] public double ChapterGrowthDef;
         [JsonProperty("initialAttackCountdown")] public int InitialAttackCountdown;
