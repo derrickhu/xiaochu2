@@ -20264,7 +20264,7 @@
       "dropTableId": "dt_trial_normal",
       "difficulty": 1.21,
       "isBoss": false,
-      "starTurnLimit": 10,
+      "starTurnLimit": 12,
       "mechanics": [
         "enemy_resolve_guard"
       ],
@@ -20320,7 +20320,7 @@
       "dropTableId": "dt_trial_normal",
       "difficulty": 1.3,
       "isBoss": false,
-      "starTurnLimit": 10,
+      "starTurnLimit": 12,
       "mechanics": [
         "gate_damage_void"
       ],
@@ -20448,7 +20448,7 @@
       "dropTableId": "dt_trial_normal",
       "difficulty": 1.27,
       "isBoss": false,
-      "starTurnLimit": 10,
+      "starTurnLimit": 12,
       "mechanics": [
         "enemy_charge"
       ],
@@ -20503,7 +20503,7 @@
       "dropTableId": "dt_trial_normal",
       "difficulty": 1.38,
       "isBoss": false,
-      "starTurnLimit": 10,
+      "starTurnLimit": 12,
       "mechanics": [
         "gate_element",
         "gate_undying"
@@ -20626,7 +20626,7 @@
       "dropTableId": "dt_trial_normal",
       "difficulty": 1.34,
       "isBoss": false,
-      "starTurnLimit": 10,
+      "starTurnLimit": 12,
       "mechanics": [
         "orb_sealed"
       ],
@@ -20780,7 +20780,7 @@
       "dropTableId": "dt_trial_normal",
       "difficulty": 1.21,
       "isBoss": false,
-      "starTurnLimit": 10,
+      "starTurnLimit": 12,
       "mechanics": [
         "orb_sealed",
         "enemy_poison"
@@ -20837,7 +20837,7 @@
       "dropTableId": "dt_trial_normal",
       "difficulty": 1.3,
       "isBoss": false,
-      "starTurnLimit": 10,
+      "starTurnLimit": 12,
       "mechanics": [
         "gate_element",
         "enemy_guard_heal"
@@ -20951,7 +20951,7 @@
       "dropTableId": "dt_trial_normal",
       "difficulty": 1.27,
       "isBoss": false,
-      "starTurnLimit": 10,
+      "starTurnLimit": 12,
       "mechanics": [
         "gate_combo"
       ],
@@ -21006,7 +21006,7 @@
       "dropTableId": "dt_trial_normal",
       "difficulty": 1.38,
       "isBoss": false,
-      "starTurnLimit": 10,
+      "starTurnLimit": 12,
       "mechanics": [
         "gate_counter_seal",
         "enemy_poison"
@@ -21122,7 +21122,7 @@
       "dropTableId": "dt_trial_normal",
       "difficulty": 1.34,
       "isBoss": false,
-      "starTurnLimit": 10,
+      "starTurnLimit": 12,
       "mechanics": [
         "enemy_resolve_guard"
       ],
@@ -21277,7 +21277,7 @@
       "dropTableId": "dt_trial_normal",
       "difficulty": 1.21,
       "isBoss": false,
-      "starTurnLimit": 10,
+      "starTurnLimit": 12,
       "mechanics": [
         "enemy_atk_down",
         "enemy_charge"
@@ -21335,7 +21335,7 @@
       "dropTableId": "dt_trial_normal",
       "difficulty": 1.3,
       "isBoss": false,
-      "starTurnLimit": 10,
+      "starTurnLimit": 12,
       "mechanics": [
         "enemy_counter",
         "gate_combo"
@@ -21469,7 +21469,7 @@
       "dropTableId": "dt_trial_normal",
       "difficulty": 1.27,
       "isBoss": false,
-      "starTurnLimit": 10,
+      "starTurnLimit": 12,
       "mechanics": [
         "enemy_time_squeeze"
       ],
@@ -21524,7 +21524,7 @@
       "dropTableId": "dt_trial_normal",
       "difficulty": 1.38,
       "isBoss": false,
-      "starTurnLimit": 10,
+      "starTurnLimit": 12,
       "mechanics": [
         "enemy_absorb",
         "enemy_poison"
@@ -21640,7 +21640,7 @@
       "dropTableId": "dt_trial_normal",
       "difficulty": 1.34,
       "isBoss": false,
-      "starTurnLimit": 10,
+      "starTurnLimit": 12,
       "mechanics": [
         "orb_sealed"
       ],
@@ -21804,7 +21804,7 @@
       "dropTableId": "dt_trial_normal",
       "difficulty": 1.21,
       "isBoss": false,
-      "starTurnLimit": 10,
+      "starTurnLimit": 12,
       "mechanics": [
         "gate_combo",
         "gate_counter_seal"
@@ -21861,7 +21861,7 @@
       "dropTableId": "dt_trial_normal",
       "difficulty": 1.3,
       "isBoss": false,
-      "starTurnLimit": 10,
+      "starTurnLimit": 12,
       "mechanics": [
         "enemy_time_squeeze",
         "enemy_absorb"
@@ -21986,7 +21986,7 @@
       "dropTableId": "dt_trial_normal",
       "difficulty": 1.27,
       "isBoss": false,
-      "starTurnLimit": 10,
+      "starTurnLimit": 12,
       "mechanics": [
         "gate_element"
       ],
@@ -22050,7 +22050,7 @@
       "dropTableId": "dt_trial_normal",
       "difficulty": 1.38,
       "isBoss": false,
-      "starTurnLimit": 10,
+      "starTurnLimit": 12,
       "mechanics": [
         "gate_undying",
         "enemy_absorb"
@@ -22176,7 +22176,7 @@
       "dropTableId": "dt_trial_normal",
       "difficulty": 1.34,
       "isBoss": false,
-      "starTurnLimit": 10,
+      "starTurnLimit": 12,
       "mechanics": [
         "enemy_atk_down"
       ],

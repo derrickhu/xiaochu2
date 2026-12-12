@@ -881,6 +881,7 @@ namespace PetTower.Data
         [JsonProperty("chapter")] public int Chapter;
         [JsonIgnore] public double? ChapterFloat;
         [JsonIgnore] public double EffectiveChapter => ChapterFloat ?? Chapter;
+        [JsonIgnore] public double EnemyHpMult = 1.0;
         [JsonProperty("index")] public int Index;
         [JsonProperty("name")] public string Name;
         [JsonProperty("element")] public string Element;

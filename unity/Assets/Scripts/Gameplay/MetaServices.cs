@@ -693,10 +693,22 @@ namespace PetTower.Gameplay
             return cfg.HealPctPerFloor + Math.Max(0.0, AggregateLegacy().HealPctBonus);
         }
 
-        /// <summary>通天塔 50 层后启用软收敛：防止章节折算与难度倍率双指数叠加导致 80~120 层数值秒杀失控。</summary>
+        /// <summary>通天塔 50 层后攻击维持软收敛，同时 25 层起引入血攻解耦的独立血量攀升，确保 80~120+ 层具备满配大佬长期挑战空间。</summary>
         public const int SoftCapFloor = 50;
         public const double PostSoftCapFloorsPerChapter = 14.0;
         public const double PostSoftCapDifficultyGrowth = 1.012;
+        public const int HighFloorHpStart = 25;
+        public const double MidTowerHpGrowthPerFloor = 1.028;
+        public const double HighTowerHpGrowthPerFloor = 1.038;
+
+        public static double TowerHighFloorHpMult(int floor)
+        {
+            if (floor <= HighFloorHpStart) return 1.0;
+            if (floor <= SoftCapFloor)
+                return Math.Pow(MidTowerHpGrowthPerFloor, floor - HighFloorHpStart);
+            double atCap = Math.Pow(MidTowerHpGrowthPerFloor, SoftCapFloor - HighFloorHpStart);
+            return atCap * Math.Pow(HighTowerHpGrowthPerFloor, floor - SoftCapFloor);
+        }
 
         public static double TowerChapterFloat(int floor)
         {
@@ -721,7 +733,7 @@ namespace PetTower.Gameplay
             var db = BalanceDatabase.Instance;
             double g = db.Root.Growth.Enemy.ChapterGrowthHp;
             double baseDiff = TowerBaseDifficulty(floor);
-            double scale = Math.Pow(g, TowerChapterFloat(floor) - 1.0) * baseDiff;
+            double scale = Math.Pow(g, TowerChapterFloat(floor) - 1.0) * baseDiff * TowerHighFloorHpMult(floor);
             return 1.0 + Math.Log(scale) / Math.Log(g);
         }
 
@@ -901,6 +913,7 @@ namespace PetTower.Gameplay
                 Id = $"tower_f{floor}",
                 Chapter = Math.Max(1, (int)Math.Floor(chapterFloat)),
                 ChapterFloat = chapterFloat,
+                EnemyHpMult = TowerHighFloorHpMult(floor),
                 Index = floor,
                 Name = $"通天塔 第 {floor} 层",
                 Element = Elements[(floor - 1) % Elements.Length],

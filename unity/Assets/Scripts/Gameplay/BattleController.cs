@@ -763,11 +763,12 @@ namespace PetTower.Gameplay
                 gates.ElementNeed, firstElements.Count,
                 hasMassAttack: IsMultiEnemyWave && hasAttackMass);
 
-            // Milestone 8: 晶体护盾减伤（28%）或破盾易伤（+35%）结算 + 高连/阵形破盾计数
+            // Milestone 8 + 终局天梯: 晶体护盾减伤（普通2层28% / 终局3层42%）或破盾易伤（+35%）结算 + 高连/阵形破盾计数
             BossShieldBrokenThisTurn = 0;
             BossShieldFullyShattered = false;
+            double shieldHoldScale = BossShieldMax >= 3 ? 0.58 : 0.72;
             double crystalShieldDmgScale = BossCrystalShields > 0
-                ? 0.72
+                ? shieldHoldScale
                 : (_bossShieldExposedTurns > 0 ? 1.35 : 1.0);
             if (BossCrystalShields > 0 && (combo >= 5 || bestShape != MatchShapeKind.Normal))
             {
@@ -1295,8 +1296,12 @@ namespace PetTower.Gameplay
                     BossSuperResolveArmed = false;
                     BossPhase2Triggered = true;
                     BossPhase2JustTriggered = true;
-                    BossCrystalShields = 2;
-                    BossShieldMax = 2;
+                    bool isEndgameBoss = (!IsTowerSeason && Stage.EffectiveChapter >= 17)
+                        || (DemonDescentService.IsDescentStageId(Stage.Id) && Stage.Index >= 3)
+                        || (IsTowerSeason && Stage.Index >= 60);
+                    int phaseShields = isEndgameBoss ? 3 : 2;
+                    BossCrystalShields = phaseShields;
+                    BossShieldMax = phaseShields;
                     // 绝狱魔神降临（Tier 2）50% 超根性二阶段追加 2 回合伤害吸收，全面检验【破除吸收】或控伤破局！
                     if (DemonDescentService.IsDescentStageId(Stage.Id) && Stage.Index >= 2)
                     {

@@ -384,10 +384,10 @@ namespace PetTower.Gameplay
             return (int)Math.Floor(p.ExpBase * Math.Pow(p.ExpGrowth, level - 1));
         }
 
-        /// <summary>主线第 17~24 章「天元八域」及 16 章以上高阶副本启用软收敛斜率：保留 1~16 章零漂移，同时杜绝后期防御免伤 >75% 与秒杀失控。</summary>
+        /// <summary>主线第 17~24 章「天元八域」及 16 章以上高阶副本启用终局攀升斜率：保留 1~16 章零漂移，同时支撑 Lv70->99 满配长线挑战且控制防御免伤 <=75%。</summary>
         public const double PostCh16SoftCapChapter = 16.0;
-        public const double PostCh16GrowthHp = 1.135;
-        public const double PostCh16GrowthAtk = 1.12;
+        public const double PostCh16GrowthHp = 1.32;
+        public const double PostCh16GrowthAtk = 1.175;
         public const double PostCh16GrowthDef = 1.035;
 
         public static EnemyStatsResult EnemyStatsForStage(EnemyDef enemy, StageDef stage, BalanceDatabase db = null)
@@ -403,9 +403,10 @@ namespace PetTower.Gameplay
             double atkMult = Math.Pow(g.ChapterGrowthAtk, baseCh) * (overCh > 0.0 ? Math.Pow(PostCh16GrowthAtk, overCh) : 1.0);
             double defMult = Math.Pow(g.ChapterGrowthDef, baseCh) * (overCh > 0.0 ? Math.Pow(PostCh16GrowthDef, overCh) : 1.0);
             double atkScale = g.AtkScale > 0.0 ? g.AtkScale : 1.0;
+            double stageHpMult = stage.EnemyHpMult > 0.0 ? stage.EnemyHpMult : 1.0;
             return new EnemyStatsResult
             {
-                Hp = Math.Max(1, (int)Math.Floor(enemy.BaseHp * g.HpScale * hpMult * stage.Difficulty * grace.Hp)),
+                Hp = Math.Max(1, (int)Math.Floor(enemy.BaseHp * g.HpScale * hpMult * stage.Difficulty * grace.Hp * stageHpMult)),
                 Atk = Math.Max(1, (int)Math.Floor(enemy.BaseAtk * atkScale * atkMult * stage.Difficulty * grace.Atk)),
                 Def = (int)Math.Floor(enemy.BaseDef * defMult * stage.Difficulty),
             };

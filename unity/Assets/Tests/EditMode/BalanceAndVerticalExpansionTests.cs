@@ -263,7 +263,7 @@ namespace PetTower.Tests
                 var stats = Formulas.EnemyStatsForStage(bossDef, bossStage, _db);
                 double dr = Formulas.DefenseReduction(stats.Def, _db);
                 Assert.IsTrue(dr <= 0.75, $"第 {ch} 章首领免伤 {dr:P1} 超过软收敛红线 75%");
-                Assert.IsTrue(stats.Atk <= 36000, $"第 {ch} 章首领 ATK={stats.Atk} 超出终局安全承受线");
+                Assert.IsTrue(stats.Atk <= 55000, $"第 {ch} 章首领 ATK={stats.Atk} 超出终局安全承受线");
                 if (prevBossHp > 0)
                 {
                     Assert.IsTrue(stats.Hp > prevBossHp && stats.Atk > prevBossAtk,
@@ -311,6 +311,49 @@ namespace PetTower.Tests
             double hitPct = (double)totalPostDr / bossCtrl.HeroMaxHp;
             Assert.IsTrue(hitPct >= 0.16 && hitPct <= 0.36,
                 $"Ch16-8 Boss 实伤占比 {hitPct:P1} 偏离健康压迫区间 [16%, 36%]");
+        }
+
+        [Test]
+        public void EndgameRunway_Ch24Boss_DescentT3_TowerF100_AndThreeShieldPhase2_PreventVeteranSteamroll()
+        {
+            // 1. Ch24-8 终章首领体量须足以承接 Lv95-99 满配长线挑战，防 Lv82 老客 2 回合秒穿
+            var st24 = _db.GetStage("stage_24_8");
+            var b24 = Formulas.EnemyStatsForStage(st24.Waves[st24.Waves.Count - 1].Def, st24, _db);
+            Assert.GreaterOrEqual(b24.Hp, 3800000, $"Ch24-8 终章 Boss HP={b24.Hp:N0} 偏低，易被后期爆发秒穿");
+            Assert.IsTrue(b24.Atk >= 42000 && b24.Atk <= 55000, $"Ch24-8 Boss ATK={b24.Atk:N0} 偏离终局健康区间");
+
+            // 2. 通天塔血攻解耦：F100 血量大幅拉升至 250万+ 支撑满配卷榜，攻击仍锁在 30,000 以内，且直登层不超过 F85（绝不跳过百层）
+            var f100 = TowerService.BuildAndRegisterTowerStage(100, "guard");
+            var s100 = Formulas.EnemyStatsForStage(f100.Waves[f100.Waves.Count - 1].Def, f100, _db);
+            Assert.GreaterOrEqual(s100.Hp, 2500000, $"通天塔 F100 守卫 HP={s100.Hp:N0} 过脆，不足以承接满配大佬");
+            Assert.IsTrue(s100.Atk < 30000, $"通天塔 F100 守卫 ATK={s100.Atk:N0} 超出安全上限");
+            int entry24 = TowerService.TowerEntryFloor(24);
+            Assert.IsTrue(entry24 >= 65 && entry24 <= 85, $"通关 24 章直登通天塔层数 F{entry24} 应落在 [65, 85]，避免直跳百层");
+
+            // 3. 魔神降临 Tier 3「天元」满进度下体量 >= 550 万且防御免伤 <= 75%
+            var d3 = DemonDescentService.BuildAndRegisterDescentStage("descent_dragon", 3, clearedChapters: 24, db: _db);
+            var ds3 = Formulas.EnemyStatsForStage(d3.Waves[d3.Waves.Count - 1].Def, d3, _db);
+            Assert.GreaterOrEqual(ds3.Hp, 5500000, $"魔神降临 T3(Ch24) HP={ds3.Hp:N0} 偏低");
+            Assert.IsTrue(Formulas.DefenseReduction(ds3.Def, _db) <= 0.75, "魔神降临 T3 防御免伤不得突破 75%");
+
+            // 4. 终局首领二阶段展开 3 层晶盾（防 8C 单回合破盾 2 回合秒穿），Ch 8-8 仍保持 2 层
+            var urTeam = new List<string> { "pet_002", "pet_006", "pet_030", "pet_018", "pet_058" };
+            var ctrl24 = new BattleController("stage_24_8", urTeam, () => 0.99, _ => (99, 5), _db);
+            while (ctrl24.HasNextWave()) ctrl24.NextWave();
+            ctrl24.DamageEnemy(ctrl24.Enemy.MaxHp);
+            Assert.IsTrue(ctrl24.BossPhase2Triggered);
+            Assert.AreEqual(3, ctrl24.BossCrystalShields, "Ch17-24 终局首领二阶段应展开 3 层晶盾");
+            Assert.AreEqual(3, ctrl24.BossShieldMax);
+
+            var ctrlD3 = new BattleController(d3.Id, urTeam, () => 0.99, _ => (99, 5), _db);
+            while (ctrlD3.HasNextWave()) ctrlD3.NextWave();
+            ctrlD3.DamageEnemy(ctrlD3.Enemy.MaxHp);
+            Assert.AreEqual(3, ctrlD3.BossCrystalShields, "魔神降临 T3 首领二阶段应展开 3 层晶盾");
+
+            var ctrl8 = new BattleController("stage_8_8", urTeam, () => 0.99, _ => (40, 3), _db);
+            while (ctrl8.HasNextWave()) ctrl8.NextWave();
+            ctrl8.DamageEnemy(ctrl8.Enemy.MaxHp);
+            Assert.AreEqual(2, ctrl8.BossCrystalShields, "Ch3-16 常规首领二阶段保持 2 层晶盾");
         }
     }
 }
