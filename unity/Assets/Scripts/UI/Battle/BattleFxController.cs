@@ -2241,7 +2241,8 @@ namespace PetTower.UI.Battle
                     gravity: -160f, additive: true, angleRad: -Mathf.PI * 0.5f, spread: 1.1f, drag: 0.93f);
                 if (i < 3)
                 {
-                    SpawnOrbMicroFloat("+20%", op.x, op.y - 24f, elFloatCol, 0.92f);
+                    string enhPctLabel = $"+{(int)Math.Round(LeaderArchetypeEngine.EnhancedOrbBonusPerOrb * 100.0)}%";
+                    SpawnOrbMicroFloat(enhPctLabel, op.x, op.y - 24f, elFloatCol, 0.92f);
                 }
 
                 // Stage B1: 每颗灵耀珠各发射 1 枚同色元素彗星沿弧线向上飞入对应灵宠槽位！

@@ -193,19 +193,19 @@ namespace PetTower.Gameplay
         public const int LShapeExtraUnsealCount = 3;
 
         /// <summary>
-        /// 高连狂澜倍增（1~5 连保持 1.00× 兼容前期基线；6 连起按 PAD 级高技巧阶梯放大）。
+        /// 高连狂澜倍增（1~5 连保持 1.00× 兼容前期基线；6~14+ 连按克制阶梯平稳奖励技巧，封顶 1.35× 杜绝 10 连秒杀失衡）。
         /// </summary>
         public static double HighComboSurgeMultiplier(int combo)
         {
             if (combo <= 5) return 1.0;
             switch (combo)
             {
-                case 6: return 1.12;
-                case 7: return 1.28;
-                case 8: return 1.48;
-                case 9: return 1.72;
-                case 10: return 2.00;
-                default: return Round4(2.00 + (combo - 10) * 0.25);
+                case 6: return 1.04;
+                case 7: return 1.09;
+                case 8: return 1.15;
+                case 9: return 1.21;
+                case 10: return 1.26;
+                default: return Math.Min(1.35, Round4(1.26 + (combo - 10) * 0.025));
             }
         }
 
@@ -213,10 +213,10 @@ namespace PetTower.Gameplay
         {
             switch (shape)
             {
-                case MatchShapeKind.Tpa4: return 1.30;
-                case MatchShapeKind.LShape: return 1.40;
-                case MatchShapeKind.Cross5: return 1.65;
-                case MatchShapeKind.VdpBox3x3: return 2.10;
+                case MatchShapeKind.Tpa4: return 1.15;
+                case MatchShapeKind.LShape: return 1.20;
+                case MatchShapeKind.Cross5: return 1.30;
+                case MatchShapeKind.VdpBox3x3: return 1.45;
                 default: return 1.0;
             }
         }
@@ -384,9 +384,9 @@ namespace PetTower.Gameplay
             return (int)Math.Floor(p.ExpBase * Math.Pow(p.ExpGrowth, level - 1));
         }
 
-        /// <summary>主线第 17~24 章「天元八域」及 16 章以上高阶副本启用终局攀升斜率：保留 1~16 章零漂移，同时支撑 Lv70->99 满配长线挑战且控制防御免伤 <=75%。</summary>
+        /// <summary>主线第 17~24 章「天元八域」及 16 章以上高阶副本启用终局攀升斜率：与收敛后伤害乘区 1:1 挂钩，支撑 Lv70->99 长线挑战且控制防御免伤 <=75%。</summary>
         public const double PostCh16SoftCapChapter = 16.0;
-        public const double PostCh16GrowthHp = 1.32;
+        public const double PostCh16GrowthHp = 1.22;
         public const double PostCh16GrowthAtk = 1.175;
         public const double PostCh16GrowthDef = 1.035;
 

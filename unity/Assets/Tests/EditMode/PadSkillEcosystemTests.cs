@@ -321,7 +321,7 @@ namespace PetTower.Tests
             // Verify LeaderArchetypeEngine +Combo on UR non-7x6 leaders & 0 on 7x6
             var pMono = LeaderArchetypeEngine.ResolveProfile(_db.GetPet("pet_008"));
             var p7x6 = LeaderArchetypeEngine.ResolveProfile(_db.GetPet("pet_013"));
-            Assert.IsTrue(pMono.PeakBonusCombo >= 2, "UR 纯色花火队长满条件应提供 +2C");
+            Assert.AreEqual(1, pMono.PeakBonusCombo, "UR 纯色花火队长满条件应提供 +1C（双 UR 上限 +2C 杜绝连击通胀）");
             Assert.AreEqual(0, p7x6.PeakBonusCombo, "7×6 天元大盘队长自身保持 0 加连，鼓励与加连队长互补配队");
 
             // Verify BattleHudView.DescribeStatusStructured covers all 4 new status kinds in Chinese

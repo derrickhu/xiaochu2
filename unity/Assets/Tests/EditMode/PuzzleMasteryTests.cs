@@ -176,10 +176,11 @@ namespace PetTower.Tests
             for (int c = 1; c <= 5; c++)
                 Assert.AreEqual(1.0, Formulas.HighComboSurgeMultiplier(c), 1e-6, $"combo={c} 保持新手基线");
 
-            Assert.AreEqual(1.12, Formulas.HighComboSurgeMultiplier(6), 1e-6);
-            Assert.AreEqual(1.48, Formulas.HighComboSurgeMultiplier(8), 1e-6);
-            Assert.AreEqual(2.00, Formulas.HighComboSurgeMultiplier(10), 1e-6);
-            Assert.AreEqual(2.50, Formulas.HighComboSurgeMultiplier(12), 1e-6);
+            Assert.AreEqual(1.04, Formulas.HighComboSurgeMultiplier(6), 1e-6);
+            Assert.AreEqual(1.15, Formulas.HighComboSurgeMultiplier(8), 1e-6);
+            Assert.AreEqual(1.26, Formulas.HighComboSurgeMultiplier(10), 1e-6);
+            Assert.AreEqual(1.31, Formulas.HighComboSurgeMultiplier(12), 1e-6);
+            Assert.AreEqual(1.35, Formulas.HighComboSurgeMultiplier(16), 1e-6, "极高连击狂澜必须封顶 1.35× 杜绝连乘爆炸");
         }
 
         [Test]
@@ -204,7 +205,7 @@ namespace PetTower.Tests
             var trNorm = ctrlNorm.ResolveTurn(new[] { norm5 });
             ctrlCross.BeginResolve();
             var trCross = ctrlCross.ResolveTurn(new[] { cross5 });
-            Assert.Greater(trCross.Attacks[0].Damage, (int)(trNorm.Attacks[0].Damage * 1.55), "十字爆发应触发 ~1.65× 增伤");
+            Assert.Greater(trCross.Attacks[0].Damage, (int)(trNorm.Attacks[0].Damage * 1.25), "十字爆发应触发 ~1.30× 增伤");
             Assert.AreEqual(MatchShapeKind.Cross5, trCross.Attacks[0].Shape);
 
             // 2. 心珠十字：回复放大 + 触发 1 回合十字铁壁（敌伤实测降低 35%），且 1 回合后自动过期
@@ -241,7 +242,7 @@ namespace PetTower.Tests
             var trVdp = ctrlVdp.ResolveTurn(new[] { vdpGroup });
             Assert.IsTrue(trVdp.Attacks[0].Pierced, "九宫 3×3 必须穿透伤害无效盾");
             Assert.IsTrue(trVdp.AnyGateBroken);
-            Assert.Greater(trVdp.Attacks[0].Damage, trNorm.Attacks[0].Damage, "九宫贯通穿透 50% 敌方减伤并触发 2.10× 爆发");
+            Assert.Greater(trVdp.Attacks[0].Damage, trNorm.Attacks[0].Damage, "九宫贯通穿透 50% 敌方减伤并触发 1.45× 爆发");
 
             // 4. L 字破封配额 + 横排齐鸣全队同色增伤 + 高连狂澜验证
             var ctrlRow = new BattleController("stage_1_5", team, () => 0.99, _ => (20, 3), _db);
@@ -262,7 +263,7 @@ namespace PetTower.Tests
             ctrlRow.BeginResolve();
             var tr8 = ctrlRow.ResolveTurn(combo8);
             Assert.AreEqual(8, tr8.Combo);
-            Assert.AreEqual(1.48, tr8.HighComboSurgeMult, 1e-6);
+            Assert.AreEqual(1.15, tr8.HighComboSurgeMult, 1e-6);
             Assert.AreEqual(Formulas.LShapeExtraUnsealCount, tr8.LShapeUnsealQuota);
             Assert.Greater(ctrlRow.EstimatePetRollingMultiplier(0, 8, 2, 1.5), 3.0, "高连滚涨倍率应突破 3.0×");
         }

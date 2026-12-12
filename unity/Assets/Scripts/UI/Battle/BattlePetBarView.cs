@@ -971,7 +971,7 @@ namespace PetTower.UI.Battle
             else if (!string.IsNullOrEmpty(pet.SubElement))
             {
                 leaderTitle = $"UR 副属性 · 【{BalanceDatabase.ElementName(pet.SubElement)}】";
-                leaderDesc = $"消{BalanceDatabase.ElementName(pet.SubElement)}珠追加 35% 双打点攻击";
+                leaderDesc = $"消{BalanceDatabase.ElementName(pet.SubElement)}珠追加 {(int)Math.Round(LeaderArchetypeEngine.SubElementStrikeRatio * 100.0)}% 双打点攻击";
                 leaderAccent = UiTheme.Hex(0xE09EFF);
             }
 

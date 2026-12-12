@@ -66,7 +66,8 @@ namespace PetTower.Tests
 
             Assert.IsTrue(verdict.MainTriggered);
             Assert.IsTrue(verdict.CoTriggered);
-            Assert.Greater(verdict.CombinedLeaderMult, 7.0, "UR 双队长巅峰触发应乘算突破 7×");
+            Assert.Greater(verdict.CombinedLeaderMult, 2.3, "UR 双队长巅峰触发应提供显著协同乘算 (>2.3×)");
+            Assert.IsTrue(verdict.CombinedLeaderMult <= 3.5, $"UR 双队长乘算({verdict.CombinedLeaderMult:0.##}×)应控制在合理区间防止连乘核爆");
             Assert.Greater(verdict.AutoFollowUpTrueDamage, 0, "多色追打流应产出固定真伤追击");
             Assert.Greater(verdict.ExtraDamageReduction, 0.0, "阵形宗师副队长应提供额外阵形减伤");
         }
@@ -98,7 +99,7 @@ namespace PetTower.Tests
             var tr = ctrl.ResolveTurn(groups);
             Assert.Greater(tr.AutoFollowUpTrueDamage, 0, "4 色触发多色追打流应产出固定追打真伤");
             Assert.IsTrue(tr.Attacks.Exists(a => a.IsSubElement), "UR 灵宠应在消除副属性珠时追加副属性打击事件");
-            Assert.Greater(tr.DisplayTotalMultiplier, 4.0, "总倍率展示应清晰体现连击 × 双队长乘算");
+            Assert.Greater(tr.DisplayTotalMultiplier, 2.5, "总倍率展示应清晰体现连击 × 双队长乘算");
             Assert.IsTrue(tr.DisplayMultiplierBreakdown.Contains("双队长"), "拆解文案应通俗清晰标明双队长");
             Assert.IsFalse(tr.DisplayMultiplierBreakdown.Contains("狂澜"), "拆解文案严禁残留晦涩术语");
 
@@ -204,7 +205,7 @@ namespace PetTower.Tests
             ctrlEnh.BeginResolve();
             var rEnh = ctrlEnh.ResolveTurn(new[] { enhFire });
 
-            Assert.Greater(rEnh.Attacks[0].Damage, (int)(rPlain.Attacks[0].Damage * 1.50), "3 颗强化+珠应带来 +60% 真实爆发增伤");
+            Assert.Greater(rEnh.Attacks[0].Damage, (int)(rPlain.Attacks[0].Damage * 1.25), "3 颗强化+珠应带来 +30% 真实增伤");
 
             // PAD 宠栏实伤滚涨必须随连击递增严格单调上升
             var g1 = new List<MatchGroup> { plainFire };
@@ -252,14 +253,14 @@ namespace PetTower.Tests
             Assert.IsTrue(chips[1].Label.StartsWith("副·"), "副队长筹码应明确标注副前缀");
             Assert.AreEqual("shape", chips[2].Kind);
             Assert.AreEqual("star", chips[3].Kind);
-            Assert.AreEqual("灵耀+40%", chips[3].Label, "灵耀珠筹码必须使用「灵耀+XX%」清晰表达");
+            Assert.AreEqual("灵耀+20%", chips[3].Label, "灵耀珠筹码必须使用「灵耀+XX%」清晰表达");
             for (int i = 0; i < chips.Count; i++)
             {
                 Assert.IsFalse(chips[i].Label.Contains("+珠"), "严禁保留令玩家费解的旧「+珠」字样");
             }
 
             double peak = LeaderArchetypeEngine.EstimateDualLeaderPeakMultiplier(mainProfile, coProfile);
-            Assert.Greater(peak, 3.0, "主副双队长流派乘算峰值倍率应大于 3.0x");
+            Assert.Greater(peak, 2.0, "主副双队长流派乘算峰值倍率应大于 2.0x");
 
             // 2. PlayerData.SetCoLeader：将任意已拥有灵宠设为末槽副队长且不改动 0 号主队长
             var pd = PlayerData.Instance;

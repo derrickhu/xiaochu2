@@ -632,12 +632,12 @@
       "starsAtLimit": 2,
       "starsOverLimit": 1,
       "wave0Stats": {
-        "hp": 360,
+        "hp": 315,
         "atk": 151,
         "def": 12
       },
       "lastWaveStats": {
-        "hp": 360,
+        "hp": 315,
         "atk": 151,
         "def": 12
       },
@@ -661,12 +661,12 @@
       "starsAtLimit": 2,
       "starsOverLimit": 1,
       "wave0Stats": {
-        "hp": 956,
+        "hp": 837,
         "atk": 228,
         "def": 32
       },
       "lastWaveStats": {
-        "hp": 1674,
+        "hp": 1465,
         "atk": 293,
         "def": 65
       },
@@ -690,12 +690,12 @@
       "starsAtLimit": 2,
       "starsOverLimit": 1,
       "wave0Stats": {
-        "hp": 4418,
+        "hp": 3761,
         "atk": 346,
         "def": 41
       },
       "lastWaveStats": {
-        "hp": 7733,
+        "hp": 6583,
         "atk": 443,
         "def": 83
       },
@@ -719,12 +719,12 @@
       "starsAtLimit": 2,
       "starsOverLimit": 1,
       "wave0Stats": {
-        "hp": 8573,
+        "hp": 6907,
         "atk": 709,
         "def": 43
       },
       "lastWaveStats": {
-        "hp": 15002,
+        "hp": 12087,
         "atk": 895,
         "def": 95
       },
@@ -748,12 +748,12 @@
       "starsAtLimit": 2,
       "starsOverLimit": 1,
       "wave0Stats": {
-        "hp": 31901,
+        "hp": 23024,
         "atk": 1729,
         "def": 133
       },
       "lastWaveStats": {
-        "hp": 55827,
+        "hp": 40293,
         "atk": 2161,
         "def": 254
       },
@@ -777,12 +777,12 @@
       "starsAtLimit": 2,
       "starsOverLimit": 1,
       "wave0Stats": {
-        "hp": 244640,
+        "hp": 141692,
         "atk": 9784,
         "def": 319
       },
       "lastWaveStats": {
-        "hp": 428121,
+        "hp": 247961,
         "atk": 12507,
         "def": 606
       },

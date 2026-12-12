@@ -304,7 +304,7 @@ namespace PetTower.Gameplay
                 Id = $"{boss.BossMobId}_t{tDef.Tier}",
                 Name = boss.Name,
                 Element = boss.Element,
-                BaseHp = tDef.Tier >= 3 ? 5200 : (tDef.Tier >= 2 ? 2980 : 2320),
+                BaseHp = tDef.Tier >= 3 ? 4200 : (tDef.Tier >= 2 ? 2980 : 2320),
                 BaseAtk = tDef.Tier >= 3 ? 340 : (tDef.Tier >= 2 ? 320 : 255),
                 BaseDef = tDef.Tier >= 3 ? 82 : (tDef.Tier >= 2 ? 78 : 54),
                 AttackInterval = 1,

@@ -941,7 +941,7 @@ namespace PetTower.UI
                                 float coachBottom = Mathf.Max(220f, (_L.LogicH - _L.HeroBarY + 26f) * _L.Scale);
                                 GuideOverlays.ShowAutoFadeCoachBubble(
                                     _guideLayer,
-                                    "环绕对应元素灵环的【灵耀珠】消除后每颗额外 +20% 伤害并加速充能！",
+                                    $"环绕对应元素灵环的【灵耀珠】消除后每颗额外 +{(int)Math.Round(LeaderArchetypeEngine.EnhancedOrbBonusPerOrb * 100.0)}% 伤害并加速充能！",
                                     bottomOffset: coachBottom,
                                     durationSec: 3.6f);
                             }

@@ -83,12 +83,12 @@ namespace PetTower.Tests
             int baseStart = Formulas.StartChargeFor(ctrl.Team[0].ChargeMax, 0, _db);
             Assert.Greater(ctrl.Team[0].Charge, baseStart, "先驱觉醒应提升全队开局初始充能");
 
-            // pet_002 has double Combo7Enhance (1.45 * 1.45 = 2.10x at 7+ combo)
+            // pet_002 has double Combo7Enhance (1.18 * 1.18 = 1.3924x at 7+ combo)
             var gMetal = new MatchGroup { Orb = "metal", WaveIndex = 0, Cells = new List<BoardCell> { new BoardCell(0, 0), new BoardCell(0, 1), new BoardCell(0, 2) } };
             var (mLow, _) = PetAwakeningEngine.EvaluatePersonalStrikeBonus(ctrl.Team[0], gMetal, totalCombo: 4);
             var (mHigh, _) = PetAwakeningEngine.EvaluatePersonalStrikeBonus(ctrl.Team[0], gMetal, totalCombo: 7);
             Assert.AreEqual(1.0, mLow, 1e-6);
-            Assert.Greater(mHigh, 2.0, "双七连觉醒在 7+ 连击时应提供 >2.0x 个人爆发乘区");
+            Assert.IsTrue(mHigh > 1.35 && mHigh < 1.60, $"双七连觉醒在 7+ 连击时应提供合理爆发乘区 (1.35x~1.60x)，实测={mHigh:0.###}");
         }
 
         [Test]

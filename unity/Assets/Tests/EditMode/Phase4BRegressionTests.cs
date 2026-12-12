@@ -83,12 +83,12 @@ namespace PetTower.Tests
                 if (_db.GetPet(counter.PetIds[i]).Element == "metal") metalCount++;
             Assert.Greater(metalCount, 0, "对木系敌方「本关克制」应优先编入金系主力");
 
-            // 五行追打方案：至少覆盖 4 种不同属性且双队长峰值 > 3.0
+            // 五行追打方案：至少覆盖 4 种不同属性且双队长峰值 > 2.2
             Assert.IsTrue(rainbow.Available);
             var rainbowEls = new HashSet<string>();
             for (int i = 0; i < rainbow.PetIds.Count; i++) rainbowEls.Add(_db.GetPet(rainbow.PetIds[i]).Element);
             Assert.IsTrue(rainbowEls.Count >= 4, "「五行追打」方案应覆盖至少 4 种五行属性");
-            Assert.Greater(rainbow.DualLeaderPeak, 3.0);
+            Assert.Greater(rainbow.DualLeaderPeak, 2.2);
 
             // 天元 7×6 方案：确实激活 7×6 棋盘
             Assert.IsTrue(board7x6.Available);

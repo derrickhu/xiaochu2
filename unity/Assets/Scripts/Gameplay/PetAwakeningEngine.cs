@@ -12,15 +12,15 @@ namespace PetTower.Gameplay
     public enum PetAwakeningKind
     {
         SkillBoost = 0,     // 先驱：开局全队技能充能 +15%
-        Combo7Enhance = 1,  // 七连：达 7+ 连击时，本宠伤害 ×1.45
-        VdpKiller = 2,      // 九宫：消除 3×3 九宫格时，本宠伤害 ×1.55
-        TpaStrike = 3,      // 四连：消除 4 珠连消时，本宠伤害 ×1.35 且额外无视防御 +20%
-        CrossMaster = 4,    // 十字：消除 5 珠十字时，本宠伤害 ×1.50
-        RowBoost = 5,       // 横排：全队同属性横排消除伤害 +15%
+        Combo7Enhance = 1,  // 七连：达 7+ 连击时，本宠伤害 ×1.18
+        VdpKiller = 2,      // 九宫：消除 3×3 九宫格时，本宠伤害 ×1.25
+        TpaStrike = 3,      // 四连：消除 4 珠连消时，本宠伤害 ×1.18 且额外无视防御 +20%
+        CrossMaster = 4,    // 十字：消除 5 珠十字时，本宠伤害 ×1.22
+        RowBoost = 5,       // 横排：全队同属性横排消除伤害 +8%
         BindResist = 6,     // 抗封：全队技能封印抗性 +25%
         PoisonResist = 7,   // 抗毒：全队毒珠自伤减免 25%
         ExtendTime = 8,     // 延时：全队转珠时间 +0.8 秒
-        EnhancedDrop = 9,   // 灵耀：全队灵耀珠掉落率 +6%，本宠消灵耀珠伤害额外 +10%
+        EnhancedDrop = 9,   // 灵耀：全队灵耀珠掉落率 +6%，本宠消灵耀珠伤害额外 +6%
     }
 
     public readonly struct PetAwakeningSlot
@@ -90,7 +90,7 @@ namespace PetTower.Gameplay
         public double RowBonusForElement(string element)
         {
             if (string.IsNullOrEmpty(element)) return 0.0;
-            return RowBoostByElement.TryGetValue(element, out int cnt) ? Math.Min(1.20, cnt * 0.15) : 0.0;
+            return RowBoostByElement.TryGetValue(element, out int cnt) ? Math.Min(0.64, cnt * 0.08) : 0.0;
         }
     }
 
@@ -106,16 +106,16 @@ namespace PetTower.Gameplay
 
         private static readonly PetAwakeningMeta[] MetaTable =
         {
-            new PetAwakeningMeta(PetAwakeningKind.SkillBoost,    "先驱", "驱", "开局全队技能初始充能 +15%",               0xFFE066),
-            new PetAwakeningMeta(PetAwakeningKind.Combo7Enhance, "七连", "七", "达 7+ 连击时，本宠攻击伤害 ×1.45",        0xFF8C5A),
-            new PetAwakeningMeta(PetAwakeningKind.VdpKiller,     "九宫", "宫", "消除 3×3 九宫格时，本宠伤害 ×1.55",      0xE68CFF),
-            new PetAwakeningMeta(PetAwakeningKind.TpaStrike,     "四连", "四", "4 珠连消时本宠伤害 ×1.35 并破甲 +20%",   0x6EE2FF),
-            new PetAwakeningMeta(PetAwakeningKind.CrossMaster,   "十字", "十", "消除 5 珠十字时，本宠伤害 ×1.50",        0xFFD452),
-            new PetAwakeningMeta(PetAwakeningKind.RowBoost,      "横排", "排", "全队同属性满横排消除伤害 +15%",          0xFF7A66),
-            new PetAwakeningMeta(PetAwakeningKind.BindResist,    "抗封", "抗", "全队技能封印抗性 +25%（4枚免疫）",       0x6CE8C4),
-            new PetAwakeningMeta(PetAwakeningKind.PoisonResist,  "抗毒", "净", "全队毒珠反噬自伤减免 25%",              0x8AF08A),
-            new PetAwakeningMeta(PetAwakeningKind.ExtendTime,    "延时", "时", "全队拖珠思考时间 +0.8 秒",              0x7CE8FF),
-            new PetAwakeningMeta(PetAwakeningKind.EnhancedDrop,  "灵耀", "耀", "灵耀珠掉落 +6% 且消灵耀珠额外 +10% 伤害", 0xFFF08A),
+            new PetAwakeningMeta(PetAwakeningKind.SkillBoost,    "先驱", "驱", "开局全队技能初始充能 +15%",              0xFFE066),
+            new PetAwakeningMeta(PetAwakeningKind.Combo7Enhance, "七连", "七", "达 7+ 连击时，本宠攻击伤害 ×1.18",       0xFF8C5A),
+            new PetAwakeningMeta(PetAwakeningKind.VdpKiller,     "九宫", "宫", "消除 3×3 九宫格时，本宠伤害 ×1.25",     0xE68CFF),
+            new PetAwakeningMeta(PetAwakeningKind.TpaStrike,     "四连", "四", "4 珠连消时本宠伤害 ×1.18 并破甲 +20%",  0x6EE2FF),
+            new PetAwakeningMeta(PetAwakeningKind.CrossMaster,   "十字", "十", "消除 5 珠十字时，本宠伤害 ×1.22",       0xFFD452),
+            new PetAwakeningMeta(PetAwakeningKind.RowBoost,      "横排", "排", "全队同属性满横排消除伤害 +8%",          0xFF7A66),
+            new PetAwakeningMeta(PetAwakeningKind.BindResist,    "抗封", "抗", "全队技能封印抗性 +25%（4枚免疫）",      0x6CE8C4),
+            new PetAwakeningMeta(PetAwakeningKind.PoisonResist,  "抗毒", "净", "全队毒珠反噬自伤减免 25%",             0x8AF08A),
+            new PetAwakeningMeta(PetAwakeningKind.ExtendTime,    "延时", "时", "全队拖珠思考时间 +0.8 秒",             0x7CE8FF),
+            new PetAwakeningMeta(PetAwakeningKind.EnhancedDrop,  "灵耀", "耀", "灵耀珠掉落 +6% 且消灵耀珠额外 +6% 伤害", 0xFFF08A),
         };
 
         // 10 大旗舰 UR + 核心中盘 SSR 专属手打觉醒组合（确保每只招牌宠拥有鲜明构筑标签）
@@ -333,27 +333,27 @@ namespace PetTower.Gameplay
                 switch (slot.Kind)
                 {
                     case PetAwakeningKind.Combo7Enhance:
-                        if (totalCombo >= 7) mult *= 1.45;
+                        if (totalCombo >= 7) mult *= 1.18;
                         break;
                     case PetAwakeningKind.VdpKiller:
-                        if (group.Shape == MatchShapeKind.VdpBox3x3) mult *= 1.55;
+                        if (group.Shape == MatchShapeKind.VdpBox3x3) mult *= 1.25;
                         break;
                     case PetAwakeningKind.TpaStrike:
                         if (group.Shape == MatchShapeKind.Tpa4)
                         {
-                            mult *= 1.35;
+                            mult *= 1.18;
                             defIgnore += 0.20;
                         }
                         break;
                     case PetAwakeningKind.CrossMaster:
-                        if (group.Shape == MatchShapeKind.Cross5) mult *= 1.50;
+                        if (group.Shape == MatchShapeKind.Cross5) mult *= 1.22;
                         break;
                     case PetAwakeningKind.EnhancedDrop:
-                        if (group.EnhancedCount > 0) mult *= 1.10;
+                        if (group.EnhancedCount > 0) mult *= 1.06;
                         break;
                 }
             }
-            return (Math.Min(6.5, mult), Math.Min(0.60, defIgnore));
+            return (Math.Min(3.0, mult), Math.Min(0.60, defIgnore));
         }
     }
 }

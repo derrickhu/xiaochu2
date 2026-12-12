@@ -73,13 +73,13 @@ namespace PetTower.Gameplay
     /// <summary>
     /// 双队长流派协同与 UR 副属性双打点纯逻辑引擎（零副作用，100% 确定性单测覆盖）。
     /// - 槽位 0 = 主队长，助战宠（或队尾压阵宠）= 副队长，两套流派规则乘算叠加！
-    /// - UR（稀有度 >= 4）灵宠自带副属性双打点：消除副属性珠时自动追加 35% 攻击力副属性连击。
+    /// - UR（稀有度 >= 4）灵宠自带副属性双打点：消除副属性珠时自动追加 25% 攻击力副属性连击。
     /// </summary>
     public static class LeaderArchetypeEngine
     {
-        public const double SubElementStrikeRatio = 0.35;
+        public const double SubElementStrikeRatio = 0.25;
         public const double BaseEnhancedOrbDropRate = 0.16;
-        public const double EnhancedOrbBonusPerOrb = 0.20;
+        public const double EnhancedOrbBonusPerOrb = 0.10;
         public const double PoisonBaseSelfDmgPct = 0.06;
         public const double PoisonExtraPerOrbPct = 0.02;
 
@@ -102,8 +102,8 @@ namespace PetTower.Gameplay
         {
             if (pet == null) return null;
             var kind = InferArchetype(pet);
-            // 按稀有度清晰拉升流派倍率上限（R -> SR -> SSR -> UR 真实质变）
-            double rScale = pet.Rarity >= 4 ? 1.00 : (pet.Rarity == 3 ? 0.86 : (pet.Rarity == 2 ? 0.74 : 0.64));
+            // 按稀有度清晰拉升流派倍率上限（R -> SR -> SSR -> UR 平滑递增，避免与连击/觉醒叠加产生 100× 级失控断层）
+            double rScale = pet.Rarity >= 4 ? 1.00 : (pet.Rarity == 3 ? 0.88 : (pet.Rarity == 2 ? 0.76 : 0.65));
 
             var p = new LeaderArchetypeProfile
             {
@@ -119,82 +119,82 @@ namespace PetTower.Gameplay
                 case LeaderArchetypeKind.RainbowChase:
                     p.Title = "五行追打";
                     p.ShortBadge = "多色";
-                    p.BaseMult = Formulas.Round3(1.15);
-                    p.TriggerMult = Formulas.Round3(1.0 + 1.15 * rScale); // UR: 2.15x (3色)
-                    p.PeakMult = Formulas.Round3(1.0 + 2.10 * rScale);    // UR: 3.10x (4+色)
+                    p.BaseMult = Formulas.Round3(1.12);
+                    p.TriggerMult = Formulas.Round3(1.0 + 0.44 * rScale); // UR: 1.44x (3色)
+                    p.PeakMult = Formulas.Round3(1.0 + 0.62 * rScale);    // UR: 1.62x (4+色)
                     p.TrueDamageFollowUpBase = (int)Math.Round(450 * rScale);
-                    p.TriggerBonusCombo = pet.Rarity >= 3 ? 1 : 0;
-                    p.PeakBonusCombo = pet.Rarity >= 4 ? 2 : (pet.Rarity >= 3 ? 1 : 0);
+                    p.TriggerBonusCombo = 0;
+                    p.PeakBonusCombo = pet.Rarity >= 4 ? 1 : 0;
                     p.RuleSummary = p.PeakBonusCombo > 0
-                        ? $"首消3/4色 ×{p.TriggerMult:0.0}/×{p.PeakMult:0.0} · +{p.PeakBonusCombo}C追打"
-                        : $"首消3/4色 ×{p.TriggerMult:0.0}/×{p.PeakMult:0.0} + 真伤追打";
+                        ? $"首消3/4色 ×{p.TriggerMult:0.##}/×{p.PeakMult:0.##} · +{p.PeakBonusCombo}C追打"
+                        : $"首消3/4色 ×{p.TriggerMult:0.##}/×{p.PeakMult:0.##} + 真伤追打";
                     break;
 
                 case LeaderArchetypeKind.ComboFury:
                     p.Title = "极连破霄";
                     p.ShortBadge = "极连";
-                    p.BaseMult = Formulas.Round3(1.15);
-                    p.TriggerMult = Formulas.Round3(1.0 + 1.00 * rScale); // UR: 2.00x (5+连)
-                    p.PeakMult = Formulas.Round3(1.0 + 2.25 * rScale);    // UR: 3.25x (8+连)
-                    p.TriggerBonusCombo = pet.Rarity >= 3 ? 1 : 0;
-                    p.PeakBonusCombo = pet.Rarity >= 4 ? 2 : (pet.Rarity >= 3 ? 1 : 0);
+                    p.BaseMult = Formulas.Round3(1.12);
+                    p.TriggerMult = Formulas.Round3(1.0 + 0.42 * rScale); // UR: 1.42x (5+连)
+                    p.PeakMult = Formulas.Round3(1.0 + 0.65 * rScale);    // UR: 1.65x (8+连)
+                    p.TriggerBonusCombo = 0;
+                    p.PeakBonusCombo = pet.Rarity >= 4 ? 1 : 0;
                     p.RuleSummary = p.PeakBonusCombo > 0
-                        ? $"5/8连击 ×{p.TriggerMult:0.0}/×{p.PeakMult:0.0} · 最高+{p.PeakBonusCombo}C"
-                        : $"5/8连击 ×{p.TriggerMult:0.0}/×{p.PeakMult:0.0}";
+                        ? $"5/8连击 ×{p.TriggerMult:0.##}/×{p.PeakMult:0.##} · 巅峰+{p.PeakBonusCombo}C"
+                        : $"5/8连击 ×{p.TriggerMult:0.##}/×{p.PeakMult:0.##}";
                     break;
 
                 case LeaderArchetypeKind.MonoFirework:
                     p.Title = "纯色花火";
                     p.ShortBadge = "花火";
-                    p.BaseMult = Formulas.Round3(1.20);
-                    p.TriggerMult = Formulas.Round3(1.0 + 1.25 * rScale); // UR: 2.25x (5+珠大消)
-                    p.PeakMult = Formulas.Round3(1.0 + 2.15 * rScale);    // UR: 3.15x (横排/九宫)
+                    p.BaseMult = Formulas.Round3(1.14);
+                    p.TriggerMult = Formulas.Round3(1.0 + 0.46 * rScale); // UR: 1.46x (5+珠大消)
+                    p.PeakMult = Formulas.Round3(1.0 + 0.64 * rScale);    // UR: 1.64x (横排/九宫)
                     p.EnhancedOrbDropBonus = 0.14;
-                    p.TriggerBonusCombo = pet.Rarity >= 3 ? 1 : 0;
-                    p.PeakBonusCombo = pet.Rarity >= 4 ? 2 : (pet.Rarity >= 3 ? 1 : 0);
+                    p.TriggerBonusCombo = 0;
+                    p.PeakBonusCombo = pet.Rarity >= 4 ? 1 : 0;
                     p.RuleSummary = p.PeakBonusCombo > 0
-                        ? $"5连/横排 ×{p.TriggerMult:0.0}/×{p.PeakMult:0.0} · +{p.PeakBonusCombo}C灵耀"
-                        : $"5连/横排 ×{p.TriggerMult:0.0}/×{p.PeakMult:0.0} · 灵耀珠率升";
+                        ? $"5连/横排 ×{p.TriggerMult:0.##}/×{p.PeakMult:0.##} · +{p.PeakBonusCombo}C灵耀"
+                        : $"5连/横排 ×{p.TriggerMult:0.##}/×{p.PeakMult:0.##} · 灵耀珠率升";
                     break;
 
                 case LeaderArchetypeKind.ShapeMaster:
                     p.Title = "阵形宗师";
                     p.ShortBadge = "阵形";
-                    p.BaseMult = Formulas.Round3(1.15);
-                    p.TriggerMult = Formulas.Round3(1.0 + 1.35 * rScale); // UR: 2.35x (4连/L字)
-                    p.PeakMult = Formulas.Round3(1.0 + 2.35 * rScale);    // UR: 3.35x (十字/九宫)
+                    p.BaseMult = Formulas.Round3(1.12);
+                    p.TriggerMult = Formulas.Round3(1.0 + 0.48 * rScale); // UR: 1.48x (4连/L字)
+                    p.PeakMult = Formulas.Round3(1.0 + 0.68 * rScale);    // UR: 1.68x (十字/九宫)
                     p.ExtraDamageReduction = 0.15;
                     p.EnhancedOrbDropBonus = 0.10;
-                    p.TriggerBonusCombo = pet.Rarity >= 3 ? 1 : 0;
-                    p.PeakBonusCombo = pet.Rarity >= 4 ? 2 : (pet.Rarity >= 3 ? 1 : 0);
+                    p.TriggerBonusCombo = 0;
+                    p.PeakBonusCombo = pet.Rarity >= 4 ? 1 : 0;
                     p.RuleSummary = p.PeakBonusCombo > 0
-                        ? $"4连/十字 ×{p.TriggerMult:0.0}/×{p.PeakMult:0.0} · +{p.PeakBonusCombo}C减伤"
-                        : $"4连/十字 ×{p.TriggerMult:0.0}/×{p.PeakMult:0.0} · 减伤15%";
+                        ? $"4连/十字 ×{p.TriggerMult:0.##}/×{p.PeakMult:0.##} · +{p.PeakBonusCombo}C减伤"
+                        : $"4连/十字 ×{p.TriggerMult:0.##}/×{p.PeakMult:0.##} · 减伤15%";
                     break;
 
                 case LeaderArchetypeKind.HeartBastion:
                     p.Title = "心盾铁壁";
                     p.ShortBadge = "心盾";
-                    p.BaseMult = Formulas.Round3(1.20);
-                    p.TriggerMult = Formulas.Round3(1.0 + 1.05 * rScale); // UR: 2.05x (消心)
-                    p.PeakMult = Formulas.Round3(1.0 + 1.95 * rScale);    // UR: 2.95x (心十字)
+                    p.BaseMult = Formulas.Round3(1.14);
+                    p.TriggerMult = Formulas.Round3(1.0 + 0.40 * rScale); // UR: 1.40x (消心)
+                    p.PeakMult = Formulas.Round3(1.0 + 0.58 * rScale);    // UR: 1.58x (心十字)
                     p.ExtraDamageReduction = 0.22;
                     p.TriggerBonusCombo = 0;
-                    p.PeakBonusCombo = pet.Rarity >= 4 ? 2 : (pet.Rarity >= 3 ? 1 : 0);
+                    p.PeakBonusCombo = pet.Rarity >= 4 ? 1 : 0;
                     p.RuleSummary = p.PeakBonusCombo > 0
-                        ? $"消心/心十字 ×{p.TriggerMult:0.0}/×{p.PeakMult:0.0} · +{p.PeakBonusCombo}C减伤"
-                        : $"消心/心十字 ×{p.TriggerMult:0.0}/×{p.PeakMult:0.0} · 减伤22%";
+                        ? $"消心/心十字 ×{p.TriggerMult:0.##}/×{p.PeakMult:0.##} · +{p.PeakBonusCombo}C减伤"
+                        : $"消心/心十字 ×{p.TriggerMult:0.##}/×{p.PeakMult:0.##} · 减伤22%";
                     break;
 
                 case LeaderArchetypeKind.GrandBoard7x6:
                     p.Title = "天元大盘";
                     p.ShortBadge = "7×6";
-                    p.BaseMult = Formulas.Round3(1.0 + 0.55 * rScale);    // UR: 1.55x
-                    p.TriggerMult = Formulas.Round3(1.0 + 0.95 * rScale); // UR: 1.95x (6+连)
-                    p.PeakMult = Formulas.Round3(1.0 + 1.45 * rScale);    // UR: 2.45x (9+连)
+                    p.BaseMult = Formulas.Round3(1.0 + 0.16 * rScale);    // UR: 1.16x
+                    p.TriggerMult = Formulas.Round3(1.0 + 0.36 * rScale); // UR: 1.36x (6+连)
+                    p.PeakMult = Formulas.Round3(1.0 + 0.52 * rScale);    // UR: 1.52x (9+连)
                     p.Enables7x6Board = true;
                     p.EnhancedOrbDropBonus = 0.10;
-                    p.RuleSummary = $"盘面扩至7×6！6/9连 ×{p.TriggerMult:0.0}/×{p.PeakMult:0.0}";
+                    p.RuleSummary = $"盘面扩至7×6！6/9连 ×{p.TriggerMult:0.##}/×{p.PeakMult:0.##}";
                     break;
             }
 
@@ -442,7 +442,7 @@ namespace PetTower.Gameplay
                 EvaluateSingle(co, totalCombo, firstElementCount, heartMatched, heartCross,
                     anySpecialShape, hasCrossOrVdp, hasBigMatch5Plus, hasRowOrVdp,
                     out double cMult, out bool cTrig, out double cDr, out int cFua, out int cAddC);
-                // 副队长按 85% 协同系数乘算，既保持 PAD 级双队长乘算核爆（最高 ~10× 队长倍率），又防止数值崩坏
+                // 副队长按 85% 协同系数乘算，双 UR 巅峰稳定落在 ~2.4×~2.65×，既显强协同又杜绝连乘核爆
                 double effCoMult = Formulas.Round3(1.0 + (cMult - 1.0) * 0.85);
                 verdict.CoLeaderMult = effCoMult;
                 verdict.CoTriggered = cTrig;
@@ -452,7 +452,7 @@ namespace PetTower.Gameplay
                 verdict.CoTag = co.Title;
             }
 
-            verdict.BonusCombo = Math.Min(4, verdict.BonusCombo);
+            verdict.BonusCombo = Math.Min(2, verdict.BonusCombo);
             verdict.CombinedLeaderMult = Formulas.Round3(verdict.MainLeaderMult * verdict.CoLeaderMult);
             verdict.ExtraDamageReduction = Math.Min(0.45, Formulas.Round3(verdict.ExtraDamageReduction));
             return verdict;

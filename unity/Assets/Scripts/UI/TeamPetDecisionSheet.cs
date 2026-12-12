@@ -406,7 +406,7 @@ namespace PetTower.UI
             string footerText = is7x6Pet
                 ? "◆ 设为主/副队长即扩为 7×6 盘面（换下恢复 6×5）"
                 : (!string.IsNullOrEmpty(subEl)
-                    ? $"◆ UR 副属性【{BalanceDatabase.ElementName(subEl)}】· 35%双打点 · 5连速充"
+                    ? $"◆ UR 副属性【{BalanceDatabase.ElementName(subEl)}】· {(int)Math.Round(LeaderArchetypeEngine.SubElementStrikeRatio * 100.0)}%双打点 · 5连速充"
                     : "◆ 主队长(中路) × 副队长(右翼/助战) 倍率乘算叠加");
             Color footBg = is7x6Pet ? UiTheme.Hex(0x093046, 0.96f)
                 : (!string.IsNullOrEmpty(subEl) ? UiTheme.Hex(0x2E200B, 0.94f) : UiTheme.Hex(0x0B202A, 0.90f));

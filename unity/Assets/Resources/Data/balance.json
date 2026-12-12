@@ -156,7 +156,7 @@
       "voidPierceMult": 1.5
     },
     "petTags": {
-      "killerMult": 2.6,
+      "killerMult": 1.45,
       "resistPerPet": 0.2,
       "bondTier2": 0.08,
       "bondTier3": 0.2,
@@ -267,8 +267,8 @@
       "expGrowth": 1.072
     },
     "enemy": {
-      "chapterGrowthHp": 1.29,
-      "hpScale": 2.0,
+      "chapterGrowthHp": 1.255,
+      "hpScale": 1.75,
       "chapterGrowthAtk": 1.235,
       "chapterGrowthDef": 1.115,
       "initialAttackCountdown": 1,
@@ -354,10 +354,10 @@
     },
     "powerCurve": {
       "enemy": {
-        "chapterGrowthHp": 1.29,
+        "chapterGrowthHp": 1.255,
         "chapterGrowthAtk": 1.235,
         "chapterGrowthDef": 1.115,
-        "hpScale": 2.0,
+        "hpScale": 1.75,
         "initialAttackCountdown": 1,
         "atkScale": 1.15
       },

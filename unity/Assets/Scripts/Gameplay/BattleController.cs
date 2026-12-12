@@ -719,7 +719,9 @@ namespace PetTower.Gameplay
 
             double dmgBuffMult = Statuses.Get("team", "teamDamageBuff")?.Value ?? 1.0;
             double baseTeamMult = dmgBuffMult * TeamDamageMult * Statuses.TeamAtkDebuffMult();
-            double leaderComboMult = _leaderTurnMods.ComboStepThreshold > 0 && effectiveFirstCombo >= _leaderTurnMods.ComboStepThreshold
+            // 流派双队长已接管全部主副队长攻击倍率，避免与旧版 _leaderTurnMods 隐性双算叠乘
+            bool useLegacyLeaderMods = MainLeaderArchetype == null;
+            double leaderComboMult = useLegacyLeaderMods && _leaderTurnMods.ComboStepThreshold > 0 && effectiveFirstCombo >= _leaderTurnMods.ComboStepThreshold
                 ? _leaderTurnMods.ComboStepMult
                 : 1.0;
 
@@ -734,7 +736,7 @@ namespace PetTower.Gameplay
             if (RunMods.RevengePerStack > 0.0 && _revengeStacks > 0)
                 runDamageMult *= 1.0 + RunMods.RevengePerStack * _revengeStacks;
 
-            if (!string.IsNullOrEmpty(_leaderTurnMods.HpCondMode))
+            if (useLegacyLeaderMods && !string.IsNullOrEmpty(_leaderTurnMods.HpCondMode))
             {
                 double pct = (double)HeroHp / Math.Max(1, HeroMaxHp);
                 bool met = _leaderTurnMods.HpCondMode == "high"
@@ -801,8 +803,8 @@ namespace PetTower.Gameplay
                 }
                 if (g.Orb == "poison" || BannedElements.Contains(g.Orb)) continue;
 
-                double elLeaderMult = _leaderTurnMods.ElementMultElement == g.Orb ? _leaderTurnMods.ElementMultValue : 1.0;
-                double bigMatchMult = _leaderTurnMods.BigMatchCount > 0 && g.Cells.Count >= _leaderTurnMods.BigMatchCount
+                double elLeaderMult = useLegacyLeaderMods && _leaderTurnMods.ElementMultElement == g.Orb ? _leaderTurnMods.ElementMultValue : 1.0;
+                double bigMatchMult = useLegacyLeaderMods && _leaderTurnMods.BigMatchCount > 0 && g.Cells.Count >= _leaderTurnMods.BigMatchCount
                     ? _leaderTurnMods.BigMatchMult
                     : 1.0;
                 double elBuff = Statuses.ElementBuffMult(g.Orb)
@@ -1045,7 +1047,7 @@ namespace PetTower.Gameplay
 
             double comboMul = Formulas.ComboMultiplier(effCombo, LeaderComboBonus, _db);
             double surgeMult = Formulas.HighComboSurgeMultiplier(effCombo);
-            double leaderStep = _leaderTurnMods.ComboStepThreshold > 0 && effFirstCombo >= _leaderTurnMods.ComboStepThreshold
+            double leaderStep = MainLeaderArchetype == null && _leaderTurnMods.ComboStepThreshold > 0 && effFirstCombo >= _leaderTurnMods.ComboStepThreshold
                 ? _leaderTurnMods.ComboStepMult : 1.0;
             double comboTotal = Formulas.Round3(comboMul * surgeMult * leaderStep);
             double enhDisplay = totalEnhanced > 0 ? (1.0 + Math.Min(6, totalEnhanced) * LeaderArchetypeEngine.EnhancedOrbBonusPerOrb) : 1.0;
@@ -1122,7 +1124,7 @@ namespace PetTower.Gameplay
             if (petIndex < 0 || petIndex >= Team.Count || runningCombo <= 0 || matchedGroupsForElement <= 0) return 0.0;
             double comboMul = Formulas.ComboMultiplier(runningCombo, LeaderComboBonus, _db)
                 * Formulas.HighComboSurgeMultiplier(runningCombo);
-            double leaderStep = _leaderTurnMods.ComboStepThreshold > 0 && runningCombo >= _leaderTurnMods.ComboStepThreshold
+            double leaderStep = MainLeaderArchetype == null && _leaderTurnMods.ComboStepThreshold > 0 && runningCombo >= _leaderTurnMods.ComboStepThreshold
                 ? _leaderTurnMods.ComboStepMult : 1.0;
             double mult = comboMul * leaderStep * Math.Max(1.0, accumulatedShapeFactor);
             return Formulas.Round3(mult);
@@ -2173,7 +2175,7 @@ namespace PetTower.Gameplay
             if (!allowMulti) return;
 
             int squadCount = (waveIndex == 0 && Stage.Waves.Count >= 2) ? 3 : 2;
-            int totalWaveHp = Math.Max(100, (int)Math.Floor(primary.MaxHp * (squadCount == 3 ? 1.16 : 1.12)));
+            int totalWaveHp = Math.Max(100, (int)Math.Floor(primary.MaxHp * (squadCount == 3 ? 1.65 : 1.50)));
 
             // 收集同关或相邻关卡的不同小怪模板作为侧翼护卫（视觉丰富不重样）
             var escortDefs = CollectEscortEnemyDefs(primary.Def);

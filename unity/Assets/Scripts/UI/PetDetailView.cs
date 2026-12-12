@@ -938,7 +938,7 @@ namespace PetTower.UI
                 string extraNote = is7x6
                     ? "\n◆ 主队长或副队长上阵即触发 7×6 大盘（换下恢复 6×5）"
                     : (!string.IsNullOrEmpty(detailSubEl)
-                        ? $"\n◆ UR 副属性【{BalanceDatabase.ElementName(detailSubEl)}】追加 35% 双打点 · 5连速充"
+                        ? $"\n◆ UR 副属性【{BalanceDatabase.ElementName(detailSubEl)}】追加 {(int)Math.Round(LeaderArchetypeEngine.SubElementStrikeRatio * 100.0)}% 双打点 · 5连速充"
                         : "\n◆ 站主队长(中路)或副队长(右翼/助战)双倍率乘算");
                 string leaderText = archHead + extraNote;
 

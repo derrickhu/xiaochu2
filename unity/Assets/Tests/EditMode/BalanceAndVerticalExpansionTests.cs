@@ -316,24 +316,24 @@ namespace PetTower.Tests
         [Test]
         public void EndgameRunway_Ch24Boss_DescentT3_TowerF100_AndThreeShieldPhase2_PreventVeteranSteamroll()
         {
-            // 1. Ch24-8 终章首领体量须足以承接 Lv95-99 满配长线挑战，防 Lv82 老客 2 回合秒穿
+            // 1. Ch24-8 终章首领体量与收敛后乘区 1:1 挂钩，支撑 Lv95-99 满配长线挑战，防越级秒穿
             var st24 = _db.GetStage("stage_24_8");
             var b24 = Formulas.EnemyStatsForStage(st24.Waves[st24.Waves.Count - 1].Def, st24, _db);
-            Assert.GreaterOrEqual(b24.Hp, 3800000, $"Ch24-8 终章 Boss HP={b24.Hp:N0} 偏低，易被后期爆发秒穿");
+            Assert.GreaterOrEqual(b24.Hp, 1150000, $"Ch24-8 终章 Boss HP={b24.Hp:N0} 偏低，易被后期爆发秒穿");
             Assert.IsTrue(b24.Atk >= 42000 && b24.Atk <= 55000, $"Ch24-8 Boss ATK={b24.Atk:N0} 偏离终局健康区间");
 
-            // 2. 通天塔血攻解耦：F100 血量大幅拉升至 250万+ 支撑满配卷榜，攻击仍锁在 30,000 以内，且直登层不超过 F85（绝不跳过百层）
+            // 2. 通天塔血攻解耦：F100 血量与新伤害 1:1 挂钩至 120万+ 支撑满配卷榜，攻击仍锁在 30,000 以内，且直登层不超过 F85（绝不跳过百层）
             var f100 = TowerService.BuildAndRegisterTowerStage(100, "guard");
             var s100 = Formulas.EnemyStatsForStage(f100.Waves[f100.Waves.Count - 1].Def, f100, _db);
-            Assert.GreaterOrEqual(s100.Hp, 2500000, $"通天塔 F100 守卫 HP={s100.Hp:N0} 过脆，不足以承接满配大佬");
+            Assert.GreaterOrEqual(s100.Hp, 1200000, $"通天塔 F100 守卫 HP={s100.Hp:N0} 过脆，不足以承接满配大佬");
             Assert.IsTrue(s100.Atk < 30000, $"通天塔 F100 守卫 ATK={s100.Atk:N0} 超出安全上限");
             int entry24 = TowerService.TowerEntryFloor(24);
             Assert.IsTrue(entry24 >= 65 && entry24 <= 85, $"通关 24 章直登通天塔层数 F{entry24} 应落在 [65, 85]，避免直跳百层");
 
-            // 3. 魔神降临 Tier 3「天元」满进度下体量 >= 550 万且防御免伤 <= 75%
+            // 3. 魔神降临 Tier 3「天元」满进度下体量 >= 150 万且防御免伤 <= 75%
             var d3 = DemonDescentService.BuildAndRegisterDescentStage("descent_dragon", 3, clearedChapters: 24, db: _db);
             var ds3 = Formulas.EnemyStatsForStage(d3.Waves[d3.Waves.Count - 1].Def, d3, _db);
-            Assert.GreaterOrEqual(ds3.Hp, 5500000, $"魔神降临 T3(Ch24) HP={ds3.Hp:N0} 偏低");
+            Assert.GreaterOrEqual(ds3.Hp, 1500000, $"魔神降临 T3(Ch24) HP={ds3.Hp:N0} 偏低");
             Assert.IsTrue(Formulas.DefenseReduction(ds3.Def, _db) <= 0.75, "魔神降临 T3 防御免伤不得突破 75%");
 
             // 4. 终局首领二阶段展开 3 层晶盾（防 8C 单回合破盾 2 回合秒穿），Ch 8-8 仍保持 2 层
@@ -430,6 +430,74 @@ namespace PetTower.Tests
             Assert.IsTrue(hudSrc.Contains("ShowEnemyKilledZeroHp"), "BattleHudView 须提供击杀清零血条接口");
             Assert.IsTrue(viewSrc.Contains("killedSingleInSquad") && viewSrc.Contains("PlaySquadEnemyKilledFx"),
                 "BattleView.CastSkillRoutine 须在多目标技能击杀时先播清零退场再切锁下一只怪");
+        }
+
+        [Test]
+        public void MultiplierSpreadAndStage19_5_TenComboCannotOneShotUnderleveledTeam()
+        {
+            // 1. 伤害乘区收敛守卫：10 连（含双 UR 队长 + 高连狂澜 + 双七连觉醒）相对 4 连的纯倍率跨度严禁突破 12×（彻底杜绝旧版 197× 连乘断层）
+            var pMain = LeaderArchetypeEngine.ResolveProfile(_db.GetPet("pet_002")); // UR 极连破霄
+            var pCo = LeaderArchetypeEngine.ResolveProfile(_db.GetPet("pet_058"));   // UR 五行追打
+            var v4 = LeaderArchetypeEngine.EvaluateTurn(pMain, pCo, null, 4, 3, true, false, false, false, false, false);
+            var v10 = LeaderArchetypeEngine.EvaluateTurn(pMain, pCo, null, 10, 4, true, false, true, false, true, false);
+            double mult4 = Formulas.ComboMultiplier(4 + v4.BonusCombo, 0, _db)
+                * Formulas.HighComboSurgeMultiplier(4 + v4.BonusCombo)
+                * v4.CombinedLeaderMult;
+            double mult10 = Formulas.ComboMultiplier(10 + v10.BonusCombo, 0, _db)
+                * Formulas.HighComboSurgeMultiplier(10 + v10.BonusCombo)
+                * v10.CombinedLeaderMult
+                * 1.18 * 1.18; // 双七连觉醒
+            double spread = mult10 / mult4;
+            Assert.IsTrue(spread >= 2.5 && spread <= 12.0,
+                $"10C/4C 乘区跨度={spread:0.##}× 偏离健康技巧梯度 [2.5×, 12×]，存在秒杀失衡或零技巧反馈风险");
+
+            // 2. 实景复现玩家第 19 章第 5 关：老宠 Lv65 ★4 全 UR 强攻队（含水系克星雷纹玉蝉 7×6）打出 10 连击 + 灵耀珠 + 5 珠群攻，Wave 0 寒渊蛟王不得被一波秒杀！
+            var urTeam = new List<string> { "pet_002", "pet_006", "pet_013", "pet_018", "pet_058" };
+            var ctrl = new BattleController("stage_19_5", urTeam, () => 0.99, _ => (65, 4), _db);
+            int w0MaxHp = ctrl.Enemy.MaxHp;
+
+            var tenComboGroups = new List<MatchGroup>
+            {
+                new MatchGroup { Orb = "metal", WaveIndex = 0, EnhancedCount = 1, Cells = new List<BoardCell> { new BoardCell(0,0), new BoardCell(0,1), new BoardCell(0,2), new BoardCell(0,3), new BoardCell(0,4) } },
+                new MatchGroup { Orb = "wood",  WaveIndex = 0, EnhancedCount = 1, Cells = new List<BoardCell> { new BoardCell(1,0), new BoardCell(1,1), new BoardCell(1,2), new BoardCell(1,3) } },
+                new MatchGroup { Orb = "water", WaveIndex = 0, EnhancedCount = 0, Cells = new List<BoardCell> { new BoardCell(2,0), new BoardCell(2,1), new BoardCell(2,2) } },
+                new MatchGroup { Orb = "fire",  WaveIndex = 0, EnhancedCount = 1, Cells = new List<BoardCell> { new BoardCell(3,0), new BoardCell(3,1), new BoardCell(3,2) } },
+                new MatchGroup { Orb = "earth", WaveIndex = 0, EnhancedCount = 0, Cells = new List<BoardCell> { new BoardCell(4,0), new BoardCell(4,1), new BoardCell(4,2) } },
+                new MatchGroup { Orb = "heart", WaveIndex = 0, EnhancedCount = 0, Cells = new List<BoardCell> { new BoardCell(5,0), new BoardCell(5,1), new BoardCell(5,2) } },
+                new MatchGroup { Orb = "metal", WaveIndex = 1, EnhancedCount = 0, Cells = new List<BoardCell> { new BoardCell(0,4), new BoardCell(0,5), new BoardCell(0,6) } },
+                new MatchGroup { Orb = "wood",  WaveIndex = 1, EnhancedCount = 1, Cells = new List<BoardCell> { new BoardCell(1,4), new BoardCell(1,5), new BoardCell(1,6) } },
+                new MatchGroup { Orb = "water", WaveIndex = 1, EnhancedCount = 0, Cells = new List<BoardCell> { new BoardCell(2,4), new BoardCell(2,5), new BoardCell(2,6) } },
+                new MatchGroup { Orb = "fire",  WaveIndex = 1, EnhancedCount = 0, Cells = new List<BoardCell> { new BoardCell(3,4), new BoardCell(3,5), new BoardCell(3,6) } },
+            };
+
+            ctrl.BeginResolve();
+            var tr = ctrl.ResolveTurn(tenComboGroups);
+            int totalDealt = 0;
+            for (int i = 0; i < tr.Attacks.Count; i++)
+            {
+                var hits = ctrl.ApplyPetAttackWithTargets(tr.Attacks[i].Damage, tr.Attacks[i].IsMassAttack);
+                for (int h = 0; h < hits.Count; h++) totalDealt += hits[h].Damage;
+            }
+            if (tr.AutoFollowUpTrueDamage > 0 && !ctrl.AllEnemiesDead)
+            {
+                ctrl.ApplyAutoFollowUpTrueDamage(tr.AutoFollowUpTrueDamage);
+            }
+            Assert.IsFalse(ctrl.AllEnemiesDead,
+                $"stage_19_5 Wave 0 (HP={w0MaxHp:N0}) 被越级 Lv65 ★4 队 10 连击一回合秒杀（实伤={totalDealt:N0}）！");
+            Assert.Greater(ctrl.Enemy.Hp, 0, "越级 10 连击后寒渊蛟王应仍保有可观血量，维持第 19 章正常挑战强度");
+
+            // 3. Wave 1 多目标双怪阵列：Lv60 ★3 老宠队 10 连击（含 5 消群攻）也不得全清一波
+            var ctrlW1 = new BattleController("stage_19_5", urTeam, () => 0.99, _ => (60, 3), _db);
+            ctrlW1.NextWave();
+            Assert.IsTrue(ctrlW1.IsMultiEnemyWave, "stage_19_5 Wave 1 应为 2 怪多目标波次");
+            ctrlW1.BeginResolve();
+            var tr1 = ctrlW1.ResolveTurn(tenComboGroups);
+            for (int i = 0; i < tr1.Attacks.Count; i++)
+            {
+                ctrlW1.ApplyPetAttackWithTargets(tr1.Attacks[i].Damage, tr1.Attacks[i].IsMassAttack);
+            }
+            Assert.IsFalse(ctrlW1.AllEnemiesDead,
+                "stage_19_5 Wave 1 多目标波次不应被 Lv60 ★3 老宠 10 连击一波清场");
         }
     }
 }

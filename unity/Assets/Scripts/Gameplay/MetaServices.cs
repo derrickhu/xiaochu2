@@ -698,8 +698,8 @@ namespace PetTower.Gameplay
         public const double PostSoftCapFloorsPerChapter = 14.0;
         public const double PostSoftCapDifficultyGrowth = 1.012;
         public const int HighFloorHpStart = 25;
-        public const double MidTowerHpGrowthPerFloor = 1.028;
-        public const double HighTowerHpGrowthPerFloor = 1.038;
+        public const double MidTowerHpGrowthPerFloor = 1.020;
+        public const double HighTowerHpGrowthPerFloor = 1.028;
 
         public static double TowerHighFloorHpMult(int floor)
         {
