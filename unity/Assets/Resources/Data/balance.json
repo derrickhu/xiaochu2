@@ -13405,9 +13405,9 @@
             "id": "pet_029#tier1",
             "name": "星轮机关兽·初",
             "element": "earth",
-            "baseHp": 950,
-            "baseAtk": 153,
-            "baseDef": 18,
+            "baseHp": 1180,
+            "baseAtk": 175,
+            "baseDef": 26,
             "attackInterval": 1,
             "skillIds": [
               "enemy_heal_block"
@@ -13442,9 +13442,9 @@
             "id": "pet_029#tier2",
             "name": "星轮机关兽·觉",
             "element": "earth",
-            "baseHp": 1663,
-            "baseAtk": 196,
-            "baseDef": 41,
+            "baseHp": 2420,
+            "baseAtk": 245,
+            "baseDef": 58,
             "attackInterval": 1,
             "skillIds": [
               "enemy_heal_block",

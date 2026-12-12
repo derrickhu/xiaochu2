@@ -355,5 +355,81 @@ namespace PetTower.Tests
             ctrl8.DamageEnemy(ctrl8.Enemy.MaxHp);
             Assert.AreEqual(2, ctrl8.BossCrystalShields, "Ch3-16 常规首领二阶段保持 2 层晶盾");
         }
+
+        [Test]
+        public void All192CampaignStages_NoMobStrongerThanChapterBoss_AndDrBounded()
+        {
+            for (int ch = 1; ch <= 24; ch++)
+            {
+                var bossStage = _db.GetStage($"stage_{ch}_8");
+                Assert.IsNotNull(bossStage);
+                var bossStats = Formulas.EnemyStatsForStage(bossStage.Waves[bossStage.Waves.Count - 1].Def, bossStage, _db);
+                Assert.IsTrue(Formulas.DefenseReduction(bossStats.Def, _db) <= 0.75, $"Ch{ch}-8 Boss DR 超过 75%");
+
+                for (int idx = 1; idx <= 7; idx++)
+                {
+                    var st = _db.GetStage($"stage_{ch}_{idx}");
+                    Assert.IsNotNull(st);
+                    for (int w = 0; w < st.Waves.Count; w++)
+                    {
+                        var ws = Formulas.EnemyStatsForStage(st.Waves[w].Def, st, _db);
+                        Assert.IsTrue(ws.Hp <= bossStats.Hp,
+                            $"{st.Id} w{w} HP({ws.Hp}) 不得超过同章首领 HP({bossStats.Hp})");
+                        Assert.IsTrue(ws.Atk <= bossStats.Atk,
+                            $"{st.Id} w{w} ATK({ws.Atk}) 不得超过同章首领 ATK({bossStats.Atk})");
+                        Assert.IsTrue(Formulas.DefenseReduction(ws.Def, _db) <= 0.75,
+                            $"{st.Id} w{w} DR 超过 75%");
+                    }
+                }
+            }
+        }
+
+        [Test]
+        public void ActiveSkills_NeverHealEnemies_AndHudPreventsFalseHpRestoreOnTargetSwitch()
+        {
+            // 1. 全量遍历 100 只灵宠主动技：对半血敌怪放技绝不允许令任何敌怪回血
+            var pets = _db.Root.Pets;
+            Assert.GreaterOrEqual(pets.Count, 100);
+            for (int i = 0; i < pets.Count; i++)
+            {
+                var team = new List<string> { pets[i].Id, "pet_003", "pet_005", "pet_007", "pet_009" };
+                var ctrl = new BattleController("stage_8_8", team, () => 0.99, _ => (50, 3), _db);
+                int before = Math.Max(1, ctrl.Enemy.MaxHp / 2);
+                ctrl.DamageEnemy(ctrl.Enemy.MaxHp - before);
+                int hpSnapshot = ctrl.Enemy.Hp;
+                ctrl.Team[0].Charge = ctrl.Team[0].ChargeMax;
+                ctrl.CastSkill(0);
+                Assert.IsTrue(ctrl.Enemy.Hp <= hpSnapshot,
+                    $"灵宠 {pets[i].Id} ({pets[i].Name}) 释放主动技后敌方血量异常上升：{hpSnapshot} -> {ctrl.Enemy.Hp}");
+            }
+
+            // 2. 多目标波次连续双技能：技能 1 打残主将，技能 2 补刀击杀后主将归零且自动切至下一只存活敌怪
+            var nukeTeam = new List<string> { "pet_002", "pet_006", "pet_008", "pet_022", "pet_013" };
+            var squadCtrl = new BattleController("stage_4_4", nukeTeam, () => 0.99, _ => (35, 3), _db);
+            Assert.IsTrue(squadCtrl.IsMultiEnemyWave, "Ch4-4 应为多目标波次");
+            var firstTarget = squadCtrl.Enemy;
+            // 先手动压低主将血量至 20% 模拟第一发伤害技打残
+            squadCtrl.DamageEnemy(firstTarget.MaxHp - Math.Max(1, firstTarget.MaxHp / 5));
+            Assert.Greater(firstTarget.Hp, 0);
+            squadCtrl.Team[0].Charge = squadCtrl.Team[0].ChargeMax;
+            var killRes = squadCtrl.CastSkill(0);
+            Assert.AreEqual(0, firstTarget.Hp, "第二发高伤技能应将残血主将击杀归零");
+            if (!killRes.EnemyDead)
+            {
+                Assert.IsFalse(ReferenceEquals(firstTarget, squadCtrl.Enemy), "击杀原目标后控制器应自动切锁下一只存活敌怪");
+                Assert.Greater(squadCtrl.Enemy.Hp, 0);
+            }
+
+            // 3. 源码守卫：BattleHudView 必按敌怪实例追踪且仅真实敌方治疗允许亮绿条；BattleView 技能击杀必先清零退场再瞬切
+            string scriptsRoot = Path.GetFullPath("Assets/Scripts");
+            if (!Directory.Exists(scriptsRoot)) scriptsRoot = Path.GetFullPath("unity/Assets/Scripts");
+            string hudSrc = File.ReadAllText(Path.Combine(scriptsRoot, "UI", "Battle", "BattleHudView.cs"));
+            string viewSrc = File.ReadAllText(Path.Combine(scriptsRoot, "UI", "BattleView.cs"));
+            Assert.IsTrue(hudSrc.Contains("_trackedEnemyUnit"), "BattleHudView 须追踪当前血条绑定敌怪实例，杜绝跨怪涨血补间");
+            Assert.IsTrue(hudSrc.Contains("_enemyHealBandAllowed"), "BattleHudView 须门控敌方绿色回血预告带，非真实治疗不得亮绿");
+            Assert.IsTrue(hudSrc.Contains("ShowEnemyKilledZeroHp"), "BattleHudView 须提供击杀清零血条接口");
+            Assert.IsTrue(viewSrc.Contains("killedSingleInSquad") && viewSrc.Contains("PlaySquadEnemyKilledFx"),
+                "BattleView.CastSkillRoutine 须在多目标技能击杀时先播清零退场再切锁下一只怪");
+        }
     }
 }

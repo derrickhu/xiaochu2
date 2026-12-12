@@ -135,6 +135,8 @@ namespace PetTower.UI.Battle
         private float _masterMultPeakScale = 1.18f;
 
         // HP animation state (shown fast, white delayed)
+        private EnemyUnit _trackedEnemyUnit;
+        private bool _enemyHealBandAllowed;
         private float _enemyShown = 1f;
         private float _enemyWhite = 1f;
         private float _enemyTarget = 1f;
@@ -297,6 +299,8 @@ namespace PetTower.UI.Battle
         /// <summary>多目标波次切换锁定目标后，立即同步顶部血条/名匾/弱点抵抗/倒计时与热区范围。</summary>
         public void RefreshEnemyTargetSwitch()
         {
+            _trackedEnemyUnit = _ctrl?.Enemy;
+            _enemyHealBandAllowed = false;
             SyncEnemyHitZoneBounds();
             RefreshEnemyNamePlaque();
             if (_ctrl?.Enemy?.Def != null) RefreshEnemyElementTags(_ctrl.Enemy.Def.Element);
@@ -833,7 +837,8 @@ namespace PetTower.UI.Battle
 
             if (healBandRt != null)
             {
-                bool showHealBand = target > shown + 0.003f;
+                bool allowBand = !isEnemy || _enemyHealBandAllowed;
+                bool showHealBand = allowBand && target > shown + 0.003f;
                 if (healBandRt.gameObject.activeSelf != showHealBand) healBandRt.gameObject.SetActive(showHealBand);
                 if (showHealBand)
                 {
@@ -1311,6 +1316,8 @@ namespace PetTower.UI.Battle
                 }
             }
 
+            _trackedEnemyUnit = enemy;
+            _enemyHealBandAllowed = false;
             float ratio = enemy.MaxHp > 0 ? (float)enemy.Hp / enemy.MaxHp : 0f;
             _enemyTarget = ratio;
             _enemyShown = ratio;
@@ -1460,18 +1467,47 @@ namespace PetTower.UI.Battle
             UiKit.AnchorCenter((RectTransform)orb.transform, 0f, 0f, orbSz, orbSz);
         }
 
+        /// <summary>多目标波次中当技能击杀原目标瞬间，先将顶部血条清晰清零至 0，再由调用方切换至下一目标，杜绝残血怪突然涨回满血的错觉。</summary>
+        public void ShowEnemyKilledZeroHp(EnemyUnit killedEnemy)
+        {
+            if (killedEnemy == null) return;
+            _trackedEnemyUnit = killedEnemy;
+            _enemyHealBandAllowed = false;
+            if (_enemyHpText != null) _enemyHpText.text = $"0 / {killedEnemy.MaxHp}";
+            if (0f < _enemyWhite && _enemyWhiteDelayLeft <= 0f) _enemyWhiteDelayLeft = BattleLayoutMetrics.AnimHpWhiteDelay;
+            _enemyTarget = 0f;
+        }
+
         public void RefreshEnemyHp(bool snap = false)
         {
             var enemy = _ctrl.Enemy;
+            // 纵深兜底：一旦顶部血条绑定的敌怪对象已切换（例如多目标击杀自动切目标），强制瞬切并同步名匾，绝不允许跨怪播放「绿条涨血」补间！
+            bool switchedEnemy = _trackedEnemyUnit != null && !ReferenceEquals(_trackedEnemyUnit, enemy);
+            if (switchedEnemy)
+            {
+                _trackedEnemyUnit = enemy;
+                _enemyHealBandAllowed = false;
+                snap = true;
+                RefreshEnemyNamePlaque();
+                if (enemy?.Def != null) RefreshEnemyElementTags(enemy.Def.Element);
+                RefreshEnemyCd();
+            }
+            else if (_trackedEnemyUnit == null)
+            {
+                _trackedEnemyUnit = enemy;
+            }
+
             float ratio = enemy.MaxHp > 0 ? Mathf.Clamp01((float)enemy.Hp / enemy.MaxHp) : 0f;
             if (_enemyHpText != null) _enemyHpText.text = $"{enemy.Hp} / {enemy.MaxHp}";
             if (snap)
             {
+                _enemyHealBandAllowed = false;
                 _enemyTarget = _enemyShown = _enemyWhite = ratio;
                 _enemyWhiteDelayLeft = 0f;
             }
             else
             {
+                if (ratio <= _enemyShown + 0.001f) _enemyHealBandAllowed = false;
                 if (ratio < _enemyWhite && _enemyWhiteDelayLeft <= 0f) _enemyWhiteDelayLeft = BattleLayoutMetrics.AnimHpWhiteDelay;
                 _enemyTarget = ratio;
             }
@@ -1585,6 +1621,7 @@ namespace PetTower.UI.Battle
         public void PlayEnemyHealFx(int healedAmount, BattleFxController fx)
         {
             float oldRatio = _enemyShown;
+            _enemyHealBandAllowed = healedAmount > 0;
             RefreshEnemyHp(snap: false);
             float newRatio = _enemyTarget;
 

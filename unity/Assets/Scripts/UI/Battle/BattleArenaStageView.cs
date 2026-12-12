@@ -541,6 +541,27 @@ namespace PetTower.UI.Battle
             if (fx != null) _fxUber?.PlayOnBodyHitFeedback(rig.CenterWorld750, element, strong, fx);
         }
 
+        /// <summary>多目标波次中单个敌怪被主动技能击杀时，在原站位爆发击破光效并立即退场，避免玩家误以为原怪回血复活。</summary>
+        public void PlaySquadEnemyKilledFx(int enemyIndex, BattleFxController fx)
+        {
+            if (enemyIndex < 0 || enemyIndex >= _enemyRigs.Count) return;
+            var rig = _enemyRigs[enemyIndex];
+            if (rig != null)
+            {
+                Vector2 p = rig.CenterWorld750;
+                fx?.Burst(p.x, p.y, Color.white, count: 10, speed: 460f, size: 17f, life: 0.42f);
+                fx?.Burst(p.x, p.y, UiTheme.Hex(0xFFD86B), count: 8, speed: 340f, size: 14f, life: 0.38f);
+                rig.SetAlpha(0f);
+            }
+            if (enemyIndex < _enemyMiniHuds.Count && _enemyMiniHuds[enemyIndex] != null)
+            {
+                var hud = _enemyMiniHuds[enemyIndex];
+                if (hud.RootGo != null) hud.RootGo.SetActive(false);
+                if (hud.TapBtnGo != null) hud.TapBtnGo.SetActive(false);
+                if (hud.FocusGlowImg != null) hud.FocusGlowImg.gameObject.SetActive(false);
+            }
+        }
+
         private static string FormatEnemyMiniCd(EnemyUnit u)
         {
             if (u == null) return "";

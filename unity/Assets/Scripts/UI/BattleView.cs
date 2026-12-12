@@ -1799,7 +1799,7 @@ namespace PetTower.UI
             if (_ctx.Mode == "practice")
             {
                 _ctrl.ResetEnemyHpForPractice();
-                _hud.RefreshEnemyHp();
+                _hud.RefreshEnemyHp(snap: true);
                 _fx.SpawnStatusAnnounceFloat("木人桩重聚满血 · 继续自由练手！", _L.StatusAnnounceX, _L.StatusAnnounceY, UiTheme.Hex(0x88F8D4));
                 _ctrl.BeginPlayerTurn();
                 _hud.RefreshStageHeader();
@@ -1964,7 +1964,16 @@ namespace PetTower.UI
                     : (sm.Theme == SkinThemeKind.Moon ? UiTheme.Hex(0x6CD8FF)
                     : (sm.Theme == SkinThemeKind.Jade ? UiTheme.Hex(0x64F0C8) : UiTheme.Hex(0xFFD65E)));
             }
+            var targetBefore = _ctrl.Enemy;
+            int targetIdxBefore = _ctrl.TargetEnemyIndex;
+            int targetMaxHpBefore = targetBefore != null ? Math.Max(1, targetBefore.MaxHp) : 1;
+            string targetElBefore = targetBefore?.Def?.Element ?? "metal";
+
             var res = _ctrl.CastSkill(petIndex);
+            bool killedSingleInSquad = _ctrl.IsMultiEnemyWave && !res.EnemyDead
+                && targetBefore != null && targetBefore.Hp <= 0
+                && !ReferenceEquals(_ctrl.Enemy, targetBefore);
+            bool switchedEnemyTarget = !ReferenceEquals(_ctrl.Enemy, targetBefore);
             if (res.IsAssistSkillCast && res.Skill != null)
             {
                 bannerTitle = $"【灵印二段】{res.Skill.Name}";
@@ -2017,7 +2026,7 @@ namespace PetTower.UI
             {
                 var vfxPlan = SkillVfxChoreography.Resolve(res.Skill, res, pet.Def.Element);
                 string dmgEl = vfxPlan.PrimaryElement;
-                int counter = vfxPlan.Mode == SkillVfxPlaybackMode.TeamVolley ? 0 : Formulas.CounterRelation(dmgEl, _ctrl.Enemy.Def.Element);
+                int counter = vfxPlan.Mode == SkillVfxPlaybackMode.TeamVolley ? 0 : Formulas.CounterRelation(dmgEl, targetElBefore);
 
                 if (vfxPlan.Mode == SkillVfxPlaybackMode.PureGravity)
                 {
@@ -2073,7 +2082,7 @@ namespace PetTower.UI
                         guard += Time.deltaTime;
                         yield return null;
                     }
-                    bool heavy = res.TotalDamage >= _ctrl.Enemy.MaxHp * 0.22f;
+                    bool heavy = res.TotalDamage >= targetMaxHpBefore * 0.22f;
                     AudioManager.PlayAttack();
                     AudioManager.PlaySkillImpact(heavy);
                     PlatformService.VibrateShort(heavy ? "heavy" : "medium");
@@ -2091,7 +2100,7 @@ namespace PetTower.UI
                         {
                             var ev = res.DamageEvents[step.DamageEventIndex];
                             string stepEl = !string.IsNullOrEmpty(ev.Element) ? ev.Element : dmgEl;
-                            int stepCounter = step.ApplyCounterOnFloat ? Formulas.CounterRelation(stepEl, _ctrl.Enemy.Def.Element) : 0;
+                            int stepCounter = step.ApplyCounterOnFloat ? Formulas.CounterRelation(stepEl, targetElBefore) : 0;
                             if (step.Motif == SkillStrikeVisualMotif.GravityCrush)
                             {
                                 AudioManager.PlayAttack();
@@ -2109,9 +2118,13 @@ namespace PetTower.UI
                                 false, stepCounter, step.StrikeIndex, step.TotalStrikes,
                                 minor: !step.IsFinalFinisher && !isDualGravity,
                                 skill: true);
-                            if (step.IsFinalFinisher) _hud.RefreshEnemyHp();
+                            if (step.IsFinalFinisher)
+                            {
+                                if (killedSingleInSquad) _hud.ShowEnemyKilledZeroHp(targetBefore);
+                                else _hud.RefreshEnemyHp();
+                            }
                         });
-                        yield return _hud.PlaySkillImpactRoutine(_fx, res.TotalDamage >= _ctrl.Enemy.MaxHp * 0.25f);
+                        yield return _hud.PlaySkillImpactRoutine(_fx, res.TotalDamage >= targetMaxHpBefore * 0.25f);
                     }
                     else
                     {
@@ -2122,7 +2135,7 @@ namespace PetTower.UI
                             var step = vfxPlan.Steps[s];
                             var ev = res.DamageEvents[step.DamageEventIndex];
                             string stepEl = !string.IsNullOrEmpty(ev.Element) ? ev.Element : dmgEl;
-                            int stepCounter = step.ApplyCounterOnFloat ? Formulas.CounterRelation(stepEl, _ctrl.Enemy.Def.Element) : 0;
+                            int stepCounter = step.ApplyCounterOnFloat ? Formulas.CounterRelation(stepEl, targetElBefore) : 0;
                             if (step.Motif == SkillStrikeVisualMotif.GravityCrush)
                             {
                                 _fx.Flash(UiTheme.Hex(0x2D1B4E), 0.26f, 0.44f);
@@ -2145,7 +2158,7 @@ namespace PetTower.UI
                                 false, stepCounter, step.StrikeIndex, step.TotalStrikes,
                                 minor: !step.IsFinalFinisher && !isDualGravity,
                                 skill: true);
-                            if (step.IsFinalFinisher) yield return _hud.PlaySkillImpactRoutine(_fx, res.TotalDamage >= _ctrl.Enemy.MaxHp * 0.25f);
+                            if (step.IsFinalFinisher) yield return _hud.PlaySkillImpactRoutine(_fx, res.TotalDamage >= targetMaxHpBefore * 0.25f);
                         }
                     }
                 }
@@ -2153,7 +2166,7 @@ namespace PetTower.UI
                 {
                     if (_arenaStage != null)
                     {
-                        bool heavy = res.TotalDamage >= _ctrl.Enemy.MaxHp * 0.22f;
+                        bool heavy = res.TotalDamage >= targetMaxHpBefore * 0.22f;
                         yield return _arenaStage.PlayPetUltimateSkillRoutine(petIndex, dmgEl, _fx, () =>
                         {
                             AudioManager.PlayAttack();
@@ -2170,7 +2183,7 @@ namespace PetTower.UI
                         yield return _fx.FireElementBladeVolleyRoutine(
                             slotPos.x, slotPos.y - 60f, _L.EnemyCenterX, _L.EnemyCenterY,
                             dmgEl, lane: petIndex, weight: "skill", crit: false);
-                        bool heavy = res.TotalDamage >= _ctrl.Enemy.MaxHp * 0.22f;
+                        bool heavy = res.TotalDamage >= targetMaxHpBefore * 0.22f;
                         AudioManager.PlayAttack();
                         AudioManager.PlaySkillImpact(heavy);
                         PlatformService.VibrateShort(heavy ? "heavy" : "medium");
@@ -2179,7 +2192,35 @@ namespace PetTower.UI
                         yield return _hud.PlaySkillImpactRoutine(_fx, heavy);
                     }
                 }
-                _hud.RefreshEnemyHp();
+                if (killedSingleInSquad)
+                {
+                    // 先把被秒杀怪的血条清零并退场，让玩家清晰确认击杀，再瞬切锁定下一只存活敌怪（杜绝残血条反向涨回满血的错觉！）
+                    _hud.ShowEnemyKilledZeroHp(targetBefore);
+                    _arenaStage?.PlaySquadEnemyKilledFx(targetIdxBefore, _fx);
+                    yield return new WaitForSeconds(0.24f / AnimSpeed);
+                    _arenaStage?.SyncEnemySquadState(punchReticle: true);
+                    _hud.RefreshEnemyTargetSwitch();
+                }
+                else
+                {
+                    _hud.RefreshEnemyHp();
+                }
+
+                // 主动技能触发首领 50% 锁血二阶段时同步播完碎盾狂暴过场与盘面机关，不延迟到下一次转珠
+                if (!res.EnemyDead && _ctrl.BossPhase2JustTriggered && _ctrl.Enemy != null && _ctrl.Enemy.Hp > 0)
+                {
+                    _ctrl.BossPhase2JustTriggered = false;
+                    AudioManager.PlayBossPhaseBreakClimax();
+                    _fx.Flash(UiTheme.Hex(0xE02840), 0.34f, 0.32f);
+                    _fx.SpawnStatusAnnounceFloat("首领二阶段狂暴 · 灵压暴走！", _L.StatusAnnounceX, _L.StatusAnnounceY, UiTheme.Hex(0xFF826C));
+                    yield return _fx.PlayBossPhaseBreakRoutine(_ctrl.Enemy.Def?.Name, _ctrl.Enemy.Def?.Element, AnimSpeed);
+                    _board.SpawnThorn(2);
+                    _board.ApplyRandomCloud2x2(2);
+                    _boardView.RefreshOrbStates();
+                    _hud.RefreshEnemyHp(snap: true);
+                    _hud.RefreshStatusIcons();
+                    SyncRouteHintButtonState();
+                }
             }
 
             // 2. 治疗（所有回血视觉集中在英雄血条上：预告涨血带 + 翡翠光浪 + 沿血条上升「+」十字，不再在宠物区刷莲花！）
@@ -2387,10 +2428,14 @@ namespace PetTower.UI
 
             if (_ctrl.IsMultiEnemyWave)
             {
-                _arenaStage?.SyncEnemySquadState(punchReticle: true);
-                _hud.RefreshEnemyTargetSwitch();
+                _arenaStage?.SyncEnemySquadState(punchReticle: switchedEnemyTarget && !killedSingleInSquad);
+                if (switchedEnemyTarget && !killedSingleInSquad) _hud.RefreshEnemyTargetSwitch();
+                else _hud.RefreshEnemyHp();
             }
-            _hud.RefreshEnemyHp();
+            else
+            {
+                _hud.RefreshEnemyHp();
+            }
             _hud.RefreshHeroHp();
             _hud.RefreshEnemyCd();
             _hud.RefreshStatusIcons();
