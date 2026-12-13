@@ -104,43 +104,28 @@ namespace PetTower.UI.Battle
         private readonly Dictionary<string, RectTransform> _statusIconMap = new Dictionary<string, RectTransform>();
         private List<GateUnmet> _shortfall = new List<GateUnmet>();
 
-        private sealed class MultChipView
-        {
-            public GameObject Go;
-            public RectTransform Rt;
-            public Image Bg;
-            public Image Icon;
-            public RectTransform IconRt;
-            public Text Label;
-            public RectTransform LabelRt;
-        }
-
-        // Drag timer bar & AAA Hand-Painted Jade-Gold Sovereign Multiplier Crest + 9-Slice Carved Medal Ribbon
+        // Drag timer bar & PAD-Style Borderless Floating Multiplier Typography (Zero Heavy Frames / Zero Pet Occlusion)
         private RectTransform _dragBarRootRt;
         private UiEnergyBar _dragEnergyBar;
         private RectTransform _dragClockRt;
         private RectTransform _livePreviewRt;
-        private Image _livePreviewBg;
-        private RectTransform _liveCrestRt;
+        private CanvasGroup _livePreviewCg;
+        private Image _liveSoftMistImg;
         private Image _livePreviewGlowImg;
         private Image _liveShockRingImg;
         private RectTransform _liveShockRingRt;
-        private Image _liveSheenImg;
-        private RectTransform _liveSheenRt;
+        private Image _liveHairlineImg;
         private Text _livePreviewText;
         private Text _livePreviewSubText;
-        private RectTransform _liveComboTagRt;
-        private RectTransform _liveHeroMultRt;
-        private readonly MultChipView[] _multChips = new MultChipView[4];
-        private Sprite _crownMainSp;
-        private Sprite _crownCoSp;
-        private Sprite _starSparkSp;
-        private Sprite _multChipSp;
+        private Text _liveBreakdownText;
+        private RectTransform _liveBreakdownRt;
         private float _masterMultPunchT;
         private float _masterMultPeakScale = 1.18f;
         private float _masterMultShockT;
         private Color _masterMultShockCol = new Color(1f, 0.85f, 0.35f, 1f);
-        private float _masterMultSheenT = -1f;
+        private float _masterMultFadeT;
+        private float _masterMultFadeDur;
+        private float _masterMultBaseAlpha = 1f;
         private double _displayedMultVal;
         private double _targetMultVal;
 
@@ -453,102 +438,66 @@ namespace PetTower.UI.Battle
 
             _dragBarRootRt.gameObject.SetActive(false);
 
-            // 顶级 AAA 手绘仙侠雕金玉佩总倍率翼冠（1040×297 实绘雕金祥云翼 + 翡翠肩宝 + 动态流光扫光 + 9宫切角雕金子勋章）
-            _crownMainSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/badge_crown_main.png");
-            _crownCoSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/badge_crown_co.png");
-            _starSparkSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/orb_enhanced_badge.png");
-            _multChipSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/battle_mult_chip.png");
-            var crestSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/battle_mult_crest.png");
-
+            // 顶级 PAD 风格无框轻盈悬浮倍率字效：稳居左五宠（x<=300）与右敌人（x>=508）之间的开阔中上对决走廊（x=406），
+            // 彻底摒弃厚重页游边框与遮宠胶囊，全靠锐利书法体字效 + 羽化柔晕 + 爆倍光环呈现清爽高级质感，且出招即刻淡隐不挡主视觉！
+            float multCenterX = MasterMultCenterX750;
+            float multCenterY = MasterMultCenterY750;
             _livePreviewRt = UiKit.CreateRect("MasterMultGroup", parent);
-            _L.SetCenter(_livePreviewRt, BattleLayoutMetrics.LogicW * 0.5f, _L.HeroBarY - 104f, 720f, 162f);
+            _L.SetCenter(_livePreviewRt, multCenterX, multCenterY, 240f, 134f);
+            _livePreviewCg = _livePreviewRt.gameObject.AddComponent<CanvasGroup>();
+            _livePreviewCg.alpha = 1f;
             BattleSubCanvas.Attach(_livePreviewRt, interactive: false);
 
-            // 1. 翼冠背层宽幅圣光晕（Additive，随 4 档倍率跃迁焕发苍翠/鎏金/烈焰/紫金光辉）
-            _livePreviewGlowImg = UiKit.CreateImage("CrestAura", _livePreviewRt, UiTheme.Hex(0xFFD65E, 0.36f));
+            // 1. 极轻羽化暗墨底雾（零硬边、零框线，仅在亮色地砖上柔和托起高对比字效）
+            _liveSoftMistImg = UiKit.CreateImage("MultSoftMist", _livePreviewRt, UiTheme.Hex(0x07131A, 0.36f));
+            _liveSoftMistImg.sprite = UiSprites.SoftGoldHalo();
+            UiKit.AnchorCenter((RectTransform)_liveSoftMistImg.transform, 0f, _L.Px(2f), _L.Px(256f), _L.Px(118f));
+
+            // 2. 动态四档神威柔光（Additive，随倍率阶梯焕发淡翠/暖金/炽金/紫金光辉）
+            _livePreviewGlowImg = UiKit.CreateImage("MultTierAura", _livePreviewRt, UiTheme.Hex(0xFFD65E, 0.30f));
             _livePreviewGlowImg.sprite = UiSprites.SoftGoldHalo();
             if (BattleMaterials.Additive != null) _livePreviewGlowImg.material = BattleMaterials.Additive;
-            UiKit.AnchorCenter((RectTransform)_livePreviewGlowImg.transform, 0f, _L.Px(16f), _L.Px(520f), _L.Px(148f));
+            UiKit.AnchorCenter((RectTransform)_livePreviewGlowImg.transform, 0f, _L.Px(6f), _L.Px(236f), _L.Px(106f));
 
-            // 1B. 爆倍扩散冲击光环（每次连击/队长核爆瞬间向外爆发！）
-            _liveShockRingImg = UiKit.CreateImage("CrestShockRing", _livePreviewRt, new Color(1f, 0.88f, 0.42f, 0f));
+            // 2B. 爆倍瞬间扩散光环（仅连击跃迁/核爆拍瞬间一闪而散）
+            _liveShockRingImg = UiKit.CreateImage("MultShockRing", _livePreviewRt, new Color(1f, 0.88f, 0.42f, 0f));
             _liveShockRingImg.sprite = BattleMaterials.ThinRingSprite();
             if (BattleMaterials.Additive != null) _liveShockRingImg.material = BattleMaterials.Additive;
-            _liveShockRingRt = UiKit.AnchorCenter((RectTransform)_liveShockRingImg.transform, 0f, _L.Px(16f), _L.Px(340f), _L.Px(106f));
+            _liveShockRingRt = UiKit.AnchorCenter((RectTransform)_liveShockRingImg.transform, 0f, _L.Px(6f), _L.Px(176f), _L.Px(86f));
             _liveShockRingImg.gameObject.SetActive(false);
 
-            // 2. 顶级手绘雕金玉佩翼冠底图（严格保持 3.50:1 原始精绘比例，零拉伸变形！）
-            _livePreviewBg = UiKit.CreateImage("CrestBg", _livePreviewRt, Color.white);
-            _livePreviewBg.sprite = crestSp != null
-                ? crestSp
-                : UiSprites.Pill(UiTheme.Hex(0x101E28, 0.94f), UiTheme.Hex(0xFFD55A, 0.96f), 2.4f);
-            _livePreviewBg.preserveAspect = true;
-            _liveCrestRt = UiKit.AnchorCenter((RectTransform)_livePreviewBg.transform, 0f, _L.Px(16f), _L.Px(456f), _L.Px(130f));
-
-            // 2B. 内槽斜向金属扫光流光带（RectMask2D 精准裁切在内黑曜玉槽中，高倍跃迁流金划过！）
-            var sheenMaskRt = UiKit.CreateRect("CrestSheenMask", _liveCrestRt);
-            UiKit.AnchorCenter(sheenMaskRt, 0f, 0f, _L.Px(264f), _L.Px(68f));
-            sheenMaskRt.gameObject.AddComponent<RectMask2D>();
-            _liveSheenImg = UiKit.CreateImage("CrestSheen", sheenMaskRt, new Color(1f, 0.96f, 0.78f, 0f));
-            _liveSheenImg.sprite = UiSprites.SoftGoldHalo();
-            if (BattleMaterials.Additive != null) _liveSheenImg.material = BattleMaterials.Additive;
-            _liveSheenRt = UiKit.AnchorCenter((RectTransform)_liveSheenImg.transform, -_L.Px(180f), 0f, _L.Px(88f), _L.Px(130f));
-            _liveSheenRt.localEulerAngles = new Vector3(0f, 0f, -22f);
-            _liveSheenImg.gameObject.SetActive(false);
-
-            // 3. 玉佩内槽：左连击标（FontPx 23）+ 右巨型雕金总倍率（FontPx 37 = 53px @ 1080p），高对比锐利居中！
-            _livePreviewSubText = UiKit.CreateText("ComboTag", _liveCrestRt, "", _L.FontPx(23f),
-                UiTheme.Hex(0xFFF4D8), TextAnchor.MiddleRight, bold: true);
+            // 3. 顶部轻盈连击标（无框纯字，例「6 连击」）
+            _livePreviewSubText = UiKit.CreateText("ComboTag", _livePreviewRt, "", _L.FontPx(22f),
+                UiTheme.Hex(0xFFF7E2), TextAnchor.MiddleCenter, bold: true);
             _livePreviewSubText.horizontalOverflow = HorizontalWrapMode.Overflow;
-            _liveComboTagRt = UiKit.AnchorCenter((RectTransform)_livePreviewSubText.transform, -_L.Px(68f), 0f, _L.Px(160f), _L.Px(40f));
-            UiKit.AddOutline(_livePreviewSubText, UiTheme.Hex(0x0B0804), 2.0f);
+            UiKit.AnchorCenter((RectTransform)_livePreviewSubText.transform, 0f, _L.Px(43f), _L.Px(210f), _L.Px(32f));
+            UiKit.AddOutline(_livePreviewSubText, UiTheme.Hex(0x0B0E12), 2.2f);
+            UiKit.AddShadow(_livePreviewSubText, new Color(0f, 0f, 0f, 0.65f), 0f, -2.0f);
 
-            _livePreviewText = UiKit.CreateText("HeroMult", _liveCrestRt, "", _L.FontPx(37f),
-                UiTheme.Hex(0xFFE866), TextAnchor.MiddleLeft, useTitleFont: true, bold: true);
+            // 4. 视觉绝对主角：无框雕金大倍率（例「×16.8」，粗黑墨描边 + 立体投影，干净锐利！）
+            _livePreviewText = UiKit.CreateText("HeroMult", _livePreviewRt, "", _L.FontPx(46f),
+                UiTheme.Hex(0xFFEC72), TextAnchor.MiddleCenter, useTitleFont: true, bold: true);
             _livePreviewText.horizontalOverflow = HorizontalWrapMode.Overflow;
-            _liveHeroMultRt = UiKit.AnchorCenter((RectTransform)_livePreviewText.transform, _L.Px(58f), _L.Px(1f), _L.Px(220f), _L.Px(56f));
-            UiKit.AddOutline(_livePreviewText, UiTheme.Hex(0x1E0B02), 3.0f);
-            UiKit.AddShadow(_livePreviewText, new Color(0f, 0f, 0f, 0.78f), 0f, -2.8f);
+            UiKit.AnchorCenter((RectTransform)_livePreviewText.transform, 0f, _L.Px(5f), _L.Px(228f), _L.Px(62f));
+            UiKit.AddOutline(_livePreviewText, UiTheme.Hex(0x180902), 3.4f);
+            UiKit.AddShadow(_livePreviewText, new Color(0f, 0f, 0f, 0.78f), 0f, -3.2f);
 
-            // 4. 下挂 4 枚 9 宫切角雕金手绘子勋章（主队长金冠 / 副队长青冠 / 阵形烈焰 / 灵耀金星，彻底告别廉价纯色胶囊！）
-            float initChipH = _L.Px(38f);
-            for (int i = 0; i < _multChips.Length; i++)
-            {
-                Image bg;
-                if (_multChipSp != null)
-                {
-                    bg = UiKit.CreateImage($"MultChip_{i}", _livePreviewRt, Color.white);
-                    bg.sprite = _multChipSp;
-                    bg.type = Image.Type.Sliced;
-                    bg.pixelsPerUnitMultiplier = Mathf.Clamp(_multChipSp.rect.height / Mathf.Max(16f, initChipH), 1.0f, 5.0f);
-                }
-                else
-                {
-                    bg = UiKit.CreatePill($"MultChip_{i}", _livePreviewRt, UiTheme.Hex(0x122630, 0.95f), UiTheme.Hex(0xFFE07A), 2.0f);
-                }
-                var crt = UiKit.AnchorCenter((RectTransform)bg.transform, 0f, -_L.Px(56f), _L.Px(164f), initChipH);
-                var ic = UiKit.CreateImage("Ic", crt, Color.white);
-                ic.preserveAspect = true;
-                var icRt = UiKit.AnchorCenter((RectTransform)ic.transform, 0f, 0f, _L.Px(22f), _L.Px(22f));
-                ic.gameObject.SetActive(false);
+            // 5. 极细流金分隔微光丝（无重框，仅 2px 渐隐金线轻托来源小字）
+            _liveHairlineImg = UiKit.CreateImage("MultHairline", _livePreviewRt, UiTheme.Hex(0xFFE484, 0.56f));
+            _liveHairlineImg.sprite = UiSprites.SoftGoldHalo();
+            if (BattleMaterials.Additive != null) _liveHairlineImg.material = BattleMaterials.Additive;
+            UiKit.AnchorCenter((RectTransform)_liveHairlineImg.transform, 0f, -_L.Px(23f), _L.Px(162f), _L.Px(4f));
 
-                var lbl = UiKit.CreateText("Lbl", crt, "", _L.FontPx(21f), UiTheme.Hex(0xFFF8E6), TextAnchor.MiddleCenter, bold: true);
-                lbl.horizontalOverflow = HorizontalWrapMode.Overflow;
-                var lrt = UiKit.AnchorCenter((RectTransform)lbl.transform, 0f, 0f, _L.Px(136f), _L.Px(30f));
-                UiKit.AddOutline(lbl, UiTheme.Hex(0x091016), 1.6f);
-
-                bg.gameObject.SetActive(false);
-                _multChips[i] = new MultChipView
-                {
-                    Go = bg.gameObject,
-                    Rt = crt,
-                    Bg = bg,
-                    Icon = ic,
-                    IconRt = icRt,
-                    Label = lbl,
-                    LabelRt = lrt,
-                };
-            }
+            // 6. 无框极简倍率来源（分色富文本纯字，自动收束在 204px 开阔走廊内，零胶囊堆砌、零遮宠！）
+            _liveBreakdownText = UiKit.CreateText("MultBreakdownTxt", _livePreviewRt, "", _L.FontPx(21f),
+                UiTheme.Hex(0xFFF6E0), TextAnchor.UpperCenter, bold: true);
+            _liveBreakdownText.supportRichText = true;
+            _liveBreakdownText.horizontalOverflow = HorizontalWrapMode.Overflow;
+            _liveBreakdownText.verticalOverflow = VerticalWrapMode.Overflow;
+            _liveBreakdownText.lineSpacing = 0.96f;
+            _liveBreakdownRt = UiKit.AnchorCenter((RectTransform)_liveBreakdownText.transform, 0f, -_L.Px(46f), _L.Px(216f), _L.Px(46f));
+            UiKit.AddOutline(_liveBreakdownText, UiTheme.Hex(0x091118), 2.1f);
+            UiKit.AddShadow(_liveBreakdownText, new Color(0f, 0f, 0f, 0.68f), 0f, -1.8f);
 
             _livePreviewRt.gameObject.SetActive(false);
         }
@@ -815,92 +764,78 @@ namespace PetTower.UI.Battle
                         ? Math.Min(_targetMultVal, _displayedMultVal + step)
                         : Math.Max(_targetMultVal, _displayedMultVal - step);
                     _livePreviewText.text = FormatCrestMultiplier(_displayedMultVal);
-                    LayoutCrestTextPair();
                 }
             }
 
-            // 翼冠冲击光环扩散动画
+            // 冲击光环扩散动画
             if (_masterMultShockT > 0f && _liveShockRingImg != null && _liveShockRingRt != null)
             {
                 _masterMultShockT = Mathf.Max(0f, _masterMultShockT - dt);
-                float p = 1f - _masterMultShockT / 0.30f;
-                float sc = Mathf.Lerp(0.72f, 1.52f, BattleEasings.OutCubic(p));
+                float p = 1f - _masterMultShockT / 0.28f;
+                float sc = Mathf.Lerp(0.65f, 1.56f, BattleEasings.OutCubic(p));
                 _liveShockRingRt.localScale = Vector3.one * sc;
                 var c = _masterMultShockCol;
-                c.a = Mathf.Pow(1f - p, 1.4f) * 0.85f;
+                c.a = Mathf.Pow(1f - p, 1.4f) * 0.82f;
                 _liveShockRingImg.color = c;
                 if (_masterMultShockT <= 0f) _liveShockRingImg.gameObject.SetActive(false);
             }
 
-            // 翼冠金属流光斜扫动画
-            if (_masterMultSheenT >= 0f && _liveSheenImg != null && _liveSheenRt != null)
+            // 灵宠开始出招时丝滑淡隐，彻底让出 100% 干净战区舞台！
+            if (_masterMultFadeT > 0f && _livePreviewCg != null && _livePreviewRt != null)
             {
-                _masterMultSheenT += dt;
-                const float sheenDur = 0.38f;
-                float u = Mathf.Clamp01(_masterMultSheenT / sheenDur);
-                _liveSheenRt.anchoredPosition = new Vector2(Mathf.Lerp(-_L.Px(190f), _L.Px(190f), BattleEasings.OutQuad(u)), 0f);
-                _liveSheenImg.color = new Color(1f, 0.96f, 0.80f, Mathf.Sin(u * Mathf.PI) * 0.44f);
-                if (u >= 1f)
+                _masterMultFadeT = Mathf.Max(0f, _masterMultFadeT - dt);
+                float ratio = _masterMultFadeDur > 0.001f ? (_masterMultFadeT / _masterMultFadeDur) : 0f;
+                _livePreviewCg.alpha = _masterMultBaseAlpha * ratio;
+                if (_masterMultFadeT <= 0f)
                 {
-                    _masterMultSheenT = -1f;
-                    _liveSheenImg.gameObject.SetActive(false);
+                    HideMasterMultiplier();
                 }
             }
         }
 
+        private float MasterMultCenterX750 => 410f;
+        private float MasterMultCenterY750 => _L.EnemyAreaTop + Mathf.Min(72f, Mathf.Max(60f, (_L.ArenaBottom - _L.EnemyAreaTop) * 0.19f));
+
         private static string FormatCrestMultiplier(double v) =>
             v >= 100.0 ? $"×{v:0}" : (v >= 10.0 ? $"×{v:0.#}" : $"×{v:0.##}");
 
-        private void LayoutCrestTextPair()
+        /// <summary>出招阶段启动瞬间的丝滑淡隐：让出 100% 干净对决舞台，绝不长时间遮挡灵宠出招动作！</summary>
+        public void FadeOutMasterMultiplier(float durationSec = 0.14f)
         {
-            if (_livePreviewSubText == null || _livePreviewText == null) return;
-            float cw = _livePreviewSubText.preferredWidth;
-            float mw = _livePreviewText.preferredWidth;
-            float gapPx = _L.Px(12f);
-            float pairW = cw + gapPx + mw;
-            // 内槽可安全排字宽约为 268px（750 坐标系），超长高倍（如 12连击 ×256）自动温和缩放不碰左右金边与翡翠宝石
-            float innerSafePx = _L.Px(266f);
-            float fitScale = pairW > innerSafePx && pairW > 1f ? Mathf.Clamp(innerSafePx / pairW, 0.78f, 1f) : 1f;
-            float scaledPairW = pairW * fitScale;
-            float startX = -scaledPairW * 0.5f;
-            if (_liveComboTagRt != null)
+            if (_livePreviewRt == null || !_livePreviewRt.gameObject.activeSelf) return;
+            if (durationSec <= 0.01f || _livePreviewCg == null)
             {
-                _liveComboTagRt.localScale = Vector3.one * fitScale;
-                _liveComboTagRt.sizeDelta = new Vector2(cw + _L.Px(6f), _L.Px(40f));
-                _liveComboTagRt.anchoredPosition = new Vector2(startX + cw * fitScale * 0.5f, -_L.Px(1f));
+                HideMasterMultiplier();
+                return;
             }
-            if (_liveHeroMultRt != null)
-            {
-                _liveHeroMultRt.localScale = Vector3.one * fitScale;
-                _liveHeroMultRt.sizeDelta = new Vector2(mw + _L.Px(8f), _L.Px(56f));
-                _liveHeroMultRt.anchoredPosition = new Vector2(startX + (cw + gapPx) * fitScale + mw * fitScale * 0.5f, _L.Px(2f));
-            }
+            _masterMultBaseAlpha = _livePreviewCg.alpha;
+            _masterMultFadeDur = durationSec;
+            _masterMultFadeT = durationSec;
         }
 
-        /// <summary>PAD 级「队长倍率核爆」仪式瞬间：消珠完毕开火前，翼冠强力弹跳 + 圣光冲击波 + 金属流光横扫！</summary>
+        /// <summary>PAD 级「队长倍率核爆」仪式瞬间：消珠完毕开火前，无框倍率爆发弹跳 + 圣光冲击波！</summary>
         public void TriggerMultiplierDetonation(double finalMult, int combo)
         {
             if (_livePreviewRt == null || !_livePreviewRt.gameObject.activeSelf) return;
+            _masterMultFadeT = 0f;
+            if (_livePreviewCg != null) _livePreviewCg.alpha = 1f;
             _targetMultVal = finalMult;
             _displayedMultVal = finalMult;
             if (_livePreviewText != null) _livePreviewText.text = FormatCrestMultiplier(finalMult);
-            if (_livePreviewSubText != null && combo > 0) _livePreviewSubText.text = $"{combo}连击";
-            LayoutCrestTextPair();
+            if (_livePreviewSubText != null && combo > 0) _livePreviewSubText.text = $"{combo} 连击";
 
             _masterMultPunchT = 0.24f;
-            _masterMultPeakScale = finalMult >= 12.0 ? 1.26f : 1.18f;
+            _masterMultPeakScale = finalMult >= 12.0 ? 1.24f : 1.16f;
             _livePreviewRt.localScale = Vector3.one * _masterMultPeakScale;
 
             _masterMultShockCol = finalMult >= 18.0 ? UiTheme.Hex(0xEE98FF) : (finalMult >= 8.0 ? UiTheme.Hex(0xFFAE46) : UiTheme.Hex(0xFFE46A));
-            _masterMultShockT = 0.30f;
+            _masterMultShockT = 0.28f;
             if (_liveShockRingImg != null)
             {
                 _liveShockRingImg.gameObject.SetActive(true);
-                _liveShockRingRt.localScale = Vector3.one * 0.72f;
-                _liveShockRingImg.color = new Color(_masterMultShockCol.r, _masterMultShockCol.g, _masterMultShockCol.b, 0.85f);
+                _liveShockRingRt.localScale = Vector3.one * 0.65f;
+                _liveShockRingImg.color = new Color(_masterMultShockCol.r, _masterMultShockCol.g, _masterMultShockCol.b, 0.82f);
             }
-            _masterMultSheenT = 0f;
-            if (_liveSheenImg != null) _liveSheenImg.gameObject.SetActive(true);
         }
 
         private static void StepHealWave(ref float waveT, RectTransform waveRt, Image waveImg, Image glowImg, float innerW, float targetRatio, float dt)
@@ -1038,7 +973,7 @@ namespace PetTower.UI.Battle
         }
 
         /// <summary>
-        /// 顶级 AAA 翼冠雕金总倍率计 + 4 枚分色皇冠/星耀微胶囊（四档视觉跃迁：苍翠 &lt;3× → 鎏金 3..8× → 烈焰 8..18× → 紫金神威 18×+）。
+        /// PAD 级无框轻盈悬浮总倍率字效（稳居开阔中上对决走廊，零重框、零胶囊堆砌、零遮宠！四档神威字色：苍翠 &lt;3× → 暖金 3..8× → 炽金 8..18× → 紫金 18×+）。
         /// </summary>
         public void ShowMasterMultiplier(
             int combo,
@@ -1055,7 +990,8 @@ namespace PetTower.UI.Battle
                 return;
             }
 
-            int incomingChipCount = chips != null ? Mathf.Min(chips.Count, _multChips.Length) : 0;
+            _masterMultFadeT = 0f;
+            int incomingChipCount = chips != null ? Mathf.Min(chips.Count, 4) : 0;
             string firstChipLbl = incomingChipCount > 0 ? chips[0].Label : null;
             if (!punch
                 && _livePreviewRt.gameObject.activeSelf
@@ -1066,6 +1002,7 @@ namespace PetTower.UI.Battle
                 && string.Equals(firstChipLbl, _lastMultFirstChipLabel, StringComparison.Ordinal)
                 && string.Equals(breakdown, _lastMultBreakdown, StringComparison.Ordinal))
             {
+                if (_livePreviewCg != null) _livePreviewCg.alpha = isLiveDrag ? 0.88f : 1f;
                 return;
             }
             _lastMultCombo = combo;
@@ -1075,8 +1012,7 @@ namespace PetTower.UI.Battle
             _lastMultFirstChipLabel = firstChipLbl;
             _lastMultBreakdown = breakdown;
 
-            string comboStr = isLiveDrag ? $"当前 {combo}连" : $"{combo}连击";
-            _livePreviewSubText.text = comboStr;
+            _livePreviewSubText.text = isLiveDrag ? $"预览 {combo}连" : $"{combo} 连击";
             _targetMultVal = totalMult;
             if (!punch || _displayedMultVal <= 0.01 || isLiveDrag)
             {
@@ -1084,151 +1020,74 @@ namespace PetTower.UI.Battle
             }
             _livePreviewText.text = FormatCrestMultiplier(_displayedMultVal);
 
-            // 四档顶级视觉阶梯色：雕金本体恒保纯粹皇家金玉质感（绝不蒙脏色！），以背层圣光/字色/冲击环区分四档神威！
-            Color auraCol, mainTxtCol, comboTxtCol;
+            Color auraCol, mainTxtCol, comboTxtCol, hairlineCol;
             if (totalMult >= 18.0)
             {
-                auraCol = UiTheme.Hex(0xE88AFF, 0.58f);
-                mainTxtCol = UiTheme.Hex(0xFFF2A4);
+                auraCol = UiTheme.Hex(0xE084FF, 0.44f);
+                mainTxtCol = UiTheme.Hex(0xFFF0A2);
                 comboTxtCol = UiTheme.Hex(0xF6D6FF);
+                hairlineCol = UiTheme.Hex(0xE89EFF, 0.65f);
             }
             else if (totalMult >= 8.0)
             {
-                auraCol = UiTheme.Hex(0xFF9838, 0.52f);
-                mainTxtCol = UiTheme.Hex(0xFFE664);
-                comboTxtCol = UiTheme.Hex(0xFFF2CC);
+                auraCol = UiTheme.Hex(0xFF9C3A, 0.38f);
+                mainTxtCol = UiTheme.Hex(0xFFE45E);
+                comboTxtCol = UiTheme.Hex(0xFFF3CE);
+                hairlineCol = UiTheme.Hex(0xFFD25A, 0.62f);
             }
             else if (totalMult >= 3.0)
             {
-                auraCol = UiTheme.Hex(0xFFD65E, 0.42f);
+                auraCol = UiTheme.Hex(0xFFD65E, 0.30f);
                 mainTxtCol = UiTheme.Hex(0xFFF08A);
                 comboTxtCol = UiTheme.Hex(0xFFF6DC);
+                hairlineCol = UiTheme.Hex(0xFFE27A, 0.54f);
             }
             else
             {
-                auraCol = UiTheme.Hex(0x6AF0C8, 0.34f);
-                mainTxtCol = UiTheme.Hex(0xE8FFF4);
+                auraCol = UiTheme.Hex(0x6AF0C8, 0.24f);
+                mainTxtCol = UiTheme.Hex(0xECFFF7);
                 comboTxtCol = UiTheme.Hex(0xCCF5E6);
+                hairlineCol = UiTheme.Hex(0x7EF4D0, 0.46f);
             }
 
-            _livePreviewBg.color = Color.white;
             _livePreviewText.color = mainTxtCol;
             _livePreviewSubText.color = comboTxtCol;
             if (_livePreviewGlowImg != null) _livePreviewGlowImg.color = auraCol;
+            if (_liveHairlineImg != null) _liveHairlineImg.color = hairlineCol;
+            if (_livePreviewCg != null) _livePreviewCg.alpha = isLiveDrag ? 0.88f : 1f;
 
-            LayoutCrestTextPair();
-            if (_liveCrestRt != null)
+            // 构建无框极简分色来源行（最多 2 紧凑行，严格收束在 204px 开阔走廊内，零胶囊堆砌！）
+            string richSummary = BuildBorderlessBreakdownSummary(chips, breakdown, isLiveDrag, out int lineCount);
+            bool hasSummary = !string.IsNullOrEmpty(richSummary);
+            if (_liveHairlineImg != null) _liveHairlineImg.gameObject.SetActive(hasSummary);
+            if (_liveBreakdownText != null && _liveBreakdownRt != null)
             {
-                // 严格维持 1040×297 (3.50:1) 手绘雕金玉佩原图等比尺寸，零拉伸变形！
-                _liveCrestRt.sizeDelta = new Vector2(_L.Px(456f), _L.Px(130f));
-            }
-
-            // 下挂 9 宫切角雕金手绘子勋章自动横排居中（零重排 GC、自带主/副队长皇冠与灵耀星芒图标！）
-            int chipCount = chips != null ? Mathf.Min(chips.Count, _multChips.Length) : 0;
-            if (chipCount == 0 && !string.IsNullOrEmpty(breakdown))
-            {
-                string[] parts = breakdown.Split(new[] { " · " }, StringSplitOptions.RemoveEmptyEntries);
-                var fallback = new List<MultiplierChip>(Mathf.Min(parts.Length, 4));
-                for (int i = 0; i < parts.Length && i < 4; i++)
+                _liveBreakdownText.gameObject.SetActive(hasSummary);
+                if (hasSummary)
                 {
-                    string pt = parts[i];
-                    string kind = pt.Contains("主") ? "main"
-                        : (pt.Contains("副") ? "co"
-                        : (pt.Contains("灵耀") || pt.Contains("+珠") ? "star"
-                        : (pt.Contains("连击") ? "combo" : "shape")));
-                    fallback.Add(new MultiplierChip(kind, pt));
+                    _liveBreakdownText.text = richSummary;
+                    float prefW = _liveBreakdownText.preferredWidth;
+                    float maxSafePx = _L.Px(188f);
+                    float fit = prefW > maxSafePx && prefW > 1f ? Mathf.Clamp(maxSafePx / prefW, 0.74f, 0.88f) : 0.88f;
+                    _liveBreakdownRt.localScale = Vector3.one * fit;
+                    _liveBreakdownRt.anchoredPosition = new Vector2(0f, lineCount > 1 ? -_L.Px(46f) : -_L.Px(39f));
                 }
-                chips = fallback;
-                chipCount = fallback.Count;
-            }
-
-            float chipGap = _L.Px(6f);
-            float chipH = _L.Px(38f);
-            float totalRowW = 0f;
-            float[] widths = new float[chipCount];
-
-            for (int i = 0; i < _multChips.Length; i++)
-            {
-                var cv = _multChips[i];
-                if (cv == null || cv.Go == null) continue;
-                if (i >= chipCount)
-                {
-                    cv.Go.SetActive(false);
-                    continue;
-                }
-
-                var chip = chips[i];
-                ResolveChipVisual(chip.Kind, out Color bgCol, out Color rimCol, out Color txtCol, out Sprite iconSp);
-                if (_multChipSp != null)
-                {
-                    cv.Bg.sprite = _multChipSp;
-                    cv.Bg.type = Image.Type.Sliced;
-                    cv.Bg.pixelsPerUnitMultiplier = Mathf.Clamp(_multChipSp.rect.height / Mathf.Max(16f, chipH), 1.0f, 5.0f);
-                    // 仅对雕金牌做轻微贵金属色偏，保持手绘立体高光与暗青玉底完整质感
-                    cv.Bg.color = Color.Lerp(Color.white, rimCol, 0.22f);
-                }
-                else
-                {
-                    cv.Bg.sprite = UiSprites.Pill(bgCol, rimCol, 1.8f);
-                    cv.Bg.color = Color.white;
-                }
-                cv.Label.color = txtCol;
-                cv.Label.text = chip.Label;
-
-                bool hasIcon = iconSp != null;
-                cv.Icon.gameObject.SetActive(hasIcon);
-                if (hasIcon) cv.Icon.sprite = iconSp;
-
-                float txtW = cv.Label.preferredWidth;
-                float iconSlot = hasIcon ? _L.Px(24f) : 0f;
-                float padX = _multChipSp != null ? _L.Px(20f) : _L.Px(12f);
-                float w = padX * 2f + iconSlot + txtW;
-                widths[i] = w;
-                totalRowW += w + (i > 0 ? chipGap : 0f);
-
-                cv.Rt.sizeDelta = new Vector2(w, chipH);
-                if (hasIcon)
-                {
-                    cv.IconRt.anchoredPosition = new Vector2(-w * 0.5f + padX + _L.Px(9f), 0f);
-                    cv.LabelRt.sizeDelta = new Vector2(txtW + _L.Px(4f), _L.Px(30f));
-                    cv.LabelRt.anchoredPosition = new Vector2(-w * 0.5f + padX + iconSlot + txtW * 0.5f, 0f);
-                }
-                else
-                {
-                    cv.LabelRt.sizeDelta = new Vector2(txtW + _L.Px(4f), _L.Px(30f));
-                    cv.LabelRt.anchoredPosition = Vector2.zero;
-                }
-                cv.Go.SetActive(true);
-            }
-
-            float maxRowW = _L.Px(714f);
-            float rowScale = totalRowW > maxRowW && totalRowW > 1f ? Mathf.Clamp(maxRowW / totalRowW, 0.78f, 1f) : 1f;
-            float cursorX = -totalRowW * 0.5f * rowScale;
-            for (int i = 0; i < chipCount; i++)
-            {
-                var cv = _multChips[i];
-                float sw = widths[i] * rowScale;
-                cv.Rt.localScale = Vector3.one * rowScale;
-                cv.Rt.anchoredPosition = new Vector2(cursorX + sw * 0.5f, -_L.Px(56f));
-                cursorX += sw + chipGap * rowScale;
             }
 
             _livePreviewRt.gameObject.SetActive(true);
             if (punch)
             {
-                _masterMultPunchT = 0.24f;
-                _masterMultPeakScale = totalMult >= 8.0 ? 1.18f : 1.12f;
+                _masterMultPunchT = 0.22f;
+                _masterMultPeakScale = totalMult >= 8.0 ? 1.16f : 1.11f;
                 _livePreviewRt.localScale = Vector3.one * _masterMultPeakScale;
-                _masterMultSheenT = 0f;
-                if (_liveSheenImg != null) _liveSheenImg.gameObject.SetActive(true);
                 if (combo >= 3 || totalMult >= 3.0)
                 {
                     _masterMultShockCol = auraCol;
-                    _masterMultShockT = 0.30f;
+                    _masterMultShockT = 0.28f;
                     if (_liveShockRingImg != null)
                     {
                         _liveShockRingImg.gameObject.SetActive(true);
-                        _liveShockRingRt.localScale = Vector3.one * 0.72f;
+                        _liveShockRingRt.localScale = Vector3.one * 0.65f;
                     }
                 }
             }
@@ -1238,43 +1097,82 @@ namespace PetTower.UI.Battle
             }
         }
 
-        /// <summary>返回翼冠总倍率计的 750 逻辑坐标中心（供棋盘增伤珠金焰彗星直飞锁敌命中）。</summary>
-        public Vector2 GetMasterMultCenter750() => new Vector2(BattleLayoutMetrics.LogicW * 0.5f, _L.HeroBarY - 88f);
-
-        /// <summary>棋盘灵耀增伤同色彗星飞入翼冠总倍率计瞬间的受能爆发弹跳与对应元素圣光炽亮。</summary>
-        public void PulseStarSurgeImpact(string orbElement = null)
+        private static string BuildBorderlessBreakdownSummary(
+            IReadOnlyList<MultiplierChip> chips, string breakdown, bool isLiveDrag, out int lineCount)
         {
-            if (_livePreviewRt == null || !_livePreviewRt.gameObject.activeSelf) return;
-            _masterMultPunchT = 0.24f;
-            _masterMultPeakScale = 1.24f;
-            _livePreviewRt.localScale = Vector3.one * 1.24f;
-            if (_livePreviewGlowImg != null)
+            var items = new List<string>(4);
+            if (chips != null && chips.Count > 0)
             {
-                Color col = !string.IsNullOrEmpty(orbElement)
-                    ? UiTheme.Hex(ElementalVfxCatalog.EnhancedOrbRingOf(orbElement).SurgeGlowHex, 0.76f)
-                    : UiTheme.Hex(0xFFE678, 0.72f);
-                _livePreviewGlowImg.color = col;
+                int cap = isLiveDrag ? Mathf.Min(chips.Count, 2) : Mathf.Min(chips.Count, 4);
+                for (int i = 0; i < cap; i++)
+                {
+                    string lbl = chips[i].Label;
+                    if (string.IsNullOrEmpty(lbl)) continue;
+                    string hex = BreakdownHexForKind(chips[i].Kind);
+                    items.Add($"<color=#{hex}>{lbl}</color>");
+                }
             }
+            else if (!string.IsNullOrEmpty(breakdown))
+            {
+                string[] parts = breakdown.Split(new[] { " · " }, StringSplitOptions.RemoveEmptyEntries);
+                int cap = isLiveDrag ? Mathf.Min(parts.Length, 2) : Mathf.Min(parts.Length, 4);
+                for (int i = 0; i < cap; i++)
+                {
+                    string pt = parts[i];
+                    string kind = pt.Contains("主") ? "main"
+                        : (pt.Contains("副") ? "co"
+                        : (pt.Contains("灵耀") || pt.Contains("+珠") ? "star"
+                        : (pt.Contains("连击") ? "combo" : "shape")));
+                    items.Add($"<color=#{BreakdownHexForKind(kind)}>{pt}</color>");
+                }
+            }
+
+            if (items.Count == 0)
+            {
+                lineCount = 0;
+                return string.Empty;
+            }
+            if (items.Count <= 2)
+            {
+                lineCount = 1;
+                return string.Join(" · ", items);
+            }
+            lineCount = 2;
+            string line1 = items[0] + " · " + items[1];
+            string line2 = items.Count == 3 ? items[2] : (items[2] + " · " + items[3]);
+            return line1 + "\n" + line2;
         }
 
-        private void ResolveChipVisual(string kind, out Color bg, out Color rim, out Color txt, out Sprite icon)
+        private static string BreakdownHexForKind(string kind)
         {
             switch (kind)
             {
-                case "main":
-                    bg = UiTheme.Hex(0x3B2508, 0.96f); rim = UiTheme.Hex(0xFFD966, 0.98f); txt = UiTheme.Hex(0xFFF3B8); icon = _crownMainSp; return;
-                case "co":
-                    bg = UiTheme.Hex(0x0D2C42, 0.96f); rim = UiTheme.Hex(0x74DCFF, 0.98f); txt = UiTheme.Hex(0xDCF6FF); icon = _crownCoSp; return;
-                case "shape":
-                    bg = UiTheme.Hex(0x4A1812, 0.96f); rim = UiTheme.Hex(0xFFA252, 0.98f); txt = UiTheme.Hex(0xFFE8C4); icon = null; return;
-                case "star":
-                    bg = UiTheme.Hex(0x38280A, 0.96f); rim = UiTheme.Hex(0xFFEE82, 0.98f); txt = UiTheme.Hex(0xFFF8CA); icon = _starSparkSp; return;
-                case "mass":
-                    bg = UiTheme.Hex(0x4E1622, 0.96f); rim = UiTheme.Hex(0xFF9458, 0.98f); txt = UiTheme.Hex(0xFFF0C8); icon = _starSparkSp; return;
-                case "fua":
-                    bg = UiTheme.Hex(0x36204E, 0.96f); rim = UiTheme.Hex(0xE89EFF, 0.98f); txt = UiTheme.Hex(0xFCE8FF); icon = null; return;
-                default:
-                    bg = UiTheme.Hex(0x0F322A, 0.96f); rim = UiTheme.Hex(0x6AF0C6, 0.96f); txt = UiTheme.Hex(0xDCFFF2); icon = null; return;
+                case "main": return "FFE88A";
+                case "co": return "92ECFF";
+                case "shape": return "FFC078";
+                case "star": return "FFF49A";
+                case "mass": return "FFA872";
+                case "fua": return "EEB0FF";
+                default: return "D4FFF0";
+            }
+        }
+
+        /// <summary>返回中上走廊无框总倍率字效的 750 逻辑坐标中心（供棋盘增伤珠元素彗星直飞锁敌命中）。</summary>
+        public Vector2 GetMasterMultCenter750() => new Vector2(MasterMultCenterX750, MasterMultCenterY750);
+
+        /// <summary>棋盘灵耀增伤同色彗星飞入总倍率字效瞬间的受能爆发弹跳与对应元素圣光炽亮。</summary>
+        public void PulseStarSurgeImpact(string orbElement = null)
+        {
+            if (_livePreviewRt == null || !_livePreviewRt.gameObject.activeSelf) return;
+            _masterMultPunchT = 0.22f;
+            _masterMultPeakScale = 1.22f;
+            _livePreviewRt.localScale = Vector3.one * 1.22f;
+            if (_livePreviewGlowImg != null)
+            {
+                Color col = !string.IsNullOrEmpty(orbElement)
+                    ? UiTheme.Hex(ElementalVfxCatalog.EnhancedOrbRingOf(orbElement).SurgeGlowHex, 0.62f)
+                    : UiTheme.Hex(0xFFE678, 0.58f);
+                _livePreviewGlowImg.color = col;
             }
         }
 
@@ -1282,13 +1180,13 @@ namespace PetTower.UI.Battle
         {
             _masterMultPunchT = 0f;
             _masterMultShockT = 0f;
-            _masterMultSheenT = -1f;
+            _masterMultFadeT = 0f;
             _displayedMultVal = 0.0;
             _targetMultVal = 0.0;
             _lastMultCombo = -1;
             _lastMultTotal = -1.0;
             if (_liveShockRingImg != null) _liveShockRingImg.gameObject.SetActive(false);
-            if (_liveSheenImg != null) _liveSheenImg.gameObject.SetActive(false);
+            if (_livePreviewCg != null) _livePreviewCg.alpha = 1f;
             if (_livePreviewRt != null)
             {
                 _livePreviewRt.localScale = Vector3.one;

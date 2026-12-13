@@ -1091,6 +1091,8 @@ namespace PetTower.UI
                     PlatformService.VibrateShort(res.DisplayTotalMultiplier >= 8.0 ? "medium" : "light");
                     yield return new WaitForSeconds(CombatCadenceMath.ScaleDur(CombatCadenceMath.LeaderDetonationHoldSec, AnimSpeed, 0.10f));
                 }
+                // 爆倍仪式定格结束、灵宠即将冲锋出招瞬间即刻丝滑淡隐上方倍率，让出 100% 干净战区观赏灵宠与怪物演出！
+                _hud.FadeOutMasterMultiplier(0.14f / AnimSpeed);
             }
 
             // 1-1~1-3 连击/克制即时小灵教学（1:1 battleCoach.ts）
@@ -4528,6 +4530,7 @@ namespace PetTower.UI
 
             _auditDragBarRatio = 0.72f;
             _hud.SetDragBar(true, 0.72f);
+            if (_routeHintBtnRt != null) _routeHintBtnRt.gameObject.SetActive(false);
             var masteryChips = new List<MultiplierChip>
             {
                 new MultiplierChip("main", "主·极连×2.2"),
@@ -4543,6 +4546,7 @@ namespace PetTower.UI
                 punch: false,
                 chips: masteryChips);
             _petBar.PulseLeaderCrowns(true, true);
+            _boardView.SpawnAuditBoardComboStampsShowcase();
 
             int[] sampleAtks = { 14820, 28600, 42900, 68400, 118500 };
             double[] sampleMults = { 4.2, 6.8, 9.6, 16.8, 22.4 };
@@ -4551,7 +4555,6 @@ namespace PetTower.UI
                 int idx = Mathf.Min(i, sampleAtks.Length - 1);
                 _petBar.SetPetRollingAttack(i, sampleAtks[idx], sampleMults[idx]);
             }
-            _fx?.SpawnFloat("灵耀增伤 +40%!", BattleLayoutMetrics.LogicW * 0.5f, _L.EnemyCenterY - 12f, UiTheme.Hex(0xFFEE7A), 1.24f);
         }
 
         /// <summary>Milestone 2A 乾坤大盘 7×6=42格实机巡检态：验证 7×6 网格居中严丝合缝 + 6大机制特殊珠 + 紫金总倍率核爆计。</summary>
@@ -4599,6 +4602,7 @@ namespace PetTower.UI
             _boardView.SetFeverLevel(2);
 
             _hud.SetDragBar(true, 0.84f);
+            if (_routeHintBtnRt != null) _routeHintBtnRt.gameObject.SetActive(false);
             var bigBoardChips = new List<MultiplierChip>
             {
                 new MultiplierChip("main", "主·天元×1.9"),
@@ -4689,6 +4693,19 @@ namespace PetTower.UI
         {
             if (_ctrl == null || _hud == null || _petBar == null || _board == null || _boardView == null || _fx == null) return;
             PrepareAuditPadMasteryShowcase();
+            _boardView.ClearBoardComboStamps();
+            // 补全上面连击落印演示清空的格位，确保灵耀增伤实拍呈现饱满 6×5 满盘！
+            string[] refillEls = { "fire", "water", "wood", "metal", "earth", "heart" };
+            for (int r = 0; r < _board.Rows; r++)
+            {
+                for (int c = 0; c < _board.Cols; c++)
+                {
+                    if (string.IsNullOrEmpty(_board.Get(r, c)))
+                    {
+                        _board.Set(r, c, refillEls[(r * 2 + c) % refillEls.Length]);
+                    }
+                }
+            }
             // 在棋盘上显式放置 3 颗不同属性（水/木/火）增伤珠并同步刷新棋盘贴图，实拍同款增伤演出在各自珠色下的高度统一与高区分度！
             var cells = new[]
             {

@@ -2675,9 +2675,9 @@ namespace PetTower.UI.Battle
             else if (tier == 2) ShakeMedium();
             else if (tier == 1) ShakeLight();
 
-            // 居中落位开阔中上战区（不再被挤压在 X=618 右边缘）
-            float centerX = Mathf.Clamp(x750, 355f, 415f);
-            float centerY = Mathf.Clamp(y750 - 24f, _L.EnemyAreaTop + 108f, _L.HeroBarY - 128f);
+            // 居中落位开阔中上对决走廊（x≈406，高居左五宠与右怪物之间空域，彻底不压墨金舞狐与冰羽雪雀！）
+            float centerX = Mathf.Clamp(x750, 392f, 418f);
+            float centerY = Mathf.Clamp(y750 - 44f, _L.EnemyAreaTop + 96f, _L.HeroBarY - 154f);
             int totalPairId = _nextPairId++;
 
             Vector2 placedTotalPos;
@@ -2704,24 +2704,26 @@ namespace PetTower.UI.Battle
                     isTurnTotal: true, lane: FloatLane.TurnTotal, withBackingRibbon: false, pairId: totalPairId);
             }
 
-            // 紧凑伤害来源因果条（如「6连 · 主·极连×2.2 · 灵耀+40%」），一秒看懂本回合伤害为什么这么炸裂！
+            // 无框轻盈因果副标（摒弃重黑边框胶囊，纯描边鎏金字 + 羽化暗雾，干净清爽不压灵宠！）
             if (!string.IsNullOrEmpty(causalBreakdown))
             {
-                float subY = Mathf.Min(_L.HeroBarY - 62f, placedTotalPos.y + numH750 * placedTotalScale * 0.50f + 22f);
+                float subY = Mathf.Min(_L.HeroBarY - 68f, placedTotalPos.y + numH750 * placedTotalScale * 0.50f + 20f);
                 string concise = causalBreakdown.Length > 34 ? causalBreakdown.Substring(0, 33) + "…" : causalBreakdown;
-                PushSemanticPillBadge(
-                    concise, placedTotalPos.x, subY,
-                    UiTheme.Hex(0x0B1A22, 0.90f),
-                    tier >= 2 ? UiTheme.Hex(0xFFD662, 0.94f) : UiTheme.Hex(0x8FE4CC, 0.88f),
-                    UiTheme.Hex(0xFFF6DC),
-                    baseScale: 0.96f,
+                PushFloat(
+                    concise, placedTotalPos.x, subY, 21f,
+                    tier >= 2 ? UiTheme.Hex(0xFFF2B2) : UiTheme.Hex(0xE8FFF6),
+                    UiTheme.Hex(0x091118), 2.3f,
+                    baseScale: 0.94f,
                     motion: MotionTurnTotal,
                     delayFrames: 0f,
-                    pairId: totalPairId,
-                    arcDx750: 0f,
-                    isTurnTotal: true,
+                    isCrit: false,
                     persist: true,
-                    lane: FloatLane.TurnTotal);
+                    out _, out _,
+                    isTurnTotal: true,
+                    lane: FloatLane.TurnTotal,
+                    withBackingRibbon: false,
+                    arcDx750: 0f,
+                    pairId: totalPairId);
             }
 
             if (petSummaries != null)
@@ -2849,12 +2851,12 @@ namespace PetTower.UI.Battle
         public void SpawnFloat(string text, float x750, float y750, Color color, float scale = 1f)
         {
             if (string.IsNullOrEmpty(text)) return;
-            bool hasCjk = ContainsCjk(text);
             float clampedScale = Mathf.Clamp(scale, 0.88f, 1.10f);
             FloatLane lane = (y750 >= _L.HeroBarY - 76f && y750 < _L.BoardY) ? FloatLane.HeroFeedback : FloatLane.Callout;
-            PushFloat(text, x750, y750, hasCjk ? 22f : 22f, color, UiTheme.Hex(0x0A141A), 2.1f,
+            // 无框清爽描边战报飘字（告别黑底粗边框胶囊堆砌感！）
+            PushFloat(text, x750, y750, 22f, color, UiTheme.Hex(0x091118), 2.6f,
                 clampedScale, MotionCallout, 0f, false, persist: false, out _, out _,
-                isTurnTotal: false, lane: lane, withBackingRibbon: hasCjk);
+                isTurnTotal: false, lane: lane, withBackingRibbon: false);
         }
 
         private void SpawnOrbMicroFloat(string text, float x750, float y750, Color color, float scale = 0.92f)
@@ -2863,14 +2865,6 @@ namespace PetTower.UI.Battle
             PushFloat(text, x750, y750, 22f, color, UiTheme.Hex(0x1A1004), 2.0f,
                 scale, MotionHeroHeal, 0f, false, persist: false, out _, out _,
                 isTurnTotal: false, lane: FloatLane.OrbMicro, withBackingRibbon: false);
-        }
-
-        private static bool ContainsCjk(string s)
-        {
-            if (string.IsNullOrEmpty(s)) return false;
-            for (int i = 0; i < s.Length; i++)
-                if (s[i] >= 0x4E00 && s[i] <= 0x9FFF) return true;
-            return false;
         }
 
         private static float EstimateSettledOffsetY750(DmgMotionPreset m)
@@ -3067,16 +3061,16 @@ namespace PetTower.UI.Battle
             var cg = rootRt.gameObject.AddComponent<CanvasGroup>();
             _L.SetCenter(rootRt, layout.AnchorX750, layout.AnchorY750, layout.PlaqueW750, layout.PlaqueH750);
 
-            // 精致墨玉鎏金微底托 + 细元素光边 + 柔和内晕，彻底压住花哨立绘背景干扰
-            Color bgCol = p.IsCrit ? UiTheme.Hex(0x1D1107, 0.90f) : UiTheme.Hex(0x09161E, 0.88f);
+            // PAD 级无框羽化暗雾底托（彻底移除实心边框盒，保持雕刻数字锐利的同时不遮灵宠头像质感！）
             Color rimCol = p.IsCrit ? UiTheme.Hex(0xFFD65A, 0.98f) : Color.Lerp(elFill, Color.white, 0.24f);
-            var plaqueBg = UiKit.CreatePill("PlaqueBg", rootRt, bgCol, rimCol, 1.8f);
-            UiKit.Stretch((RectTransform)plaqueBg.transform);
-            UiKit.AddShadow(plaqueBg, new Color(0f, 0f, 0f, 0.58f), 0f, -2.5f);
+            var softMist = UiKit.CreateImage("PlaqueMist", rootRt, UiTheme.Hex(0x061016, 0.56f));
+            softMist.sprite = UiSprites.SoftGoldHalo();
+            UiKit.Stretch((RectTransform)softMist.transform, -6f, -4f, -6f, -4f);
 
-            var innerGlow = UiKit.CreateImage("InnerGlow", rootRt, new Color(rimCol.r, rimCol.g, rimCol.b, p.IsCrit ? 0.24f : 0.16f));
+            var innerGlow = UiKit.CreateImage("InnerGlow", rootRt, new Color(rimCol.r, rimCol.g, rimCol.b, p.IsCrit ? 0.26f : 0.16f));
             innerGlow.sprite = UiSprites.SoftGoldHalo();
-            UiKit.Stretch((RectTransform)innerGlow.transform, 2f, 2f, 2f, 2f);
+            if (BattleMaterials.Additive != null) innerGlow.material = BattleMaterials.Additive;
+            UiKit.Stretch((RectTransform)innerGlow.transform, -4f, -2f, -4f, -2f);
 
             float scaledContentW = totalRawContentW * layout.ContentScale;
             float leftEdge = -scaledContentW * 0.5f;

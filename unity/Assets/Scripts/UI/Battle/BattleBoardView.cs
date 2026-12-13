@@ -824,12 +824,15 @@ namespace PetTower.UI.Battle
             UiKit.AnchorCenter((RectTransform)_dragFloatEnhancedBadgeImg.transform, dragBadgeOffPx, -dragBadgeOffPx, dragBadgeSzPx, dragBadgeSzPx);
             _dragFloatEnhancedBadgeImg.gameObject.SetActive(false);
 
-            // 4B. PAD 级攻击聚光暗幕 + 原位消珠连击印章层（驻留棋盘顶层，零扰下方灵珠）
-            _attackFocusDimImg = UiKit.CreateImage("AttackFocusDim", _gridRt, new Color(0.03f, 0.06f, 0.10f, 0f));
+            // 4B. PAD 级攻击聚光暗幕 + 原位消珠连击印章层（必须挂在 _boardRootRt 顶层、压在 OrbsLayer 之上，否则会被灵珠遮挡！）
+            var dimLayerRt = UiKit.CreateRect("AttackFocusDimLayer", _boardRootRt);
+            UiKit.Stretch(dimLayerRt);
+            BattleSubCanvas.Attach(dimLayerRt, interactive: false);
+            _attackFocusDimImg = UiKit.CreateImage("AttackFocusDim", dimLayerRt, new Color(0.03f, 0.06f, 0.10f, 0f));
             UiKit.Stretch((RectTransform)_attackFocusDimImg.transform);
             _attackFocusDimImg.gameObject.SetActive(false);
 
-            _comboStampLayerRt = UiKit.CreateRect("BoardComboStampLayer", _gridRt);
+            _comboStampLayerRt = UiKit.CreateRect("BoardComboStampLayer", _boardRootRt);
             UiKit.Stretch(_comboStampLayerRt);
             BattleSubCanvas.Attach(_comboStampLayerRt, interactive: false);
 
@@ -1876,29 +1879,61 @@ namespace PetTower.UI.Battle
             var cg = rootRt.gameObject.AddComponent<CanvasGroup>();
             cg.alpha = 1f;
 
-            Color mainCol = comboNum >= 10 ? UiTheme.Hex(0xF8CCFF)
-                : (comboNum >= 7 ? UiTheme.Hex(0xFFB85C)
-                : (comboNum >= 4 ? UiTheme.Hex(0xFFE66D) : UiTheme.Hex(0xFFF9E4)));
-            Color strokeCol = comboNum >= 10 ? UiTheme.Hex(0x2E0B42) : UiTheme.Hex(0x140B06);
+            Color elBright = string.IsNullOrEmpty(orbElement)
+                ? UiTheme.Hex(0xFFF6D6)
+                : Color.Lerp(BattleLayoutMetrics.FxElementColor(orbElement), Color.white, 0.24f);
+            Color mainCol = comboNum >= 10 ? Color.Lerp(elBright, UiTheme.Hex(0xF8CCFF), 0.45f)
+                : (comboNum >= 7 ? Color.Lerp(elBright, UiTheme.Hex(0xFFE678), 0.35f) : elBright);
+            Color strokeCol = comboNum >= 10 ? UiTheme.Hex(0x220836) : UiTheme.Hex(0x0E0A06);
 
-            var mainTxt = UiKit.CreateText("ComboLbl", rootRt, $"{comboNum}连", _L.FontPx(25f),
+            var mainTxt = UiKit.CreateText("ComboLbl", rootRt, $"{comboNum}连", _L.FontPx(26f),
                 mainCol, TextAnchor.MiddleCenter, useTitleFont: true, bold: true);
             mainTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
-            UiKit.AddOutline(mainTxt, strokeCol, 2.6f);
-            UiKit.AddShadow(mainTxt, new Color(0f, 0f, 0f, 0.75f), 0f, -2.2f);
-            UiKit.AnchorCenter((RectTransform)mainTxt.transform, 0f, showSub ? _L.Px(13f) : 0f, _L.Px(144f), _L.Px(38f));
+            UiKit.AddOutline(mainTxt, strokeCol, 2.8f);
+            UiKit.AddShadow(mainTxt, new Color(0f, 0f, 0f, 0.80f), 0f, -2.4f);
+            UiKit.AnchorCenter((RectTransform)mainTxt.transform, 0f, showSub ? _L.Px(14f) : 0f, _L.Px(144f), _L.Px(38f));
 
             if (showSub)
             {
                 string mulStr = localMult >= 10.0 ? $"×{localMult:0.#}" : $"×{localMult:0.##}";
                 var subTxt = UiKit.CreateText("SubMul", rootRt, mulStr, _L.FontPx(21f),
-                    UiTheme.Hex(0xFFE266), TextAnchor.MiddleCenter, bold: true);
+                    UiTheme.Hex(0xFFE870), TextAnchor.MiddleCenter, useTitleFont: true, bold: true);
                 subTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
-                UiKit.AddOutline(subTxt, UiTheme.Hex(0x1E0D04), 2.2f);
+                UiKit.AddOutline(subTxt, UiTheme.Hex(0x160A02), 2.4f);
+                UiKit.AddShadow(subTxt, new Color(0f, 0f, 0f, 0.72f), 0f, -1.8f);
                 UiKit.AnchorCenter((RectTransform)subTxt.transform, 0f, -_L.Px(15f), _L.Px(136f), _L.Px(30f));
             }
 
             _boardComboStamps.Add(new BoardComboStampItem { Rt = rootRt, Cg = cg, Age = 0f, BaseAlpha = 1f });
+        }
+
+        /// <summary>供双分辨率审美巡检展示真实 PAD 风格原位属性色消珠连击印章（模拟消珠瞬间空出 3 组消除槽位并原位落印，零遮珠！）。</summary>
+        public void SpawnAuditBoardComboStampsShowcase()
+        {
+            ClearBoardComboStamps();
+            if (_comboStampLayerRt == null || _board == null) return;
+            int rows = _board.Rows;
+            int cols = _board.Cols;
+            if (rows < 5 || cols < 6) return;
+
+            var c1 = new[] { new BoardCell(1, 0), new BoardCell(1, 1), new BoardCell(1, 2) };
+            var c2 = new[] { new BoardCell(2, 3), new BoardCell(2, 4), new BoardCell(2, 5) };
+            var c3 = new[] { new BoardCell(3, 0), new BoardCell(3, 1), new BoardCell(3, 2) };
+            var allCleared = new List<BoardCell>(9);
+            allCleared.AddRange(c1);
+            allCleared.AddRange(c2);
+            allCleared.AddRange(c3);
+            _board.ClearCells(allCleared);
+            SyncAllSprites();
+
+            SpawnBoardComboStamp(c1, 2, "water", 1.25);
+            SpawnBoardComboStamp(c2, 4, "wood", 1.50);
+            SpawnBoardComboStamp(c3, 6, "fire", 1.65);
+            for (int i = 0; i < _boardComboStamps.Count; i++)
+            {
+                _boardComboStamps[i].Age = 0.25f;
+                if (_boardComboStamps[i].Rt != null) _boardComboStamps[i].Rt.localScale = Vector3.one;
+            }
         }
 
         /// <summary>天降进入下一波时将上一波原位印章轻度降透，突出新落印的连击爆发！</summary>

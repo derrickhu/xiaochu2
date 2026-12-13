@@ -292,6 +292,7 @@ namespace PetTower.Tests
             string fxSrc = File.ReadAllText(Path.Combine(root, "unity/Assets/Scripts/UI/Battle/BattleFxController.cs"));
             string bvSrc = File.ReadAllText(Path.Combine(root, "unity/Assets/Scripts/UI/BattleView.cs"));
             string hudSrc = File.ReadAllText(Path.Combine(root, "unity/Assets/Scripts/UI/Battle/BattleHudView.cs"));
+            string petBarSrc = File.ReadAllText(Path.Combine(root, "unity/Assets/Scripts/UI/Battle/BattlePetBarView.cs"));
 
             Assert.IsTrue(fxSrc.Contains("float delayFrames = 0f;"), "BattleFxController 受击飘字必须 0ms 同帧爆发，禁止人为延迟");
             Assert.IsTrue(fxSrc.Contains("\"抵抗\"") && fxSrc.Contains("\"无效盾\"") && fxSrc.Contains("\"贯通破盾!\""),
@@ -301,23 +302,21 @@ namespace PetTower.Tests
 
             Assert.IsTrue(bvSrc.Contains("TriggerPetBarDetonation") && bvSrc.Contains("PulseActiveAttackerSlot") && bvSrc.Contains("ConfirmPetStrikeLanded"),
                 "BattleView 必须完整串联「PAD 爆倍锁实伤 → 出手聚光灯 → 命中实伤确认」的灵宠卡槽因果链");
-            Assert.IsTrue(bvSrc.Contains("SpawnBoardComboStamp") && bvSrc.Contains("SetAttackFocusDim") && bvSrc.Contains("TriggerMultiplierDetonation"),
-                "BattleView 必须完整接入 PAD 原位连击落印、出招暗幕聚光与队长倍率核爆仪式");
+            Assert.IsTrue(bvSrc.Contains("SpawnBoardComboStamp") && bvSrc.Contains("SetAttackFocusDim")
+                && bvSrc.Contains("TriggerMultiplierDetonation") && bvSrc.Contains("FadeOutMasterMultiplier"),
+                "BattleView 必须完整接入 PAD 原位连击落印、出招暗幕聚光、队长倍率核爆与出招即刻淡隐");
             Assert.IsTrue(bvSrc.Contains("CombatCadenceMath.ComputeNextStrikeDelaySec"),
                 "BattleView 必须由 CombatCadenceMath 驱动一宠一拍阶梯出手节拍");
 
             Assert.IsTrue(hudSrc.Contains("bool tookNewChunk"),
                 "BattleHudView 每次连击新扣血必须刷新阶梯白条停留计时器");
-            Assert.IsTrue(hudSrc.Contains("battle_mult_chip.png") && hudSrc.Contains("TriggerMultiplierDetonation"),
-                "BattleHudView 必须采用手绘 9 宫雕金子勋章并支持爆倍冲击光环与金属扫光");
-
-            string crestPath = Path.Combine(root, "unity/Assets/Resources/Art/subpackages/pkg-battle/images/ui/battle/battle_mult_crest.png");
-            string chipPath = Path.Combine(root, "unity/Assets/Resources/Art/subpackages/pkg-battle/images/ui/battle/battle_mult_chip.png");
-            string chipMeta = File.ReadAllText(chipPath + ".meta");
-            Assert.IsTrue(File.Exists(crestPath) && new FileInfo(crestPath).Length > 80_000,
-                "手绘雕金翼冠 battle_mult_crest.png 必须存在且为高清精绘成品");
-            Assert.IsTrue(File.Exists(chipPath) && chipMeta.Contains("spriteBorder: {x: 94, y: 28, z: 94, w: 28}"),
-                "手绘 9 宫子勋章 battle_mult_chip.png 及精准 9 宫格边距必须就位");
+            Assert.IsTrue(hudSrc.Contains("MasterMultCenterX750 => 410f") && hudSrc.Contains("FadeOutMasterMultiplier")
+                && hudSrc.Contains("TriggerMultiplierDetonation"),
+                "BattleHudView 总倍率必须采用 PAD 无框字效稳居开阔中上走廊（x=410），并支持爆倍与出招丝滑淡隐");
+            Assert.IsFalse(hudSrc.Contains("battle_mult_crest.png") || hudSrc.Contains("battle_mult_chip.png"),
+                "BattleHudView 禁止再使用厚重页游实心边框底图遮挡己方灵宠主视觉");
+            Assert.IsTrue(petBarSrc.Contains("LvPillGo") && !petBarSrc.Contains("battle_mult_chip.png"),
+                "BattlePetBarView 必须采用 PAD 无框下沿纯字滚数并暂隐 Lv 胶囊，确保灵宠面部 100% 清晰无遮挡");
 
             // 验证 PAD 重力脆落曲线边界与单次轻磕质感
             Assert.AreEqual(0f, CombatCadenceMath.PadGravityLand(0f));
