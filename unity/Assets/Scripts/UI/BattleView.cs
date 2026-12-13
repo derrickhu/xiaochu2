@@ -831,7 +831,7 @@ namespace PetTower.UI
                             : (group.Shape == MatchShapeKind.Cross5 ? UiTheme.Hex(0xFFE566)
                             : (group.Shape == MatchShapeKind.LShape ? UiTheme.Hex(0x7CF4FF) : UiTheme.Hex(0xFFD56A)));
                         string stampText = group.Shape == MatchShapeKind.Cross5 && group.Orb == "heart"
-                            ? "十字铁壁 -35%!"
+                            ? $"十字铁壁 -{(int)Math.Round(Formulas.HeartCrossDamageReduction * 100.0)}%!"
                             : (group.Shape == MatchShapeKind.RowFull ? $"{shapeLbl} +{group.FullRowCount * 25}%!"
                             : (group.Shape == MatchShapeKind.LShape ? "L字破封!"
                             : $"{shapeLbl} ×{Formulas.MatchShapeDamageMultiplier(group.Shape):0.00}!"));
@@ -1117,7 +1117,7 @@ namespace PetTower.UI
             if (res.HeartCrossTriggered)
             {
                 _hud.RefreshStatusIcons();
-                _fx.SpawnStatusAnnounceFloat("十字铁壁！本回合减伤 35%", _L.StatusAnnounceX, _L.StatusAnnounceY, UiTheme.Hex(0x6EE7B7));
+                _fx.SpawnStatusAnnounceFloat($"十字铁壁！本回合减伤 {(int)Math.Round(Formulas.HeartCrossDamageReduction * 100.0)}%", _L.StatusAnnounceX, _L.StatusAnnounceY, UiTheme.Hex(0x6EE7B7));
             }
             else if (res.LeaderVerdict != null && res.LeaderVerdict.ExtraDamageReduction > 0.0)
             {
@@ -1502,6 +1502,7 @@ namespace PetTower.UI
                         yield return _hud.PlayEnemyAttackRoutine(_fx, false, () =>
                             PresentHeroHit(_ctrl.Enemy.Def.Element, act.Damage, act.Absorbed, false),
                             hitShield: act.Absorbed > 0);
+                        if (act.HeroDead) { yield return PresentDefeatAfterHitRoutine(); yield break; }
                     }
                     break;
                 }
@@ -1519,6 +1520,7 @@ namespace PetTower.UI
                         yield return _hud.PlayEnemyAttackRoutine(_fx, false, () =>
                             PresentHeroHit(_ctrl.Enemy.Def.Element, act.Damage, act.Absorbed, false),
                             hitShield: act.Absorbed > 0);
+                        if (act.HeroDead) { yield return PresentDefeatAfterHitRoutine(); yield break; }
                     }
                     break;
                 }
@@ -1535,6 +1537,13 @@ namespace PetTower.UI
                     }
                     _boardView.RefreshOrbStates();
                     yield return PlayEnemyDebuffRoutine(act.SkillName, $"封印 {sealedCells.Count} 颗珠子！", sealedCells);
+                    if (act.Damage > 0 || act.Absorbed > 0)
+                    {
+                        yield return _hud.PlayEnemyAttackRoutine(_fx, false, () =>
+                            PresentHeroHit(_ctrl.Enemy.Def.Element, act.Damage, act.Absorbed, false),
+                            hitShield: act.Absorbed > 0);
+                        if (act.HeroDead) { yield return PresentDefeatAfterHitRoutine(); yield break; }
+                    }
                     break;
                 }
                 case "counterSeal":
@@ -1542,6 +1551,13 @@ namespace PetTower.UI
                     var sealedCells = !string.IsNullOrEmpty(act.SealedOrb) ? _board.SealByOrb(act.SealedOrb) : new List<BoardCell>();
                     _boardView.RefreshOrbStates();
                     yield return PlayEnemyDebuffRoutine(act.SkillName, $"封印{BalanceDatabase.ElementName(act.SealedOrb)}珠 {sealedCells.Count} 颗！", sealedCells);
+                    if (act.Damage > 0 || act.Absorbed > 0)
+                    {
+                        yield return _hud.PlayEnemyAttackRoutine(_fx, false, () =>
+                            PresentHeroHit(_ctrl.Enemy.Def.Element, act.Damage, act.Absorbed, false),
+                            hitShield: act.Absorbed > 0);
+                        if (act.HeroDead) { yield return PresentDefeatAfterHitRoutine(); yield break; }
+                    }
                     break;
                 }
                 case "phaseShift":
@@ -1572,6 +1588,13 @@ namespace PetTower.UI
                     _fx.ShakeMedium();
                     _hud.RefreshStatusIcons();
                     yield return _hud.PlayEnemyPulseRoutine(1.18f, 0.16f);
+                    if (act.Damage > 0 || act.Absorbed > 0)
+                    {
+                        yield return _hud.PlayEnemyAttackRoutine(_fx, true, () =>
+                            PresentHeroHit(_ctrl.Enemy.Def.Element, act.Damage, act.Absorbed, true),
+                            hitShield: act.Absorbed > 0);
+                        if (act.HeroDead) { yield return PresentDefeatAfterHitRoutine(); yield break; }
+                    }
                     break;
                 }
                 case "skillSeal":
@@ -1579,6 +1602,13 @@ namespace PetTower.UI
                     string petName = act.SealedPetIndex.HasValue && act.SealedPetIndex.Value < _ctrl.Team.Count
                         ? _ctrl.Team[act.SealedPetIndex.Value].Def.Name : "灵宠";
                     yield return PlayEnemyDebuffRoutine(act.SkillName, $"{petName} 技能被封印！", null);
+                    if (act.Damage > 0 || act.Absorbed > 0)
+                    {
+                        yield return _hud.PlayEnemyAttackRoutine(_fx, false, () =>
+                            PresentHeroHit(_ctrl.Enemy.Def.Element, act.Damage, act.Absorbed, false),
+                            hitShield: act.Absorbed > 0);
+                        if (act.HeroDead) { yield return PresentDefeatAfterHitRoutine(); yield break; }
+                    }
                     break;
                 }
                 case "poison":

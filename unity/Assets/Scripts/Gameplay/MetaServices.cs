@@ -696,7 +696,7 @@ namespace PetTower.Gameplay
         /// <summary>通天塔 50 层后攻击维持软收敛，同时 25 层起引入血攻解耦的独立血量攀升，确保 80~120+ 层具备满配大佬长期挑战空间。</summary>
         public const int SoftCapFloor = 50;
         public const double PostSoftCapFloorsPerChapter = 14.0;
-        public const double PostSoftCapDifficultyGrowth = 1.012;
+        public const double PostSoftCapDifficultyGrowth = 1.010;
         public const int HighFloorHpStart = 25;
         public const double MidTowerHpGrowthPerFloor = 1.020;
         public const double HighTowerHpGrowthPerFloor = 1.028;

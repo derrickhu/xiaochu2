@@ -65,12 +65,12 @@ namespace PetTower.Tests
             Assert.IsTrue(s4.Atk <= s5.Atk, $"4-8 Boss ATK({s4.Atk}) 不应反超 5-8({s5.Atk})");
             Assert.IsTrue(s8.Atk <= s9.Atk, $"8-8 Boss ATK({s8.Atk}) 不应反超 9-8({s9.Atk})");
 
-            // 第 16 章终章 Boss 免伤应控制在 68% 以内，攻击校准在 [9000, 14500] 区间（既稳破坦奶开局盾又绝不秒杀）
+            // 第 16 章终章 Boss 免伤应控制在 68% 以内，攻击校准在 [12000, 18500] 区间（与老版承压对齐且不秒杀）
             var st16 = _db.GetStage("stage_16_8");
             var s16 = Formulas.EnemyStatsForStage(st16.Waves[st16.Waves.Count - 1].Def, st16, _db);
             double dr16 = Formulas.DefenseReduction(s16.Def, _db);
             Assert.IsTrue(dr16 <= 0.68, $"16-8 Boss 防御免伤 {dr16:P1} 超过 68% 健康上限");
-            Assert.IsTrue(s16.Atk >= 9000 && s16.Atk <= 14500, $"16-8 Boss ATK({s16.Atk}) 偏离健康承受区间 [9000, 14500]");
+            Assert.IsTrue(s16.Atk >= 12000 && s16.Atk <= 18500, $"16-8 Boss ATK({s16.Atk}) 偏离健康承受区间 [12000, 18500]");
         }
 
         [Test]
@@ -284,15 +284,15 @@ namespace PetTower.Tests
         [Test]
         public void DefenseReductionCapAndEndgameBossPressure_PreventZeroDamageRegression()
         {
-            // 1. 三层减伤（全队被动减伤 × 心十字铁壁 × 双队长护体）叠满后严格受 60% 全局上限封顶
+            // 1. 三层减伤（全队被动减伤 × 心十字铁壁 × 双队长护体）叠满后严格受 45% 全局上限封顶
             var tankTeam = new List<string> { "pet_009", "pet_030", "pet_002", "pet_018", "pet_058" };
             var drCtrl = new BattleController("stage_16_8", tankTeam, () => 0.99, _ => (70, 4), _db);
             drCtrl.Statuses.Remove("team", "shield");
-            drCtrl.Statuses.Add(new StatusInstance { Id = "t_cg", Kind = "crossGuard", Owner = "team", Value = 0.35, TurnsLeft = 1, Stack = "replace" });
-            drCtrl.Statuses.Add(new StatusInstance { Id = "t_lg", Kind = "leaderGuard", Owner = "team", Value = 0.45, TurnsLeft = 1, Stack = "replace" });
+            drCtrl.Statuses.Add(new StatusInstance { Id = "t_cg", Kind = "crossGuard", Owner = "team", Value = Formulas.HeartCrossDamageReduction, TurnsLeft = 1, Stack = "replace" });
+            drCtrl.Statuses.Add(new StatusInstance { Id = "t_lg", Kind = "leaderGuard", Owner = "team", Value = 0.25, TurnsLeft = 1, Stack = "replace" });
             var drHit = drCtrl.ApplyEnemyDamage(10000);
-            Assert.GreaterOrEqual(drHit.damage, 4000,
-                $"叠满三层减伤后实伤={drHit.damage} 跌破全局 60% 减伤封顶保底 4000");
+            Assert.GreaterOrEqual(drHit.damage, 5500,
+                $"叠满三层减伤后实伤={drHit.damage} 跌破全局 45% 减伤封顶保底 5500");
 
             // 2. Lv70 ★4 平衡 5UR 坦奶队打 Ch16-8 终章 Boss：首刀稳破开局护盾见血，且实伤远超每回合被动自回
             var urBal = new List<string> { "pet_002", "pet_006", "pet_030", "pet_018", "pet_058" };
@@ -300,17 +300,17 @@ namespace PetTower.Tests
             int openingShield = bossCtrl.Shield;
             Assert.Greater(openingShield, 0, "带坦克 UR 队应正常享有开局护盾");
 
-            // 模拟带 15% 队长减伤下的 Boss 普攻
-            bossCtrl.Statuses.Add(new StatusInstance { Id = "t_lg15", Kind = "leaderGuard", Owner = "team", Value = 0.15, TurnsLeft = 1, Stack = "replace" });
+            // 模拟带 14% 队长减伤下的 Boss 普攻
+            bossCtrl.Statuses.Add(new StatusInstance { Id = "t_lg14", Kind = "leaderGuard", Owner = "team", Value = 0.14, TurnsLeft = 1, Stack = "replace" });
             var firstHit = bossCtrl.ApplyEnemyDamage(bossCtrl.Enemy.Atk);
             int totalPostDr = firstHit.damage + firstHit.absorbed;
             Assert.Greater(firstHit.damage, 0,
                 $"Ch16-8 终章 Boss 首刀实伤({totalPostDr})未能击穿开局盾({openingShield})，重现零掉血回归");
-            Assert.Greater(totalPostDr, bossCtrl.PassiveRegenPerTurn * 2,
+            Assert.Greater(totalPostDr, bossCtrl.PassiveRegenPerTurn * 4,
                 $"Ch16-8 Boss 单刀实伤({totalPostDr})应显著高于被动自回({bossCtrl.PassiveRegenPerTurn})，避免不消心珠白嫖回满");
             double hitPct = (double)totalPostDr / bossCtrl.HeroMaxHp;
-            Assert.IsTrue(hitPct >= 0.16 && hitPct <= 0.36,
-                $"Ch16-8 Boss 实伤占比 {hitPct:P1} 偏离健康压迫区间 [16%, 36%]");
+            Assert.IsTrue(hitPct >= 0.30 && hitPct <= 0.58,
+                $"Ch16-8 Boss 实伤占比 {hitPct:P1} 偏离健康压迫区间 [30%, 58%]");
         }
 
         [Test]
@@ -498,6 +498,34 @@ namespace PetTower.Tests
             }
             Assert.IsFalse(ctrlW1.AllEnemiesDead,
                 "stage_19_5 Wave 1 多目标波次不应被 Lv60 ★3 老宠 10 连击一波清场");
+        }
+
+        [Test]
+        public void EnemySkillTurnsDealFollowUpDamage_AndThreeHeartHealCannotOutHealBoss()
+        {
+            // 1. 敌方释放干扰/机制技（如寒渊蛟王首回合缩秒）必须连携普攻造成实伤，杜绝 0 伤白嫖回合
+            var urBal = new List<string> { "pet_002", "pet_006", "pet_030", "pet_018", "pet_058" };
+            var ctrl195 = new BattleController("stage_19_5", urBal, () => 0.99, _ => (75, 4), _db);
+            ctrl195.Statuses.Remove("team", "shield");
+            int hpBefore = ctrl195.HeroHp;
+            var act1 = ctrl195.EnemyAct();
+            Assert.Greater(act1.Damage + act1.Absorbed, 0,
+                $"stage_19_5 寒渊蛟王首回合动作({act1.Action})不得再送 0 伤空回合");
+            Assert.IsTrue(ctrl195.HeroHp < hpBefore, "移除开局盾后玩家首回合应真实掉血");
+
+            // 2. Ch16-8 与 Ch19-8 首领即便玩家叠满 45% 减伤上限，单刀实伤仍严格高于随便消 3 颗心珠的回复量
+            foreach (var (stageId, lv, star, combo) in new[] { ("stage_16_8", 70, 4, 7), ("stage_19_8", 80, 5, 8) })
+            {
+                var ctrl = new BattleController(stageId, urBal, () => 0.99, _ => (lv, star), _db);
+                while (ctrl.HasNextWave()) ctrl.NextWave();
+                ctrl.Statuses.Remove("team", "shield");
+                ctrl.Statuses.Add(new StatusInstance { Id = "cap_cg", Kind = "crossGuard", Owner = "team", Value = 0.25, TurnsLeft = 1, Stack = "replace" });
+                ctrl.Statuses.Add(new StatusInstance { Id = "cap_lg", Kind = "leaderGuard", Owner = "team", Value = 0.25, TurnsLeft = 1, Stack = "replace" });
+                var hit = ctrl.ApplyEnemyDamage(ctrl.Enemy.Atk);
+                int heal3 = Formulas.CalcHeal(ctrl.TeamRcvTotal, 3, combo, ctrl.TeamHealBonus, _db);
+                Assert.Greater(hit.damage, heal3,
+                    $"{stageId} 叠满 45% 减伤后单刀实伤({hit.damage})必须高于随手 3 心珠回复({heal3})，确保真实掉血承压");
+            }
         }
     }
 }

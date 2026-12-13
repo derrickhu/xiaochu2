@@ -1404,9 +1404,9 @@ namespace PetTower.Gameplay
             _waveFirstHitPending = false;
             double totalCap = Math.Max(0.0, Math.Min(0.85, _db.Root.Combat.DamageReductionCap));
             double teamDr = Math.Max(0.0, Math.Min(totalCap, TeamDamageReduction + waveSkinRed));
-            double crossDr = Math.Max(0.0, Math.Min(0.50, Statuses.CrossGuardReduction()));
-            double leaderDr = Math.Max(0.0, Math.Min(0.45, Statuses.LeaderGuardReduction()));
-            // 三层减伤（被动全队减伤 × 心十字铁壁 × 双队长护体）乘算后统一受全局减伤上限（60%）封顶，杜绝叠满减伤把 Boss 压成 0 伤刮痧
+            double crossDr = Math.Max(0.0, Math.Min(0.40, Statuses.CrossGuardReduction()));
+            double leaderDr = Math.Max(0.0, Math.Min(0.30, Statuses.LeaderGuardReduction()));
+            // 三层减伤（被动全队减伤 × 心十字铁壁 × 双队长护体）乘算后统一受全局减伤上限（45%）封顶，杜绝叠满减伤把 Boss 压成 0 伤刮痧
             double combinedKeep = (1.0 - teamDr) * (1.0 - crossDr) * (1.0 - leaderDr);
             double effectiveDr = Math.Min(totalCap, 1.0 - combinedKeep);
             int reduced = Math.Max(0, (int)Math.Floor(raw * (1.0 - effectiveDr)));
@@ -1694,7 +1694,7 @@ namespace PetTower.Gameplay
                             continue;
                         }
 
-                        int rawFlank = Math.Max(1, (int)Math.Floor(unit.Atk * 0.72));
+                        int rawFlank = Math.Max(1, (int)Math.Floor(unit.Atk * 0.80));
                         var hit = ApplyEnemyDamage(rawFlank);
                         res.SquadStrikes.Add(new SquadEnemyStrike
                         {
@@ -1813,6 +1813,13 @@ namespace PetTower.Gameplay
                             ApplySkillResult(fired);
                             phaseRes.SkillName = sk.Name;
                         }
+                    }
+                    if (phaseRes.Damage == 0 && phaseRes.Absorbed == 0)
+                    {
+                        var shock = ApplyEnemyDamage(Math.Max(1, (int)Math.Floor(Enemy.Atk * 0.85)));
+                        phaseRes.Damage = shock.damage;
+                        phaseRes.Absorbed = shock.absorbed;
+                        phaseRes.HeroDead = shock.heroDead;
                     }
                     return phaseRes;
                 }
@@ -1936,12 +1943,13 @@ namespace PetTower.Gameplay
             return new EnemyActResult { Action = "attack", Damage = hit.damage, Absorbed = hit.absorbed, HeroDead = hit.heroDead };
         }
 
-        private EnemyActResult FollowUpBasicAttack(EnemyActResult baseRes)
+        private EnemyActResult FollowUpBasicAttack(EnemyActResult baseRes, double atkScale = 1.0)
         {
             Enemy.AttackCountdown--;
             if (Enemy.AttackCountdown > 0) return baseRes;
             Enemy.AttackCountdown = Enemy.AttackInterval;
-            var hit = ApplyEnemyDamage(Enemy.Atk);
+            int rawAtk = Math.Max(1, (int)Math.Floor(Enemy.Atk * atkScale));
+            var hit = ApplyEnemyDamage(rawAtk);
             baseRes.Damage = hit.damage;
             baseRes.Absorbed = hit.absorbed;
             baseRes.HeroDead = hit.heroDead;
@@ -1965,8 +1973,9 @@ namespace PetTower.Gameplay
             var res = new EnemyActResult { Action = sr.Action, SkillName = sr.Skill.Name };
 
             var heal = sr.HealEvents.Find(e => e.Target == "enemy");
-            if (heal != null) { res.Action = "heal"; res.Healed = heal.Amount; return FollowUpBasicAttack(res); }
+            if (heal != null) { res.Action = "heal"; res.Healed = heal.Amount; return FollowUpBasicAttack(res, 1.0); }
 
+            // 仅「蓄力」蓄势不打（下回合释放 2× 重击）；其余所有机制/干扰/狂暴技能均连携普攻，彻底杜绝怪放技能送 0 伤白嫖回合
             if (sr.StatusEvents.Exists(e => e.Status == "charge")) { res.Action = "charge"; return res; }
             var poisonEv = sr.StatusEvents.Find(e => e.Status == "dot" && e.Target == "team");
             if (poisonEv != null)
@@ -1974,18 +1983,18 @@ namespace PetTower.Gameplay
                 res.Action = "poison";
                 res.Value = poisonEv.Value;
                 res.Turns = poisonEv.Turns ?? 0;
-                return res;
+                return FollowUpBasicAttack(res, 0.78);
             }
-            if (sr.StatusEvents.Exists(e => e.Status == "enemyDamageReduction")) { res.Action = "shield"; return FollowUpBasicAttack(res); }
+            if (sr.StatusEvents.Exists(e => e.Status == "enemyDamageReduction")) { res.Action = "shield"; return FollowUpBasicAttack(res, 1.0); }
 
             var sealRand = sr.BoardRequests.Find(b => b.Type == "sealRandom");
-            if (sealRand != null) { res.Action = "sealOrbs"; res.BoardSealCount = sealRand.Count; return res; }
+            if (sealRand != null) { res.Action = "sealOrbs"; res.BoardSealCount = sealRand.Count; return FollowUpBasicAttack(res, 0.78); }
 
             var sealEl = sr.BoardRequests.Find(b => b.Type == "sealElement");
-            if (sealEl != null) { res.Action = "counterSeal"; res.SealedOrb = sealEl.Element; return res; }
+            if (sealEl != null) { res.Action = "counterSeal"; res.SealedOrb = sealEl.Element; return FollowUpBasicAttack(res, 0.78); }
 
             var skillSeal = sr.StatusEvents.Find(e => e.Status == "skillSeal");
-            if (skillSeal != null) { res.Action = "skillSeal"; res.SealedPetIndex = (int)skillSeal.Value; res.Turns = skillSeal.Turns ?? 0; return res; }
+            if (skillSeal != null) { res.Action = "skillSeal"; res.SealedPetIndex = (int)skillSeal.Value; res.Turns = skillSeal.Turns ?? 0; return FollowUpBasicAttack(res, 0.78); }
 
             var primaryStatus = sr.StatusEvents.Find(e =>
                 e.Status == "timeSqueeze" || e.Status == "healBlock" || e.Status == "atkDebuff"
@@ -2004,7 +2013,7 @@ namespace PetTower.Gameplay
                 e.Status == "resolve" || e.Status == "elementGate" || e.Status == "comboGate"
                 || e.Status == "damageVoid" || e.Status == "damageAbsorb" || e.Status == "undying"
                 || e.Status == "elementAbsorb" || e.Status == "counterStrike");
-            return selfPosture ? FollowUpBasicAttack(res) : res;
+            return FollowUpBasicAttack(res, selfPosture ? 1.0 : 0.78);
         }
 
         private void ApplySkillResult(SkillResult result)
@@ -2197,7 +2206,7 @@ namespace PetTower.Gameplay
             {
                 primary.MaxHp = Math.Max(40, (int)Math.Floor(totalWaveHp * 0.60));
                 primary.Hp = primary.MaxHp;
-                primary.AttackCountdown = 2;
+                primary.AttackCountdown = Stage.EffectiveChapter >= 4 ? 1 : 2;
 
                 var fastDef = escortDefs.Count > 0 ? escortDefs[0] : primary.Def;
                 int flankHp = Math.Max(30, (int)Math.Floor(totalWaveHp * 0.40));

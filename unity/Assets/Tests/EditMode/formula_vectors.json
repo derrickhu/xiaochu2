@@ -483,7 +483,7 @@
         "healBonus": 0.264,
         "teamDamageMult": 1.7355,
         "startShieldPct": 0.0,
-        "regenPct": 0.027
+        "regenPct": 0.015
       }
     }
   ],
@@ -608,14 +608,14 @@
       "heartCount": 3,
       "combo": 2,
       "healBonus": 0,
-      "expectedHeal": 233
+      "expectedHeal": 152
     },
     {
       "teamRcvTotal": 420,
       "heartCount": 5,
       "combo": 6,
       "healBonus": 0.35,
-      "expectedHeal": 2151
+      "expectedHeal": 1403
     }
   ],
   "stageVectors": [
@@ -633,12 +633,12 @@
       "starsOverLimit": 1,
       "wave0Stats": {
         "hp": 315,
-        "atk": 151,
+        "atk": 166,
         "def": 12
       },
       "lastWaveStats": {
         "hp": 315,
-        "atk": 151,
+        "atk": 166,
         "def": 12
       },
       "coins3Star": 38,
@@ -662,12 +662,12 @@
       "starsOverLimit": 1,
       "wave0Stats": {
         "hp": 837,
-        "atk": 228,
+        "atk": 250,
         "def": 32
       },
       "lastWaveStats": {
         "hp": 1465,
-        "atk": 293,
+        "atk": 321,
         "def": 65
       },
       "coins3Star": 76,
@@ -691,12 +691,12 @@
       "starsOverLimit": 1,
       "wave0Stats": {
         "hp": 3761,
-        "atk": 346,
+        "atk": 383,
         "def": 41
       },
       "lastWaveStats": {
         "hp": 6583,
-        "atk": 443,
+        "atk": 491,
         "def": 83
       },
       "coins3Star": 86,
@@ -720,12 +720,12 @@
       "starsOverLimit": 1,
       "wave0Stats": {
         "hp": 6907,
-        "atk": 709,
+        "atk": 802,
         "def": 43
       },
       "lastWaveStats": {
         "hp": 12087,
-        "atk": 895,
+        "atk": 1012,
         "def": 95
       },
       "coins3Star": 107,
@@ -749,12 +749,12 @@
       "starsOverLimit": 1,
       "wave0Stats": {
         "hp": 23024,
-        "atk": 1729,
+        "atk": 2039,
         "def": 133
       },
       "lastWaveStats": {
         "hp": 40293,
-        "atk": 2161,
+        "atk": 2548,
         "def": 254
       },
       "coins3Star": 169,
@@ -778,12 +778,12 @@
       "starsOverLimit": 1,
       "wave0Stats": {
         "hp": 141692,
-        "atk": 9784,
+        "atk": 12544,
         "def": 319
       },
       "lastWaveStats": {
         "hp": 247961,
-        "atk": 12507,
+        "atk": 16034,
         "def": 606
       },
       "coins3Star": 420,

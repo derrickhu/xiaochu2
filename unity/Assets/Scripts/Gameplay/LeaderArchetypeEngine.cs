@@ -163,13 +163,13 @@ namespace PetTower.Gameplay
                     p.BaseMult = Formulas.Round3(1.12);
                     p.TriggerMult = Formulas.Round3(1.0 + 0.48 * rScale); // UR: 1.48x (4连/L字)
                     p.PeakMult = Formulas.Round3(1.0 + 0.68 * rScale);    // UR: 1.68x (十字/九宫)
-                    p.ExtraDamageReduction = 0.15;
+                    p.ExtraDamageReduction = 0.10;
                     p.EnhancedOrbDropBonus = 0.10;
                     p.TriggerBonusCombo = 0;
                     p.PeakBonusCombo = pet.Rarity >= 4 ? 1 : 0;
                     p.RuleSummary = p.PeakBonusCombo > 0
                         ? $"4连/十字 ×{p.TriggerMult:0.##}/×{p.PeakMult:0.##} · +{p.PeakBonusCombo}C减伤"
-                        : $"4连/十字 ×{p.TriggerMult:0.##}/×{p.PeakMult:0.##} · 减伤15%";
+                        : $"4连/十字 ×{p.TriggerMult:0.##}/×{p.PeakMult:0.##} · 减伤10%";
                     break;
 
                 case LeaderArchetypeKind.HeartBastion:
@@ -178,12 +178,12 @@ namespace PetTower.Gameplay
                     p.BaseMult = Formulas.Round3(1.14);
                     p.TriggerMult = Formulas.Round3(1.0 + 0.40 * rScale); // UR: 1.40x (消心)
                     p.PeakMult = Formulas.Round3(1.0 + 0.58 * rScale);    // UR: 1.58x (心十字)
-                    p.ExtraDamageReduction = 0.22;
+                    p.ExtraDamageReduction = 0.14;
                     p.TriggerBonusCombo = 0;
                     p.PeakBonusCombo = pet.Rarity >= 4 ? 1 : 0;
                     p.RuleSummary = p.PeakBonusCombo > 0
                         ? $"消心/心十字 ×{p.TriggerMult:0.##}/×{p.PeakMult:0.##} · +{p.PeakBonusCombo}C减伤"
-                        : $"消心/心十字 ×{p.TriggerMult:0.##}/×{p.PeakMult:0.##} · 减伤22%";
+                        : $"消心/心十字 ×{p.TriggerMult:0.##}/×{p.PeakMult:0.##} · 减伤14%";
                     break;
 
                 case LeaderArchetypeKind.GrandBoard7x6:
@@ -454,7 +454,7 @@ namespace PetTower.Gameplay
 
             verdict.BonusCombo = Math.Min(2, verdict.BonusCombo);
             verdict.CombinedLeaderMult = Formulas.Round3(verdict.MainLeaderMult * verdict.CoLeaderMult);
-            verdict.ExtraDamageReduction = Math.Min(0.45, Formulas.Round3(verdict.ExtraDamageReduction));
+            verdict.ExtraDamageReduction = Math.Min(0.25, Formulas.Round3(verdict.ExtraDamageReduction));
             return verdict;
         }
 

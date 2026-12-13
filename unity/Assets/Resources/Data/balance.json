@@ -89,11 +89,11 @@
     "skillComboFactorMax": 1.45,
     "critChance": 0.05,
     "critBase": 1.5,
-    "damageReductionCap": 0.6,
+    "damageReductionCap": 0.45,
     "healBonusCap": 1,
     "defenseScale": 300,
     "heroBaseHp": 600,
-    "rcvPerHeartOrb": 0.46,
+    "rcvPerHeartOrb": 0.3,
     "elements": [
       "metal",
       "wood",
@@ -269,10 +269,10 @@
     "enemy": {
       "chapterGrowthHp": 1.255,
       "hpScale": 1.75,
-      "chapterGrowthAtk": 1.235,
+      "chapterGrowthAtk": 1.248,
       "chapterGrowthDef": 1.115,
       "initialAttackCountdown": 1,
-      "atkScale": 1.15
+      "atkScale": 1.26
     },
     "maxPetStar": 5,
     "starProfiles": {
@@ -355,11 +355,11 @@
     "powerCurve": {
       "enemy": {
         "chapterGrowthHp": 1.255,
-        "chapterGrowthAtk": 1.235,
+        "chapterGrowthAtk": 1.248,
         "chapterGrowthDef": 1.115,
         "hpScale": 1.75,
         "initialAttackCountdown": 1,
-        "atkScale": 1.15
+        "atkScale": 1.26
       },
       "economyChapterGrowth": 1.18
     },
@@ -711,7 +711,7 @@
           "name": "生生不息",
           "effect": {
             "kind": "regen",
-            "base": 0.022
+            "base": 0.012
           }
         },
         {
@@ -726,7 +726,7 @@
           "name": "普济",
           "effect": {
             "kind": "regen",
-            "base": 0.016
+            "base": 0.008
           }
         }
       ],
@@ -735,7 +735,7 @@
           "name": "磐石",
           "effect": {
             "kind": "startShield",
-            "base": 0.08
+            "base": 0.05
           }
         },
         {
@@ -750,7 +750,7 @@
           "name": "不动",
           "effect": {
             "kind": "startShield",
-            "base": 0.03
+            "base": 0.02
           }
         }
       ],
@@ -7161,7 +7161,7 @@
     {
       "id": "pet_chaos_haste",
       "name": "混沌定格阵",
-      "desc": "开启 7 秒「定格布阵」自由多珠挪动；全盘解封破暗、净化异常，其他队友充能 +20% 并回复 30% 生命",
+      "desc": "开启 7 秒「定格布阵」自由多珠挪动；全盘解封破暗、净化异常，其他队友充能 +20% 并回复 24% 生命",
       "category": "haste",
       "cd": 6,
       "owner": "pet",
@@ -7187,7 +7187,7 @@
         {
           "kind": "heal",
           "source": "teamMaxHp",
-          "pct": 0.3
+          "pct": 0.24
         }
       ],
       "tags": [
@@ -7244,9 +7244,9 @@
     {
       "id": "pet_rift_shield",
       "name": "裂隙心十字",
-      "desc": "解锁并居中生成精准 5 珠「十字心」与 5 颗土珠；获得 35% 护盾、推迟敌攻 1 回合，2 回合转珠 +2 秒",
+      "desc": "解锁并居中生成精准 5 珠「十字心」与 5 颗土珠；获得 25% 护盾、推迟敌攻 1 回合，2 回合转珠 +2 秒",
       "category": "shield",
-      "cd": 5,
+      "cd": 6,
       "owner": "pet",
       "trigger": "manual",
       "target": "team",
@@ -7263,7 +7263,7 @@
         {
           "kind": "shield",
           "source": "teamMaxHp",
-          "pct": 0.35,
+          "pct": 0.25,
           "stack": "max"
         },
         {
@@ -9583,7 +9583,7 @@
     {
       "id": "pet_sig_wood_bloom",
       "name": "九叶灵木轮转",
-      "desc": "短冷循环！解锁并生成 4 颗木珠与 4 颗心珠，回复队伍 30% 生命，1 回合转珠 +2 秒",
+      "desc": "短冷循环！解锁并生成 4 颗木珠与 4 颗心珠，回复队伍 18% 生命，1 回合转珠 +2 秒",
       "category": "heal",
       "cd": 3,
       "owner": "pet",
@@ -9602,7 +9602,7 @@
         {
           "kind": "heal",
           "source": "teamMaxHp",
-          "pct": 0.3
+          "pct": 0.18
         },
         {
           "kind": "extraDragTime",
@@ -9648,7 +9648,7 @@
     {
       "id": "pet_sig_wood_worldtree",
       "name": "建木通天诀",
-      "desc": "全盘解封破暗、净化异常并 2 回合无视属性吸收；洗为「木·水·火·心」四色阵，全队充能 +20% 并回复 32% 生命",
+      "desc": "全盘解封破暗、净化异常并 2 回合无视属性吸收；洗为「木·水·火·心」四色阵，全队充能 +20% 并回复 25% 生命",
       "category": "haste",
       "cd": 6,
       "owner": "pet",
@@ -9683,7 +9683,7 @@
         {
           "kind": "heal",
           "source": "teamMaxHp",
-          "pct": 0.32
+          "pct": 0.25
         }
       ],
       "tags": [
@@ -9875,7 +9875,7 @@
     {
       "id": "pet_sig_earth_genesis",
       "name": "后土双色阵",
-      "desc": "解锁全盘洗为「土·心」二色超花火阵，本回合 +3 连击；2 回合全队伤害 ×1.75 并获得 30% 护盾",
+      "desc": "解锁全盘洗为「土·心」二色超花火阵，本回合 +3 连击；2 回合全队伤害 ×1.75 并获得 24% 护盾",
       "category": "buff",
       "cd": 6,
       "owner": "pet",
@@ -9906,7 +9906,7 @@
         {
           "kind": "shield",
           "source": "teamMaxHp",
-          "pct": 0.3,
+          "pct": 0.24,
           "stack": "max"
         }
       ],

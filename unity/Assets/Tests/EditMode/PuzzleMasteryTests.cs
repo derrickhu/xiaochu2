@@ -223,7 +223,7 @@ namespace PetTower.Tests
 
             var hitWithCross = ctrlHeart.ApplyEnemyDamage(1000);
             var hitWithoutCross = ctrlNoCross.ApplyEnemyDamage(1000);
-            Assert.IsTrue(hitWithCross.damage < (int)(hitWithoutCross.damage * 0.70), "心十字铁壁应显著减免敌方伤害 35%");
+            Assert.IsTrue(hitWithCross.damage < (int)(hitWithoutCross.damage * 0.80), "心十字铁壁应显著减免敌方伤害 25%");
 
             // 回合末衰减后十字铁壁自动清除
             ctrlHeart.Statuses.TickTurnEnd();

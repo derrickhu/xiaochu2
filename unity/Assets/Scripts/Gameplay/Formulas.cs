@@ -187,8 +187,8 @@ namespace PetTower.Gameplay
 
         // ═══════════ Milestone 1 顶级转珠机制：高连狂澜 + 五大战术形状 ═══════════
 
-        public const double HeartCrossHealMultiplier = 1.35;
-        public const double HeartCrossDamageReduction = 0.35;
+        public const double HeartCrossHealMultiplier = 1.25;
+        public const double HeartCrossDamageReduction = 0.25;
         public const double RowFullElementBonusPerRow = 0.25;
         public const int LShapeExtraUnsealCount = 3;
 
@@ -387,7 +387,7 @@ namespace PetTower.Gameplay
         /// <summary>主线第 17~24 章「天元八域」及 16 章以上高阶副本启用终局攀升斜率：与收敛后伤害乘区 1:1 挂钩，支撑 Lv70->99 长线挑战且控制防御免伤 <=75%。</summary>
         public const double PostCh16SoftCapChapter = 16.0;
         public const double PostCh16GrowthHp = 1.22;
-        public const double PostCh16GrowthAtk = 1.175;
+        public const double PostCh16GrowthAtk = 1.155;
         public const double PostCh16GrowthDef = 1.035;
 
         public static EnemyStatsResult EnemyStatsForStage(EnemyDef enemy, StageDef stage, BalanceDatabase db = null)
