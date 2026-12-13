@@ -1288,4 +1288,79 @@ namespace PetTower.Gameplay
             return false;
         }
     }
+
+    /// <summary>
+    /// 棋盘消除/补珠/转珠视觉协程代次守卫（纯 C# 确定性状态机，零 GC）：
+    /// 解决高连击快速节拍或低帧抖动时，上一波未收尾的 PlayClearGroupRoutine 在 PlayFallRoutine.SyncAllSprites()
+    /// 之后才执行 img.enabled = false 从而把新落下的灵珠误隐藏成「黑洞空缺」的竞态 Bug；
+    /// 同时屏蔽同波次中途 RefreshOrbStates() 把已消除格错误复原的闪烁。
+    /// </summary>
+    public sealed class BoardVisualGenGuard
+    {
+        private bool[,] _clearingMask;
+        private int _rows;
+        private int _cols;
+        private int _activeClearCount;
+
+        public int Generation { get; private set; }
+        public int ActiveClearCount => _activeClearCount;
+        public bool HasActiveClearAnimations => _activeClearCount > 0;
+
+        public void Reset(int rows, int cols)
+        {
+            _rows = Math.Max(1, rows);
+            _cols = Math.Max(1, cols);
+            if (_clearingMask == null || _clearingMask.GetLength(0) != _rows || _clearingMask.GetLength(1) != _cols)
+            {
+                _clearingMask = new bool[_rows, _cols];
+            }
+            AdvanceGeneration();
+        }
+
+        /// <summary>推进视觉代次：立刻失效所有旧代次未收尾的消除/转珠协程，并清空消除遮罩。</summary>
+        public int AdvanceGeneration()
+        {
+            Generation++;
+            _activeClearCount = 0;
+            if (_clearingMask != null)
+            {
+                Array.Clear(_clearingMask, 0, _clearingMask.Length);
+            }
+            return Generation;
+        }
+
+        public int BeginClear(IReadOnlyList<BoardCell> cells)
+        {
+            int gen = Generation;
+            _activeClearCount++;
+            if (_clearingMask != null && cells != null)
+            {
+                for (int i = 0; i < cells.Count; i++)
+                {
+                    var cell = cells[i];
+                    if (cell.R >= 0 && cell.R < _rows && cell.C >= 0 && cell.C < _cols)
+                    {
+                        _clearingMask[cell.R, cell.C] = true;
+                    }
+                }
+            }
+            return gen;
+        }
+
+        public void EndClear(int gen)
+        {
+            if (gen == Generation && _activeClearCount > 0)
+            {
+                _activeClearCount--;
+            }
+        }
+
+        public bool IsCurrent(int gen) => gen == Generation;
+
+        public bool IsCellClearing(int r, int c)
+        {
+            if (_clearingMask == null || r < 0 || r >= _rows || c < 0 || c >= _cols) return false;
+            return _clearingMask[r, c];
+        }
+    }
 }

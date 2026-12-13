@@ -984,8 +984,16 @@ namespace PetTower.UI
                     yield return new WaitForSeconds(beat);
                 }
 
-                // 等最后一组缩隐收尾再重力脆落（保留上波原位连击印章微降透，凸显新波天降连爆！）
-                yield return new WaitForSeconds((BattleLayoutMetrics.AnimOrbClear * 0.22f) / AnimSpeed);
+                // 严格屏障：等待本波最后一组消除缩隐协程收尾（至少保留短促视觉留白，最长上限 1.45× 消除时长防极端掉帧卡死），
+                // 配合 BattleBoardView._visualGen 代次校验，彻底杜绝高连击或低帧抖动下旧协程在补珠后把新珠误隐藏！
+                float clearTailWait = 0f;
+                float minTailHold = (BattleLayoutMetrics.AnimOrbClear * 0.22f) / AnimSpeed;
+                float maxTailWait = Mathf.Max(0.18f, (BattleLayoutMetrics.AnimOrbClear * 1.45f) / AnimSpeed);
+                while ((_boardView.HasActiveClearAnimations || clearTailWait < minTailHold) && clearTailWait < maxTailWait)
+                {
+                    clearTailWait += Time.deltaTime;
+                    yield return null;
+                }
                 _boardView.DimPreviousBoardComboStamps();
                 _board.ClearCells(waveClearedCells);
                 var moves = _board.Collapse();
@@ -1530,6 +1538,7 @@ namespace PetTower.UI
                 _hud.RefreshStageHeader();
                 _hud.RefreshStatusIcons();
                 _petBar.RefreshSkills();
+                _boardView?.SyncAllSprites();
                 _busy = false;
                 yield break;
             }
@@ -1815,6 +1824,7 @@ namespace PetTower.UI
             _hud.RefreshStageHeader();
             _hud.RefreshStatusIcons();
             _petBar.RefreshSkills();
+            _boardView?.SyncAllSprites();
             _busy = false;
             SyncRouteHintButtonState();
         }
@@ -1884,7 +1894,7 @@ namespace PetTower.UI
                 _hud.SnapHpBarsToModel();
                 _hud.RefreshStatusIcons();
                 _petBar.RefreshSkills();
-                _boardView.RefreshOrbStates();
+                _boardView?.SyncAllSprites();
                 _fx.Flash(UiTheme.Hex(0xFFF3C8), 0.22f, 0.40f);
                 PlatformService.VibrateLong();
                 AnalyticsService.Instance.TrackNoviceGuardianSave(_ctrl.Stage.Id, _ctrl.TurnsUsed);
@@ -1906,6 +1916,7 @@ namespace PetTower.UI
                 _ctrl.BeginPlayerTurn();
                 _hud.RefreshStageHeader();
                 _petBar.RefreshSkills();
+                _boardView?.SyncAllSprites();
                 _busy = false;
                 yield break;
             }
@@ -1944,6 +1955,7 @@ namespace PetTower.UI
                 _hud.RefreshStageHeader();
                 _hud.RefreshStatusIcons();
                 _petBar.RefreshSkills();
+                _boardView?.SyncAllSprites();
                 _busy = false;
                 yield break;
             }

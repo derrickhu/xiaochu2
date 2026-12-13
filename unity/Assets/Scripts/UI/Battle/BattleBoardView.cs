@@ -380,6 +380,10 @@ namespace PetTower.UI.Battle
         private float _ctwTimer;
         private float _ctwLimit = 7f;
 
+        // 消除/补珠视觉代次守卫（杜绝慢半拍消除协程在补珠后把新珠误设为 enabled=false）
+        private readonly BoardVisualGenGuard _visualGen = new BoardVisualGenGuard();
+        public bool HasActiveClearAnimations => _visualGen.HasActiveClearAnimations;
+
         public Action<IReadOnlyList<MatchGroup>> OnLivePreviewChanged;
         public Action<Vector2, Vector2, string> OnDiagonalCut;
         public Action<bool> OnCtwStateChanged;
@@ -565,6 +569,7 @@ namespace PetTower.UI.Battle
             _slideFrom = new Vector2[rows, cols];
             _slideTo = new Vector2[rows, cols];
             _activeSlideCount = 0;
+            _visualGen.Reset(rows, cols);
 
             var sealSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/battle_orb_seal.png");
             _fallbackEnhancedAuraSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/orb_enhanced_aura.png");
@@ -898,6 +903,7 @@ namespace PetTower.UI.Battle
 
         public void SyncAllSprites()
         {
+            _visualGen.AdvanceGeneration();
             for (int r = 0; r < _board.Rows; r++)
             {
                 for (int c = 0; c < _board.Cols; c++)
@@ -938,6 +944,11 @@ namespace PetTower.UI.Battle
             {
                 cloudImg.gameObject.SetActive(clouded);
                 _cloudVisibleCount = Math.Max(0, _cloudVisibleCount + (clouded ? 1 : -1));
+            }
+            // 同波次消除缩隐中的格子禁止被 L字/十字 触发的 RefreshOrbStates 中途复活闪烁
+            if (_visualGen.IsCellClearing(r, c))
+            {
+                return;
             }
             if (string.IsNullOrEmpty(orb))
             {
@@ -1914,55 +1925,65 @@ namespace PetTower.UI.Battle
         public IEnumerator PlayClearGroupRoutine(IReadOnlyList<BoardCell> cells)
         {
             if (cells == null || cells.Count == 0) yield break;
-            float dur = BattleLayoutMetrics.AnimOrbClear / AnimSpeed;
-            float popDur = dur * 0.26f;
-            float shrinkDur = dur * 0.74f;
-
-            // Phase 1: 干脆弹大 1.0 -> 1.24 (OutQuad)
-            float t = 0f;
-            while (t < popDur)
+            int gen = _visualGen.BeginClear(cells);
+            try
             {
-                t += Time.deltaTime;
-                float s = Mathf.Lerp(1f, 1.24f, BattleEasings.OutQuad(Mathf.Clamp01(t / popDur)));
+                float dur = Mathf.Max(0.04f, BattleLayoutMetrics.AnimOrbClear / AnimSpeed);
+                float popDur = dur * 0.26f;
+                float shrinkDur = Mathf.Max(0.01f, dur - popDur);
+
+                // 单一连续计时器：前 26% 干脆弹大 1.0 -> 1.24，后 74% 利落缩散 1.24 -> 0.01 & alpha 1 -> 0；
+                // 消除两段 while 重置 t=0 累计的帧过冲，并在每帧校验 _visualGen 代次，杜绝跨波次误藏新珠！
+                float elapsed = 0f;
+                while (elapsed < dur)
+                {
+                    if (!_visualGen.IsCurrent(gen)) yield break;
+                    elapsed += Time.deltaTime;
+                    if (elapsed < popDur)
+                    {
+                        float s = Mathf.Lerp(1f, 1.24f, BattleEasings.OutQuad(Mathf.Clamp01(elapsed / popDur)));
+                        for (int i = 0; i < cells.Count; i++)
+                        {
+                            var cell = cells[i];
+                            _orbRts[cell.R, cell.C].localScale = Vector3.one * s;
+                        }
+                    }
+                    else
+                    {
+                        float u = BattleEasings.InQuad(Mathf.Clamp01((elapsed - popDur) / shrinkDur));
+                        float s = Mathf.Lerp(1.24f, 0.01f, u);
+                        float a = 1f - u;
+                        for (int i = 0; i < cells.Count; i++)
+                        {
+                            var cell = cells[i];
+                            _orbRts[cell.R, cell.C].localScale = Vector3.one * s;
+                            var img = _orbImgs[cell.R, cell.C];
+                            var col = img.color;
+                            col.a = a;
+                            img.color = col;
+                        }
+                    }
+                    yield return null;
+                }
+
+                if (!_visualGen.IsCurrent(gen)) yield break;
+
                 for (int i = 0; i < cells.Count; i++)
                 {
                     var cell = cells[i];
-                    _orbRts[cell.R, cell.C].localScale = Vector3.one * s;
+                    _orbImgs[cell.R, cell.C].enabled = false;
+                    _orbRts[cell.R, cell.C].localScale = Vector3.one;
+                    if (_enhancedGlowImgs != null && _enhancedGlowImgs[cell.R, cell.C] != null) _enhancedGlowImgs[cell.R, cell.C].gameObject.SetActive(false);
+                    if (_enhancedAuraImgs != null && _enhancedAuraImgs[cell.R, cell.C] != null) _enhancedAuraImgs[cell.R, cell.C].gameObject.SetActive(false);
+                    if (_enhancedImgs != null && _enhancedImgs[cell.R, cell.C] != null) _enhancedImgs[cell.R, cell.C].gameObject.SetActive(false);
+                    UpdateCellEnhancedTracking(cell.R, cell.C, false, false, false);
+                    if (_shroudImgs != null && _shroudImgs[cell.R, cell.C] != null) _shroudImgs[cell.R, cell.C].gameObject.SetActive(false);
+                    if (_sealImgs != null && _sealImgs[cell.R, cell.C] != null) _sealImgs[cell.R, cell.C].gameObject.SetActive(false);
                 }
-                yield return null;
             }
-
-            // Phase 2: 利落收缩消散 1.24 -> 0.01 & alpha 1 -> 0，立刻让出原地展示 Combo 印章！
-            t = 0f;
-            while (t < shrinkDur)
+            finally
             {
-                t += Time.deltaTime;
-                float u = BattleEasings.InQuad(Mathf.Clamp01(t / shrinkDur));
-                float s = Mathf.Lerp(1.24f, 0.01f, u);
-                float a = 1f - u;
-                for (int i = 0; i < cells.Count; i++)
-                {
-                    var cell = cells[i];
-                    _orbRts[cell.R, cell.C].localScale = Vector3.one * s;
-                    var img = _orbImgs[cell.R, cell.C];
-                    var col = img.color;
-                    col.a = a;
-                    img.color = col;
-                }
-                yield return null;
-            }
-
-            for (int i = 0; i < cells.Count; i++)
-            {
-                var cell = cells[i];
-                _orbImgs[cell.R, cell.C].enabled = false;
-                _orbRts[cell.R, cell.C].localScale = Vector3.one;
-                if (_enhancedGlowImgs != null && _enhancedGlowImgs[cell.R, cell.C] != null) _enhancedGlowImgs[cell.R, cell.C].gameObject.SetActive(false);
-                if (_enhancedAuraImgs != null && _enhancedAuraImgs[cell.R, cell.C] != null) _enhancedAuraImgs[cell.R, cell.C].gameObject.SetActive(false);
-                if (_enhancedImgs != null && _enhancedImgs[cell.R, cell.C] != null) _enhancedImgs[cell.R, cell.C].gameObject.SetActive(false);
-                UpdateCellEnhancedTracking(cell.R, cell.C, false, false, false);
-                if (_shroudImgs != null && _shroudImgs[cell.R, cell.C] != null) _shroudImgs[cell.R, cell.C].gameObject.SetActive(false);
-                if (_sealImgs != null && _sealImgs[cell.R, cell.C] != null) _sealImgs[cell.R, cell.C].gameObject.SetActive(false);
+                _visualGen.EndClear(gen);
             }
         }
 
@@ -2005,41 +2026,43 @@ namespace PetTower.UI.Battle
                 yield return null;
             }
 
-            for (int i = 0; i < n; i++)
-            {
-                var m = moves[i];
-                _orbRts[m.ToRow, m.Col].anchoredPosition = ends[i];
-            }
+            // 落盘收尾强制全格对齐（纵深兜底：确保 100% 非空灵珠可见、满缩放、满不透明且灵耀背光归位）
+            SyncAllSprites();
         }
 
         /// <summary>技能转珠翻面动画（先缩至 0.1x 换珠再 EaseOutBack 弹回 1.0x）。</summary>
         public IEnumerator PlayConvertRoutine(List<BoardCell> cells, string toOrb)
         {
             if (cells == null || cells.Count == 0) yield break;
+            int gen = _visualGen.Generation;
             float t = 0f;
             float shrinkDur = 0.11f / AnimSpeed;
             while (t < shrinkDur)
             {
+                if (!_visualGen.IsCurrent(gen)) yield break;
                 t += Time.deltaTime;
-                float s = Mathf.Lerp(1f, 0.1f, BattleEasings.InQuad(t / shrinkDur));
+                float s = Mathf.Lerp(1f, 0.1f, BattleEasings.InQuad(Mathf.Clamp01(t / shrinkDur)));
                 for (int i = 0; i < cells.Count; i++)
                     _orbRts[cells[i].R, cells[i].C].localScale = Vector3.one * s;
                 yield return null;
             }
 
+            if (!_visualGen.IsCurrent(gen)) yield break;
             for (int i = 0; i < cells.Count; i++) ApplyCellVisual(cells[i].R, cells[i].C);
 
             t = 0f;
             float popDur = 0.18f / AnimSpeed;
             while (t < popDur)
             {
+                if (!_visualGen.IsCurrent(gen)) yield break;
                 t += Time.deltaTime;
-                float s = Mathf.LerpUnclamped(0.1f, 1f, BattleEasings.OutBack(t / popDur));
+                float s = Mathf.LerpUnclamped(0.1f, 1f, BattleEasings.OutBack(Mathf.Clamp01(t / popDur)));
                 for (int i = 0; i < cells.Count; i++)
                     _orbRts[cells[i].R, cells[i].C].localScale = Vector3.one * s;
                 yield return null;
             }
 
+            if (!_visualGen.IsCurrent(gen)) yield break;
             for (int i = 0; i < cells.Count; i++)
                 _orbRts[cells[i].R, cells[i].C].localScale = Vector3.one;
         }
