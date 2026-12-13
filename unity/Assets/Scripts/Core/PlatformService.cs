@@ -130,6 +130,59 @@ namespace PetTower.Core
             set => _host = value ?? new UnityPlatformHost();
         }
 
+        public static Func<PublishLaunchOptions> LaunchOptionsOverride;
+
+        public static bool TryParseLaunchOptionsJson(string json, out PublishLaunchOptions options)
+        {
+            options = null;
+            if (string.IsNullOrEmpty(json)) return false;
+            try
+            {
+                var jo = JObject.Parse(json);
+                var parsed = new PublishLaunchOptions
+                {
+                    Scene = (jo["scene"]?.Value<string>() ?? "").Trim(),
+                    ReferrerAppId = (jo["referrerAppId"]?.Value<string>() ?? "").Trim(),
+                };
+                if (jo["query"] is JObject qObj)
+                {
+                    foreach (var prop in qObj.Properties())
+                    {
+                        string val = (prop.Value?.ToString() ?? "").Trim();
+                        if (!string.IsNullOrEmpty(prop.Name) && !string.IsNullOrEmpty(val))
+                        {
+                            parsed.Query[prop.Name] = val;
+                        }
+                    }
+                }
+                if (string.IsNullOrEmpty(parsed.Scene) && string.IsNullOrEmpty(parsed.ReferrerAppId) && parsed.Query.Count == 0)
+                {
+                    return false;
+                }
+                options = parsed;
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        public static bool TryGetHostLaunchOptions(out PublishLaunchOptions options)
+        {
+            options = null;
+            if (LaunchOptionsOverride != null)
+            {
+                options = LaunchOptionsOverride();
+                return options != null;
+            }
+            if (Host is UnityPlatformHost unityHost)
+            {
+                return unityHost.TryGetNonWeChatLaunchOptions(out options);
+            }
+            return false;
+        }
+
         public static MinigamePlatform Platform => Host.Platform;
         public static bool CanUseBackend => Host.CanUseBackend;
         public static bool IsDevtools => Host.IsDevtools;
@@ -692,6 +745,7 @@ namespace PetTower.Core
         [DllImport("__Internal")] private static extern void PetTowerHost_Init();
         [DllImport("__Internal")] private static extern int PetTowerHost_IsDevtools();
         [DllImport("__Internal")] private static extern int PetTowerHost_GetCapsuleBottomPx();
+        [DllImport("__Internal")] private static extern string PetTowerHost_GetLaunchOptionsJson();
         [DllImport("__Internal")] private static extern string PetTowerHost_GetDeviceInfoJson();
         [DllImport("__Internal")] private static extern string PetTowerHost_GetStorageSync(string key);
         [DllImport("__Internal")] private static extern void PetTowerHost_SetStorageSync(string key, string val);
@@ -1655,6 +1709,24 @@ namespace PetTower.Core
 #else
             Debug.Log($"[Platform] NavigateToMiniProgram preview appId={appId} path={path}");
             onDone?.Invoke(false, "editor_preview");
+#endif
+        }
+
+        public bool TryGetNonWeChatLaunchOptions(out PublishLaunchOptions options)
+        {
+            options = null;
+#if (DOUYIN_MINIGAME || KUAISHOU_MINIGAME || TAPTAP_MINIGAME || HUAWEI_QUICKGAME) && UNITY_WEBGL && !UNITY_EDITOR
+            try
+            {
+                string json = PetTowerHost_GetLaunchOptionsJson();
+                return PlatformService.TryParseLaunchOptionsJson(json, out options);
+            }
+            catch
+            {
+                return false;
+            }
+#else
+            return false;
 #endif
         }
 

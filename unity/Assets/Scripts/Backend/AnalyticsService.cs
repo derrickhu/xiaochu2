@@ -53,6 +53,15 @@ namespace PetTower.Backend
                 },
                 RequestTimeoutMs = CloudConfig.BackendRequestTimeoutMs,
             });
+            CaptureHostLaunchAttributionIfNeeded(isReengagement: false);
+        }
+
+        public void CaptureHostLaunchAttributionIfNeeded(bool isReengagement = false)
+        {
+            if (PlatformService.TryGetHostLaunchOptions(out var hostLaunch))
+            {
+                _client.CaptureLaunchAttribution(hostLaunch, isReengagement);
+            }
         }
 
         public void SetUserId(string userId, bool trackLogin = true, bool flushImmediately = true)
@@ -70,6 +79,10 @@ namespace PetTower.Backend
         public void TrackSessionStart(string entry = "main_boot", string cloudSyncStatus = "unknown")
         {
             EnsureInit();
+            if (string.IsNullOrEmpty(_client.LatestLaunchScene))
+            {
+                CaptureHostLaunchAttributionIfNeeded(isReengagement: false);
+            }
             _client.TrackSessionStart(entry, cloudSyncStatus);
         }
 
@@ -82,7 +95,14 @@ namespace PetTower.Backend
         public void TrackAppShow(long backgroundMs)
         {
             EnsureInit();
-            _client.TrackAppShow(backgroundMs);
+            if (PlatformService.TryGetHostLaunchOptions(out var showLaunch))
+            {
+                _client.TrackAppShow(backgroundMs, showLaunch);
+            }
+            else
+            {
+                _client.TrackAppShow(backgroundMs);
+            }
         }
 
         public void TrackAppError(string message, string source = "unity", string stack = "")

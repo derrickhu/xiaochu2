@@ -208,6 +208,10 @@ namespace PetTower.UI
                     Debug.LogWarning("[Boot] InitHostSdkAsync wall-clock watchdog triggered (5s), continuing boot");
                 }
             }
+            if (string.IsNullOrEmpty(AnalyticsService.Instance.Client.LatestLaunchScene))
+            {
+                AnalyticsService.Instance.CaptureHostLaunchAttributionIfNeeded(isReengagement: false);
+            }
 
             var db = BalanceDatabase.Instance;
             if (db.Root.Cloud?.ShareTitles != null)

@@ -10,6 +10,7 @@ var LibraryPetTowerHost = {
     isDevtools: false,
     isIos: false,
     capsuleBottomPx: 0,
+    launchOptionsJson: '',
     shareTitle: '',
     shareImg: '',
     shareQuery: '',
@@ -63,6 +64,49 @@ var LibraryPetTowerHost = {
       }
       // 抖音官方审核硬标准：必须同时满足 scene === '021036' && launch_from === 'homepage' && location === 'sidebar_card'
       return scene === '021036' && opt.launch_from === 'homepage' && opt.location === 'sidebar_card';
+    },
+    serializeLaunchOptions: function (opt, fallbackOpt) {
+      try {
+        var primary = (opt && typeof opt === 'object') ? opt : null;
+        var enter = (fallbackOpt && typeof fallbackOpt === 'object') ? fallbackOpt : null;
+        if (!primary && !enter) return '';
+        var scene = '';
+        if (primary && primary.scene != null && String(primary.scene).trim() !== '') scene = String(primary.scene).trim();
+        else if (enter && enter.scene != null && String(enter.scene).trim() !== '') scene = String(enter.scene).trim();
+        var refObj = (primary && primary.referrerInfo && typeof primary.referrerInfo === 'object')
+          ? primary.referrerInfo
+          : ((enter && enter.referrerInfo && typeof enter.referrerInfo === 'object') ? enter.referrerInfo : null);
+        var refAppId = (refObj && refObj.appId != null) ? String(refObj.appId).trim() : '';
+        var query = {};
+        var mergeObj = function (src) {
+          if (!src || typeof src !== 'object') return;
+          for (var k in src) {
+            if (!Object.prototype.hasOwnProperty.call(src, k)) continue;
+            var v = src[k];
+            if (v !== undefined && v !== null && String(v).trim() !== '') {
+              query[String(k)] = String(v).trim();
+            }
+          }
+        };
+        if (refObj && refObj.extraData) mergeObj(refObj.extraData);
+        if (enter && enter.query) mergeObj(enter.query);
+        if (primary && primary.query) mergeObj(primary.query);
+        if (!scene && !refAppId && Object.keys(query).length === 0) return '';
+        return JSON.stringify({ scene: scene, referrerAppId: refAppId, query: query });
+      } catch (e) {
+        return '';
+      }
+    },
+    captureLaunchOptions: function (sdk, explicitOpt) {
+      try {
+        var primary = explicitOpt || (sdk && sdk.getLaunchOptionsSync ? sdk.getLaunchOptionsSync() : null);
+        var enter = (!explicitOpt && sdk && sdk.getEnterOptionsSync) ? sdk.getEnterOptionsSync() : null;
+        var json = PetTowerHostState.serializeLaunchOptions(primary, enter);
+        if (json) PetTowerHostState.launchOptionsJson = json;
+        return primary || enter || null;
+      } catch (e) {
+        return explicitOpt || null;
+      }
     },
     refreshShortcut: function (sdk) {
       try {
@@ -170,12 +214,10 @@ var LibraryPetTowerHost = {
         } catch (eMenu) {}
       }
 
-      // 启动参数检测是否从侧边栏进入
-      if (sdk.getLaunchOptionsSync) {
-        var opt = sdk.getLaunchOptionsSync() || {};
-        if (PetTowerHostState.evalSidebarLaunch(h.tag, opt)) {
-          PetTowerHostState.fromSidebar = true;
-        }
+      // 启动参数检测是否从侧边栏进入并缓存 launch_scene / query / referrerInfo 供 PublishSdk 归因
+      var opt = PetTowerHostState.captureLaunchOptions(sdk, null) || {};
+      if (PetTowerHostState.evalSidebarLaunch(h.tag, opt)) {
+        PetTowerHostState.fromSidebar = true;
       }
 
       // 抖音官方要求：调用 checkScene({ scene: 'sidebar' }) 确认宿主是否支持侧边栏
@@ -214,6 +256,7 @@ var LibraryPetTowerHost = {
       // onShow 实时更新侧边栏复访态与快捷方式态，并通知 Unity 立刻刷新弹窗与首页红点
       if (sdk.onShow) {
         sdk.onShow(function (res) {
+          PetTowerHostState.captureLaunchOptions(sdk, res);
           if (PetTowerHostState.evalSidebarLaunch(h.tag, res)) {
             PetTowerHostState.fromSidebar = true;
           }
@@ -255,6 +298,14 @@ var LibraryPetTowerHost = {
 
   PetTowerHost_GetCapsuleBottomPx: function () {
     return PetTowerHostState.capsuleBottomPx | 0;
+  },
+
+  PetTowerHost_GetLaunchOptionsJson: function () {
+    if (!PetTowerHostState.launchOptionsJson) {
+      var h = PetTowerHostState.api();
+      if (h.sdk) PetTowerHostState.captureLaunchOptions(h.sdk, null);
+    }
+    return PetTowerHostState.allocStr(PetTowerHostState.launchOptionsJson || '');
   },
 
   PetTowerHost_GetDeviceInfoJson: function () {

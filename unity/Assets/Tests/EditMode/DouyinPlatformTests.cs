@@ -163,5 +163,77 @@ namespace PetTower.Tests
             PlatformService.ReportDouyinImRank(18);
             Assert.AreEqual(18, _host.LastReportedImRankFloor);
         }
+
+        [Test]
+        public void Douyin_LaunchScene_And_Reengagement_Attribution_Works()
+        {
+            Assert.IsTrue(PlatformService.TryParseLaunchOptionsJson(
+                "{\"scene\":\"021036\",\"referrerAppId\":\"\",\"query\":{\"click_id\":\"dy_clk_01\"}}",
+                out var parsed));
+            Assert.AreEqual("021036", parsed.Scene);
+            Assert.AreEqual("dy_clk_01", parsed.Query["click_id"]);
+
+            try
+            {
+                AnalyticsService.Instance.ResetForTest();
+                PlatformService.LaunchOptionsOverride = () => new PublishLaunchOptions
+                {
+                    Scene = "263042",
+                    ReferrerAppId = "",
+                    Query = new Dictionary<string, string> { ["source"] = "my_miniprogram" },
+                };
+                AnalyticsService.Instance.Init("2.40.7");
+                Assert.AreEqual("263042", AnalyticsService.Instance.Client.LatestLaunchScene);
+                Assert.GreaterOrEqual(AnalyticsService.Instance.PendingCount, 1);
+
+                AnalyticsService.Instance.TrackSessionStart("main_boot", "confirmed");
+
+                // 模拟切后台回流触发侧边栏 onShow
+                PlatformService.LaunchOptionsOverride = () => new PublishLaunchOptions
+                {
+                    Scene = "021036",
+                    ReferrerAppId = "",
+                    Query = new Dictionary<string, string>(),
+                };
+                AnalyticsService.Instance.TrackAppShow(12000);
+                Assert.AreEqual("021036", AnalyticsService.Instance.Client.LatestLaunchScene);
+            }
+            finally
+            {
+                PlatformService.LaunchOptionsOverride = null;
+                AnalyticsService.Instance.ResetForTest();
+            }
+        }
+
+        [Test]
+        public void PublishAnalytics_EarlyPreInitTrack_Then_Init_StillCapturesLaunchSceneAndBackfillsGameKey()
+        {
+            var client = new PublishAnalyticsClient();
+            client.ResetForTest();
+            // 模拟 code_4：Init() 之前先有一次 TrackBootMilestone 触发了 EnsureDefaultInit()
+            client.TrackBootMilestone("loading_handoff", 10);
+            Assert.AreEqual(1, client.PendingCount);
+
+            client.Init(new PublishAnalyticsOptions
+            {
+                GameKey = "mohuo",
+                AppVersion = "1.0.40",
+                PlatformNameProvider = () => "wechat",
+                AutoCaptureAttribution = false,
+                AutoRefreshNetwork = false,
+                AutoInstallErrorHook = false,
+            });
+            Assert.AreEqual("mohuo", client.GameKey);
+
+            // 验证 PC 微信游戏中心 1400 + 系统 referrerAppId 不再误判为 cps_partner
+            client.CaptureLaunchAttribution(new PublishLaunchOptions
+            {
+                Scene = "1400",
+                ReferrerAppId = "wx62d9035fd4fd2059",
+                Query = new Dictionary<string, string>(),
+            }, isReengagement: false);
+            Assert.AreEqual("1400", client.LatestLaunchScene);
+            client.ResetForTest();
+        }
     }
 }
