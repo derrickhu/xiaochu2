@@ -289,6 +289,7 @@ namespace PetTower.UI
             AudioManager.PrewarmCoreSfx();
             AnalyticsService.Instance.TrackSessionStart("main_boot", syncResult.Status);
             _ = GameManageService.Instance.RefreshAsync(true);
+            MatrixCrossPromoService.Refresh();
             _ = RefreshProfileAndRankOnBootAsync();
             if (PlatformService.Platform == MinigamePlatform.WeChat || Application.isEditor)
             {

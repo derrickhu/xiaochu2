@@ -16,7 +16,7 @@ namespace PetTower.UI
     /// - 81×69 普通石墩 / 92×81 精英石墩，无首领红条，未解锁不可点击，裸 58×58 队长头像 + 带尾尖气泡
     /// - StageEntryDialog：固定「关卡详情」匾 + 普通|精英双胶囊 + 星/体双格 + 3 菱形标题淡奶油板 + 单一底部绿钮「出战编队」
     /// </summary>
-    public sealed class TitleView : MonoBehaviour
+    public sealed partial class TitleView : MonoBehaviour
     {
         private IAppRouter _router;
         private int _currentChapter = 1;
@@ -42,6 +42,7 @@ namespace PetTower.UI
         private void OnDestroy()
         {
             GameManageService.Instance.GmChanged -= OnRemoteGmChanged;
+            CleanupCrossPromo();
         }
 
         private void OnRemoteGmChanged()
@@ -80,6 +81,7 @@ namespace PetTower.UI
             ChromeWidgets.BuildHomeLeftRail(_chromeRoot, plaqueTop + 174f, _router);
             BuildPrimaryStartCta(_chromeRoot);
             ChromeWidgets.BuildBottomNav(_chromeRoot, BottomTab.Home, _router);
+            RefreshCrossPromo();
 
             // 4. 选关弹窗层
             _dialogRoot = UiKit.CreateRect("DialogRoot", root);

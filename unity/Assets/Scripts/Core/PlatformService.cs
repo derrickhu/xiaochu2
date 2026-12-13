@@ -476,6 +476,26 @@ namespace PetTower.Core
             => Host.BindUserInfoButton(x, y, w, h, onAuthorized);
         public static void ReportDouyinImRank(int floor) => Host.ReportDouyinImRank(floor);
         public static void CopyToClipboard(string text, Action onDone = null, Action onFail = null) => Host.CopyToClipboard(text, onDone, onFail);
+        public static Action<string, string, Action<bool, string>> NavigateToMiniProgramOverride;
+        public static void NavigateToMiniProgram(string appId, string path, Action<bool, string> onDone = null)
+        {
+            if (string.IsNullOrEmpty(appId))
+            {
+                onDone?.Invoke(false, "empty_appid");
+                return;
+            }
+            if (NavigateToMiniProgramOverride != null)
+            {
+                NavigateToMiniProgramOverride(appId, path ?? "", onDone);
+                return;
+            }
+            if (Host is UnityPlatformHost uh)
+            {
+                uh.NavigateToMiniProgram(appId, path, onDone);
+                return;
+            }
+            onDone?.Invoke(false, "unsupported");
+        }
         public static void HideWeChatLoadingPage() => Host.HideLoadingPage();
         public static DeviceInfoData GetDeviceInfo() => Host.GetDeviceInfo();
         public static string GetClientFingerprint() => Host.GetClientFingerprint();
@@ -1598,6 +1618,43 @@ namespace PetTower.Core
             PetTowerHost_CopyToClipboard(id, text ?? "");
 #else
             WxClipboard.Copy(text, onDone, onFail);
+#endif
+        }
+
+        public void NavigateToMiniProgram(string appId, string path, Action<bool, string> onDone = null)
+        {
+            if (string.IsNullOrEmpty(appId))
+            {
+                onDone?.Invoke(false, "empty_appid");
+                return;
+            }
+#if UNITY_WEIXINMINIGAME && WECHAT_WASM_SDK && !UNITY_EDITOR && !DOUYIN_MINIGAME && !KUAISHOU_MINIGAME && !TAPTAP_MINIGAME && !HUAWEI_QUICKGAME
+            try
+            {
+                WeChatWASM.WX.NavigateToMiniProgram(new WeChatWASM.NavigateToMiniProgramOption
+                {
+                    appId = appId,
+                    path = path ?? "",
+                    envVersion = "release",
+                    success = _ => onDone?.Invoke(true, "ok"),
+                    fail = err =>
+                    {
+                        string msg = err != null ? (err.errMsg ?? "fail") : "fail";
+                        Debug.LogWarning($"[Platform] WX.NavigateToMiniProgram fail: {msg}");
+                        onDone?.Invoke(false, msg);
+                    },
+                });
+                return;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[Platform] WX.NavigateToMiniProgram threw: {ex.Message}");
+                onDone?.Invoke(false, ex.Message);
+                return;
+            }
+#else
+            Debug.Log($"[Platform] NavigateToMiniProgram preview appId={appId} path={path}");
+            onDone?.Invoke(false, "editor_preview");
 #endif
         }
 

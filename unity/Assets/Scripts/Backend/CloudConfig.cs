@@ -37,6 +37,9 @@ namespace PetTower.Backend
         public const string ManageClaimCodePath = PublishSdkConfig.ManageClaimCodePath;
         public const int ManageTimeoutMs = PublishSdkConfig.DefaultManageTimeoutMs;
 
+        public const string MatrixRulesPath = "/game-analysis/api/client/matrix-rules";
+        public const string MatrixRulesEndpoint = BackendBaseUrl + MatrixRulesPath + "?source_game=" + BaseGameKey;
+
         public const string RankEntrySeenKey = "xc2.rank.entrySeen";
         public const string HostProfileKey = "xc2.rank.hostProfile";
         public const string SubscribeAskDayKey = "subscribe_ask_day";

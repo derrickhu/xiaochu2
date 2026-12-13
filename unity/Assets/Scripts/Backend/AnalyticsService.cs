@@ -307,6 +307,36 @@ namespace PetTower.Backend
                 ["pet_id"] = petId ?? "",
             });
 
+        /// <summary>工作室 15 游矩阵跨游互推曝光（对齐 GameOS 矩阵漏斗协议）。</summary>
+        public void TrackCrossPromoExpose(string targetGame, string slotId, string creativeId)
+        {
+            Track("cross_promo_expose", new Dictionary<string, object>
+            {
+                ["target_game"] = targetGame ?? "",
+                ["slot_id"] = slotId ?? "",
+                ["creative_id"] = creativeId ?? "",
+                ["from_game"] = CloudConfig.BaseGameKey,
+            });
+        }
+
+        /// <summary>工作室 15 游矩阵跨游互推点击（跳转前立即 Flush，防切出小程序丢埋点）。</summary>
+        public void TrackCrossPromoClick(string targetGame, string slotId, string creativeId, string action = "jump")
+        {
+            string act = string.IsNullOrEmpty(action) ? "jump" : action;
+            Track("cross_promo_click", new Dictionary<string, object>
+            {
+                ["target_game"] = targetGame ?? "",
+                ["slot_id"] = slotId ?? "",
+                ["creative_id"] = creativeId ?? "",
+                ["action"] = act,
+                ["from_game"] = CloudConfig.BaseGameKey,
+            });
+            if (string.Equals(act, "jump", StringComparison.Ordinal))
+            {
+                _ = FlushAsync("cross_promo_jump");
+            }
+        }
+
         public Task<bool> FlushAsync(string reason = "manual")
         {
             EnsureInit();
