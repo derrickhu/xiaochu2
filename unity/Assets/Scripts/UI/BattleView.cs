@@ -766,7 +766,11 @@ namespace PetTower.UI
                     runningCombo++;
                     if (runningCombo > _maxCombo) _maxCombo = runningCombo;
 
-                    // 连击位图印章 + 12 阶音阶 + +55ms 消除音（1:1 跳过里程碑与未上阵杂色珠）
+                    // PAD 级原地消珠连击印章（1连/2连/6连 + 局部阵形/增伤倍率原地爆发！）+ 12 阶音阶
+                    double groupLocalMult = (1.0 + Math.Max(0, group.Cells.Count - 3) * 0.25)
+                        * Formulas.MatchShapeDamageMultiplier(group.Shape)
+                        * (1.0 + group.EnhancedCount * LeaderArchetypeEngine.EnhancedOrbBonusPerOrb);
+                    _boardView.SpawnBoardComboStamp(group.Cells, runningCombo, group.Orb, groupLocalMult);
                     _comboDisplay.Show(runningCombo);
                     AudioManager.PlayComboHit(runningCombo);
                     bool isMs = BattleLayoutMetrics.IsComboMilestone(runningCombo);
@@ -980,8 +984,9 @@ namespace PetTower.UI
                     yield return new WaitForSeconds(beat);
                 }
 
-                // 等最后一组缩隐收尾再重力回弹下落（丝滑紧促衔接）
-                yield return new WaitForSeconds((BattleLayoutMetrics.AnimOrbClear * 0.25f) / AnimSpeed);
+                // 等最后一组缩隐收尾再重力脆落（保留上波原位连击印章微降透，凸显新波天降连爆！）
+                yield return new WaitForSeconds((BattleLayoutMetrics.AnimOrbClear * 0.22f) / AnimSpeed);
+                _boardView.DimPreviousBoardComboStamps();
                 _board.ClearCells(waveClearedCells);
                 var moves = _board.Collapse();
                 yield return _boardView.PlayFallRoutine(moves);
@@ -991,6 +996,8 @@ namespace PetTower.UI
             // 0 消保护（新手关不扣回合；非新手关跳过 ResolveTurn，直入敌方行动，保住复仇层数且不白嫖回血）
             if (allGroups.Count == 0)
             {
+                _boardView.ClearBoardComboStamps();
+                _boardView.SetAttackFocusDim(false);
                 _comboDisplay.Hide(false);
                 _hud.HideMasterMultiplier();
                 _boardView.SetFeverLevel(0);
@@ -1054,16 +1061,28 @@ namespace PetTower.UI
                 _petBar.PulseLeaderCrowns(res.LeaderVerdict.MainTriggered, res.LeaderVerdict.CoTriggered);
             }
             _comboDisplay.Hide(false);
+            _boardView.ClearBoardComboStamps();
 
-            // 结算后开火前：立刻把每只出击灵宠的真实主攻伤害锁定到卡槽（消珠滚涨 → 真实实伤 0 误差衔接！）
-            var lockedMainPet = new HashSet<int>();
-            for (int a = 0; a < res.Attacks.Count; a++)
+            // ── Phase 2A: PAD 级「全盘柔暗聚光 → 队长总倍率核爆冲顶 → 灵宠卡槽齐亮实伤」仪式拍！ ──
+            if (res.Attacks.Count > 0)
             {
-                var atkLock = res.Attacks[a];
-                if (atkLock.IsSubElement || !lockedMainPet.Add(atkLock.PetIndex)) continue;
-                _petBar.SetPetLockedStrike(
-                    atkLock.PetIndex, atkLock.Damage, atkLock.Counter,
-                    atkLock.IsCrit, atkLock.Voided, atkLock.AbsorbedByDamageShield);
+                _boardView.SetAttackFocusDim(true);
+                _hud.TriggerMultiplierDetonation(res.DisplayTotalMultiplier, res.Combo);
+                var lockedMainPet = new HashSet<int>();
+                for (int a = 0; a < res.Attacks.Count; a++)
+                {
+                    var atkLock = res.Attacks[a];
+                    if (atkLock.IsSubElement || !lockedMainPet.Add(atkLock.PetIndex)) continue;
+                    _petBar.TriggerPetBarDetonation(
+                        atkLock.PetIndex, res.DisplayTotalMultiplier, atkLock.Damage, atkLock.Counter,
+                        atkLock.IsCrit, atkLock.Voided, atkLock.AbsorbedByDamageShield);
+                }
+                if (res.DisplayTotalMultiplier >= 2.0 || res.Combo >= 3)
+                {
+                    AudioManager.PlayComboHit(Math.Min(12, res.Combo + 1));
+                    PlatformService.VibrateShort(res.DisplayTotalMultiplier >= 8.0 ? "medium" : "light");
+                    yield return new WaitForSeconds(CombatCadenceMath.ScaleDur(CombatCadenceMath.LeaderDetonationHoldSec, AnimSpeed, 0.10f));
+                }
             }
 
             // 1-1~1-3 连击/克制即时小灵教学（1:1 battleCoach.ts）
@@ -1345,6 +1364,7 @@ namespace PetTower.UI
 
             if (enemyDied)
             {
+                _boardView.SetAttackFocusDim(false);
                 _petBar.ClearAllRollingMultipliers();
                 yield return HandleEnemyDefeatedRoutine(appliedDamage, res.Combo, appliedAttacks.Count, petSummaries, res.DisplayMultiplierBreakdown);
                 yield break;
@@ -1405,7 +1425,8 @@ namespace PetTower.UI
                 _petBar.ClearAllRollingMultipliers();
             }
 
-            // ── Phase 3: 敌人行动回合（1:1 复刻 BattleScene.ts _enemyPhase） ──
+            // ── Phase 3: 敌人行动回合（先收起棋盘暗幕准备下回合手操） ──
+            _boardView.SetAttackFocusDim(false);
             _ctrl.BeginEnemyTurn();
             yield return EnemyPhaseRoutine();
         }
@@ -4719,6 +4740,8 @@ namespace PetTower.UI
             _hud?.HideMasterMultiplier();
             _hud?.HideRouteGuideBanner();
             _boardView?.ClearRouteGuide();
+            _boardView?.ClearBoardComboStamps();
+            _boardView?.SetAttackFocusDim(false);
             _petBar?.ClearAllRollingMultipliers();
             _boardView?.SetFeverLevel(0);
             SyncRouteHintButtonState();

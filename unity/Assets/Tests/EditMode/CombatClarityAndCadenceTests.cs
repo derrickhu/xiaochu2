@@ -299,13 +299,32 @@ namespace PetTower.Tests
             Assert.IsTrue(fxSrc.Contains("ClearTurnTotalOnlyAndSoftFadeHits"),
                 "ShowTurnTotalDamage 必须自然淡出单段飘字，禁止粗暴瞬删最后一只宠的伤害数字");
 
-            Assert.IsTrue(bvSrc.Contains("SetPetLockedStrike") && bvSrc.Contains("PulseActiveAttackerSlot") && bvSrc.Contains("ConfirmPetStrikeLanded"),
-                "BattleView 必须完整串联「开火前锁实伤 → 出手聚光灯 → 命中实伤确认」的灵宠卡槽因果链");
+            Assert.IsTrue(bvSrc.Contains("TriggerPetBarDetonation") && bvSrc.Contains("PulseActiveAttackerSlot") && bvSrc.Contains("ConfirmPetStrikeLanded"),
+                "BattleView 必须完整串联「PAD 爆倍锁实伤 → 出手聚光灯 → 命中实伤确认」的灵宠卡槽因果链");
+            Assert.IsTrue(bvSrc.Contains("SpawnBoardComboStamp") && bvSrc.Contains("SetAttackFocusDim") && bvSrc.Contains("TriggerMultiplierDetonation"),
+                "BattleView 必须完整接入 PAD 原位连击落印、出招暗幕聚光与队长倍率核爆仪式");
             Assert.IsTrue(bvSrc.Contains("CombatCadenceMath.ComputeNextStrikeDelaySec"),
                 "BattleView 必须由 CombatCadenceMath 驱动一宠一拍阶梯出手节拍");
 
             Assert.IsTrue(hudSrc.Contains("bool tookNewChunk"),
                 "BattleHudView 每次连击新扣血必须刷新阶梯白条停留计时器");
+            Assert.IsTrue(hudSrc.Contains("battle_mult_chip.png") && hudSrc.Contains("TriggerMultiplierDetonation"),
+                "BattleHudView 必须采用手绘 9 宫雕金子勋章并支持爆倍冲击光环与金属扫光");
+
+            string crestPath = Path.Combine(root, "unity/Assets/Resources/Art/subpackages/pkg-battle/images/ui/battle/battle_mult_crest.png");
+            string chipPath = Path.Combine(root, "unity/Assets/Resources/Art/subpackages/pkg-battle/images/ui/battle/battle_mult_chip.png");
+            string chipMeta = File.ReadAllText(chipPath + ".meta");
+            Assert.IsTrue(File.Exists(crestPath) && new FileInfo(crestPath).Length > 80_000,
+                "手绘雕金翼冠 battle_mult_crest.png 必须存在且为高清精绘成品");
+            Assert.IsTrue(File.Exists(chipPath) && chipMeta.Contains("spriteBorder: {x: 94, y: 28, z: 94, w: 28}"),
+                "手绘 9 宫子勋章 battle_mult_chip.png 及精准 9 宫格边距必须就位");
+
+            // 验证 PAD 重力脆落曲线边界与单次轻磕质感
+            Assert.AreEqual(0f, CombatCadenceMath.PadGravityLand(0f));
+            Assert.AreEqual(1f, CombatCadenceMath.PadGravityLand(1f));
+            Assert.IsTrue(CombatCadenceMath.PadGravityLand(0.80f) > 0.99f, "PadGravityLand 应在 u=0.80 利落触底");
+            Assert.IsTrue(CombatCadenceMath.PadGravityLand(0.90f) < 0.96f && CombatCadenceMath.PadGravityLand(0.90f) > 0.90f,
+                "PadGravityLand 触底后应做单次 ~6.5% 脆爽回稳，绝非橡胶三连弹");
         }
     }
 }

@@ -17,13 +17,13 @@ namespace PetTower.UI.Battle
     {
         private static readonly string[] TierStyleNames = { "gold", "ice", "amber", "blood", "violet", "gold", "mythic" };
 
-        private const float PopEnd = 32f;
-        private const float HoldEnd = 100f;
-        private const float TotalEnd = 140f;
-        private const float GhostEnd = 28f;
-        private const float JitterEnd = 22f;
-        private const float TiltEnd = 16f;
-        private const float ChargeEnd = 10f;
+        private const float PopEnd = 20f;
+        private const float HoldEnd = 84f;
+        private const float TotalEnd = 116f;
+        private const float GhostEnd = 22f;
+        private const float JitterEnd = 16f;
+        private const float TiltEnd = 13f;
+        private const float ChargeEnd = 7f;
         private const float FlashEnd = 18f;
         private const float RaysEnd = 40f;
         private const float EnergyBurstEnd = 18f;
@@ -219,7 +219,7 @@ namespace PetTower.UI.Battle
             if (combo <= 0 || _rootRt == null) return;
             _tier = BattleLayoutMetrics.GetComboTier(combo);
             bool isLow = _tier == 0;
-            _anchorY750 = _L.BoardY + _L.BoardH * (isLow ? 0.10f : 0.22f);
+            _anchorY750 = _L.BoardY + _L.BoardH * (isLow ? 0.08f : 0.16f);
             _L.SetCenter(_rootRt, BattleLayoutMetrics.LogicW * 0.5f, _anchorY750, 10f, 10f);
             _rootRt.gameObject.SetActive(true);
             _rootCg.alpha = 1f;
@@ -241,8 +241,8 @@ namespace PetTower.UI.Battle
             _isMilestone = BattleLayoutMetrics.IsComboMilestone(combo);
             _burst = ComputeBurst(combo);
             float S2 = BattleLayoutMetrics.LogicW / 375f; // 2.0f
-            _baseSz750 = (_tier >= 4 ? 78f : _tier >= 3 ? 68f : _tier >= 2 ? 59f : _tier >= 1 ? 50f : 34f) * S2;
-            _initScale = Mathf.Lerp(2.35f, _isMilestone ? 5.2f : 4.0f, _burst);
+            _baseSz750 = (_tier >= 4 ? 66f : _tier >= 3 ? 58f : _tier >= 2 ? 50f : _tier >= 1 ? 44f : 32f) * S2;
+            _initScale = Mathf.Lerp(1.65f, _isMilestone ? 2.45f : 2.10f, _burst);
             _tiltDir = combo % 2 == 0 ? 1f : -1f;
             _fxFlipX = UnityEngine.Random.value < 0.5f ? 1f : -1f;
             _fxFlipY = UnityEngine.Random.value < 0.5f ? 1f : -1f;

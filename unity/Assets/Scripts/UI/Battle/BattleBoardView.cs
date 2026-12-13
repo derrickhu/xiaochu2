@@ -351,6 +351,20 @@ namespace PetTower.UI.Battle
         private RectTransform _dragFloatEnhancedAuraRt;
         private Image _dragFloatEnhancedBadgeImg;
 
+        // PAD 级棋盘出招聚光暗幕（攻击期柔暗棋盘让视线 100% 锁死战区与灵宠出招！）+ 原位消除连击印章层
+        private Image _attackFocusDimImg;
+        private float _attackFocusDimTarget;
+        private float _attackFocusDimAlpha;
+        private RectTransform _comboStampLayerRt;
+        private sealed class BoardComboStampItem
+        {
+            public RectTransform Rt;
+            public CanvasGroup Cg;
+            public float Age;
+            public float BaseAlpha = 1f;
+        }
+        private readonly List<BoardComboStampItem> _boardComboStamps = new List<BoardComboStampItem>(16);
+
         // Drag state (8-way PAD-grade diagonal + orthogonal + CTW multi-drag free arrange)
         private BoardPointerSurface _pointerSurface;
         private bool _dragging;
@@ -805,6 +819,15 @@ namespace PetTower.UI.Battle
             UiKit.AnchorCenter((RectTransform)_dragFloatEnhancedBadgeImg.transform, dragBadgeOffPx, -dragBadgeOffPx, dragBadgeSzPx, dragBadgeSzPx);
             _dragFloatEnhancedBadgeImg.gameObject.SetActive(false);
 
+            // 4B. PAD 级攻击聚光暗幕 + 原位消珠连击印章层（驻留棋盘顶层，零扰下方灵珠）
+            _attackFocusDimImg = UiKit.CreateImage("AttackFocusDim", _gridRt, new Color(0.03f, 0.06f, 0.10f, 0f));
+            UiKit.Stretch((RectTransform)_attackFocusDimImg.transform);
+            _attackFocusDimImg.gameObject.SetActive(false);
+
+            _comboStampLayerRt = UiKit.CreateRect("BoardComboStampLayer", _gridRt);
+            UiKit.Stretch(_comboStampLayerRt);
+            BattleSubCanvas.Attach(_comboStampLayerRt, interactive: false);
+
             // 5. 透明触摸接收面（稍向外扩 12px 边缘容错 + 真机硬件抬手看门狗与单指锁定）
             var surfaceImg = UiKit.CreateImage("BoardTouchSurface", _boardRootRt, new Color(0, 0, 0, 0), raycast: true);
             UiKit.Stretch((RectTransform)surfaceImg.transform, -12, -12, -12, -12);
@@ -1156,6 +1179,35 @@ namespace PetTower.UI.Battle
                 float beaconSc = 1f + 0.09f * Mathf.Sin(_routeGuidePulseT * 6.0f);
                 if (_routeStartBeaconRt != null) _routeStartBeaconRt.localScale = Vector3.one * beaconSc;
                 if (_routeEndBeaconRt != null) _routeEndBeaconRt.localScale = Vector3.one * (1f + 0.06f * Mathf.Cos(_routeGuidePulseT * 5.2f));
+            }
+
+            // PAD 级出招聚光暗幕平滑过渡 & 原位连击印章弹跳入场
+            if (_attackFocusDimImg != null)
+            {
+                if (Mathf.Abs(_attackFocusDimAlpha - _attackFocusDimTarget) > 0.002f)
+                {
+                    _attackFocusDimAlpha = Mathf.MoveTowards(_attackFocusDimAlpha, _attackFocusDimTarget, dt * 3.2f);
+                    bool showDim = _attackFocusDimAlpha > 0.003f;
+                    if (_attackFocusDimImg.gameObject.activeSelf != showDim) _attackFocusDimImg.gameObject.SetActive(showDim);
+                    if (showDim) _attackFocusDimImg.color = new Color(0.03f, 0.06f, 0.10f, _attackFocusDimAlpha);
+                }
+            }
+            for (int i = 0; i < _boardComboStamps.Count; i++)
+            {
+                var st = _boardComboStamps[i];
+                if (st.Rt == null) continue;
+                st.Age += dt;
+                if (st.Age <= 0.18f)
+                {
+                    float u = Mathf.Clamp01(st.Age / 0.18f);
+                    float sc = Mathf.LerpUnclamped(0.42f, 1.0f, BattleEasings.OutBack(u));
+                    st.Rt.localScale = Vector3.one * sc;
+                }
+                else
+                {
+                    st.Rt.localScale = Vector3.one;
+                }
+                if (st.Cg != null) st.Cg.alpha = st.BaseAlpha;
             }
 
             if (_ctwRunning)
@@ -1772,19 +1824,106 @@ namespace PetTower.UI.Battle
         // ════════════ 1:1 消除 / 重力回弹 / 转珠动画（boardAnimations.ts） ════════════
 
         /// <summary>单组消除动画（0.32s/speed：前 30% 弹大至 1.25x，后 70% 缩至 0.01 并淡出）。</summary>
+        /// <summary>PAD 级攻击聚光暗幕：消珠结束进入灵宠出招时柔暗棋盘（~42%），将视线 100% 聚焦到上方灵宠与怪物受击！</summary>
+        public void SetAttackFocusDim(bool active)
+        {
+            _attackFocusDimTarget = active ? 0.42f : 0f;
+            if (active && _attackFocusDimImg != null && !_attackFocusDimImg.gameObject.activeSelf)
+            {
+                _attackFocusDimImg.gameObject.SetActive(true);
+            }
+        }
+
+        /// <summary>
+        /// 1:1 智龙迷城核心多巴胺机制：每消一组珠，在消除格中心原地弹印清晰醒目的「N连」+ 局部倍率（「×1.25 / ×1.65」）印章，
+        /// 整波天降连续在棋盘上点亮「1连 → 2连 → 3连 → 6连」，让空间连击节奏肉眼爽到极致！
+        /// </summary>
+        public void SpawnBoardComboStamp(IReadOnlyList<BoardCell> cells, int comboNum, string orbElement, double localMult = 1.0)
+        {
+            if (_comboStampLayerRt == null || cells == null || cells.Count == 0 || comboNum <= 0) return;
+
+            Vector2 localSum = Vector2.zero;
+            for (int i = 0; i < cells.Count; i++)
+            {
+                localSum += CellLocalPos(cells[i].R, cells[i].C);
+            }
+            Vector2 centerLocal = localSum / cells.Count;
+
+            float padPx = _L.Px(58f);
+            float maxX = _L.Px(_gridW750) - padPx;
+            float minY = -(_L.Px(_gridH750) - _L.Px(44f));
+            centerLocal.x = Mathf.Clamp(centerLocal.x, padPx, Mathf.Max(padPx, maxX));
+            centerLocal.y = Mathf.Clamp(centerLocal.y, Mathf.Min(-_L.Px(40f), minY), -_L.Px(40f));
+
+            var rootRt = UiKit.CreateRect($"BoardCombo_{comboNum}", _comboStampLayerRt);
+            rootRt.anchorMin = rootRt.anchorMax = new Vector2(0f, 1f);
+            rootRt.pivot = new Vector2(0.5f, 0.5f);
+            rootRt.anchoredPosition = centerLocal;
+            bool showSub = localMult > 1.02;
+            rootRt.sizeDelta = new Vector2(_L.Px(148f), _L.Px(showSub ? 68f : 42f));
+            rootRt.localScale = Vector3.one * 0.42f;
+            var cg = rootRt.gameObject.AddComponent<CanvasGroup>();
+            cg.alpha = 1f;
+
+            Color mainCol = comboNum >= 10 ? UiTheme.Hex(0xF8CCFF)
+                : (comboNum >= 7 ? UiTheme.Hex(0xFFB85C)
+                : (comboNum >= 4 ? UiTheme.Hex(0xFFE66D) : UiTheme.Hex(0xFFF9E4)));
+            Color strokeCol = comboNum >= 10 ? UiTheme.Hex(0x2E0B42) : UiTheme.Hex(0x140B06);
+
+            var mainTxt = UiKit.CreateText("ComboLbl", rootRt, $"{comboNum}连", _L.FontPx(25f),
+                mainCol, TextAnchor.MiddleCenter, useTitleFont: true, bold: true);
+            mainTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
+            UiKit.AddOutline(mainTxt, strokeCol, 2.6f);
+            UiKit.AddShadow(mainTxt, new Color(0f, 0f, 0f, 0.75f), 0f, -2.2f);
+            UiKit.AnchorCenter((RectTransform)mainTxt.transform, 0f, showSub ? _L.Px(13f) : 0f, _L.Px(144f), _L.Px(38f));
+
+            if (showSub)
+            {
+                string mulStr = localMult >= 10.0 ? $"×{localMult:0.#}" : $"×{localMult:0.##}";
+                var subTxt = UiKit.CreateText("SubMul", rootRt, mulStr, _L.FontPx(21f),
+                    UiTheme.Hex(0xFFE266), TextAnchor.MiddleCenter, bold: true);
+                subTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
+                UiKit.AddOutline(subTxt, UiTheme.Hex(0x1E0D04), 2.2f);
+                UiKit.AnchorCenter((RectTransform)subTxt.transform, 0f, -_L.Px(15f), _L.Px(136f), _L.Px(30f));
+            }
+
+            _boardComboStamps.Add(new BoardComboStampItem { Rt = rootRt, Cg = cg, Age = 0f, BaseAlpha = 1f });
+        }
+
+        /// <summary>天降进入下一波时将上一波原位印章轻度降透，突出新落印的连击爆发！</summary>
+        public void DimPreviousBoardComboStamps()
+        {
+            for (int i = 0; i < _boardComboStamps.Count; i++)
+            {
+                _boardComboStamps[i].BaseAlpha = Mathf.Min(_boardComboStamps[i].BaseAlpha, 0.58f);
+            }
+        }
+
+        public void ClearBoardComboStamps()
+        {
+            for (int i = 0; i < _boardComboStamps.Count; i++)
+            {
+                if (_boardComboStamps[i].Rt != null)
+                {
+                    UnityEngine.Object.Destroy(_boardComboStamps[i].Rt.gameObject);
+                }
+            }
+            _boardComboStamps.Clear();
+        }
+
         public IEnumerator PlayClearGroupRoutine(IReadOnlyList<BoardCell> cells)
         {
             if (cells == null || cells.Count == 0) yield break;
             float dur = BattleLayoutMetrics.AnimOrbClear / AnimSpeed;
-            float popDur = dur * 0.30f;
-            float shrinkDur = dur * 0.70f;
+            float popDur = dur * 0.26f;
+            float shrinkDur = dur * 0.74f;
 
-            // Phase 1: 1.0 -> 1.25 (OutQuad)
+            // Phase 1: 干脆弹大 1.0 -> 1.24 (OutQuad)
             float t = 0f;
             while (t < popDur)
             {
                 t += Time.deltaTime;
-                float s = Mathf.Lerp(1f, 1.25f, BattleEasings.OutQuad(t / popDur));
+                float s = Mathf.Lerp(1f, 1.24f, BattleEasings.OutQuad(Mathf.Clamp01(t / popDur)));
                 for (int i = 0; i < cells.Count; i++)
                 {
                     var cell = cells[i];
@@ -1793,13 +1932,13 @@ namespace PetTower.UI.Battle
                 yield return null;
             }
 
-            // Phase 2: 1.25 -> 0.01 & alpha 1 -> 0 (InQuad)
+            // Phase 2: 利落收缩消散 1.24 -> 0.01 & alpha 1 -> 0，立刻让出原地展示 Combo 印章！
             t = 0f;
             while (t < shrinkDur)
             {
                 t += Time.deltaTime;
-                float u = BattleEasings.InQuad(t / shrinkDur);
-                float s = Mathf.Lerp(1.25f, 0.01f, u);
+                float u = BattleEasings.InQuad(Mathf.Clamp01(t / shrinkDur));
+                float s = Mathf.Lerp(1.24f, 0.01f, u);
                 float a = 1f - u;
                 for (int i = 0; i < cells.Count; i++)
                 {
@@ -1827,7 +1966,7 @@ namespace PetTower.UI.Battle
             }
         }
 
-        /// <summary>重力下落补珠动画（距离缩放时长 + EaseOutBounce 落地回弹，1:1 对齐 playBoardFall）。</summary>
+        /// <summary>PAD 级重力脆落补珠动画（重力直落 + 单次 6.5% 玉珠轻磕回稳，彻底取代橡胶球 3 连弹跳）。</summary>
         public IEnumerator PlayFallRoutine(List<FallMove> moves)
         {
             SyncAllSprites();
@@ -1845,7 +1984,7 @@ namespace PetTower.UI.Battle
                 var m = moves[i];
                 int startR = m.FromRow.HasValue ? m.FromRow.Value : -m.SpawnAbove;
                 float dist = Mathf.Max(1f, m.ToRow - startR);
-                float d = (BattleLayoutMetrics.AnimOrbFall * (0.5f + 0.5f * Mathf.Min(dist / 3f, 1f))) / spd;
+                float d = (BattleLayoutMetrics.AnimOrbFall * (0.48f + 0.44f * Mathf.Min(dist / 3f, 1f))) / spd;
                 starts[i] = CellLocalPos(startR, m.Col);
                 ends[i] = CellLocalPos(m.ToRow, m.Col);
                 durs[i] = d;
@@ -1861,7 +2000,7 @@ namespace PetTower.UI.Battle
                 {
                     var m = moves[i];
                     float u = Mathf.Clamp01(elapsed / durs[i]);
-                    _orbRts[m.ToRow, m.Col].anchoredPosition = Vector2.LerpUnclamped(starts[i], ends[i], BattleEasings.OutBounce(u));
+                    _orbRts[m.ToRow, m.Col].anchoredPosition = Vector2.LerpUnclamped(starts[i], ends[i], CombatCadenceMath.PadGravityLand(u));
                 }
                 yield return null;
             }

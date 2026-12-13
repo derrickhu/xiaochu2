@@ -55,17 +55,36 @@ namespace PetTower.Gameplay
         public const float BaseSubTransitionSec = 0.28f;
         public const float BaseSubStaggerSec = 0.19f;
         public const float TurnTotalLeadInSec = 0.30f;
+        public const float LeaderDetonationHoldSec = 0.24f; // PAD 级「全盘柔暗 → 队长总倍核爆冲入灵宠卡槽」瞬间仪式拍
 
         /// <summary>
-        /// 业界顶级消珠连击递增微加速节拍（秒，1× 速）：
-        /// 1 连 0.35s 清晰读色 → 4 连 0.29s 明快推进 → 8 连+ 0.21s 多米诺丝滑连爆！
+        /// 业界顶级 PAD 消珠连击递增微加速节拍（秒，1× 速）：
+        /// 1 连 0.30s 清脆起拍 → 4 连 0.24s 明快推进 → 6 连+ 0.20s 多米诺丝滑连爆！
         /// </summary>
         public static float ComboBeatSec(int comboNum)
         {
             int n = Math.Max(1, comboNum);
-            float raw = 0.35f - (n - 1) * 0.02f;
-            if (raw < 0.21f) raw = 0.21f;
+            float raw = 0.30f - (n - 1) * 0.02f;
+            if (raw < 0.20f) raw = 0.20f;
             return raw;
+        }
+
+        /// <summary>
+        /// PAD 重力脆落弹道曲线（替代橡胶球式 3 连弹跳 OutBounce）：
+        /// 0..0.80 重力加速干脆砸落至槽底，0.80..1.00 仅做一次 6.5% 玉珠轻磕回稳，手感干脆利落！
+        /// </summary>
+        public static float PadGravityLand(float u)
+        {
+            if (u <= 0f) return 0f;
+            if (u >= 1f) return 1f;
+            const float impactU = 0.80f;
+            if (u < impactU)
+            {
+                float p = u / impactU;
+                return p * p;
+            }
+            float b = (u - impactU) / (1f - impactU); // 0..1
+            return 1f - 0.065f * (float)Math.Sin(b * Math.PI);
         }
 
         /// <summary>
