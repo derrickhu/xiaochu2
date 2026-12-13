@@ -350,13 +350,13 @@ namespace PetTower.UI.Battle
                 ? new[]
                 {
                     new Vector2(540f, _yMid + 42f),
-                    new Vector2(662f, _yFar + 24f),
+                    new Vector2(662f, _yFar + 30f),
                 }
                 : new[]
                 {
-                    new Vector2(526f, _yMid + 20f),
-                    new Vector2(662f, _yFar + 12f),
-                    new Vector2(664f, _yNear - 28f),
+                    new Vector2(526f, _yMid + 22f),
+                    new Vector2(662f, _yFar + 26f),
+                    new Vector2(664f, _yNear - 32f),
                 };
             float[] squadHeights = count == 2
                 ? new[]
@@ -414,17 +414,27 @@ namespace PetTower.UI.Battle
                 focusGlow.gameObject.SetActive(false);
             }
 
-            // 3. 极简无底盒脚底纤细血丝 + 紧凑倒计时（彻底去除笨重 134×42 黑方盒，严格留出右边距防裁切！）
-            float plaqueY = Mathf.Clamp(ground750.y + 10f, _zoneTop750 + 36f, _zoneBottom750 - 16f);
-            float plaqueX = Mathf.Clamp(ground750.x, 458f, BattleLayoutMetrics.LogicW - 96f);
+            // 3. 极简两行式无碰撞脚底 HUD（上行：敌属性珠 + 纤细晶红血条；下行：独立无框描边倒计时，彻底根治「急·1回/2回」撞压血条！）
+            float plaqueY = Mathf.Clamp(ground750.y + 12f, _zoneTop750 + 48f, _zoneBottom750 - 24f);
+            float plaqueX = Mathf.Clamp(ground750.x, 456f, BattleLayoutMetrics.LogicW - 76f);
             var prt = UiKit.CreateRect($"EnemyMiniHud_{idx}", _squadHudLayerRt);
-            _L.SetCenter(prt, plaqueX, plaqueY, 152f, 26f);
+            _L.SetCenter(prt, plaqueX, plaqueY, 124f, 44f);
 
-            // 左：纤细晶红血丝条（70×10）
-            float hpW750 = 70f;
+            // 上行左：该怪自身属性珠（22×22），多怪波次一眼辨明每只怪的五行属性！
+            float orbSzPx = _L.Px(22f);
+            float hpW750 = 80f;
             float hpWpx = _L.Px(hpW750);
-            var hpBg = UiKit.CreateRoundedPanel("HpBg", prt, UiTheme.Hex(0x160C0E, 0.86f), UiTheme.Hex(0x8A6A46, 0.78f), 4, 1.2f);
-            var hpBgRt = UiKit.AnchorCenter((RectTransform)hpBg.transform, -_L.Px(34f), 0f, hpWpx, _L.Px(10f));
+            float rowGapPx = _L.Px(5f);
+            float rowTotalPx = orbSzPx + rowGapPx + hpWpx;
+            float rowLeftX = -rowTotalPx * 0.5f;
+            float topRowY = _L.Px(10f);
+
+            var elOrb = UiKit.CreateSpriteImage("MiniElOrb", prt, AssetLoader.OrbImagePath(unit.Def.Element), preserveAspect: true);
+            UiKit.AnchorCenter((RectTransform)elOrb.transform, rowLeftX + orbSzPx * 0.5f, topRowY, orbSzPx, orbSzPx);
+
+            // 上行右：纤细晶红血条（80×10），零文字侵入！
+            var hpBg = UiKit.CreateRoundedPanel("HpBg", prt, UiTheme.Hex(0x160C0E, 0.88f), UiTheme.Hex(0x8A6A46, 0.78f), 4, 1.2f);
+            var hpBgRt = UiKit.AnchorCenter((RectTransform)hpBg.transform, rowLeftX + orbSzPx + rowGapPx + hpWpx * 0.5f, topRowY, hpWpx, _L.Px(10f));
             var hpFill = UiKit.CreateImage("HpFill", hpBgRt, UiTheme.Hex(0xE84C42));
             var hpFillRt = (RectTransform)hpFill.transform;
             hpFillRt.anchorMin = new Vector2(0f, 0f);
@@ -433,12 +443,13 @@ namespace PetTower.UI.Battle
             hpFillRt.anchoredPosition = Vector2.zero;
             hpFillRt.sizeDelta = new Vector2(hpWpx, 0f);
 
-            // 右：无底盒描边大字倒计时（左对齐紧贴血丝右侧，宽 72px，永不超出 750 视口右边！）
+            // 下行居中：完全独立于血条之外的无框描边倒计时（与血条零重叠、零裁切！）
             var cdTxt = UiKit.CreateText("CdTxt", prt, FormatEnemyMiniCd(unit), _L.FontPx(21f),
-                EnemyMiniCdColor(unit), TextAnchor.MiddleLeft, bold: true);
+                EnemyMiniCdColor(unit), TextAnchor.MiddleCenter, bold: true);
             cdTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
-            UiKit.AnchorCenter((RectTransform)cdTxt.transform, _L.Px(40f), 0f, _L.Px(72f), _L.Px(26f));
-            UiKit.AddOutline(cdTxt, UiTheme.Hex(0x091016), 1.6f);
+            UiKit.AnchorCenter((RectTransform)cdTxt.transform, 0f, -_L.Px(11f), _L.Px(116f), _L.Px(24f));
+            UiKit.AddOutline(cdTxt, UiTheme.Hex(0x091016), 2.0f);
+            UiKit.AddShadow(cdTxt, new Color(0f, 0f, 0f, 0.72f), 0f, -1.6f);
 
             return new EnemySquadHud
             {

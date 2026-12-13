@@ -293,6 +293,8 @@ namespace PetTower.Tests
             string bvSrc = File.ReadAllText(Path.Combine(root, "unity/Assets/Scripts/UI/BattleView.cs"));
             string hudSrc = File.ReadAllText(Path.Combine(root, "unity/Assets/Scripts/UI/Battle/BattleHudView.cs"));
             string petBarSrc = File.ReadAllText(Path.Combine(root, "unity/Assets/Scripts/UI/Battle/BattlePetBarView.cs"));
+            string stageSrc = File.ReadAllText(Path.Combine(root, "unity/Assets/Scripts/UI/Battle/BattleArenaStageView.cs"));
+            string teamSrc = File.ReadAllText(Path.Combine(root, "unity/Assets/Scripts/UI/TeamView.cs"));
 
             Assert.IsTrue(fxSrc.Contains("float delayFrames = 0f;"), "BattleFxController 受击飘字必须 0ms 同帧爆发，禁止人为延迟");
             Assert.IsTrue(fxSrc.Contains("\"抵抗\"") && fxSrc.Contains("\"无效盾\"") && fxSrc.Contains("\"贯通破盾!\""),
@@ -307,6 +309,8 @@ namespace PetTower.Tests
                 "BattleView 必须完整接入 PAD 原位连击落印、出招暗幕聚光、队长倍率核爆与出招即刻淡隐");
             Assert.IsTrue(bvSrc.Contains("CombatCadenceMath.ComputeNextStrikeDelaySec"),
                 "BattleView 必须由 CombatCadenceMath 驱动一宠一拍阶梯出手节拍");
+            Assert.IsTrue(bvSrc.Contains("OnEnemyTargetChanged") && bvSrc.Contains("RefreshEnemyCounterIndicators"),
+                "BattleView 必须将敌方波次/锁敌切换实时同步至五宠栏克制箭标");
 
             Assert.IsTrue(hudSrc.Contains("bool tookNewChunk"),
                 "BattleHudView 每次连击新扣血必须刷新阶梯白条停留计时器");
@@ -315,8 +319,16 @@ namespace PetTower.Tests
                 "BattleHudView 总倍率必须采用 PAD 无框字效稳居开阔中上走廊（x=410），并支持爆倍与出招丝滑淡隐");
             Assert.IsFalse(hudSrc.Contains("battle_mult_crest.png") || hudSrc.Contains("battle_mult_chip.png"),
                 "BattleHudView 禁止再使用厚重页游实心边框底图遮挡己方灵宠主视觉");
-            Assert.IsTrue(petBarSrc.Contains("LvPillGo") && !petBarSrc.Contains("battle_mult_chip.png"),
-                "BattlePetBarView 必须采用 PAD 无框下沿纯字滚数并暂隐 Lv 胶囊，确保灵宠面部 100% 清晰无遮挡");
+            Assert.IsTrue(hudSrc.Contains("EnemyTacticalStrip") && hudSrc.Contains("LayoutEnemyTacticalStrip")
+                && hudSrc.Contains("WeakOrb") && hudSrc.Contains("ResistOrb"),
+                "BattleHudView 必须将弱点/抵抗与回合倒计时物理移出主血条至血条下方右侧无框微行，杜绝回合数压血条与策略信息缺失");
+            Assert.IsTrue(petBarSrc.Contains("LvPillGo") && !petBarSrc.Contains("battle_mult_chip.png")
+                && petBarSrc.Contains("RefreshEnemyCounterIndicators"),
+                "BattlePetBarView 必须采用 PAD 无框下沿纯字滚数并实时亮起 ▲/▼ 对敌克制箭标");
+            Assert.IsTrue(stageSrc.Contains("MiniElOrb"),
+                "BattleArenaStageView 多怪脚底小血条必须内嵌每只怪的自身属性珠并与倒计时分行排布防冲突");
+            Assert.IsTrue(teamSrc.Contains("WaveTab_") && teamSrc.Contains("全关推荐克制："),
+                "TeamView 必须展示全波次敌属性切换胶囊与全关推荐克制总览");
 
             // 验证 PAD 重力脆落曲线边界与单次轻磕质感
             Assert.AreEqual(0f, CombatCadenceMath.PadGravityLand(0f));

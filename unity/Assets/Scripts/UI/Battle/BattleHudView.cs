@@ -51,9 +51,19 @@ namespace PetTower.UI.Battle
         private RectTransform _enemySpriteRt;
         private Material _enemyFlashMat;
         private RectTransform _enemyElementRowRt;
+        private RectTransform _enemyTacticalStripRt;
+        private Image _enemyTacticalMistImg;
+        private Text _enemyWeakLbl;
+        private Image _enemyWeakOrbImg;
+        private Text _enemyWeakArrow;
+        private Text _enemyResistLbl;
+        private Image _enemyResistOrbImg;
+        private Text _enemyResistArrow;
+        private Text _enemyTacticalSep;
         private RectTransform _enemyCdBadgeRt;
         private Text _enemyCdText;
         private RectTransform _enemyHitZoneRt;
+        public Action OnEnemyTargetChanged;
 
         // Enemy HP bar (with white lag bar + emerald heal band/wave + top sheen + phase ticks)
         private RectTransform _enemyHpTrackRt;
@@ -236,7 +246,7 @@ namespace PetTower.UI.Battle
             _enemySpriteRt = (RectTransform)_enemySpriteImg.transform;
             UiKit.AnchorCenter(_enemySpriteRt, 0f, 0f, _L.Px(260f), _L.Px(260f));
 
-            // 2. 顶部居中对称敌方血条（558x30，端正平衡，内嵌敌名与右侧倒计时胶囊！）
+            // 2. 顶部居中对称敌方血条（100% 纯净显示敌属性珠 + 敌名 + 血量，右侧零倒计时遮挡！）
             float ebw = _L.EnemyHpBarWidthVal;
             float ebh = _L.EnemyHpBarHeightVal;
             float barX = _L.EnemyHpCenterX - ebw * 0.5f;
@@ -248,21 +258,61 @@ namespace PetTower.UI.Battle
                 out _enemyHpHealWaveRt, out _enemyHpHealWaveImg, out _, out _,
                 out _enemyHpSheenRt, out _enemyPhaseTickRoot, out _enemyHpText, out _enemyHpInnerW);
 
-            // 3. 整合在敌方血条右端头的精简倒计时标签（融入血条端头，告别笨重外凸胶囊盒）
-            _enemyCdBadgeRt = UiKit.CreateRect("EnemyCdBadge", parent);
-            _L.SetCenter(_enemyCdBadgeRt, _L.EnemyCdX, _L.EnemyCdY, 96f, 32f);
-            var cdPill = UiKit.CreatePill("Frame", _enemyCdBadgeRt,
-                UiTheme.Hex(0x22140C, 0.78f), UiTheme.Hex(0xE4BE6A, 0.72f), 1.4f);
-            UiKit.Stretch((RectTransform)cdPill.transform);
-            _enemyCdText = UiKit.CreateText("CdText", _enemyCdBadgeRt, "", _L.FontPx(21f),
-                UiTheme.Hex(0xFFE9A8), TextAnchor.MiddleCenter, bold: true);
-            _enemyCdText.horizontalOverflow = HorizontalWrapMode.Overflow;
-            UiKit.Stretch((RectTransform)_enemyCdText.transform, _L.Px(4f), 0f, _L.Px(4f), 0f);
-            UiKit.AddOutline(_enemyCdText, UiTheme.Hex(0x1E1208), 1.6f);
-
-            // 4. 精简属性徽标：彻底清除悬浮在怪物头顶的笨重「弱点/抵抗」程序化双胶囊盒，仅在血条左端内嵌一枚洁净属性珠！
+            // 3. 敌方血条左端内嵌一枚洁净敌属性珠
             _enemyElementRowRt = UiKit.CreateRect("EnemyElementRow", parent);
             _L.SetCenter(_enemyElementRowRt, _enemyHpBarLeft750 + 24f, _L.EnemyHpBarY + ebh * 0.5f, 30f, 30f);
+
+            // 4. PAD 风格血条下方右侧「无框敌情微行」：将 弱点珠↑ / 抵抗珠↓ 与 攻击倒计时 彻底移出血条本体，
+            //    采用极轻羽化暗雾 + 无框纯字与真实属性珠，零黑框厚重感、零血条冲突、点击直达怪物详情！
+            _enemyTacticalStripRt = UiKit.CreateRect("EnemyTacticalStrip", parent);
+            _enemyTacticalStripRt.anchorMin = new Vector2(0f, 1f);
+            _enemyTacticalStripRt.anchorMax = new Vector2(0f, 1f);
+            _enemyTacticalStripRt.pivot = new Vector2(1f, 0.5f);
+            _enemyTacticalStripRt.anchoredPosition = _L.Pos(Mathf.Min(BattleLayoutMetrics.LogicW - 22f, _enemyHpBarLeft750 + _enemyHpBarWidth750 + 26f), _L.SpriteZoneTop + 18f);
+            _enemyTacticalStripRt.sizeDelta = new Vector2(_L.Px(250f), _L.Px(32f));
+
+            _enemyTacticalMistImg = UiKit.CreateImage("TacticalMist", _enemyTacticalStripRt, UiTheme.Hex(0x07141C, 0.42f), raycast: false);
+            _enemyTacticalMistImg.sprite = UiSprites.SoftGoldHalo();
+            UiKit.Stretch((RectTransform)_enemyTacticalMistImg.transform, -_L.Px(14f), -_L.Px(4f), -_L.Px(10f), -_L.Px(4f));
+
+            _enemyWeakLbl = UiKit.CreateText("WeakLbl", _enemyTacticalStripRt, "弱", _L.FontPx(21f),
+                UiTheme.Hex(0xFFF0A8), TextAnchor.MiddleCenter, bold: true);
+            _enemyWeakLbl.horizontalOverflow = HorizontalWrapMode.Overflow;
+            UiKit.AddOutline(_enemyWeakLbl, UiTheme.Hex(0x0A1218), 2.0f);
+
+            _enemyWeakOrbImg = UiKit.CreateImage("WeakOrb", _enemyTacticalStripRt, Color.white);
+            _enemyWeakOrbImg.preserveAspect = true;
+
+            _enemyWeakArrow = UiKit.CreateText("WeakArrow", _enemyTacticalStripRt, "↑", _L.FontPx(21f),
+                UiTheme.Hex(0x78FFA8), TextAnchor.MiddleCenter, bold: true);
+            _enemyWeakArrow.horizontalOverflow = HorizontalWrapMode.Overflow;
+            UiKit.AddOutline(_enemyWeakArrow, UiTheme.Hex(0x071C10), 2.0f);
+
+            _enemyResistLbl = UiKit.CreateText("ResistLbl", _enemyTacticalStripRt, "抗", _L.FontPx(21f),
+                UiTheme.Hex(0xCBDCE6), TextAnchor.MiddleCenter, bold: true);
+            _enemyResistLbl.horizontalOverflow = HorizontalWrapMode.Overflow;
+            UiKit.AddOutline(_enemyResistLbl, UiTheme.Hex(0x0A1218), 2.0f);
+
+            _enemyResistOrbImg = UiKit.CreateImage("ResistOrb", _enemyTacticalStripRt, Color.white);
+            _enemyResistOrbImg.preserveAspect = true;
+
+            _enemyResistArrow = UiKit.CreateText("ResistArrow", _enemyTacticalStripRt, "↓", _L.FontPx(21f),
+                UiTheme.Hex(0x90B8DC), TextAnchor.MiddleCenter, bold: true);
+            _enemyResistArrow.horizontalOverflow = HorizontalWrapMode.Overflow;
+            UiKit.AddOutline(_enemyResistArrow, UiTheme.Hex(0x0A1218), 2.0f);
+
+            _enemyTacticalSep = UiKit.CreateText("TacticalSep", _enemyTacticalStripRt, "·", _L.FontPx(21f),
+                UiTheme.Hex(0xE8CE82), TextAnchor.MiddleCenter, bold: true);
+            _enemyTacticalSep.horizontalOverflow = HorizontalWrapMode.Overflow;
+            UiKit.AddOutline(_enemyTacticalSep, UiTheme.Hex(0x0A1218), 1.8f);
+
+            _enemyCdBadgeRt = UiKit.CreateRect("EnemyCdBadge", _enemyTacticalStripRt);
+            _enemyCdText = UiKit.CreateText("CdText", _enemyCdBadgeRt, "", _L.FontPx(21f),
+                UiTheme.Hex(0xFFF0B8), TextAnchor.MiddleCenter, bold: true);
+            _enemyCdText.horizontalOverflow = HorizontalWrapMode.Overflow;
+            UiKit.Stretch((RectTransform)_enemyCdText.transform);
+            UiKit.AddOutline(_enemyCdText, UiTheme.Hex(0x160B06), 2.2f);
+            UiKit.AddShadow(_enemyCdText, new Color(0f, 0f, 0f, 0.72f), 0f, -1.8f);
 
             // 5. 透明点怪看详情热区（单怪波次覆右半场；多目标波次自动缩至顶部敌方血条以释放下方每只怪的点击锁敌！）
             var hitImg = UiKit.CreateImage("EnemyHitZone", parent, new Color(0, 0, 0, 0), raycast: true);
@@ -280,9 +330,9 @@ namespace PetTower.UI.Battle
             if (_enemyHitZoneRt == null) return;
             if (_ctrl != null && _ctrl.IsMultiEnemyWave)
             {
-                // 多目标波次：点击顶部敌方血条仍可查锁敌详情，场内点击直达各怪切换锁敌准星！
+                // 多目标波次：点击顶部敌方血条查锁敌详情（精准避开下方天机指路钮），场内点击直达各怪切换锁敌！
                 _L.SetBox(_enemyHitZoneRt, _enemyHpBarLeft750, _L.EnemyHpBarY - 6f,
-                    _enemyHpBarWidth750, _L.EnemyHpBarHeightVal + 18f);
+                    _enemyHpBarWidth750, _L.EnemyHpBarHeightVal + 12f);
             }
             else
             {
@@ -392,8 +442,8 @@ namespace PetTower.UI.Battle
         public void RaiseHpReadouts(Transform parent)
         {
             if (_enemyHpText != null) { _enemyHpText.transform.SetParent(parent, true); _enemyHpText.transform.SetAsLastSibling(); }
-            if (_enemyCdBadgeRt != null) { _enemyCdBadgeRt.transform.SetParent(parent, true); _enemyCdBadgeRt.transform.SetAsLastSibling(); }
             if (_enemyElementRowRt != null) { _enemyElementRowRt.transform.SetParent(parent, true); _enemyElementRowRt.transform.SetAsLastSibling(); }
+            if (_enemyTacticalStripRt != null) { _enemyTacticalStripRt.transform.SetParent(parent, true); _enemyTacticalStripRt.transform.SetAsLastSibling(); }
             if (_heroHpText != null) { _heroHpText.transform.SetParent(parent, true); _heroHpText.transform.SetAsLastSibling(); }
             if (_shieldBadgeRt != null) { _shieldBadgeRt.transform.SetParent(parent, true); _shieldBadgeRt.transform.SetAsLastSibling(); }
             if (_heroHealBlockRt != null) { _heroHealBlockRt.transform.SetParent(parent, true); _heroHealBlockRt.transform.SetAsLastSibling(); }
@@ -794,7 +844,7 @@ namespace PetTower.UI.Battle
         }
 
         private float MasterMultCenterX750 => 410f;
-        private float MasterMultCenterY750 => _L.EnemyAreaTop + Mathf.Min(72f, Mathf.Max(60f, (_L.ArenaBottom - _L.EnemyAreaTop) * 0.19f));
+        private float MasterMultCenterY750 => _L.EnemyAreaTop + Mathf.Min(88f, Mathf.Max(76f, (_L.ArenaBottom - _L.EnemyAreaTop) * 0.22f));
 
         private static string FormatCrestMultiplier(double v) =>
             v >= 100.0 ? $"×{v:0}" : (v >= 10.0 ? $"×{v:0.#}" : $"×{v:0.##}");
@@ -1319,7 +1369,7 @@ namespace PetTower.UI.Battle
             }
             if (_gateBarWrapRt != null)
             {
-                _L.SetBox(_gateBarWrapRt, 36f, _L.SpriteZoneTop + 4f, BattleLayoutMetrics.LogicW - 72f, 52f);
+                _L.SetBox(_gateBarWrapRt, 36f, _L.SpriteZoneTop + 38f, BattleLayoutMetrics.LogicW - 72f, 52f);
             }
         }
 
@@ -1507,13 +1557,118 @@ namespace PetTower.UI.Battle
 
         private void RefreshEnemyElementTags(string element)
         {
-            if (_enemyElementRowRt == null) return;
-            UiKit.ClearChildren(_enemyElementRowRt);
-            // 仅在敌方血条左端内嵌一枚精巧属性珠，彻底清除怪物头顶上方多余的悬浮「弱点/抵抗」程序化双盒（点怪或点血条即可查看详尽克制与技能）
-            float orbSz = _L.Px(26f);
-            _enemyElementRowRt.sizeDelta = new Vector2(orbSz, orbSz);
-            var orb = UiKit.CreateSpriteImage("EnemyElOrb", _enemyElementRowRt, AssetLoader.OrbImagePath(element), preserveAspect: true);
-            UiKit.AnchorCenter((RectTransform)orb.transform, 0f, 0f, orbSz, orbSz);
+            if (_enemyElementRowRt != null)
+            {
+                UiKit.ClearChildren(_enemyElementRowRt);
+                float orbSz = _L.Px(26f);
+                _enemyElementRowRt.sizeDelta = new Vector2(orbSz, orbSz);
+                var orb = UiKit.CreateSpriteImage("EnemyElOrb", _enemyElementRowRt, AssetLoader.OrbImagePath(element), preserveAspect: true);
+                UiKit.AnchorCenter((RectTransform)orb.transform, 0f, 0f, orbSz, orbSz);
+            }
+
+            // 同步更新血条下方无框敌情微行的「弱点珠↑ / 抵抗珠↓」，零记忆成本读懂五行克制！
+            var db = BalanceDatabase.Instance;
+            string weakEl = db.CounterElementOf(element);
+            string resistEl = db.ResistedElementOf(element);
+            if (_enemyWeakOrbImg != null)
+            {
+                var wsp = AssetLoader.LoadSpriteSync(AssetLoader.OrbImagePath(weakEl));
+                _enemyWeakOrbImg.sprite = wsp;
+                _enemyWeakOrbImg.gameObject.SetActive(wsp != null);
+            }
+            if (_enemyResistOrbImg != null)
+            {
+                var rsp = AssetLoader.LoadSpriteSync(AssetLoader.OrbImagePath(resistEl));
+                _enemyResistOrbImg.sprite = rsp;
+                _enemyResistOrbImg.gameObject.SetActive(rsp != null);
+            }
+            LayoutEnemyTacticalStrip();
+            OnEnemyTargetChanged?.Invoke();
+        }
+
+        private void LayoutEnemyTacticalStrip()
+        {
+            if (_enemyTacticalStripRt == null) return;
+            var enemy = _ctrl?.Enemy;
+            bool alive = enemy != null && enemy.Hp > 0;
+            _enemyTacticalStripRt.gameObject.SetActive(alive);
+            if (!alive) return;
+
+            float rowH = _L.Px(30f);
+            float orbSz = _L.Px(24f);
+            float gTight = _L.Px(2f);
+            float gGroup = _L.Px(10f);
+            float gSep = _L.Px(5f);
+
+            float wWeakLbl = _enemyWeakLbl != null ? _enemyWeakLbl.preferredWidth : 0f;
+            float wWeakArr = _enemyWeakArrow != null ? _enemyWeakArrow.preferredWidth : 0f;
+            float wResLbl = _enemyResistLbl != null ? _enemyResistLbl.preferredWidth : 0f;
+            float wResArr = _enemyResistArrow != null ? _enemyResistArrow.preferredWidth : 0f;
+            float wSep = _enemyTacticalSep != null ? _enemyTacticalSep.preferredWidth : 0f;
+            bool showCd = _enemyCdBadgeRt != null && _enemyCdBadgeRt.gameObject.activeSelf && _enemyCdText != null && !string.IsNullOrEmpty(_enemyCdText.text);
+            float wCd = showCd ? _enemyCdText.preferredWidth : 0f;
+
+            if (_enemyTacticalSep != null) _enemyTacticalSep.gameObject.SetActive(showCd);
+
+            float totalW = wWeakLbl + gTight + orbSz + gTight + wWeakArr
+                + gGroup
+                + wResLbl + gTight + orbSz + gTight + wResArr
+                + (showCd ? (gSep + wSep + gSep + wCd) : 0f);
+
+            float stripW = Mathf.Max(_L.Px(150f), totalW + _L.Px(8f));
+            _enemyTacticalStripRt.sizeDelta = new Vector2(stripW, rowH);
+
+            // 从右向左贴齐布局（pivot = (1, 0.5)，因此 x=0 即右缘，负 X 向左排布，绝不越出右屏边界！）
+            float cursorX = -_L.Px(4f);
+            if (showCd)
+            {
+                PlaceStripChild(_enemyCdBadgeRt, cursorX - wCd * 0.5f, wCd + _L.Px(4f), rowH);
+                cursorX -= wCd + gSep;
+                if (_enemyTacticalSep != null)
+                {
+                    PlaceStripChild((RectTransform)_enemyTacticalSep.transform, cursorX - wSep * 0.5f, wSep + _L.Px(2f), rowH);
+                    cursorX -= wSep + gSep;
+                }
+            }
+            if (_enemyResistArrow != null)
+            {
+                PlaceStripChild((RectTransform)_enemyResistArrow.transform, cursorX - wResArr * 0.5f, wResArr + _L.Px(2f), rowH);
+                cursorX -= wResArr + gTight;
+            }
+            if (_enemyResistOrbImg != null)
+            {
+                PlaceStripChild((RectTransform)_enemyResistOrbImg.transform, cursorX - orbSz * 0.5f, orbSz, orbSz);
+                cursorX -= orbSz + gTight;
+            }
+            if (_enemyResistLbl != null)
+            {
+                PlaceStripChild((RectTransform)_enemyResistLbl.transform, cursorX - wResLbl * 0.5f, wResLbl + _L.Px(2f), rowH);
+                cursorX -= wResLbl + gGroup;
+            }
+            if (_enemyWeakArrow != null)
+            {
+                PlaceStripChild((RectTransform)_enemyWeakArrow.transform, cursorX - wWeakArr * 0.5f, wWeakArr + _L.Px(2f), rowH);
+                cursorX -= wWeakArr + gTight;
+            }
+            if (_enemyWeakOrbImg != null)
+            {
+                PlaceStripChild((RectTransform)_enemyWeakOrbImg.transform, cursorX - orbSz * 0.5f, orbSz, orbSz);
+                cursorX -= orbSz + gTight;
+            }
+            if (_enemyWeakLbl != null)
+            {
+                PlaceStripChild((RectTransform)_enemyWeakLbl.transform, cursorX - wWeakLbl * 0.5f, wWeakLbl + _L.Px(2f), rowH);
+            }
+        }
+
+        private static void PlaceStripChild(RectTransform rt, float xFromRightEdge, float w, float h)
+        {
+            if (rt == null) return;
+            rt.anchorMin = new Vector2(1f, 0.5f);
+            rt.anchorMax = new Vector2(1f, 0.5f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = new Vector2(xFromRightEdge, 0f);
+            rt.sizeDelta = new Vector2(w, h);
         }
 
         /// <summary>多目标波次中当技能击杀原目标瞬间，先将顶部血条清晰清零至 0，再由调用方切换至下一目标，杜绝残血怪突然涨回满血的错觉。</summary>
@@ -1574,32 +1729,36 @@ namespace PetTower.UI.Battle
 
         public void RefreshEnemyCd()
         {
-            if (_enemyCdBadgeRt == null) return;
+            if (_enemyCdBadgeRt == null || _enemyCdText == null) return;
             var enemy = _ctrl.Enemy;
             if (enemy.Hp <= 0)
             {
                 _enemyCdBadgeRt.gameObject.SetActive(false);
+                LayoutEnemyTacticalStrip();
                 return;
             }
             string label;
+            bool urgent = false;
             if (enemy.Charging != null)
             {
                 label = $"蓄力×{enemy.Charging.Mult:0.#}";
-                _enemyCdText.color = UiTheme.Hex(0xFFE0A8);
+                urgent = true;
+                _enemyCdText.color = UiTheme.Hex(0xFF8C64);
                 _host.StartCoroutine(PulseScaleRoutine(_enemyCdBadgeRt, 1.16f, 0.08f, BattleLayoutMetrics.AnimChargeWarn));
             }
             else
             {
                 int nextSkillTurns = NextEnemySkillTurns();
                 if (enemy.AttackCountdown > 1) label = $"{enemy.AttackCountdown}回合攻";
-                else if (nextSkillTurns == 0) label = "将放技";
+                else if (nextSkillTurns == 0) { label = "将放技"; urgent = true; }
                 else if (nextSkillTurns > 0) label = $"{nextSkillTurns}回技";
-                else label = "每回攻";
-                _enemyCdText.color = UiTheme.Hex(0xFFE9A8);
+                else { label = "每回攻"; urgent = true; }
+                _enemyCdText.color = urgent ? UiTheme.Hex(0xFFAE68) : UiTheme.Hex(0xFFF0B8);
             }
             if (enemy.DmgReduction > 0.001) label += $" 减{Math.Round(enemy.DmgReduction * 100)}%";
             _enemyCdBadgeRt.gameObject.SetActive(true);
             _enemyCdText.text = label;
+            LayoutEnemyTacticalStrip();
         }
 
         private int NextEnemySkillTurns()

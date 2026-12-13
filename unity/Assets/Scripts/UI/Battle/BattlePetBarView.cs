@@ -108,6 +108,8 @@ namespace PetTower.UI.Battle
 
             // PAD 级无框消珠实时滚涨真实攻击力跳数（仅消珠/攻击态显隐，底缘无框纯字彻底不挡灵宠面部！）
             public GameObject LvPillGo;
+            public GameObject CounterBadgeGo;
+            public Text CounterBadgeTxt;
             public GameObject RollingMultGo;
             public RectTransform RollingMultRt;
             public Image RollingMultBg;
@@ -313,6 +315,17 @@ namespace PetTower.UI.Battle
                         orbX + orbDiamPx * 0.86f, orbY + _L.Px(3f), _L.Px(24f), _L.Px(24f));
                 }
 
+                // 实时对敌克制/抵抗微箭标（紧贴左上角属性珠下方左框沿，无笨重方盒、零挡灵宠面部，一眼指导本回合消珠与换队策略！）
+                var ctrMist = UiKit.CreateImage("CounterBadge", slotRoot, UiTheme.Hex(0x061218, 0.56f));
+                ctrMist.sprite = UiSprites.SoftGoldHalo();
+                var ctrRt = UiKit.AnchorCenter((RectTransform)ctrMist.transform, orbX, _L.Px(6f), _L.Px(26f), _L.Px(24f));
+                var ctrTxt = UiKit.CreateText("Arrow", ctrRt, "", _L.FontPx(21f),
+                    UiTheme.Hex(0xFFE65A), TextAnchor.MiddleCenter, bold: true);
+                ctrTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
+                UiKit.Stretch((RectTransform)ctrTxt.transform);
+                UiKit.AddOutline(ctrTxt, UiTheme.Hex(0x081810), 2.2f);
+                ctrMist.gameObject.SetActive(false);
+
                 // UR 灵宠副属性双打点晶珠徽记（嵌于左下角充能条上方、与右下 LvPill 水平对称，一眼看清 UR 双属性出击！）
                 RectTransform subGemRt = null;
                 if (!string.IsNullOrEmpty(pet.SubElement))
@@ -478,6 +491,8 @@ namespace PetTower.UI.Battle
                     Element = ElementalVfxCatalog.NormalizeElement(pet.Def.Element),
                     UseHandPaintedMote = useHandPaintedMote,
                     LvPillGo = lvPill.gameObject,
+                    CounterBadgeGo = ctrMist.gameObject,
+                    CounterBadgeTxt = ctrTxt,
                     RollingMultGo = rollBg.gameObject,
                     RollingMultRt = rollRt,
                     RollingMultBg = rollBg,
@@ -486,6 +501,49 @@ namespace PetTower.UI.Battle
                     SubElementGemRt = subGemRt,
                     LeaderCrownRt = leaderCrownRt,
                 });
+            }
+            RefreshEnemyCounterIndicators();
+        }
+
+        /// <summary>
+        /// 按当前锁定敌人属性实时刷新 5 宠卡槽左上珠下沿的「▲克制 / ▼抵抗」极简无框微箭标：
+        /// 切波次或点击切换多目标锁敌时毫秒级同步，让玩家 0 秒看懂本回合优先消哪色珠、以及本套编队是否克制敌方！
+        /// </summary>
+        public void RefreshEnemyCounterIndicators()
+        {
+            string enemyEl = _ctrl?.Enemy?.Def?.Element;
+            var db = BalanceDatabase.Instance;
+            for (int i = 0; i < _slots.Count && i < _ctrl.Team.Count; i++)
+            {
+                var sv = _slots[i];
+                if (sv.CounterBadgeGo == null || sv.CounterBadgeTxt == null) continue;
+                if (string.IsNullOrEmpty(enemyEl))
+                {
+                    sv.CounterBadgeGo.SetActive(false);
+                    continue;
+                }
+                var pet = _ctrl.Team[i];
+                int mainRel = Formulas.CounterRelation(pet.Def.Element, enemyEl, db);
+                int subRel = !string.IsNullOrEmpty(pet.SubElement)
+                    ? Formulas.CounterRelation(pet.SubElement, enemyEl, db)
+                    : 0;
+                int rel = (mainRel > 0 || subRel > 0) ? 1 : (mainRel < 0 ? -1 : 0);
+                if (rel > 0)
+                {
+                    sv.CounterBadgeTxt.text = "▲";
+                    sv.CounterBadgeTxt.color = UiTheme.Hex(0xFFE864);
+                    sv.CounterBadgeGo.SetActive(true);
+                }
+                else if (rel < 0)
+                {
+                    sv.CounterBadgeTxt.text = "▼";
+                    sv.CounterBadgeTxt.color = UiTheme.Hex(0x9AC0E2);
+                    sv.CounterBadgeGo.SetActive(true);
+                }
+                else
+                {
+                    sv.CounterBadgeGo.SetActive(false);
+                }
             }
         }
 

@@ -2932,12 +2932,12 @@ namespace PetTower.UI.Battle
                     maxY = _L.HeroBarY - 80f;
                     break;
                 case FloatLane.Callout:
-                    // 战术公告可用范围略宽至右下方空腔，自动避开左下状态胶囊与所有伤害数字
-                    minY = _L.EnemyAreaTop + 16f;
+                    // 避让血条下方无框敌情微行（SpriteZoneTop + 34），并与下方 EnemyHit 伤害区拉出垂直净空！
+                    minY = _L.EnemyAreaTop + 38f;
                     maxY = _L.HeroBarY - 62f;
                     break;
-                default: // EnemyHit：中上战区开阔天幕，底部为己方回血/盾挡留足干净走廊
-                    minY = _L.EnemyAreaTop + 16f;
+                default: // EnemyHit：中上战区开阔天幕，避让顶部敌情微行与 Callout 公告带，底部留足己方回血/盾挡走廊
+                    minY = _L.EnemyAreaTop + 58f;
                     maxY = _L.HeroBarY - 82f;
                     break;
             }

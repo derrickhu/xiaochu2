@@ -582,7 +582,34 @@ namespace PetTower.UI
             }
             else
             {
-                subStage = _ctx.Mode == "realm" ? $"{stage.Name} · 秘境试炼" : (stage.DisplayLabel ?? stage.Name);
+                string stageLabel = !string.IsNullOrEmpty(stage.DisplayLabel)
+                    ? stage.DisplayLabel
+                    : (!string.IsNullOrEmpty(stage.Name) ? $"{stage.Chapter}-{stage.Index} {stage.Name}" : "");
+                string baseLabel = _ctx.Mode == "realm" ? $"{stage.Name} · 秘境试炼" : stageLabel;
+                // 全波次推荐克制汇总（避免只看第 1 波配队进后波次被反克！）
+                var recNames = new List<string>();
+                if (stage.Waves != null && stage.Waves.Count > 0)
+                {
+                    for (int w = 0; w < stage.Waves.Count; w++)
+                    {
+                        string el = stage.Waves[w]?.Def?.Element;
+                        if (string.IsNullOrEmpty(el)) continue;
+                        string ctr = db.CounterElementOf(el);
+                        string ctrName = BalanceDatabase.ElementName(ctr);
+                        if (!string.IsNullOrEmpty(ctrName) && !recNames.Contains(ctrName)) recNames.Add(ctrName);
+                    }
+                }
+                if (recNames.Count > 0)
+                {
+                    string wavePrefix = stage.Waves != null && stage.Waves.Count > 1 ? $"{stage.Waves.Count}波 · " : "";
+                    string recPrefix = recNames.Count > 1 ? "全关推荐克制：" : "推荐克制：";
+                    string head = string.IsNullOrEmpty(baseLabel) ? "" : (baseLabel + " · ");
+                    subStage = $"{head}{wavePrefix}{recPrefix}{string.Join("/", recNames)}";
+                }
+                else
+                {
+                    subStage = baseLabel;
+                }
             }
             var stageSub = UiKit.CreateText("StageSub", _rootRt, subStage, 30, UiTheme.Hex(0xFFF9EA), TextAnchor.MiddleCenter, false, true);
             UiKit.AnchorTop((RectTransform)stageSub.transform, headerCenterY + 50f, 1020f, 38f);
@@ -756,8 +783,55 @@ namespace PetTower.UI
             var rTxt = UiKit.CreateText("RTxt", brt, "抵抗", 30, UiTheme.Hex(0xB4C8CE), TextAnchor.MiddleLeft, false, true);
             UiKit.AnchorTopLeft((RectTransform)rTxt.transform, 712f, 25f, 64f, 44f);
 
-            // 多波次翻页（68×68px 人体工学触控热区）
-            if (totalWaves > 1)
+            // 多波次全属性可视切换胶囊（2~3 波直接并排展示每波敌属性珠，一眼看穿全关波次属性，点哪波切哪波详情！）
+            if (totalWaves >= 2 && totalWaves <= 3)
+            {
+                float pillW = totalWaves == 2 ? 108f : 74f;
+                float gap = totalWaves == 2 ? 8f : 5f;
+                float rightPad = 12f;
+                for (int w = 0; w < totalWaves; w++)
+                {
+                    int wIdx = w;
+                    bool isCur = wIdx == _waveIdx;
+                    var wDef = stage.Waves[wIdx]?.Def;
+                    string wEl = wDef != null ? wDef.Element : enemy.Element;
+                    bool isFinalBoss = wIdx == totalWaves - 1 && stage.IsBoss;
+
+                    Color pBg = isCur ? UiTheme.Hex(0x164C44, 0.98f) : UiTheme.Hex(0x0D202A, 0.90f);
+                    Color pRim = isCur
+                        ? UiTheme.Hex(0xFFE078, 0.98f)
+                        : (isFinalBoss ? UiTheme.Hex(0xD88652, 0.85f) : UiTheme.Hex(0x527882, 0.72f));
+                    var wp = UiKit.CreatePill($"WaveTab_{wIdx}", brt, pBg, pRim, isCur ? 2.2f : 1.4f);
+                    float rightOff = rightPad + (totalWaves - 1 - wIdx) * (pillW + gap);
+                    var wprt = UiKit.AnchorTopRight((RectTransform)wp.transform, rightOff, 13f, pillW, 68f);
+
+                    string wLblStr = totalWaves == 2 ? $"{wIdx + 1}波" : $"{wIdx + 1}";
+                    var wLbl = UiKit.CreateText("WLbl", wprt, wLblStr, 30,
+                        isCur ? UiTheme.Hex(0xFFF6D2) : UiTheme.Hex(0xBDD4D8),
+                        TextAnchor.MiddleCenter, false, true);
+                    wLbl.horizontalOverflow = HorizontalWrapMode.Overflow;
+                    float lblOffsetX = totalWaves == 2 ? -20f : -16f;
+                    UiKit.AnchorCenter((RectTransform)wLbl.transform, lblOffsetX, 0f, totalWaves == 2 ? 56f : 28f, 44f);
+                    if (isCur) UiKit.AddOutline(wLbl, UiTheme.Hex(0x07201C), 1.4f);
+
+                    var wOrb = UiKit.CreateSpriteImage("WOrb", wprt, AssetLoader.OrbImagePath(wEl), preserveAspect: true);
+                    float orbSz = totalWaves == 2 ? 34f : 30f;
+                    UiKit.AnchorCenter((RectTransform)wOrb.transform, totalWaves == 2 ? 28f : 16f, 0f, orbSz, orbSz);
+
+                    wp.raycastTarget = true;
+                    var wBtn = wp.gameObject.AddComponent<Button>();
+                    wBtn.targetGraphic = wp;
+                    wBtn.transition = Selectable.Transition.None;
+                    wp.gameObject.AddComponent<PressScaleFeedback>();
+                    wBtn.onClick.AddListener(() =>
+                    {
+                        if (_waveIdx == wIdx) return;
+                        _waveIdx = wIdx;
+                        OnWaveSwitched(stage);
+                    });
+                }
+            }
+            else if (totalWaves > 3)
             {
                 var prev = UiKit.CreateButton("PrevWave", brt, "‹", UiTheme.Hex(0x162C36, 0.85f), UiTheme.PlaqueGoldText, 40, () =>
                 {

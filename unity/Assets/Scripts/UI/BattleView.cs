@@ -596,6 +596,7 @@ namespace PetTower.UI
             _petBar = new BattlePetBarView(_ctrl, _L, this, () => _busy || _resultOpen, idx => StartCoroutine(CastSkillRoutine(idx)));
             _petBar.OnBubbleVisibilityChanged = open => _hud?.SetEnemyHitZoneInteractive(!open);
             _petBar.Build(_shakeRoot);
+            _hud.OnEnemyTargetChanged = () => _petBar?.RefreshEnemyCounterIndicators();
             _hud.BuildHeroBar(_shakeRoot);
             _hud.BuildStatusAndHalo(_shakeRoot);
             _petBar.RaiseSlotsLayer(_shakeRoot);
