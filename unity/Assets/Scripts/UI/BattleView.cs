@@ -980,8 +980,8 @@ namespace PetTower.UI
                     yield return new WaitForSeconds(beat);
                 }
 
-                // 等最后一组缩隐收尾再重力回弹下落
-                yield return new WaitForSeconds((BattleLayoutMetrics.AnimOrbClear * 0.35f) / AnimSpeed);
+                // 等最后一组缩隐收尾再重力回弹下落（丝滑紧促衔接）
+                yield return new WaitForSeconds((BattleLayoutMetrics.AnimOrbClear * 0.25f) / AnimSpeed);
                 _board.ClearCells(waveClearedCells);
                 var moves = _board.Collapse();
                 yield return _boardView.PlayFallRoutine(moves);
@@ -1054,6 +1054,17 @@ namespace PetTower.UI
                 _petBar.PulseLeaderCrowns(res.LeaderVerdict.MainTriggered, res.LeaderVerdict.CoTriggered);
             }
             _comboDisplay.Hide(false);
+
+            // 结算后开火前：立刻把每只出击灵宠的真实主攻伤害锁定到卡槽（消珠滚涨 → 真实实伤 0 误差衔接！）
+            var lockedMainPet = new HashSet<int>();
+            for (int a = 0; a < res.Attacks.Count; a++)
+            {
+                var atkLock = res.Attacks[a];
+                if (atkLock.IsSubElement || !lockedMainPet.Add(atkLock.PetIndex)) continue;
+                _petBar.SetPetLockedStrike(
+                    atkLock.PetIndex, atkLock.Damage, atkLock.Counter,
+                    atkLock.IsCrit, atkLock.Voided, atkLock.AbsorbedByDamageShield);
+            }
 
             // 1-1~1-3 连击/克制即时小灵教学（1:1 battleCoach.ts）
             if (_coach != null && _guideLayer != null)
@@ -1199,7 +1210,8 @@ namespace PetTower.UI
                     PlatformService.VibrateShort("medium");
                 }
             }
-            float comboCadenceScale = res.Combo >= 10 ? 0.65f : (res.Combo >= 7 ? 0.78f : 1.0f);
+            var petLandedDmg = new Dictionary<int, int>();
+            var petLandedCrit = new Dictionary<int, bool>();
 
             for (int i = 0; i < res.Attacks.Count; i++)
             {
@@ -1221,11 +1233,23 @@ namespace PetTower.UI
                     _fx.SpawnFloat("群体齐射!", BattleLayoutMetrics.LogicW * 0.5f, _L.EnemyCenterY - 76f, UiTheme.Hex(0xFFE066), 1.24f);
                 }
 
+                // 本拍出手聚光灯：立刻点亮当前灵宠卡槽，将「卡槽数字 → 战场灵宠出招 → 怪物受击飘字」锁成一条因果直线！
+                _petBar.PulseActiveAttackerSlot(atk.PetIndex, atk.Element, atk.IsCrit);
+
                 activeVolleys++;
                 StartCoroutine(PlaySinglePetAttackRoutine(atk, orderIdx, hitCount, res.Combo,
                     onImpact: () =>
                     {
                         if (enemyDied) return;
+                        int prevDmg = petLandedDmg.TryGetValue(atk.PetIndex, out int pdVal) ? pdVal : 0;
+                        bool prevCrit = petLandedCrit.TryGetValue(atk.PetIndex, out bool pcVal) && pcVal;
+                        int cumDmg = prevDmg + atk.Damage;
+                        bool anyCrit = prevCrit || atk.IsCrit;
+                        petLandedDmg[atk.PetIndex] = cumDmg;
+                        petLandedCrit[atk.PetIndex] = anyCrit;
+                        _petBar.ConfirmPetStrikeLanded(
+                            atk.PetIndex, cumDmg, anyCrit, atk.Counter, atk.Voided, atk.AbsorbedByDamageShield);
+
                         if (atk.AbsorbedByDamageShield)
                         {
                             int healedAmt = _ctrl.ApplyDamageAbsorbHeal(atk.Damage);
@@ -1257,7 +1281,10 @@ namespace PetTower.UI
                                 if (h.EnemyIndex == targetBefore) continue;
                                 Vector2 ep = _arenaStage.GetEnemyImpactPos750(h.EnemyIndex);
                                 _arenaStage.TriggerEnemyHitAt(h.EnemyIndex, atk.Element, atk.IsCrit, _fx);
-                                _fx.SpawnEnemyHitDamage(ep.x, ep.y, atk.Element, h.Damage, atk.IsCrit, atk.Counter, orderIdx, hitCount, combo: res.Combo, isMultiEnemy: true);
+                                _fx.SpawnEnemyHitDamage(
+                                    ep.x, ep.y, atk.Element, h.Damage, atk.IsCrit, atk.Counter, orderIdx, hitCount,
+                                    combo: res.Combo, isMultiEnemy: true,
+                                    voided: atk.Voided, pierced: atk.Pierced, isSubElement: atk.IsSubElement);
                             }
                         }
                         if (_ctrl.IsMultiEnemyWave)
@@ -1274,14 +1301,14 @@ namespace PetTower.UI
                 if (willLikelyKill) break;
                 if (i < res.Attacks.Count - 1)
                 {
-                    float stagger = atk.IsSubElement
-                        ? BattleLayoutMetrics.AnimPetAttackStagger * 0.65f
-                        : BattleLayoutMetrics.AnimPetAttackStagger;
-                    yield return new WaitForSeconds((stagger * comboCadenceScale) / AnimSpeed);
+                    float nextDelay = CombatCadenceMath.ComputeNextStrikeDelaySec(
+                        atk.IsSubElement, res.Attacks[i + 1].IsSubElement,
+                        res.Attacks.Count, res.Combo, AnimSpeed);
+                    yield return new WaitForSeconds(nextDelay);
                 }
             }
 
-            // 等待全部在途属性刃命中敌人（疾风波浪齐射：5 宠间隔 0.19s）
+            // 等待全部在途属性刃命中敌人（一宠一拍精确落点，零重叠糊屏！）
             float waitGuard = 0f;
             while (activeVolleys > 0 && waitGuard < 6.0f)
             {
@@ -1292,7 +1319,7 @@ namespace PetTower.UI
             // ── 五行追打流固定真伤追击（在常规出招后降下鎏金追雷，直接终结 1 血不灭根性残血；多目标自动全体扫射！） ──
             if (!enemyDied && res.AutoFollowUpTrueDamage > 0 && !_ctrl.AllEnemiesDead)
             {
-                yield return new WaitForSeconds(0.18f / AnimSpeed);
+                yield return new WaitForSeconds(0.16f / AnimSpeed);
                 int fuaDmg = res.AutoFollowUpTrueDamage;
                 appliedDamage += fuaDmg;
                 enemyDied = _ctrl.ApplyAutoFollowUpTrueDamage(fuaDmg);
@@ -1307,10 +1334,9 @@ namespace PetTower.UI
                 else
                     _fx.BurstElement(hitPt.x, hitPt.y, "metal", 16, 360f, 20f, 0.44f);
                 _fx.SpawnFloat($"追打真伤 -{fuaDmg}!", BattleLayoutMetrics.LogicW * 0.5f, _L.EnemyCenterY - 24f, UiTheme.Hex(0xFFE866), 1.32f);
-                yield return new WaitForSeconds(0.24f / AnimSpeed);
+                yield return new WaitForSeconds(0.22f / AnimSpeed);
             }
 
-            _petBar.ClearAllRollingMultipliers();
             _hud.HideMasterMultiplier();
             _boardView.SetFeverLevel(0);
             if (appliedDamage > _cupMaxTurnDamage) _cupMaxTurnDamage = appliedDamage;
@@ -1319,13 +1345,15 @@ namespace PetTower.UI
 
             if (enemyDied)
             {
-                yield return HandleEnemyDefeatedRoutine(appliedDamage, res.Combo, appliedAttacks.Count, petSummaries);
+                _petBar.ClearAllRollingMultipliers();
+                yield return HandleEnemyDefeatedRoutine(appliedDamage, res.Combo, appliedAttacks.Count, petSummaries, res.DisplayMultiplierBreakdown);
                 yield break;
             }
 
             // Milestone 8 + Sprint 4A: 首领 50% 超根性锁血二阶段碎盾狂暴过场 + 动态音乐提速变奏 + 赤焰升温氛围
             if (_ctrl.BossPhase2JustTriggered && _ctrl.Enemy != null && _ctrl.Enemy.Hp > 0)
             {
+                _petBar.ClearAllRollingMultipliers();
                 _ctrl.BossPhase2JustTriggered = false;
                 AudioManager.PlayBossPhaseBreakClimax();
                 _fx.Flash(UiTheme.Hex(0xE02840), 0.34f, 0.32f);
@@ -1345,6 +1373,7 @@ namespace PetTower.UI
                 var cs = _ctrl.ApplyCounterStrike(appliedAttacks.Count);
                 if (cs.HasValue && (cs.Value.damage > 0 || cs.Value.absorbed > 0))
                 {
+                    _petBar.ClearAllRollingMultipliers();
                     _fx.SpawnFloat($"反击！{appliedAttacks.Count} 次出手", _L.EnemyCenterX, _L.EnemyCenterY - 40f, UiTheme.Hex(0xFF8A65), 1.15f);
                     yield return _hud.PlayEnemyAttackRoutine(_fx, heavy: true, () =>
                         PresentHeroHit(_ctrl.Enemy.Def.Element, cs.Value.damage, cs.Value.absorbed, true),
@@ -1357,12 +1386,23 @@ namespace PetTower.UI
                 }
             }
 
-            // 非击杀：展示回合总伤害 + 槽位累计（不阻塞后续）
-            if (appliedDamage > 0 && appliedAttacks.Count > 0)
+            // 非击杀：仅当多宠合击（≥2 段或含追打）时展示回合总伤害 + 来源因果条（单宠出手免冗余重复弹字！）
+            if (appliedDamage > 0 && (appliedAttacks.Count >= 2 || res.AutoFollowUpTrueDamage > 0))
             {
                 yield return new WaitForSeconds(BattleLayoutMetrics.AnimTurnTotalLeadIn / AnimSpeed);
+                _petBar.ClearAllRollingMultipliers();
                 _fx.ShowTurnTotalDamage(appliedDamage, res.Combo, appliedAttacks.Count,
-                    BattleLayoutMetrics.LogicW * 0.52f, _L.EnemyCenterY - 16f, _ctrl.Enemy.MaxHp, petSummaries);
+                    BattleLayoutMetrics.LogicW * 0.52f, _L.EnemyCenterY - 16f, _ctrl.Enemy.MaxHp,
+                    petSummaries, causalBreakdown: res.DisplayMultiplierBreakdown);
+            }
+            else if (appliedDamage > 0)
+            {
+                yield return new WaitForSeconds(0.24f / AnimSpeed);
+                _petBar.ClearAllRollingMultipliers();
+            }
+            else
+            {
+                _petBar.ClearAllRollingMultipliers();
             }
 
             // ── Phase 3: 敌人行动回合（1:1 复刻 BattleScene.ts _enemyPhase） ──
@@ -1373,27 +1413,31 @@ namespace PetTower.UI
         private IEnumerator PlaySinglePetAttackRoutine(PetAttackEvent atk, int orderIdx, int hitCount, int combo, Action onImpact, Action onDone)
         {
             Vector2 slotPos = _petBar.SlotPos750(atk.PetIndex);
-            StartCoroutine(_petBar.DashAttackRoutine(atk.PetIndex));
+            StartCoroutine(_petBar.DashAttackRoutine(atk.PetIndex, AnimSpeed));
 
             if (_arenaStage != null)
             {
                 string petRole = (atk.PetIndex >= 0 && atk.PetIndex < _ctrl.Team.Count)
                     ? _ctrl.Team[atk.PetIndex].Def.Role
                     : null;
-                // 直接驱动每只灵宠专属精准锁敌普攻（五行×定位 10 大差异化招式 + UR 副属性真实切系特效）！
+                // 直接驱动每只灵宠专属精准锁敌普攻（五行×定位 10 大差异化招式 + UR 副属性真实切系特效 + 全局倍速同步）！
                 yield return _arenaStage.PlayPetNormalAttackRoutine(atk.PetIndex, atk.Element, atk.IsCrit, _fx, () =>
                 {
                     onImpact?.Invoke();
-                    if (atk.IsCrit) AudioManager.PlayAttackCrit();
+                    if (atk.AbsorbedByDamageShield) return;
+                    if (atk.IsCrit && !atk.Voided) AudioManager.PlayAttackCrit();
                     else AudioManager.PlayAttack();
-                    AudioManager.PlayPetDmgHit(atk.IsCrit);
-                    PlatformService.VibrateShort(atk.IsCrit ? "medium" : "light");
+                    AudioManager.PlayPetDmgHit(atk.IsCrit && !atk.Voided);
+                    PlatformService.VibrateShort(atk.IsCrit && !atk.Voided ? "medium" : "light");
 
                     Vector2 hitPt = _arenaStage.GetEnemyImpactPos750();
-                    _hud.PlayEnemyHit(_fx, atk.Element, atk.Damage, atk.IsCrit);
+                    _hud.PlayEnemyHit(_fx, atk.Element, atk.Damage, atk.IsCrit && !atk.Voided);
                     _hud.RefreshEnemyHp();
-                    _fx.SpawnEnemyHitDamage(hitPt.x, hitPt.y, atk.Element, atk.Damage, atk.IsCrit, atk.Counter, orderIdx, hitCount, combo: combo, isMultiEnemy: _ctrl.IsMultiEnemyWave);
-                }, petRole: petRole, isSubElement: atk.IsSubElement);
+                    _fx.SpawnEnemyHitDamage(
+                        hitPt.x, hitPt.y, atk.Element, atk.Damage, atk.IsCrit, atk.Counter, orderIdx, hitCount,
+                        combo: combo, isMultiEnemy: _ctrl.IsMultiEnemyWave,
+                        voided: atk.Voided, pierced: atk.Pierced, isSubElement: atk.IsSubElement);
+                }, petRole: petRole, isSubElement: atk.IsSubElement, animSpeed: AnimSpeed);
             }
             else
             {
@@ -1410,14 +1454,21 @@ namespace PetTower.UI
                 atk.Element, lane: atk.PetIndex, weight: "basic", crit: atk.IsCrit);
 
             onImpact?.Invoke();
-            if (atk.IsCrit) AudioManager.PlayAttackCrit();
+            if (atk.AbsorbedByDamageShield)
+            {
+                onFinished?.Invoke();
+                yield break;
+            }
+            if (atk.IsCrit && !atk.Voided) AudioManager.PlayAttackCrit();
             else AudioManager.PlayAttack();
-            AudioManager.PlayPetDmgHit(atk.IsCrit);
-            PlatformService.VibrateShort(atk.IsCrit ? "medium" : "light");
+            AudioManager.PlayPetDmgHit(atk.IsCrit && !atk.Voided);
+            PlatformService.VibrateShort(atk.IsCrit && !atk.Voided ? "medium" : "light");
 
-            _hud.PlayEnemyHit(_fx, atk.Element, atk.Damage, atk.IsCrit);
+            _hud.PlayEnemyHit(_fx, atk.Element, atk.Damage, atk.IsCrit && !atk.Voided);
             _hud.RefreshEnemyHp();
-            _fx.SpawnEnemyHitDamage(_L.EnemyCenterX, _L.EnemyCenterY, atk.Element, atk.Damage, atk.IsCrit, atk.Counter, orderIdx, hitCount, combo: combo);
+            _fx.SpawnEnemyHitDamage(
+                _L.EnemyCenterX, _L.EnemyCenterY, atk.Element, atk.Damage, atk.IsCrit, atk.Counter, orderIdx, hitCount,
+                combo: combo, voided: atk.Voided, pierced: atk.Pierced, isSubElement: atk.IsSubElement);
             onFinished?.Invoke();
         }
 
@@ -1824,7 +1875,7 @@ namespace PetTower.UI
             ShowDefeatResult();
         }
 
-        private IEnumerator HandleEnemyDefeatedRoutine(int totalDmg, int combo, int hitCount, List<TurnPetDamageSummary> summaries)
+        private IEnumerator HandleEnemyDefeatedRoutine(int totalDmg, int combo, int hitCount, List<TurnPetDamageSummary> summaries, string causalBreakdown = null)
         {
             if (_ctx.Mode == "practice")
             {
@@ -1848,12 +1899,13 @@ namespace PetTower.UI
                 yield return null;
             }
 
-            // 击杀当回合展示总伤害汇总
+            // 击杀当回合展示总伤害汇总（含伤害来源因果条）
             if (totalDmg > 0)
             {
-                yield return new WaitForSeconds(BattleLayoutMetrics.AnimTurnTotalLeadIn);
+                yield return new WaitForSeconds(BattleLayoutMetrics.AnimTurnTotalLeadIn / AnimSpeed);
                 _fx.ShowTurnTotalDamage(totalDmg, combo, Mathf.Max(1, hitCount),
-                    BattleLayoutMetrics.LogicW * 0.52f, _L.EnemyCenterY - 16f, _ctrl.Enemy.MaxHp, summaries);
+                    BattleLayoutMetrics.LogicW * 0.52f, _L.EnemyCenterY - 16f, _ctrl.Enemy.MaxHp,
+                    summaries, causalBreakdown: causalBreakdown);
                 yield return new WaitForSeconds(0.95f);
             }
 
@@ -3144,15 +3196,15 @@ namespace PetTower.UI
             var dmgBtn = UiKit.CreateButton("DmgBreakdownBtn", hrt, "伤害统计",
                 UiTheme.Hex(0x102C38, 0.96f), UiTheme.Hex(0x88F6DC), 30,
                 () => ShowBattleDamageBreakdownModal(), cornerRadius: 20);
-            UiKit.AnchorTopLeft((RectTransform)dmgBtn.transform, 18f, 18f, 184f, 54f);
+            UiKit.AnchorTopLeft((RectTransform)dmgBtn.transform, 18f, 16f, 184f, 58f);
 
             // 高光战报一键炫耀徽章（高连 >= 7 / 魔神降临 / 每周公平杯 / 首领击破时常驻顶右，一键生成全屏仙侠鎏金战报分享卡！）
             bool showHighlightCta = _maxCombo >= 7 || _ctx.Mode == "weeklyCup" || _ctx.Mode == "descent" || _ctx.Mode == "trial" || (_ctrl?.Stage?.IsBoss ?? false);
             if (showHighlightCta)
             {
-                var hlBtn = UiKit.CreateWarmGoldCtaButton("HighlightCardBtn", hrt, "炫耀战报", 196f, 54f,
+                var hlBtn = UiKit.CreateWarmGoldCtaButton("HighlightCardBtn", hrt, "炫耀战报", 196f, 58f,
                     () => ShowBattleHighlightCardModal(stageCaption, raw.TurnsUsed, _maxCombo, _cupMaxTurnDamage), fontSize: 30);
-                UiKit.AnchorTopRight((RectTransform)hlBtn.transform, 18f, 18f, 196f, 54f);
+                UiKit.AnchorTopRight((RectTransform)hlBtn.transform, 18f, 16f, 196f, 58f);
             }
 
             // 5. 宣白玉瓷战利品陈列区（精致标题饰栏 + 4× 内凹宣白托盘 + 鎏金雕边珍宝战利品卡 + 青玉丝带提示条）
@@ -3563,7 +3615,7 @@ namespace PetTower.UI
             var defeatDmgBtn = UiKit.CreateButton("DefeatDmgBtn", hrt, "伤害统计",
                 UiTheme.Hex(0x102C38, 0.96f), UiTheme.Hex(0x88F6DC), 30,
                 () => ShowBattleDamageBreakdownModal(), cornerRadius: 20);
-            UiKit.AnchorTopLeft((RectTransform)defeatDmgBtn.transform, 18f, 18f, 184f, 54f);
+            UiKit.AnchorTopLeft((RectTransform)defeatDmgBtn.transform, 18f, 16f, 184f, 58f);
             if (PlatformService.IsRecorderSupported())
             {
                 PlatformService.StopVideoRecording();
@@ -4745,20 +4797,23 @@ namespace PetTower.UI
                     IsCrit = c,
                 });
             }
-            _fx.ShowTurnTotalDamage(total, 8, summaries.Count, BattleLayoutMetrics.LogicW * 0.52f, _L.EnemyCenterY - 16f, Mathf.Max(1, _ctrl.Enemy.MaxHp), summaries);
+            _fx.ShowTurnTotalDamage(
+                total, 8, summaries.Count, BattleLayoutMetrics.LogicW * 0.52f, _L.EnemyCenterY - 16f,
+                Mathf.Max(1, _ctrl.Enemy.MaxHp), summaries,
+                causalBreakdown: "8连 · 主·极连×2.2 · 副·心盾×1.8 · 灵耀+40%");
             if (_routeHintBtnRt != null) _routeHintBtnRt.gameObject.SetActive(false);
         }
 
-        /// <summary>巡检态压测：满屏爽感高频连击爆发（6 段五行/暴击克制伤 + 3 条战术状态公告 + 己方回血/盾挡同帧浮现）。</summary>
+        /// <summary>巡检态压测：满屏爽感高频连击爆发（6 段含克制/暴击/抵抗全语义飘字 + 3 条战术状态公告 + 己方回血/盾挡同帧浮现）。</summary>
         public void PrepareAuditFloatBarrageShowcase()
         {
             if (_ctrl == null || _fx == null) return;
             ClearAuditPadShowcase();
             Vector2 hitPt = _arenaStage != null ? _arenaStage.GetEnemyImpactPos750() : new Vector2(_L.EnemyCenterX, _L.EnemyCenterY);
             string[] els = { "metal", "wood", "water", "fire", "earth", "metal" };
-            int[] dmgs = { 8420, 16950, 24300, 48920, 31600, 62480 };
+            int[] dmgs = { 8420, 16950, 24300, 48920, 19800, 62480 };
             bool[] crits = { false, true, false, true, false, true };
-            int[] ctrs = { 1, 1, 0, 1, 0, 1 };
+            int[] ctrs = { 1, 1, 0, 1, -1, 1 };
             for (int i = 0; i < dmgs.Length; i++)
             {
                 _fx.SpawnEnemyHitDamage(hitPt.x, hitPt.y, els[i], dmgs[i], crits[i], ctrs[i], i, dmgs.Length, combo: 8);

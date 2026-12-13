@@ -2544,7 +2544,8 @@ namespace PetTower.UI.Battle
         public void SpawnEnemyHitDamage(
             float enemyX750, float enemyY750, string element, int damage,
             bool isCrit, int counter, int orderIdx, int hitCount,
-            bool minor = false, bool skill = false, int combo = 1, bool isMultiEnemy = false)
+            bool minor = false, bool skill = false, int combo = 1, bool isMultiEnemy = false,
+            bool voided = false, bool pierced = false, bool isSubElement = false)
         {
             if (damage <= 0) return;
             EnforceTransientConcurrencyCap();
@@ -2554,24 +2555,36 @@ namespace PetTower.UI.Battle
                 out float desiredX, out float desiredY, out float arcDx750);
 
             var (elFill, elStroke) = BattleLayoutMetrics.DamageFloatColorForElement(element);
-            bool bigCrit = isCrit && !minor;
+            bool bigCrit = isCrit && !minor && !voided;
+            bool isResist = counter < 0 && !voided;
             float comboSurge = minor ? 1f : Mathf.Lerp(1f, 1.06f, Mathf.Clamp01((combo - 3) / 8f));
-            Color fill = bigCrit ? UiTheme.Hex(0xFFFDF0) : elFill;
-            Color stroke = elStroke;
-            float font750 = (minor ? (skill ? 23f : 21f) : (bigCrit ? 30f : 25f)) * comboSurge;
-            float baseScale = (skill ? (minor ? 0.96f : 1.04f) : 0.98f) * comboSurge;
-            var motion = minor ? MotionMinor : (bigCrit || combo >= 6 ? MotionEnemyHitCrit : MotionEnemyHitMain);
-            // 多段主动技能已按真实特效命中帧交错触发；多宠齐射略错拍让视觉层层绽放
-            float delayFrames = (skill && hitCount > 1) ? 0f : (minor ? orderIdx * 2.5f : Mathf.Max(0, orderIdx) * 2.0f);
+            float semanticScale = voided
+                ? 0.84f
+                : (isResist ? 0.86f : (isSubElement ? 0.88f : (counter > 0 ? 1.07f : 1.0f)));
+            Color fill = voided
+                ? UiTheme.Hex(0xC6D8E8)
+                : (isResist ? Color.Lerp(elFill, UiTheme.Hex(0x9BB4CC), 0.55f) : (bigCrit ? UiTheme.Hex(0xFFFDF0) : elFill));
+            Color stroke = voided ? UiTheme.Hex(0x1C2B3A) : elStroke;
+            Color? digitTint = voided
+                ? UiTheme.Hex(0xBFD2E4)
+                : (isResist ? UiTheme.Hex(0xAEC4DA) : (Color?)null);
+
+            float font750 = (minor ? (skill ? 23f : 21f) : (bigCrit ? 30f : 25f)) * comboSurge * semanticScale;
+            float baseScale = (skill ? (minor ? 0.96f : 1.04f) : 0.98f) * comboSurge * semanticScale;
+            var motion = (minor || voided) ? MotionMinor : (bigCrit || combo >= 6 ? MotionEnemyHitCrit : MotionEnemyHitMain);
+            // 0ms 精准受击同步：弹道命中 → 受击微顿帧 + 爆闪 + 扣血 + 飘字同帧爆发，绝不人为延迟脱节！
+            float delayFrames = 0f;
 
             string numStr = damage.ToString("N0");
             string style = bigCrit ? "crit" : ElementDmgStyle(element);
             if (bigCrit) numStr += "!";
             float digitH750 = (minor ? (skill ? 35f : 30f) : (bigCrit ? 50f : 40f)) * Mathf.Lerp(1f, 1.05f, Mathf.Clamp01((combo - 3) / 7f));
 
-            bool hasBadge = !minor && (counter == 1 || bigCrit);
-            float badgeH = bigCrit ? 24f : 21f;
-            float topReserve = hasBadge ? (badgeH * baseScale * 1.05f + 8f) : 0f;
+            bool useSculptedBadge = !minor && !voided && !pierced && (counter == 1 || bigCrit);
+            bool usePillBadge = !minor && (voided || pierced || isResist || (isSubElement && !useSculptedBadge));
+            bool hasBadge = useSculptedBadge || usePillBadge;
+            float badgeH = usePillBadge ? 32f : (bigCrit ? 24f : 21f);
+            float topReserve = hasBadge ? (badgeH * baseScale * 1.08f + 10f) : 0f;
             int pairId = hasBadge ? _nextPairId++ : 0;
 
             float rowW750 = PushSculptedNumber(
@@ -2579,7 +2592,7 @@ namespace PetTower.UI.Battle
                 bigCrit || combo >= 6, persist: false,
                 out Vector2 placedNumPos, out float placedScale,
                 isTurnTotal: false, lane: FloatLane.EnemyHit, arcDx750: arcDx750,
-                pairId: pairId, extraTopReserve750: topReserve);
+                pairId: pairId, extraTopReserve750: topReserve, digitTint: digitTint);
             if (rowW750 <= 0f)
             {
                 var txt = PushFloat(numStr, desiredX, desiredY, font750, fill, stroke,
@@ -2590,12 +2603,12 @@ namespace PetTower.UI.Battle
                 rowW750 = txt != null ? (txt.preferredWidth / Mathf.Max(0.1f, _L.Scale)) : 104f;
             }
 
-            if (!minor && (bigCrit || combo >= 4 || skill))
+            if (!minor && !voided && !isResist && (bigCrit || combo >= 4 || skill))
             {
                 SpawnUpperStageDamageBurst(placedNumPos, bigCrit ? UiTheme.Hex(0xFFD84A) : elFill, bigCrit || combo >= 7);
             }
 
-            if (hasBadge)
+            if (useSculptedBadge)
             {
                 string badgeName = (bigCrit && counter == 1) ? "badge_crit_counter" : (counter == 1 ? "badge_counter" : "badge_crit");
                 float badgeX = placedNumPos.x + Mathf.Min(rowW750 * placedScale * 0.14f, 24f);
@@ -2605,15 +2618,45 @@ namespace PetTower.UI.Battle
                     false, persist: false, isTurnTotal: false,
                     lane: FloatLane.EnemyHit, arcDx750: arcDx750, pairId: pairId, resolveOverlap: false);
             }
-            if (bigCrit || combo >= 7) ShakeLight();
+            else if (usePillBadge)
+            {
+                string tagText;
+                Color tagBg, tagRim, tagTxt;
+                if (voided)
+                {
+                    tagText = "无效盾";
+                    tagBg = UiTheme.Hex(0x16222E, 0.94f); tagRim = UiTheme.Hex(0xB4CAE0, 0.96f); tagTxt = UiTheme.Hex(0xE8F4FF);
+                }
+                else if (pierced)
+                {
+                    tagText = bigCrit ? "贯通·暴击!" : (counter == 1 ? "贯通·克制!" : "贯通破盾!");
+                    tagBg = UiTheme.Hex(0x2E1442, 0.96f); tagRim = UiTheme.Hex(0xF0A8FF, 0.98f); tagTxt = UiTheme.Hex(0xFFF0BE);
+                }
+                else if (isResist)
+                {
+                    tagText = isSubElement ? "副属·抵抗" : "抵抗";
+                    tagBg = UiTheme.Hex(0x162433, 0.92f); tagRim = UiTheme.Hex(0x7DA2C6, 0.94f); tagTxt = UiTheme.Hex(0xCCE0F4);
+                }
+                else
+                {
+                    tagText = "副属追击";
+                    tagBg = UiTheme.Hex(0x10202C, 0.92f); tagRim = Color.Lerp(elFill, Color.white, 0.25f); tagTxt = UiTheme.Hex(0xF2FAFF);
+                }
+                float badgeY = placedNumPos.y - digitH750 * placedScale * 0.54f - badgeH * placedScale * 0.44f;
+                PushSemanticPillBadge(
+                    tagText, placedNumPos.x, badgeY, tagBg, tagRim, tagTxt,
+                    placedScale, motion, delayFrames, pairId, arcDx750);
+            }
+            if (bigCrit || (!voided && !isResist && combo >= 7)) ShakeLight();
         }
 
         public void ShowTurnTotalDamage(
             int total, int combo, int hitCount, float x750, float y750, int enemyMaxHp,
-            IReadOnlyList<TurnPetDamageSummary> petSummaries)
+            IReadOnlyList<TurnPetDamageSummary> petSummaries,
+            string causalBreakdown = null)
         {
             if (total <= 0) return;
-            ClearTurnTotalAndTransientFloats();
+            ClearTurnTotalOnlyAndSoftFadeHits();
 
             int tier = 0; // 0=normal, 1=mid, 2=high, 3=mega
             if (total >= enemyMaxHp * 0.35f || combo >= 9) tier = 3;
@@ -2634,7 +2677,7 @@ namespace PetTower.UI.Battle
 
             // 居中落位开阔中上战区（不再被挤压在 X=618 右边缘）
             float centerX = Mathf.Clamp(x750, 355f, 415f);
-            float centerY = Mathf.Clamp(y750 - 24f, _L.EnemyAreaTop + 108f, _L.HeroBarY - 120f);
+            float centerY = Mathf.Clamp(y750 - 24f, _L.EnemyAreaTop + 108f, _L.HeroBarY - 128f);
             int totalPairId = _nextPairId++;
 
             Vector2 placedTotalPos;
@@ -2661,13 +2704,33 @@ namespace PetTower.UI.Battle
                     isTurnTotal: true, lane: FloatLane.TurnTotal, withBackingRibbon: false, pairId: totalPairId);
             }
 
+            // 紧凑伤害来源因果条（如「6连 · 主·极连×2.2 · 灵耀+40%」），一秒看懂本回合伤害为什么这么炸裂！
+            if (!string.IsNullOrEmpty(causalBreakdown))
+            {
+                float subY = Mathf.Min(_L.HeroBarY - 62f, placedTotalPos.y + numH750 * placedTotalScale * 0.50f + 22f);
+                string concise = causalBreakdown.Length > 34 ? causalBreakdown.Substring(0, 33) + "…" : causalBreakdown;
+                PushSemanticPillBadge(
+                    concise, placedTotalPos.x, subY,
+                    UiTheme.Hex(0x0B1A22, 0.90f),
+                    tier >= 2 ? UiTheme.Hex(0xFFD662, 0.94f) : UiTheme.Hex(0x8FE4CC, 0.88f),
+                    UiTheme.Hex(0xFFF6DC),
+                    baseScale: 0.96f,
+                    motion: MotionTurnTotal,
+                    delayFrames: 0f,
+                    pairId: totalPairId,
+                    arcDx750: 0f,
+                    isTurnTotal: true,
+                    persist: true,
+                    lane: FloatLane.TurnTotal);
+            }
+
             if (petSummaries != null)
             {
                 for (int i = 0; i < petSummaries.Count; i++)
                 {
                     var p = petSummaries[i];
                     if (p.Damage <= 0) continue;
-                    PushPetSlotDamagePlaque(p, delayFrames: i * 3.0f);
+                    PushPetSlotDamagePlaque(p, delayFrames: i * 2.0f);
                 }
             }
         }
@@ -2910,6 +2973,11 @@ namespace PetTower.UI.Battle
                 list.Add(new FloatRect(restX, restY, f.SettleHalfW750, f.SettleHalfH750 + envExtraH, f.Lane, f.SlotIndex, f.PairId));
             }
 
+            // 为顶部血条下沿左侧敌方状态徽标（盾/破防图标）精准预留禁区，避免压盖又不浪费右侧开阔空间
+            if (incomingLane == FloatLane.EnemyHit || incomingLane == FloatLane.Callout)
+            {
+                list.Add(new FloatRect(_L.EnemyStatusIconX + 30f, _L.EnemyStatusIconY + 4f, 52f, 24f, FloatLane.Callout, -1, 0));
+            }
             // 为己方血条上沿左侧「十字铁壁/增伤」状态胶囊预留禁区，彻底杜绝回血飘字压盖状态胶囊
             if (incomingLane == FloatLane.HeroFeedback || incomingLane == FloatLane.Callout)
             {
@@ -3091,16 +3159,79 @@ namespace PetTower.UI.Battle
             _floats.Clear();
         }
 
-        private void ClearTurnTotalAndTransientFloats()
+        /// <summary>清除旧的总伤害横幅，并将仍在场的单次受击飘字自然推进至柔和淡出段（不再粗暴瞬删最后一只宠的伤害数！）。</summary>
+        private void ClearTurnTotalOnlyAndSoftFadeHits()
         {
             for (int i = _floats.Count - 1; i >= 0; i--)
             {
-                if (_floats[i].IsTurnTotal || !_floats[i].PersistUntilDone)
+                var f = _floats[i];
+                if (f.IsTurnTotal)
                 {
-                    if (_floats[i].Rt != null) UnityEngine.Object.Destroy(_floats[i].Rt.gameObject);
+                    if (f.Rt != null) UnityEngine.Object.Destroy(f.Rt.gameObject);
                     _floats.RemoveAt(i);
                 }
+                else if (!f.PersistUntilDone && f.Lane == FloatLane.EnemyHit)
+                {
+                    float fadeAnchor = Mathf.Max(f.Motion.SettleFrames, f.Motion.FadeStart);
+                    if (f.T < fadeAnchor) f.T = fadeAnchor;
+                }
             }
+        }
+
+        private void PushSemanticPillBadge(
+            string text, float x750, float y750, Color bgCol, Color rimCol, Color txtCol,
+            float baseScale, DmgMotionPreset motion, float delayFrames, int pairId, float arcDx750,
+            bool isTurnTotal = false, bool persist = false, FloatLane lane = FloatLane.EnemyHit)
+        {
+            if (_floatLayerRt == null || string.IsNullOrEmpty(text)) return;
+            var rootRt = UiKit.CreateRect("DmgSemanticTag", _floatLayerRt);
+            var cg = rootRt.gameObject.AddComponent<CanvasGroup>();
+            var pill = UiKit.CreatePill("PillBg", rootRt, bgCol, rimCol, 1.6f);
+            UiKit.Stretch((RectTransform)pill.transform);
+            var lbl = UiKit.CreateText("PillTxt", rootRt, text, _L.FontPx(21f), txtCol, TextAnchor.MiddleCenter, bold: true);
+            lbl.horizontalOverflow = HorizontalWrapMode.Overflow;
+            UiKit.AddOutline(lbl, UiTheme.Hex(0x091016), 1.6f);
+            UiKit.Stretch((RectTransform)lbl.transform, _L.Px(12f), 0f, _L.Px(12f), 0f);
+
+            float textW750 = lbl.preferredWidth / Mathf.Max(0.1f, _L.Scale);
+            float w750 = Mathf.Clamp(textW750 + 26f, 72f, 650f);
+            float h750 = 32f;
+
+            ComputeMotionExcursions750(motion, false, out float maxMotionSc, out float maxRise, out float maxDrop, out float maxShakeX);
+            var (clampedPos, safeScale) = BattleLayoutMetrics.ClampFloatBounds750(
+                x750, y750, w750, h750, baseScale, maxMotionSc,
+                maxRise, maxDrop, maxShakeX + Mathf.Abs(arcDx750), _L.TopSafe750, _L.LogicH);
+
+            _L.SetCenter(rootRt, clampedPos.x, clampedPos.y, w750, h750);
+            rootRt.localScale = Vector3.one * (safeScale * motion.StartScale);
+            cg.alpha = delayFrames > 0f ? 0f : 1f;
+
+            float finalSettle = safeScale * motion.SettleScale;
+            _floats.Add(new DmgFloatItem
+            {
+                Txt = null,
+                Cg = cg,
+                Rt = rootRt,
+                BaseX750 = clampedPos.x,
+                BaseY750 = clampedPos.y,
+                ArcDx750 = arcDx750,
+                HalfW750 = w750 * 0.5f,
+                HalfH750 = h750 * 0.5f,
+                SettleHalfW750 = w750 * 0.5f * finalSettle,
+                SettleHalfH750 = h750 * 0.5f * finalSettle,
+                SettleOffsetY750 = EstimateSettledOffsetY750(motion),
+                BaseScale = safeScale,
+                Motion = motion,
+                DelayFrames = delayFrames,
+                T = 0f,
+                IsCrit = false,
+                PersistUntilDone = persist,
+                IsTurnTotal = isTurnTotal,
+                Lane = lane,
+                SlotIndex = -1,
+                PairId = pairId,
+                BaseColor = Color.white,
+            });
         }
 
         /// <summary>生成剑锋鎏金雕刻精灵数字行（四边夹紧 + 全局 2D 防重叠落点求解，返回逻辑宽度 750）。</summary>
@@ -3109,7 +3240,7 @@ namespace PetTower.UI.Battle
             float baseScale, DmgMotionPreset motion, float delayFrames,
             bool isCrit, bool persist, out Vector2 placedPos750, out float placedBaseScale,
             bool isTurnTotal = false, FloatLane lane = FloatLane.EnemyHit, float arcDx750 = 0f,
-            int pairId = 0, float extraTopReserve750 = 0f)
+            int pairId = 0, float extraTopReserve750 = 0f, Color? digitTint = null)
         {
             placedPos750 = new Vector2(x750, y750);
             placedBaseScale = baseScale;
@@ -3182,11 +3313,12 @@ namespace PetTower.UI.Battle
             _L.SetCenter(rootRt, clampedPos.x, clampedPos.y, boxW750, height750);
 
             float cursorX = -totalW750 * 0.5f;
+            Color glyphColor = digitTint ?? Color.white;
             for (int i = 0; i < sprites.Count; i++)
             {
                 float gw = widths[i];
                 float cx750 = cursorX + gw * 0.5f;
-                var img = UiKit.CreateImage($"D_{i}", rootRt, Color.white);
+                var img = UiKit.CreateImage($"D_{i}", rootRt, glyphColor);
                 img.sprite = sprites[i];
                 img.preserveAspect = true;
                 UiKit.AnchorCenter((RectTransform)img.transform, _L.Px(cx750), 0f, _L.Px(gw), _L.Px(height750));

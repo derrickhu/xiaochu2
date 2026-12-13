@@ -904,7 +904,7 @@ namespace PetTower.UI.Battle
             ApplyFlashUniform(0.62f, tint);
         }
 
-        public IEnumerator PlayAttackRoutine(Vector2 targetWorld750, bool heavy, Action onStrikePeak)
+        public IEnumerator PlayAttackRoutine(Vector2 targetWorld750, bool heavy, Action onStrikePeak, float animSpeed = 1f)
         {
             if (_containerRt == null)
             {
@@ -914,8 +914,11 @@ namespace PetTower.UI.Battle
 
             _inAction = true;
             _actionU = 0f;
-            // 流畅可读的 4 拍节奏：蓄力起手(0.22s) -> 爆发释放 -> 动作滞留展示 -> 舒展回位，绝不一闪而过！
-            float dur = heavy ? 0.88f : 0.68f;
+            // 业界顶级脆爽 4 拍节奏：利落蓄力起手(0.13s) → 爆发释放(u=0.28) → 打击滞留展示 → 丝滑弹回，全局响应 AnimSpeed！
+            float baseDur = heavy
+                ? PetTower.Gameplay.CombatCadenceMath.HeavyRigDurationSec
+                : PetTower.Gameplay.CombatCadenceMath.NormalRigDurationSec;
+            float dur = PetTower.Gameplay.CombatCadenceMath.ScaleDur(baseDur, animSpeed, 0.18f);
             bool struck = false;
 
             // 近战/剑士/重装冲入 400px 中央对决走廊挥斩（留足视觉打击距离 + 3 道流光残影！）；远程/法系前倾爆发！
@@ -933,6 +936,7 @@ namespace PetTower.UI.Battle
             Color ghostColor = BattleLayoutMetrics.FxElementColor(_actorElement);
             int ghostsSpawned = 0;
             bool returnGhostSpawned = false;
+            float ghostDur = PetTower.Gameplay.CombatCadenceMath.ScaleDur(0.18f, animSpeed, 0.08f);
 
             float elapsed = 0f;
             while (elapsed < dur && _containerRt != null)
@@ -941,52 +945,52 @@ namespace PetTower.UI.Battle
                 _actionU = Mathf.Clamp01(elapsed / dur);
 
                 float travel;
-                if (_actionU < 0.30f)
+                if (_actionU < 0.22f)
                 {
-                    travel = -0.14f * EaseInOutCubic(_actionU / 0.30f);
+                    travel = -0.14f * EaseInOutCubic(_actionU / 0.22f);
                 }
-                else if (_actionU < 0.44f)
+                else if (_actionU < 0.34f)
                 {
-                    travel = Mathf.Lerp(-0.14f, 1f, EaseOutQuint((_actionU - 0.30f) / 0.14f));
+                    travel = Mathf.Lerp(-0.14f, 1f, EaseOutQuint((_actionU - 0.22f) / 0.12f));
                 }
-                else if (_actionU < 0.68f)
+                else if (_actionU < 0.58f)
                 {
                     travel = 1f;
                 }
                 else
                 {
-                    travel = 1f - EaseInOutCubic((_actionU - 0.68f) / 0.32f);
+                    travel = 1f - EaseInOutCubic((_actionU - 0.58f) / 0.42f);
                 }
 
-                float arcY = (isMeleeDash || isBossSlam) ? -Mathf.Sin(Mathf.Clamp01(travel) * Mathf.PI) * (heavy ? 28f : 20f) : 0f;
+                float arcY = (isMeleeDash || isBossSlam) ? -Mathf.Sin(Mathf.Clamp01(travel) * Mathf.PI) * (heavy ? 26f : 19f) : 0f;
                 _worldOffset750 = new Vector2(lungeDistX * travel, arcY);
 
                 // 高速冲锋阶段连续释放 3 道属性流光残影（让近战冲斩与大招出招质感直接拉满！）
                 if (!_isMultiPart)
                 {
-                    if (ghostsSpawned == 0 && _actionU >= 0.31f)
+                    if (ghostsSpawned == 0 && _actionU >= 0.23f)
                     {
                         ghostsSpawned = 1;
-                        SpawnDashAfterimage(ghostColor, heavy ? 0.56f : 0.44f, 0.22f);
+                        SpawnDashAfterimage(ghostColor, heavy ? 0.56f : 0.44f, ghostDur);
                     }
-                    else if (ghostsSpawned == 1 && _actionU >= 0.36f)
+                    else if (ghostsSpawned == 1 && _actionU >= 0.28f)
                     {
                         ghostsSpawned = 2;
-                        SpawnDashAfterimage(ghostColor, heavy ? 0.52f : 0.40f, 0.22f);
+                        SpawnDashAfterimage(ghostColor, heavy ? 0.52f : 0.40f, ghostDur);
                     }
-                    else if (ghostsSpawned == 2 && _actionU >= 0.41f && (isMeleeDash || isBossSlam || heavy))
+                    else if (ghostsSpawned == 2 && _actionU >= 0.33f && (isMeleeDash || isBossSlam || heavy))
                     {
                         ghostsSpawned = 3;
-                        SpawnDashAfterimage(ghostColor, heavy ? 0.58f : 0.46f, 0.24f);
+                        SpawnDashAfterimage(ghostColor, heavy ? 0.58f : 0.46f, ghostDur);
                     }
-                    else if (!returnGhostSpawned && _actionU >= 0.74f && (isMeleeDash || isBossSlam))
+                    else if (!returnGhostSpawned && _actionU >= 0.64f && (isMeleeDash || isBossSlam))
                     {
                         returnGhostSpawned = true;
-                        SpawnDashAfterimage(ghostColor, 0.34f, 0.18f);
+                        SpawnDashAfterimage(ghostColor, 0.34f, ghostDur * 0.85f);
                     }
                 }
 
-                if (!struck && _actionU >= 0.40f)
+                if (!struck && _actionU >= PetTower.Gameplay.CombatCadenceMath.RigStrikePeakU)
                 {
                     struck = true;
                     onStrikePeak?.Invoke();

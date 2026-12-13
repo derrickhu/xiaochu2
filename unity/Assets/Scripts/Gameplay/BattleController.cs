@@ -128,6 +128,8 @@ namespace PetTower.Gameplay
         public int EnhancedOrbs;
         public bool IsMassAttack;
         public bool AbsorbedByDamageShield;
+        public int MatchGroupCount = 1;
+        public int OrbCountTotal = 3;
     }
 
     public sealed class LiveMultiplierPreview
@@ -787,143 +789,173 @@ namespace PetTower.Gameplay
             }
 
             int healOrbs = 0;
+            for (int gi = 0; gi < groups.Count; gi++)
+            {
+                if (groups[gi].Orb == "heart") healOrbs += groups[gi].Cells.Count;
+            }
+
             int effDef = EnemyDefEffective();
             bool guaranteedCrit = Statuses.HasGuaranteedCrit();
             bool hasPierceVoid = Statuses.HasPierceVoid();
             bool hasPierceAbsorb = Statuses.HasPierceAbsorb();
             bool firstAttackPending = RunMods.FirstMatchCrit;
+            int dmgAbsorbThresh = Statuses.DamageAbsorbThreshold();
+            var thunderConsumed = new bool[groups.Count];
 
-            for (int gi = 0; gi < groups.Count; gi++)
+            // 业界顶级 PAD / 神魔之塔「一宠一拍」同属合击结算：
+            // Pass 0（全队主属性左→右 Slot 0..N-1）→ Pass 1（UR 副属性左→右追击）；
+            // 同只灵宠的多组同色消珠精准合并为一次清晰高燃打击，彻底消灭旧版 10~16 段交错乱射与同宠自我打断！
+            for (int strikePass = 0; strikePass < 2; strikePass++)
             {
-                var g = groups[gi];
-                if (g.Orb == "heart")
+                bool isSubPass = strikePass == 1;
+                for (int pi = 0; pi < Team.Count; pi++)
                 {
-                    healOrbs += g.Cells.Count;
-                    continue;
-                }
-                if (g.Orb == "poison" || BannedElements.Contains(g.Orb)) continue;
+                    var pet = Team[pi];
+                    string strikeEl = isSubPass ? pet.SubElement : pet.Def.Element;
+                    if (string.IsNullOrEmpty(strikeEl) || strikeEl == "heart" || strikeEl == "poison" || BannedElements.Contains(strikeEl))
+                        continue;
 
-                double elLeaderMult = useLegacyLeaderMods && _leaderTurnMods.ElementMultElement == g.Orb ? _leaderTurnMods.ElementMultValue : 1.0;
-                double bigMatchMult = useLegacyLeaderMods && _leaderTurnMods.BigMatchCount > 0 && g.Cells.Count >= _leaderTurnMods.BigMatchCount
-                    ? _leaderTurnMods.BigMatchMult
-                    : 1.0;
-                double elBuff = Statuses.ElementBuffMult(g.Orb)
-                    * RunMods.ElementMultOf(g.Orb)
-                    * SeasonService.ElementDamageMultiplier(g.Orb, IsTowerSeason, _seasonNowMs);
-                double shapeDmgMult = Formulas.MatchShapeDamageMultiplier(g.Shape);
-                double awkRowExtra = g.FullRowCount > 0 ? TeamAwakenings.RowBonusForElement(g.Orb) : 0.0;
-                double rowMult = 1.0 + (rowBonusByElement.TryGetValue(g.Orb, out var rBonus) ? rBonus : 0.0) + awkRowExtra;
-                double enhancedMult = 1.0 + g.EnhancedCount * LeaderArchetypeEngine.EnhancedOrbBonusPerOrb;
-                double thornClearMult = g.ThornCount > 0 ? (1.0 + g.ThornCount * 0.12) : 1.0;
-                double baseDefIgnore = Formulas.MatchShapeDefIgnorePct(g.Shape);
-                double effectiveEnemyDr = Enemy.DmgReduction * (1.0 - Formulas.MatchShapeEnemyDrIgnorePct(g.Shape));
-                int dmgAbsorbThresh = Statuses.DamageAbsorbThreshold();
-                bool thunderPending = verdict.TurnMult > 0
-                    && RunMods.ThunderTrueDamagePct > 0.0
-                    && g.Cells.Count >= TowerRunModifiers.BigMatchCount;
-
-                // Pass 0: 主属性正常出击；Pass 1: UR 灵宠副属性双打点（35% 攻击力追加打击）
-                for (int strikePass = 0; strikePass < 2; strikePass++)
-                {
-                    bool isSubPass = strikePass == 1;
-                    for (int pi = 0; pi < Team.Count; pi++)
+                    int matchedGroupCount = 0;
+                    for (int gi = 0; gi < groups.Count; gi++)
                     {
-                        var pet = Team[pi];
-                        if (!isSubPass)
-                        {
-                            if (pet.Def.Element != g.Orb) continue;
-                        }
-                        else
-                        {
-                            if (string.IsNullOrEmpty(pet.SubElement) || pet.SubElement != g.Orb) continue;
-                        }
+                        if (groups[gi].Orb == strikeEl) matchedGroupCount++;
+                    }
+                    if (matchedGroupCount == 0) continue;
+
+                    double skinCritAdd = (combo >= 3 && SkinMods.HasPerk("inkgold_crit")) ? 0.04 : 0.0;
+                    bool isCrit = guaranteedCrit || firstAttackPending || _rng() < (pet.CritRate + skinCritAdd);
+                    firstAttackPending = false;
+
+                    int counterRel = Formulas.CounterRelation(strikeEl, Enemy.Def.Element, _db);
+                    double skinCounterMult = (counterRel > 0 && SkinMods.CounterBonusPct > 0.0) ? (1.0 + SkinMods.CounterBonusPct) : 1.0;
+                    int atkForPass = isSubPass
+                        ? Math.Max(1, (int)Math.Floor(pet.Atk * LeaderArchetypeEngine.SubElementStrikeRatio))
+                        : pet.Atk;
+                    double elLeaderMult = useLegacyLeaderMods && _leaderTurnMods.ElementMultElement == strikeEl ? _leaderTurnMods.ElementMultValue : 1.0;
+                    double elBuff = Statuses.ElementBuffMult(strikeEl)
+                        * RunMods.ElementMultOf(strikeEl)
+                        * SeasonService.ElementDamageMultiplier(strikeEl, IsTowerSeason, _seasonNowMs);
+                    double traitAndKillerMult = ElementTraitDamageMult(pet.Def, Enemy.Def.Element)
+                        * Formulas.KillerMult(pet.Def, Enemy.Def.Element, _db);
+                    double elAbsorbMult = Statuses.ElementAbsorbMult(strikeEl);
+
+                    if (hasPierceAbsorb && Statuses.HasEnemyElementAbsorbFor(strikeEl))
+                    {
+                        res.PiercedAbsorbBySkill = true;
+                        res.AnyGateBroken = true;
+                    }
+
+                    double summedEffectiveDamage = 0.0;
+                    int thunderBonus = 0;
+                    int totalOrbs = 0;
+                    int totalEnhanced = 0;
+                    bool isMass = false;
+                    bool hasVdpGroup = false;
+                    int bestVoidMatchCount = 0;
+                    var bestPetShape = MatchShapeKind.Normal;
+                    double bestPetShapeMult = 1.0;
+
+                    for (int gi = 0; gi < groups.Count; gi++)
+                    {
+                        var g = groups[gi];
+                        if (g.Orb != strikeEl) continue;
+
+                        double bigMatchMult = useLegacyLeaderMods && _leaderTurnMods.BigMatchCount > 0 && g.Cells.Count >= _leaderTurnMods.BigMatchCount
+                            ? _leaderTurnMods.BigMatchMult
+                            : 1.0;
+                        double shapeDmgMult = Formulas.MatchShapeDamageMultiplier(g.Shape);
+                        double awkRowExtra = g.FullRowCount > 0 ? TeamAwakenings.RowBonusForElement(strikeEl) : 0.0;
+                        double rowMult = 1.0 + (rowBonusByElement.TryGetValue(strikeEl, out var rBonus) ? rBonus : 0.0) + awkRowExtra;
+                        double enhancedMult = 1.0 + g.EnhancedCount * LeaderArchetypeEngine.EnhancedOrbBonusPerOrb;
+                        double thornClearMult = g.ThornCount > 0 ? (1.0 + g.ThornCount * 0.12) : 1.0;
+                        double baseDefIgnore = Formulas.MatchShapeDefIgnorePct(g.Shape);
+                        double effectiveEnemyDr = Enemy.DmgReduction * (1.0 - Formulas.MatchShapeEnemyDrIgnorePct(g.Shape));
 
                         var (awkDmgMult, awkDefIgnore) = PetAwakeningEngine.EvaluatePersonalStrikeBonus(pet, g, combo);
                         double petDef = effDef * Math.Max(0.0, 1.0 - Math.Min(0.85, baseDefIgnore + awkDefIgnore));
-
-                        double skinCritAdd = (combo >= 3 && SkinMods.HasPerk("inkgold_crit")) ? 0.04 : 0.0;
-                        bool isCrit = guaranteedCrit || firstAttackPending || _rng() < (pet.CritRate + skinCritAdd);
-                        firstAttackPending = false;
-                        int counterRel = Formulas.CounterRelation(g.Orb, Enemy.Def.Element, _db);
-                        double skinCounterMult = (counterRel > 0 && SkinMods.CounterBonusPct > 0.0) ? (1.0 + SkinMods.CounterBonusPct) : 1.0;
-                        int atkForPass = isSubPass
-                            ? Math.Max(1, (int)Math.Floor(pet.Atk * LeaderArchetypeEngine.SubElementStrikeRatio))
-                            : pet.Atk;
 
                         double raw = Formulas.CalcDamage(new DamageInput
                         {
                             Atk = atkForPass,
                             MatchCount = g.Cells.Count,
                             Combo = combo,
-                            AttackerElement = g.Orb,
+                            AttackerElement = strikeEl,
                             DefenderElement = Enemy.Def.Element,
                             DefenderDef = petDef,
                             IsCrit = isCrit,
                             CritDamage = pet.CritDamage,
                             BuffMult = baseTeamMult * elBuff * totalRunMult * elLeaderMult * bigMatchMult * skinCounterMult * shapeDmgMult * rowMult * enhancedMult * thornClearMult * crystalShieldDmgScale * awkDmgMult,
                             ComboBonus = LeaderComboBonus,
-                        }, _db)
-                            * ElementTraitDamageMult(pet.Def, Enemy.Def.Element)
-                            * Formulas.KillerMult(pet.Def, Enemy.Def.Element, _db);
+                        }, _db) * traitAndKillerMult;
 
-                        if (hasPierceAbsorb && Statuses.HasEnemyElementAbsorbFor(g.Orb))
+                        summedEffectiveDamage += raw * (1.0 - effectiveEnemyDr) * elAbsorbMult * verdict.TurnMult;
+
+                        if (!isSubPass && !thunderConsumed[gi] && verdict.TurnMult > 0
+                            && RunMods.ThunderTrueDamagePct > 0.0 && g.Cells.Count >= TowerRunModifiers.BigMatchCount)
+                        {
+                            thunderBonus += (int)Math.Floor(_teamAtkTotal * RunMods.ThunderTrueDamagePct);
+                            thunderConsumed[gi] = true;
+                        }
+
+                        totalOrbs += g.Cells.Count;
+                        totalEnhanced += g.EnhancedCount;
+                        if (g.Cells.Count >= 5 || g.Shape == MatchShapeKind.RowFull
+                            || g.Shape == MatchShapeKind.Cross5 || g.Shape == MatchShapeKind.VdpBox3x3)
+                        {
+                            isMass = true;
+                        }
+                        if (g.Shape == MatchShapeKind.VdpBox3x3) hasVdpGroup = true;
+                        if (g.Shape != MatchShapeKind.Normal && (shapeDmgMult > bestPetShapeMult || bestPetShape == MatchShapeKind.Normal))
+                        {
+                            bestPetShapeMult = shapeDmgMult;
+                            bestPetShape = g.Shape;
+                        }
+                        int gVoidCnt = (g.Shape == MatchShapeKind.VdpBox3x3 || hasPierceVoid)
+                            ? Math.Max(g.Cells.Count, _db.Root.Combat.DamageGates.VoidPierceMatchCount)
+                            : g.Cells.Count;
+                        if (gVoidCnt > bestVoidMatchCount) bestVoidMatchCount = gVoidCnt;
+                    }
+
+                    int damage = Math.Max(1, (int)Math.Floor(summedEffectiveDamage) + thunderBonus);
+                    var voidOutcome = Formulas.ApplyDamageVoid(damage, bestVoidMatchCount, gates.VoidThreshold, _db);
+                    damage = Math.Max(1, voidOutcome.Damage);
+                    if (voidOutcome.Pierced)
+                    {
+                        res.AnyGateBroken = true;
+                        if (hasPierceVoid && !hasVdpGroup) res.PiercedVoidBySkill = true;
+                    }
+
+                    bool absorbedByDmgShield = false;
+                    if (dmgAbsorbThresh > 0)
+                    {
+                        if (hasPierceAbsorb)
                         {
                             res.PiercedAbsorbBySkill = true;
                             res.AnyGateBroken = true;
                         }
-                        int damage = Math.Max(1, (int)Math.Floor(
-                            raw * (1.0 - effectiveEnemyDr) * Statuses.ElementAbsorbMult(g.Orb) * verdict.TurnMult));
-                        if (!isSubPass && thunderPending)
+                        else if (damage > dmgAbsorbThresh)
                         {
-                            damage += (int)Math.Floor(_teamAtkTotal * RunMods.ThunderTrueDamagePct);
-                            thunderPending = false;
+                            absorbedByDmgShield = true;
                         }
-                        int effectiveMatchCountForVoid = (g.Shape == MatchShapeKind.VdpBox3x3 || hasPierceVoid)
-                            ? Math.Max(g.Cells.Count, _db.Root.Combat.DamageGates.VoidPierceMatchCount)
-                            : g.Cells.Count;
-                        var voidOutcome = Formulas.ApplyDamageVoid(damage, effectiveMatchCountForVoid, gates.VoidThreshold, _db);
-                        damage = Math.Max(1, voidOutcome.Damage);
-                        if (voidOutcome.Pierced)
-                        {
-                            res.AnyGateBroken = true;
-                            if (hasPierceVoid && g.Shape != MatchShapeKind.VdpBox3x3) res.PiercedVoidBySkill = true;
-                        }
-
-                        bool absorbedByDmgShield = false;
-                        if (dmgAbsorbThresh > 0)
-                        {
-                            if (hasPierceAbsorb)
-                            {
-                                res.PiercedAbsorbBySkill = true;
-                                res.AnyGateBroken = true;
-                            }
-                            else if (damage > dmgAbsorbThresh)
-                            {
-                                absorbedByDmgShield = true;
-                            }
-                        }
-
-                        bool isMass = g.Cells.Count >= 5
-                            || g.Shape == MatchShapeKind.RowFull
-                            || g.Shape == MatchShapeKind.Cross5
-                            || g.Shape == MatchShapeKind.VdpBox3x3;
-
-                        res.Attacks.Add(new PetAttackEvent
-                        {
-                            PetIndex = pi,
-                            Element = g.Orb,
-                            Damage = damage,
-                            IsCrit = isCrit,
-                            Counter = counterRel,
-                            Voided = voidOutcome.Voided,
-                            Pierced = voidOutcome.Pierced || (dmgAbsorbThresh > 0 && hasPierceAbsorb),
-                            Shape = g.Shape,
-                            IsSubElement = isSubPass,
-                            EnhancedOrbs = g.EnhancedCount,
-                            IsMassAttack = isMass,
-                            AbsorbedByDamageShield = absorbedByDmgShield,
-                        });
                     }
+
+                    res.Attacks.Add(new PetAttackEvent
+                    {
+                        PetIndex = pi,
+                        Element = strikeEl,
+                        Damage = damage,
+                        IsCrit = isCrit,
+                        Counter = counterRel,
+                        Voided = voidOutcome.Voided,
+                        Pierced = voidOutcome.Pierced || (dmgAbsorbThresh > 0 && hasPierceAbsorb),
+                        Shape = bestPetShape,
+                        IsSubElement = isSubPass,
+                        EnhancedOrbs = totalEnhanced,
+                        IsMassAttack = isMass,
+                        AbsorbedByDamageShield = absorbedByDmgShield,
+                        MatchGroupCount = matchedGroupCount,
+                        OrbCountTotal = totalOrbs,
+                    });
                 }
             }
 
@@ -1003,6 +1035,10 @@ namespace PetTower.Gameplay
             for (int i = 0; i < groups.Count; i++)
             {
                 var g = groups[i];
+                if (g.Shape == MatchShapeKind.Normal && g.Cells != null && g.Cells.Count >= 4)
+                {
+                    BoardModel.ClassifyMatchShape(g, BoardCols);
+                }
                 if (g.Shape != MatchShapeKind.Normal)
                 {
                     anyShape = true;
@@ -1069,26 +1105,73 @@ namespace PetTower.Gameplay
             return prev;
         }
 
-        /// <summary>PAD 风格宠栏实时滚涨真实攻击力计算（同步计入主属性 + UR 副属性 + 强化珠 + 阵形 + 双队长 + 连击）。</summary>
+        /// <summary>
+        /// PAD 级宠栏实时滚涨「诚实预期实伤」：与 ResolveTurn 共享同一套克制/抵抗/防御/减伤/增伤/觉醒/双队长/连击公式（不含随机暴击），
+        /// 保证消珠滚涨数字与随后落到怪物身上的真实出伤零割裂、一眼读懂！
+        /// </summary>
         public (int estAtk, double totalMult) EstimatePetRollingAttack(int petIndex, IReadOnlyList<MatchGroup> groupsSoFar, int runningCombo)
         {
             if (petIndex < 0 || petIndex >= Team.Count || groupsSoFar == null || groupsSoFar.Count == 0 || runningCombo <= 0)
                 return (0, 0.0);
 
             var pet = Team[petIndex];
-            double orbFactorSum = 0.0;
+            string defEl = Enemy?.Def?.Element ?? "neutral";
+            int effDef = Enemy != null ? EnemyDefEffective() : 0;
+            double enemyDr = Enemy != null ? Enemy.DmgReduction : 0.0;
+
             int rowCountMain = 0;
             int rowCountSub = 0;
-
+            int heartOrbsTotal = 0;
             for (int i = 0; i < groupsSoFar.Count; i++)
             {
                 var g = groupsSoFar[i];
+                if (g.Orb == "heart") { heartOrbsTotal += g.Cells.Count; continue; }
                 if (g.FullRowCount > 0)
                 {
                     if (g.Orb == pet.Def.Element) rowCountMain += g.FullRowCount;
                     if (!string.IsNullOrEmpty(pet.SubElement) && g.Orb == pet.SubElement) rowCountSub += g.FullRowCount;
                 }
             }
+
+            var preview = EstimateLiveMultiplierPreview(groupsSoFar);
+            int effCombo = Math.Max(runningCombo, preview.Combo);
+            double leaderMult = preview.LeaderVerdict?.CombinedLeaderMult ?? 1.0;
+            double baseTeamMult = (Statuses.Get("team", "teamDamageBuff")?.Value ?? 1.0) * TeamDamageMult * Statuses.TeamAtkDebuffMult();
+
+            bool useLegacyLeaderMods = MainLeaderArchetype == null;
+            double leaderComboMult = useLegacyLeaderMods && _leaderTurnMods.ComboStepThreshold > 0 && effCombo >= _leaderTurnMods.ComboStepThreshold
+                ? _leaderTurnMods.ComboStepMult : 1.0;
+            double surgeMult = Formulas.HighComboSurgeMultiplier(effCombo);
+
+            double runDamageMult = 1.0;
+            if (RunMods.LastStandMult > 1.0 && HeroHp <= HeroMaxHp * TowerRunModifiers.LastStandHpPct)
+                runDamageMult *= RunMods.LastStandMult;
+            if (Enemy != null)
+            {
+                double enemyHpPct = (double)Enemy.Hp / Math.Max(1, Enemy.MaxHp);
+                if (RunMods.HunterMult > 1.0 && enemyHpPct > TowerRunModifiers.HunterHpPct)
+                    runDamageMult *= RunMods.HunterMult;
+                if (RunMods.ReaperMult > 1.0 && enemyHpPct < TowerRunModifiers.ReaperHpPct)
+                    runDamageMult *= RunMods.ReaperMult;
+            }
+            if (RunMods.RevengePerStack > 0.0 && _revengeStacks > 0)
+                runDamageMult *= 1.0 + RunMods.RevengePerStack * _revengeStacks;
+
+            double comboMasterMult = RunMods.ComboMasterMult > 1.0 && effCombo >= TowerRunModifiers.ComboMasterThreshold
+                ? RunMods.ComboMasterMult : 1.0;
+            double heartFireMult = 1.0 + RunMods.HeartFirePerOrb * heartOrbsTotal;
+            double totalRunMult = runDamageMult * comboMasterMult * heartFireMult * leaderComboMult * surgeMult * leaderMult;
+
+            double shieldHoldScale = BossShieldMax >= 3 ? 0.58 : 0.72;
+            double crystalShieldDmgScale = BossCrystalShields > 0
+                ? shieldHoldScale
+                : (_bossShieldExposedTurns > 0 ? 1.35 : 1.0);
+            double traitAndKillerMult = Enemy != null
+                ? ElementTraitDamageMult(pet.Def, defEl) * Formulas.KillerMult(pet.Def, defEl, _db)
+                : 1.0;
+
+            double estTotalDmg = 0.0;
+            bool anyMatched = false;
 
             for (int i = 0; i < groupsSoFar.Count; i++)
             {
@@ -1097,25 +1180,52 @@ namespace PetTower.Gameplay
                 bool isMain = g.Orb == pet.Def.Element;
                 bool isSub = !isMain && !string.IsNullOrEmpty(pet.SubElement) && g.Orb == pet.SubElement;
                 if (!isMain && !isSub) continue;
+                anyMatched = true;
 
-                double orbBase = 1.0 + Math.Max(0, g.Cells.Count - 3) * 0.25;
-                double shapeMul = Formulas.MatchShapeDamageMultiplier(g.Shape);
-                double enhMul = 1.0 + g.EnhancedCount * LeaderArchetypeEngine.EnhancedOrbBonusPerOrb;
-                double rowMul = 1.0 + (isMain ? rowCountMain : rowCountSub) * Formulas.RowFullElementBonusPerRow;
-                double subScale = isSub ? LeaderArchetypeEngine.SubElementStrikeRatio : 1.0;
-                orbFactorSum += orbBase * shapeMul * enhMul * rowMul * subScale;
+                int atkForPass = isSub
+                    ? Math.Max(1, (int)Math.Floor(pet.Atk * LeaderArchetypeEngine.SubElementStrikeRatio))
+                    : pet.Atk;
+                int counterRel = Enemy != null ? Formulas.CounterRelation(g.Orb, defEl, _db) : 0;
+                double skinCounterMult = (counterRel > 0 && SkinMods.CounterBonusPct > 0.0) ? (1.0 + SkinMods.CounterBonusPct) : 1.0;
+                double elLeaderMult = useLegacyLeaderMods && _leaderTurnMods.ElementMultElement == g.Orb ? _leaderTurnMods.ElementMultValue : 1.0;
+                double bigMatchMult = useLegacyLeaderMods && _leaderTurnMods.BigMatchCount > 0 && g.Cells.Count >= _leaderTurnMods.BigMatchCount
+                    ? _leaderTurnMods.BigMatchMult : 1.0;
+                double elBuff = Statuses.ElementBuffMult(g.Orb)
+                    * RunMods.ElementMultOf(g.Orb)
+                    * SeasonService.ElementDamageMultiplier(g.Orb, IsTowerSeason, _seasonNowMs);
+                double shapeDmgMult = Formulas.MatchShapeDamageMultiplier(g.Shape);
+                double awkRowExtra = g.FullRowCount > 0 ? TeamAwakenings.RowBonusForElement(g.Orb) : 0.0;
+                double rowMult = 1.0 + (isMain ? rowCountMain : rowCountSub) * Formulas.RowFullElementBonusPerRow + awkRowExtra;
+                double enhancedMult = 1.0 + g.EnhancedCount * LeaderArchetypeEngine.EnhancedOrbBonusPerOrb;
+                double thornClearMult = g.ThornCount > 0 ? (1.0 + g.ThornCount * 0.12) : 1.0;
+                double baseDefIgnore = Formulas.MatchShapeDefIgnorePct(g.Shape);
+                double effectiveEnemyDr = enemyDr * (1.0 - Formulas.MatchShapeEnemyDrIgnorePct(g.Shape));
+
+                var (awkDmgMult, awkDefIgnore) = PetAwakeningEngine.EvaluatePersonalStrikeBonus(pet, g, effCombo);
+                double petDef = effDef * Math.Max(0.0, 1.0 - Math.Min(0.85, baseDefIgnore + awkDefIgnore));
+
+                double raw = Formulas.CalcDamage(new DamageInput
+                {
+                    Atk = atkForPass,
+                    MatchCount = g.Cells.Count,
+                    Combo = effCombo,
+                    AttackerElement = g.Orb,
+                    DefenderElement = defEl,
+                    DefenderDef = petDef,
+                    IsCrit = false,
+                    CritDamage = pet.CritDamage,
+                    BuffMult = baseTeamMult * elBuff * totalRunMult * elLeaderMult * bigMatchMult * skinCounterMult * shapeDmgMult * rowMult * enhancedMult * thornClearMult * crystalShieldDmgScale * awkDmgMult,
+                    ComboBonus = LeaderComboBonus,
+                }, _db) * traitAndKillerMult;
+
+                estTotalDmg += raw * (1.0 - effectiveEnemyDr) * Statuses.ElementAbsorbMult(g.Orb);
             }
 
-            if (orbFactorSum <= 0.0) return (0, 0.0);
+            if (!anyMatched) return (0, 0.0);
 
-            var preview = EstimateLiveMultiplierPreview(groupsSoFar);
-            double comboMul = Formulas.ComboMultiplier(runningCombo, LeaderComboBonus, _db)
-                * Formulas.HighComboSurgeMultiplier(runningCombo);
-            double leaderMult = preview.LeaderVerdict?.CombinedLeaderMult ?? 1.0;
-            double dmgBuffMult = (Statuses.Get("team", "teamDamageBuff")?.Value ?? 1.0) * TeamDamageMult * Statuses.TeamAtkDebuffMult();
-            double totalMult = Formulas.Round3(orbFactorSum * comboMul * leaderMult * dmgBuffMult);
-            int estAtk = Math.Max(1, (int)Math.Round(pet.Atk * totalMult));
-            return (estAtk, totalMult);
+            int estAtk = Math.Max(1, (int)Math.Floor(estTotalDmg));
+            double effectiveMult = pet.Atk > 0 ? Formulas.Round3(estTotalDmg / pet.Atk) : 1.0;
+            return (estAtk, effectiveMult);
         }
 
         /// <summary>估算当前连击下指定宠物槽位的实时滚涨倍率（供消珠阶段 PAD 级宠栏倍率递增展示）。</summary>

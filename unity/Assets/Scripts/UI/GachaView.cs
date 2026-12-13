@@ -201,7 +201,7 @@ namespace PetTower.UI
 
             var banner = db.Root.GachaBanner;
             bool hasBanner = banner != null && !string.IsNullOrEmpty(banner.FeaturedUr);
-            float pityCardH = hasBanner ? 228f : 168f;
+            float pityCardH = hasBanner ? 240f : 168f;
             var pityCard = UiKit.CreateRoundedPanel(
                 "PityDeck",
                 root,
@@ -232,21 +232,21 @@ namespace PetTower.UI
                     ? $"◆ 本期 UP：{upPet?.Name ?? banner.FeaturedUr} {pct}% · {ssrCnt} SSR 同步提升"
                     : $"◆ 本期 UP：{upPet?.Name ?? banner.FeaturedUr} {pct}%";
                 var upPill = UiKit.CreatePill("UpRateBg", pcrt, UiTheme.Hex(0x163E38, 0.94f), new Color(UiTheme.ChampagneGold.r, UiTheme.ChampagneGold.g, UiTheme.ChampagneGold.b, 0.72f), 1.6f);
-                var uprt = UiKit.AnchorBottom((RectTransform)upPill.transform, 12f, 924f, 54f);
+                var uprt = UiKit.AnchorBottom((RectTransform)upPill.transform, 10f, 924f, 64f);
                 var upTxt = UiKit.CreateText("UpRate", uprt, upLine, 30, UiTheme.PlaqueGoldText, TextAnchor.MiddleLeft, false, true);
-                UiKit.AnchorTopLeft((RectTransform)upTxt.transform, 18f, 4f, 650f, 46f);
+                UiKit.AnchorTopLeft((RectTransform)upTxt.transform, 18f, 9f, 650f, 46f);
 
                 // 当期 UP 满配 UR 0 体力免费试玩关（首通送 1 召唤券 + 50 灵玉，开局满充能爽放绝技！）
                 string bannerId = GachaTrialService.ResolveActiveBannerId(db);
                 bool trialClaimed = pd.IsGachaTrialClaimed(bannerId);
                 string trialLabel = trialClaimed ? "满配试玩" : "试玩+1券";
-                var trialBtn = UiKit.CreateWarmGoldCtaButton("UpTrialBtn", uprt, trialLabel, 224f, 44f, () =>
+                var trialBtn = UiKit.CreateWarmGoldCtaButton("UpTrialBtn", uprt, trialLabel, 224f, 56f, () =>
                 {
                     AudioManager.PlayUiClick();
                     var st = GachaTrialService.BuildAndRegisterTrialStage(db);
                     _router.OpenBattle(new BattleLaunchContext { Mode = "trial", StageId = st.Id });
                 }, fontSize: 30);
-                UiKit.AnchorTopRight((RectTransform)trialBtn.transform, 8f, 5f, 224f, 44f);
+                UiKit.AnchorTopRight((RectTransform)trialBtn.transform, 6f, 4f, 224f, 56f);
             }
 
             // 5. 中央敞开金蛋点按热区 + 暖金引导字

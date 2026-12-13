@@ -118,6 +118,7 @@ namespace PetTower.UI.Battle
             public float PowerSurgePunchT;
             public float CastPopT;
             public bool AuditCastPopActive;
+            public Coroutine DashCo;
         }
 
         private readonly BattleController _ctrl;
@@ -533,6 +534,122 @@ namespace PetTower.UI.Battle
             sv.RollingMultGo.SetActive(true);
             sv.RollingPunchT = 0.20f;
             sv.RollingMultRt.localScale = Vector3.one * (blazing ? 1.15f : 1.12f);
+        }
+
+        /// <summary>
+        /// 结算后开火前锁定该宠真实出伤数字到卡槽（与随后打在怪物身上的数字 100% 对齐），
+        /// 按语义着色边框（克制金 / 抵抗蓝灰 / 无效银 / 吸收翠绿），一眼看懂「谁准备打多少」。
+        /// </summary>
+        public void SetPetLockedStrike(int petIndex, int damage, int counter, bool isCrit, bool voided, bool absorbed)
+        {
+            if (petIndex < 0 || petIndex >= _slots.Count || damage <= 0) return;
+            var sv = _slots[petIndex];
+            if (sv.RollingMultGo == null || sv.RollingMultTxt == null) return;
+
+            Color fillCol, rimCol, txtCol;
+            if (absorbed)
+            {
+                fillCol = UiTheme.Hex(0x0E3A26, 0.96f); rimCol = UiTheme.Hex(0x6CFFB4); txtCol = UiTheme.Hex(0xC8FFE4);
+            }
+            else if (voided)
+            {
+                fillCol = UiTheme.Hex(0x1C2530, 0.96f); rimCol = UiTheme.Hex(0xA6BDD0); txtCol = UiTheme.Hex(0xDCE8F2);
+            }
+            else if (counter > 0)
+            {
+                fillCol = UiTheme.Hex(0x522C08, 0.96f); rimCol = UiTheme.Hex(0xFFE066); txtCol = UiTheme.Hex(0xFFF3B0);
+            }
+            else if (counter < 0)
+            {
+                fillCol = UiTheme.Hex(0x1A2636, 0.94f); rimCol = UiTheme.Hex(0x7DA2C2); txtCol = UiTheme.Hex(0xC2D8EC);
+            }
+            else
+            {
+                fillCol = UiTheme.Hex(0x132630, 0.95f);
+                rimCol = Color.Lerp(sv.ElementColor, Color.white, 0.35f);
+                txtCol = UiTheme.Hex(0xF5FBFF);
+            }
+
+            sv.RollingMultBg.sprite = UiSprites.Pill(fillCol, rimCol, 1.9f);
+            sv.RollingMultTxt.color = txtCol;
+            sv.RollingMultTxt.text = LeaderArchetypeEngine.FormatPadAttackPower(damage);
+
+            float textW = sv.RollingMultTxt.preferredWidth + _L.Px(14f);
+            float minW = _L.Px(_L.PetSize * 0.78f);
+            float maxW = _L.Px(_L.PetSize - 6f);
+            sv.RollingMultRt.sizeDelta = new Vector2(Mathf.Clamp(textW, minW, maxW), _L.Px(31f));
+            float fitScale = textW > maxW && textW > 1f ? Mathf.Clamp((maxW - _L.Px(8f)) / sv.RollingMultTxt.preferredWidth, 0.76f, 1f) : 1f;
+            sv.RollingMultTxt.rectTransform.localScale = Vector3.one * fitScale;
+            sv.RollingMultGo.SetActive(true);
+            sv.RollingPunchT = 0.16f;
+            sv.RollingMultRt.localScale = Vector3.one * 1.12f;
+        }
+
+        /// <summary>该灵宠轮到本拍出手瞬间点亮卡槽聚光灯（同色电光闪爆 + 徽章脉冲），将卡槽与战场出手宠一一锁连。</summary>
+        public void PulseActiveAttackerSlot(int petIndex, string element, bool isCrit)
+        {
+            if (petIndex < 0 || petIndex >= _slots.Count) return;
+            var sv = _slots[petIndex];
+            sv.PowerSurgePunchT = 0.22f;
+            sv.ReadyFlashT = Mathf.Max(sv.ReadyFlashT, isCrit ? 0.30f : 0.22f);
+            sv.FlashOverrideCol = isCrit ? UiTheme.Hex(0xFFE066) : BattleLayoutMetrics.FxElementColor(element);
+            sv.UseFlashOverride = true;
+            if (sv.RootRt != null) sv.RootRt.SetAsLastSibling();
+            if (sv.RollingMultGo != null && sv.RollingMultGo.activeSelf && sv.RollingMultRt != null)
+            {
+                sv.RollingPunchT = 0.20f;
+                sv.RollingMultRt.localScale = Vector3.one * (isCrit ? 1.24f : 1.18f);
+            }
+        }
+
+        /// <summary>命中落地当帧同步确认该宠累计已出实伤（主攻+副属无缝累加，暴击亮金边），与怪物头顶飘字 100% 数值一致。</summary>
+        public void ConfirmPetStrikeLanded(int petIndex, int cumulativeDamage, bool anyCrit, int counter, bool voided, bool absorbed)
+        {
+            if (petIndex < 0 || petIndex >= _slots.Count || cumulativeDamage <= 0) return;
+            var sv = _slots[petIndex];
+            if (sv.RollingMultGo == null || sv.RollingMultTxt == null) return;
+
+            Color fillCol, rimCol, txtCol;
+            if (absorbed)
+            {
+                fillCol = UiTheme.Hex(0x0E3A26, 0.96f); rimCol = UiTheme.Hex(0x6CFFB4); txtCol = UiTheme.Hex(0xC8FFE4);
+            }
+            else if (voided)
+            {
+                fillCol = UiTheme.Hex(0x1C2530, 0.96f); rimCol = UiTheme.Hex(0xA6BDD0); txtCol = UiTheme.Hex(0xDCE8F2);
+            }
+            else if (anyCrit)
+            {
+                fillCol = UiTheme.Hex(0x661614, 0.97f); rimCol = UiTheme.Hex(0xFFE26A); txtCol = UiTheme.Hex(0xFFF6C2);
+            }
+            else if (counter > 0)
+            {
+                fillCol = UiTheme.Hex(0x522C08, 0.96f); rimCol = UiTheme.Hex(0xFFE066); txtCol = UiTheme.Hex(0xFFF3B0);
+            }
+            else if (counter < 0)
+            {
+                fillCol = UiTheme.Hex(0x1A2636, 0.94f); rimCol = UiTheme.Hex(0x7DA2C2); txtCol = UiTheme.Hex(0xC2D8EC);
+            }
+            else
+            {
+                fillCol = UiTheme.Hex(0x132630, 0.96f);
+                rimCol = Color.Lerp(sv.ElementColor, Color.white, 0.42f);
+                txtCol = UiTheme.Hex(0xFFFFFF);
+            }
+
+            sv.RollingMultBg.sprite = UiSprites.Pill(fillCol, rimCol, anyCrit ? 2.2f : 1.9f);
+            sv.RollingMultTxt.color = txtCol;
+            sv.RollingMultTxt.text = LeaderArchetypeEngine.FormatPadAttackPower(cumulativeDamage);
+
+            float textW = sv.RollingMultTxt.preferredWidth + _L.Px(14f);
+            float minW = _L.Px(_L.PetSize * 0.78f);
+            float maxW = _L.Px(_L.PetSize - 6f);
+            sv.RollingMultRt.sizeDelta = new Vector2(Mathf.Clamp(textW, minW, maxW), _L.Px(31f));
+            float fitScale = textW > maxW && textW > 1f ? Mathf.Clamp((maxW - _L.Px(8f)) / sv.RollingMultTxt.preferredWidth, 0.76f, 1f) : 1f;
+            sv.RollingMultTxt.rectTransform.localScale = Vector3.one * fitScale;
+            sv.RollingMultGo.SetActive(true);
+            sv.RollingPunchT = 0.22f;
+            sv.RollingMultRt.localScale = Vector3.one * (anyCrit ? 1.26f : 1.18f);
         }
 
         public void SetPetRollingMultiplier(int petIndex, double mult, string shapeHint = null)
@@ -1279,33 +1396,44 @@ namespace PetTower.UI.Battle
 
         // ════════════ 攻击冲刺 / 受击后撤 / 增益跃起 ════════════
 
-        public IEnumerator DashAttackRoutine(int petIndex)
+        public IEnumerator DashAttackRoutine(int petIndex, float animSpeed = 1f)
         {
             if (petIndex < 0 || petIndex >= _slots.Count) yield break;
             var sv = _slots[petIndex];
-            Vector2 basePos = _L.Pos(sv.BaseX750, sv.BaseY750);
-            Vector2 dashPos = _L.Pos(sv.BaseX750, sv.BaseY750 - 46f);
-            float t = 0f;
-            float dur = BattleLayoutMetrics.AnimPetDash;
-            while (t < dur && sv.RootRt != null)
+            if (sv.DashCo != null && _host != null)
             {
-                t += Time.deltaTime;
-                sv.RootRt.anchoredPosition = Vector2.Lerp(basePos, dashPos, BattleEasings.OutQuad(t / dur));
-                yield return null;
+                _host.StopCoroutine(sv.DashCo);
+                sv.DashCo = null;
             }
-            _host.StartCoroutine(ReturnSlotRoutine(sv, dashPos, basePos, BattleLayoutMetrics.AnimPetReturn));
+            sv.DashCo = _host.StartCoroutine(DashAttackCoreRoutine(sv, animSpeed));
+            yield return sv.DashCo;
         }
 
-        private static IEnumerator ReturnSlotRoutine(SlotView sv, Vector2 fromPos, Vector2 toPos, float dur)
+        private IEnumerator DashAttackCoreRoutine(SlotView sv, float animSpeed)
         {
+            Vector2 basePos = _L.Pos(sv.BaseX750, sv.BaseY750);
+            Vector2 dashPos = _L.Pos(sv.BaseX750, sv.BaseY750 - 34f);
+            float dashDur = CombatCadenceMath.ScaleDur(BattleLayoutMetrics.AnimPetDash, animSpeed, 0.06f);
+            float holdDur = CombatCadenceMath.ScaleDur(0.06f, animSpeed, 0.02f);
+            float retDur = CombatCadenceMath.ScaleDur(BattleLayoutMetrics.AnimPetReturn, animSpeed, 0.07f);
             float t = 0f;
-            while (t < dur && sv.RootRt != null)
+            while (t < dashDur && sv.RootRt != null)
             {
                 t += Time.deltaTime;
-                sv.RootRt.anchoredPosition = Vector2.Lerp(fromPos, toPos, BattleEasings.InQuad(t / dur));
+                sv.RootRt.anchoredPosition = Vector2.Lerp(basePos, dashPos, BattleEasings.OutQuad(Mathf.Clamp01(t / dashDur)));
                 yield return null;
             }
-            if (sv.RootRt != null) sv.RootRt.anchoredPosition = toPos;
+            if (sv.RootRt != null) sv.RootRt.anchoredPosition = dashPos;
+            yield return new WaitForSeconds(holdDur);
+            t = 0f;
+            while (t < retDur && sv.RootRt != null)
+            {
+                t += Time.deltaTime;
+                sv.RootRt.anchoredPosition = Vector2.Lerp(dashPos, basePos, BattleEasings.InQuad(Mathf.Clamp01(t / retDur)));
+                yield return null;
+            }
+            if (sv.RootRt != null) sv.RootRt.anchoredPosition = basePos;
+            sv.DashCo = null;
         }
 
         public void Recoil(bool heavy)

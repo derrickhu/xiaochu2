@@ -74,10 +74,10 @@ namespace PetTower.Gameplay
         public const float DefaultPadX = 10f;
         public const float DefaultPadY = 8f;
 
-        // 8 槽宽幅全战区星爆扇面（围绕主战区开阔天幕展开，横跨 X=150..660，纵跨 Y=170..395，兼顾满屏爽感与零叠字）
-        private static readonly float[] SingleEnemyFanDx = { -168f, 118f, -242f, -12f, 146f, -120f, 134f, -236f };
-        private static readonly float[] SingleEnemyFanDy = { -38f, -72f, 44f, -108f, 38f, 76f, -8f, -96f };
-        private static readonly float[] SingleEnemyArcDx = { -22f, 18f, -26f, 0f, 22f, -14f, 20f, -24f };
+        // 8 槽紧贴怪物受击区阶梯扇面（锚定右半场怪物胸肩与头顶 X≈435..620，绝不飞越左侧遮盖己方灵宠，且阶梯升腾零重叠！）
+        private static readonly float[] SingleEnemyFanDx = { -38f, 44f, -86f, 18f, 66f, -112f, 48f, -72f };
+        private static readonly float[] SingleEnemyFanDy = { -20f, -82f, 40f, -134f, 18f, -66f, 84f, -116f };
+        private static readonly float[] SingleEnemyArcDx = { -10f, 10f, -14f, 6f, 12f, -14f, 8f, -10f };
 
         private static readonly float[] MultiEnemyFanDx = { -58f, 54f, -78f, 62f, -22f, 32f };
         private static readonly float[] MultiEnemyFanDy = { -42f, -74f, 26f, 18f, -98f, -14f };
@@ -191,14 +191,14 @@ namespace PetTower.Gameplay
                 return;
             }
 
-            // 单敌/首领战：向开阔的中右天幕展扇（不再挤在 X=618 右屏边死撞墙！）
-            float fanCenterX = impactX750 > 515f ? 505f : impactX750;
-            float fanCenterY = impactY750 - 20f;
+            // 单敌/首领战：牢牢锚定怪物受击本体与肩顶上方（X≈450..625），一眼看清伤害源自怪物受击，绝不漂到己方灵宠头上！
+            float fanCenterX = impactX750 > 545f ? 545f : impactX750;
+            float fanCenterY = impactY750 - 16f;
             if (hitCount <= 1)
             {
-                desiredX750 = Math.Min(impactX750 - 24f, 545f);
+                desiredX750 = Math.Min(impactX750 - 20f, 560f);
                 desiredY750 = fanCenterY - 12f;
-                arcDx750 = -8f;
+                arcDx750 = -6f;
                 return;
             }
 

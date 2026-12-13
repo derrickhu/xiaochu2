@@ -676,10 +676,10 @@ namespace PetTower.UI.Battle
             }
         }
 
-        /// <summary>执行宠物专属骨骼普攻 + 五行×定位顶级差异化普攻特效（火龙息/赤炎爪柱/极寒冰矛/冰爪冰锥/雷霆剑气/雷枪/翠箭风刃/荆棘藤/岩浪岩柱，副属性真实切系）。</summary>
+        /// <summary>执行宠物专属骨骼普攻 + 五行×定位顶级差异化普攻特效（火龙息/赤炎爪柱/极寒冰矛/冰爪冰锥/雷霆剑气/雷枪/翠箭风刃/荆棘藤/岩浪岩柱，副属性真实切系，全局响应 animSpeed）。</summary>
         public IEnumerator PlayPetNormalAttackRoutine(
             int petIndex, string element, bool isCrit, BattleFxController fx, Action onImpact,
-            string petRole = null, bool isSubElement = false)
+            string petRole = null, bool isSubElement = false, float animSpeed = 1f)
         {
             Vector2 targetCenter = GetEnemyImpactPos750();
             Vector2 targetGround = GetEnemyGroundPos750();
@@ -708,7 +708,8 @@ namespace PetTower.UI.Battle
                         },
                         (hitPos, heavyPulse) => TriggerEnemyMiniHit(element, hitPos, heavyPulse, fx),
                         petRole: petRole,
-                        isSubElement: isSubElement),
+                        isSubElement: isSubElement,
+                        animSpeed: animSpeed),
                         () => vfxDone = true));
                 }
                 else
@@ -716,10 +717,11 @@ namespace PetTower.UI.Battle
                     if (!impactCalled) { impactCalled = true; onImpact?.Invoke(); }
                     vfxDone = true;
                 }
-            }));
+            }, animSpeed: animSpeed));
 
             float guard = 0f;
-            while (!vfxDone && guard < 1.65f)
+            float maxGuard = CombatCadenceMath.ScaleDur(1.35f, animSpeed, 0.55f);
+            while (!vfxDone && guard < maxGuard)
             {
                 guard += Time.deltaTime;
                 yield return null;

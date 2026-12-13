@@ -595,11 +595,11 @@ namespace PetTower.UI
 
             float deckTop = intelTop + 100f;
             _deckBarHost = UiKit.CreateRect("DeckBarHost", _rootRt);
-            UiKit.AnchorTop(_deckBarHost, deckTop, 1080f, 54f);
+            UiKit.AnchorTop(_deckBarHost, deckTop, 1080f, 60f);
 
-            float stageTop = deckTop + 58f;
+            float stageTop = deckTop + 62f;
             _stageHost = UiKit.CreateRect("StageHost", _rootRt);
-            UiKit.AnchorTop(_stageHost, stageTop, 1080f, 484f);
+            UiKit.AnchorTop(_stageHost, stageTop, 1080f, 480f);
 
             float summaryTop = stageTop + 488f;
             _summaryHost = UiKit.CreateRect("SummaryHost", _rootRt);
@@ -805,7 +805,7 @@ namespace PetTower.UI
                 Color bg = active ? UiTheme.Hex(0x164E48, 0.98f) : UiTheme.Hex(0x0A1C24, 0.88f);
                 Color border = active ? UiTheme.Hex(0xFFE078, 0.98f) : UiTheme.Hex(0x527A82, 0.62f);
                 var pill = UiKit.CreatePill($"DeckSlot_{i}", _deckBarHost, bg, border, active ? 2.4f : 1.6f);
-                var prt = UiKit.AnchorTopLeft((RectTransform)pill.transform, startX + i * (btnW + gap), 1f, btnW, 50f);
+                var prt = UiKit.AnchorTopLeft((RectTransform)pill.transform, startX + i * (btnW + gap), 2f, btnW, 56f);
 
                 if (leadPet != null)
                 {

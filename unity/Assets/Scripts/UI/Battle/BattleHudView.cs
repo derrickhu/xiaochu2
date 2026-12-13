@@ -802,7 +802,7 @@ namespace PetTower.UI.Battle
                 float speed = rising
                     ? 1f / 0.36f
                     : 1f / Mathf.Max(0.05f, BattleLayoutMetrics.AnimHpTween);
-                shown = Mathf.MoveTowards(shown, target, dt * speed * Mathf.Max(rising ? 0.22f : 0.35f, Mathf.Abs(shown - target) * (rising ? 2.1f : 2.4f)));
+                shown = Mathf.MoveTowards(shown, target, dt * speed * Mathf.Max(rising ? 0.22f : 0.55f, Mathf.Abs(shown - target) * (rising ? 2.1f : 3.2f)));
                 if (Mathf.Abs(shown - target) < 0.001f) shown = target;
             }
             if (target >= white)
@@ -1508,7 +1508,16 @@ namespace PetTower.UI.Battle
             else
             {
                 if (ratio <= _enemyShown + 0.001f) _enemyHealBandAllowed = false;
-                if (ratio < _enemyWhite && _enemyWhiteDelayLeft <= 0f) _enemyWhiteDelayLeft = BattleLayoutMetrics.AnimHpWhiteDelay;
+                // 每次新扣血都刷新白条停留计时器，让「打一下掉一块、再打一下再掉一块」的累计阶梯白条清晰可见！
+                bool tookNewChunk = ratio < _enemyTarget - 0.0005f;
+                if (tookNewChunk || (ratio < _enemyWhite && _enemyWhiteDelayLeft <= 0f))
+                {
+                    _enemyWhiteDelayLeft = BattleLayoutMetrics.AnimHpWhiteDelay;
+                }
+                if (tookNewChunk && _enemyHpText != null && _host != null)
+                {
+                    _host.StartCoroutine(PulseScaleRoutine(_enemyHpText.rectTransform, 1.12f, 0.04f, 0.12f));
+                }
                 _enemyTarget = ratio;
             }
             RefreshEnemyPhaseTicks();

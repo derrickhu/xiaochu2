@@ -250,41 +250,41 @@ namespace PetTower.UI.Battle
         public IEnumerator PlaySignatureNormalRoutine(
             PetRigArchetype archetype, string element, Vector2 from750, Vector2 targetCenter750, Vector2 targetGround750,
             bool isCrit, BattleFxController fx, Action onImpact, Action<Vector2, bool> onHitPulse = null,
-            string petRole = null, bool isSubElement = false)
+            string petRole = null, bool isSubElement = false, float animSpeed = 1f)
         {
             string kind = ResolveStyleKind(archetype, element);
             var profile = ElementalVfxCatalog.ResolveNormalAttack(kind, petRole, isSubElement);
             switch (profile.Style)
             {
                 case NormalAttackVfxStyle.MetalSwordThunder:
-                    yield return PlayMetalNormalRoutine(from750, targetCenter750, isCrit, fx, onImpact, onHitPulse, lanceVariant: false);
+                    yield return PlayMetalNormalRoutine(from750, targetCenter750, isCrit, fx, onImpact, onHitPulse, lanceVariant: false, animSpeed: animSpeed);
                     break;
                 case NormalAttackVfxStyle.MetalThunderLance:
-                    yield return PlayMetalNormalRoutine(from750, targetCenter750, isCrit, fx, onImpact, onHitPulse, lanceVariant: true);
+                    yield return PlayMetalNormalRoutine(from750, targetCenter750, isCrit, fx, onImpact, onHitPulse, lanceVariant: true, animSpeed: animSpeed);
                     break;
                 case NormalAttackVfxStyle.WoodArrowGale:
-                    yield return PlayWoodNormalRoutine(from750, targetCenter750, isCrit, fx, onImpact, onHitPulse, vineVariant: false);
+                    yield return PlayWoodNormalRoutine(from750, targetCenter750, isCrit, fx, onImpact, onHitPulse, vineVariant: false, animSpeed: animSpeed);
                     break;
                 case NormalAttackVfxStyle.WoodThornVine:
-                    yield return PlayWoodNormalRoutine(from750, targetCenter750, isCrit, fx, onImpact, onHitPulse, vineVariant: true);
+                    yield return PlayWoodNormalRoutine(from750, targetCenter750, isCrit, fx, onImpact, onHitPulse, vineVariant: true, animSpeed: animSpeed);
                     break;
                 case NormalAttackVfxStyle.WaterIceSpearFrost:
-                    yield return PlayWaterNormalRoutine(from750, targetCenter750, targetGround750, isCrit, fx, onImpact, onHitPulse, clawVariant: false);
+                    yield return PlayWaterNormalRoutine(from750, targetCenter750, targetGround750, isCrit, fx, onImpact, onHitPulse, clawVariant: false, animSpeed: animSpeed);
                     break;
                 case NormalAttackVfxStyle.WaterIceClawGlacier:
-                    yield return PlayWaterNormalRoutine(from750, targetCenter750, targetGround750, isCrit, fx, onImpact, onHitPulse, clawVariant: true);
+                    yield return PlayWaterNormalRoutine(from750, targetCenter750, targetGround750, isCrit, fx, onImpact, onHitPulse, clawVariant: true, animSpeed: animSpeed);
                     break;
                 case NormalAttackVfxStyle.FireDragonFlame:
-                    yield return PlayFireNormalRoutine(from750, targetCenter750, targetGround750, isCrit, fx, onImpact, onHitPulse, clawVariant: false);
+                    yield return PlayFireNormalRoutine(from750, targetCenter750, targetGround750, isCrit, fx, onImpact, onHitPulse, clawVariant: false, animSpeed: animSpeed);
                     break;
                 case NormalAttackVfxStyle.FireFlameClawPillar:
-                    yield return PlayFireNormalRoutine(from750, targetCenter750, targetGround750, isCrit, fx, onImpact, onHitPulse, clawVariant: true);
+                    yield return PlayFireNormalRoutine(from750, targetCenter750, targetGround750, isCrit, fx, onImpact, onHitPulse, clawVariant: true, animSpeed: animSpeed);
                     break;
                 case NormalAttackVfxStyle.EarthTwinSpire:
-                    yield return PlayEarthNormalRoutine(from750, targetCenter750, targetGround750, isCrit, fx, onImpact, onHitPulse, twinSpireVariant: true);
+                    yield return PlayEarthNormalRoutine(from750, targetCenter750, targetGround750, isCrit, fx, onImpact, onHitPulse, twinSpireVariant: true, animSpeed: animSpeed);
                     break;
                 default:
-                    yield return PlayEarthNormalRoutine(from750, targetCenter750, targetGround750, isCrit, fx, onImpact, onHitPulse, twinSpireVariant: false);
+                    yield return PlayEarthNormalRoutine(from750, targetCenter750, targetGround750, isCrit, fx, onImpact, onHitPulse, twinSpireVariant: false, animSpeed: animSpeed);
                     break;
             }
         }
@@ -736,29 +736,30 @@ namespace PetTower.UI.Battle
 
         // ── 金 · 白金雷剑：电弧剑气月牙波 / 破空神雷长枪 + 九天金雷劈落 ──
 
-        private IEnumerator PlayMetalNormalRoutine(Vector2 from, Vector2 target, bool crit, BattleFxController fx, Action onImpact, Action<Vector2, bool> onHitPulse, bool lanceVariant = false)
+        private IEnumerator PlayMetalNormalRoutine(Vector2 from, Vector2 target, bool crit, BattleFxController fx, Action onImpact, Action<Vector2, bool> onHitPulse, bool lanceVariant = false, float animSpeed = 1f)
         {
             Vector2 start = from + new Vector2(28f, -6f);
             Sprite projSp = lanceVariant ? (_metalThunderSpear ?? _metalSlash) : (_metalSwordWave ?? _metalSlash);
             float projW = lanceVariant ? (crit ? 275f : 238f) : (crit ? 286f : 244f);
             float projH = lanceVariant ? (crit ? 112f : 96f) : (crit ? 148f : 126f);
+            float flyDur = CombatCadenceMath.ScaleDur(CombatCadenceMath.NormalProjectileFlightSec, animSpeed, 0.08f);
 
             yield return FlyAaaProjectileRoutine(
-                projSp, start, target, arcHeight750: lanceVariant ? 0f : -12f, dur: 0.30f,
+                projSp, start, target, arcHeight750: lanceVariant ? 0f : -12f, dur: flyDur,
                 w750: projW, h750: projH,
                 trailColor: UiTheme.Hex(0xFFE97A), fx: fx, rotateToVel: true, keepUprightBiasDeg: 0f, spawnGhosts: true, element: "metal");
 
             PlayOnBodyHitFeedback(target, "metal", crit, fx);
-            _host.StartCoroutine(PlayAaaImpactRoutine(_metalXBurst, target, crit ? 320f : 268f, 0.48f, spinDeg: 18f, punchScale: 1.36f));
-            _host.StartCoroutine(PlayAaaImpactRoutine(_metalRing, target, crit ? 275f : 225f, 0.50f, spinDeg: -68f, punchScale: 1.26f));
-            fx?.BurstElement(target.x, target.y, "metal", count: crit ? 14 : 9, speed: 410f, size: 19f, life: 0.40f);
+            _host.StartCoroutine(PlayAaaImpactRoutine(_metalXBurst, target, crit ? 320f : 268f, CombatCadenceMath.ScaleDur(0.40f, animSpeed, 0.18f), spinDeg: 18f, punchScale: 1.36f));
+            _host.StartCoroutine(PlayAaaImpactRoutine(_metalRing, target, crit ? 275f : 225f, CombatCadenceMath.ScaleDur(0.42f, animSpeed, 0.18f), spinDeg: -68f, punchScale: 1.26f));
+            fx?.BurstElement(target.x, target.y, "metal", count: crit ? 14 : 9, speed: 410f, size: 19f, life: 0.36f);
             if (crit || lanceVariant)
             {
-                _host.StartCoroutine(PlayAaaBoltStrikeRoutine(_metalBolt, target + new Vector2(0f, -54f), crit ? 240f : 196f, crit ? 350f : 295f, 0.48f));
+                _host.StartCoroutine(PlayAaaBoltStrikeRoutine(_metalBolt, target + new Vector2(0f, -54f), crit ? 240f : 196f, crit ? 350f : 295f, CombatCadenceMath.ScaleDur(0.42f, animSpeed, 0.18f)));
                 if (crit) fx?.ShakeMedium();
             }
             onImpact?.Invoke();
-            yield return new WaitForSeconds(0.16f);
+            yield return new WaitForSeconds(CombatCadenceMath.ScaleDur(CombatCadenceMath.NormalPostImpactHoldSec, animSpeed, 0.04f));
         }
 
         private IEnumerator PlayMetalUltimateRoutine(Vector2 from750, Vector2 target, Vector2 ground, BattleFxController fx, Action onImpact, Action<Vector2, bool> onHitPulse)
@@ -793,22 +794,23 @@ namespace PetTower.UI.Battle
 
         // ── 木 · 翡翠藤风：三连灵箭+旋叶风镰 / 荆棘灵藤鞭挞+翠叶风暴 ──
 
-        private IEnumerator PlayWoodNormalRoutine(Vector2 from, Vector2 target, bool crit, BattleFxController fx, Action onImpact, Action<Vector2, bool> onHitPulse, bool vineVariant = false)
+        private IEnumerator PlayWoodNormalRoutine(Vector2 from, Vector2 target, bool crit, BattleFxController fx, Action onImpact, Action<Vector2, bool> onHitPulse, bool vineVariant = false, float animSpeed = 1f)
         {
+            float flyDur = CombatCadenceMath.ScaleDur(CombatCadenceMath.NormalProjectileFlightSec + 0.01f, animSpeed, 0.08f);
             if (vineVariant)
             {
                 Vector2 start = from + new Vector2(30f, -4f);
                 yield return FlyAaaProjectileRoutine(
-                    _woodThornVine ?? _woodSlash, start, target, arcHeight750: -14f, dur: 0.34f,
+                    _woodThornVine ?? _woodSlash, start, target, arcHeight750: -14f, dur: flyDur,
                     w750: crit ? 286f : 246f, h750: crit ? 132f : 114f,
                     trailColor: UiTheme.Hex(0x52FF94), fx: fx, rotateToVel: true, keepUprightBiasDeg: 0f, spawnGhosts: true, element: "wood");
 
                 PlayOnBodyHitFeedback(target, "wood", crit, fx);
-                _host.StartCoroutine(PlayAaaImpactRoutine(_woodGaleBlade ?? _woodSlash, target, crit ? 295f : 248f, 0.50f, spinDeg: -42f, punchScale: 1.30f));
-                _host.StartCoroutine(PlayAaaImpactRoutine(_woodBurst, target, crit ? 320f : 275f, 0.56f, spinDeg: 48f, punchScale: 1.36f));
-                fx?.BurstElement(target.x, target.y, "wood", count: crit ? 14 : 9, speed: 340f, size: 20f, life: 0.50f);
+                _host.StartCoroutine(PlayAaaImpactRoutine(_woodGaleBlade ?? _woodSlash, target, crit ? 295f : 248f, CombatCadenceMath.ScaleDur(0.42f, animSpeed, 0.18f), spinDeg: -42f, punchScale: 1.30f));
+                _host.StartCoroutine(PlayAaaImpactRoutine(_woodBurst, target, crit ? 320f : 275f, CombatCadenceMath.ScaleDur(0.46f, animSpeed, 0.18f), spinDeg: 48f, punchScale: 1.36f));
+                fx?.BurstElement(target.x, target.y, "wood", count: crit ? 14 : 9, speed: 340f, size: 20f, life: 0.44f);
                 onImpact?.Invoke();
-                yield return new WaitForSeconds(0.15f);
+                yield return new WaitForSeconds(CombatCadenceMath.ScaleDur(CombatCadenceMath.NormalPostImpactHoldSec, animSpeed, 0.04f));
                 yield break;
             }
 
@@ -816,13 +818,15 @@ namespace PetTower.UI.Battle
             float[] arcs = { -16f, 0f, 14f };
             float[] xOffs = { -8f, 0f, 8f };
             float[] yOffs = { -14f, 0f, 14f };
+            float stepDur = CombatCadenceMath.ScaleDur(CombatCadenceMath.MultiProjectileStepSec, animSpeed, 0.025f);
+            float arrowDur = CombatCadenceMath.ScaleDur(CombatCadenceMath.NormalProjectileFlightSec - 0.01f, animSpeed, 0.08f);
             for (int i = 0; i < 3; i++)
             {
                 int idx = i;
                 Vector2 aim = target + new Vector2(xOffs[idx], yOffs[idx]);
                 _host.StartCoroutine(FlyAaaProjectileAndThen(
                     _woodArrow, from + new Vector2(30f, yOffs[idx] * 0.25f), aim,
-                    arcHeight750: arcs[idx], dur: 0.33f, w750: crit ? 216f : 192f, h750: crit ? 74f : 66f,
+                    arcHeight750: arcs[idx], dur: arrowDur, w750: crit ? 216f : 192f, h750: crit ? 74f : 66f,
                     trailColor: UiTheme.Hex(0x68FF9E), fx: fx, spawnGhosts: true, element: "wood",
                     onArrive: () =>
                     {
@@ -830,13 +834,13 @@ namespace PetTower.UI.Battle
                         PlayOnBodyHitFeedback(aim, "wood", hits == 2 && crit, fx);
                         if (hits == 1)
                         {
-                            _host.StartCoroutine(PlayAaaImpactRoutine(_woodGaleBlade ?? _woodSlash, aim, 250f, 0.46f, spinDeg: -34f, punchScale: 1.26f));
+                            _host.StartCoroutine(PlayAaaImpactRoutine(_woodGaleBlade ?? _woodSlash, aim, 250f, CombatCadenceMath.ScaleDur(0.38f, animSpeed, 0.16f), spinDeg: -34f, punchScale: 1.26f));
                             onHitPulse?.Invoke(aim, false);
                         }
                         else if (hits == 2)
                         {
-                            _host.StartCoroutine(PlayAaaImpactRoutine(_woodBurst, target, crit ? 320f : 278f, 0.56f, spinDeg: 45f, punchScale: 1.36f));
-                            fx?.BurstElement(target.x, target.y, "wood", count: crit ? 14 : 9, speed: 330f, size: 19f, life: 0.48f);
+                            _host.StartCoroutine(PlayAaaImpactRoutine(_woodBurst, target, crit ? 320f : 278f, CombatCadenceMath.ScaleDur(0.46f, animSpeed, 0.18f), spinDeg: 45f, punchScale: 1.36f));
+                            fx?.BurstElement(target.x, target.y, "wood", count: crit ? 14 : 9, speed: 330f, size: 19f, life: 0.42f);
                             onImpact?.Invoke();
                         }
                         else
@@ -844,12 +848,13 @@ namespace PetTower.UI.Battle
                             onHitPulse?.Invoke(aim, false);
                         }
                     }));
-                yield return new WaitForSeconds(0.08f);
+                yield return new WaitForSeconds(stepDur);
             }
             float guard = 0f;
-            while (hits < 3 && guard < 0.72f) { guard += Time.deltaTime; yield return null; }
+            float maxWait = CombatCadenceMath.ScaleDur(0.55f, animSpeed, 0.22f);
+            while (hits < 3 && guard < maxWait) { guard += Time.deltaTime; yield return null; }
             if (hits < 2) onImpact?.Invoke();
-            yield return new WaitForSeconds(0.14f);
+            yield return new WaitForSeconds(CombatCadenceMath.ScaleDur(0.08f, animSpeed, 0.03f));
         }
 
         private IEnumerator PlayWoodUltimateRoutine(Vector2 from, Vector2 target, Vector2 ground, BattleFxController fx, Action onImpact, Action<Vector2, bool> onHitPulse)
@@ -898,35 +903,38 @@ namespace PetTower.UI.Battle
 
         // ── 水/冰 · 极寒玄冰：双发冰矛/冰刃裂斩 + 破土钻石冰晶柱 + 六角雪花飞散 ──
 
-        private IEnumerator PlayWaterNormalRoutine(Vector2 from, Vector2 target, Vector2 ground, bool crit, BattleFxController fx, Action onImpact, Action<Vector2, bool> onHitPulse, bool clawVariant = false)
+        private IEnumerator PlayWaterNormalRoutine(Vector2 from, Vector2 target, Vector2 ground, bool crit, BattleFxController fx, Action onImpact, Action<Vector2, bool> onHitPulse, bool clawVariant = false, float animSpeed = 1f)
         {
+            float flyDur = CombatCadenceMath.ScaleDur(CombatCadenceMath.NormalProjectileFlightSec + 0.01f, animSpeed, 0.08f);
             if (clawVariant)
             {
                 Vector2 start = from + new Vector2(30f, -8f);
                 yield return FlyAaaProjectileRoutine(
-                    _iceClawSlash ?? _waterSpear, start, target, arcHeight750: -16f, dur: 0.32f,
+                    _iceClawSlash ?? _waterSpear, start, target, arcHeight750: -16f, dur: flyDur,
                     w750: crit ? 276f : 238f, h750: crit ? 162f : 138f,
                     trailColor: UiTheme.Hex(0x6EE8FF), fx: fx, rotateToVel: true, keepUprightBiasDeg: 0f, spawnGhosts: true, element: "water");
 
                 PlayOnBodyHitFeedback(target, "water", crit, fx);
-                _host.StartCoroutine(PlayAaaSpireEruptRoutine(_iceCrystalSpire ?? _waterBurst, ground, crit ? 268f : 228f, 0.62f));
-                _host.StartCoroutine(PlayAaaImpactRoutine(_waterBurst, target, crit ? 330f : 282f, 0.56f, spinDeg: 28f, punchScale: 1.36f));
+                _host.StartCoroutine(PlayAaaSpireEruptRoutine(_iceCrystalSpire ?? _waterBurst, ground, crit ? 268f : 228f, CombatCadenceMath.ScaleDur(0.50f, animSpeed, 0.22f)));
+                _host.StartCoroutine(PlayAaaImpactRoutine(_waterBurst, target, crit ? 330f : 282f, CombatCadenceMath.ScaleDur(0.46f, animSpeed, 0.18f), spinDeg: 28f, punchScale: 1.36f));
                 PlayElementImpactSheet(target, "water", size750: crit ? 275f : 215f, heavy: crit);
-                fx?.BurstElement(target.x, target.y, "water", count: crit ? 14 : 9, speed: 340f, size: 20f, life: 0.52f);
+                fx?.BurstElement(target.x, target.y, "water", count: crit ? 14 : 9, speed: 340f, size: 20f, life: 0.44f);
                 onImpact?.Invoke();
-                yield return new WaitForSeconds(0.15f);
+                yield return new WaitForSeconds(CombatCadenceMath.ScaleDur(CombatCadenceMath.NormalPostImpactHoldSec, animSpeed, 0.04f));
                 yield break;
             }
 
             int hits = 0;
             float[] yOffs = { -12f, 12f };
+            float spearDur = CombatCadenceMath.ScaleDur(CombatCadenceMath.NormalProjectileFlightSec, animSpeed, 0.08f);
+            float stepDur = CombatCadenceMath.ScaleDur(CombatCadenceMath.MultiProjectileStepSec + 0.01f, animSpeed, 0.03f);
             for (int i = 0; i < 2; i++)
             {
                 int idx = i;
                 Vector2 aim = target + new Vector2(idx == 0 ? -6f : 6f, yOffs[idx]);
                 _host.StartCoroutine(FlyAaaProjectileAndThen(
                     _waterSpear, from + new Vector2(34f, -8f + yOffs[idx] * 0.3f), aim,
-                    arcHeight750: idx == 0 ? -14f : 12f, dur: 0.34f, w750: crit ? 232f : 206f, h750: crit ? 82f : 72f,
+                    arcHeight750: idx == 0 ? -14f : 12f, dur: spearDur, w750: crit ? 232f : 206f, h750: crit ? 82f : 72f,
                     trailColor: UiTheme.Hex(0x6EE8FF), fx: fx, spawnGhosts: true, element: "water",
                     onArrive: () =>
                     {
@@ -934,24 +942,25 @@ namespace PetTower.UI.Battle
                         PlayOnBodyHitFeedback(aim, "water", hits == 2 && crit, fx);
                         if (hits == 1)
                         {
-                            _host.StartCoroutine(PlayAaaImpactRoutine(_waterRing, aim, 224f, 0.54f, spinDeg: -55f, punchScale: 1.24f));
+                            _host.StartCoroutine(PlayAaaImpactRoutine(_waterRing, aim, 224f, CombatCadenceMath.ScaleDur(0.42f, animSpeed, 0.18f), spinDeg: -55f, punchScale: 1.24f));
                             onHitPulse?.Invoke(aim, false);
                         }
                         else
                         {
-                            _host.StartCoroutine(PlayAaaSpireEruptRoutine(_iceCrystalSpire ?? _waterBurst, ground, crit ? 260f : 218f, 0.60f));
-                            _host.StartCoroutine(PlayAaaImpactRoutine(_waterBurst, target, crit ? 330f : 285f, 0.58f, spinDeg: 28f, punchScale: 1.36f));
+                            _host.StartCoroutine(PlayAaaSpireEruptRoutine(_iceCrystalSpire ?? _waterBurst, ground, crit ? 260f : 218f, CombatCadenceMath.ScaleDur(0.48f, animSpeed, 0.20f)));
+                            _host.StartCoroutine(PlayAaaImpactRoutine(_waterBurst, target, crit ? 330f : 285f, CombatCadenceMath.ScaleDur(0.46f, animSpeed, 0.18f), spinDeg: 28f, punchScale: 1.36f));
                             PlayElementImpactSheet(target, "water", size750: crit ? 275f : 215f, heavy: crit);
-                            fx?.BurstElement(target.x, target.y, "water", count: crit ? 14 : 9, speed: 340f, size: 20f, life: 0.52f);
+                            fx?.BurstElement(target.x, target.y, "water", count: crit ? 14 : 9, speed: 340f, size: 20f, life: 0.44f);
                             onImpact?.Invoke();
                         }
                     }));
-                yield return new WaitForSeconds(0.10f);
+                yield return new WaitForSeconds(stepDur);
             }
             float guard = 0f;
-            while (hits < 2 && guard < 0.72f) { guard += Time.deltaTime; yield return null; }
+            float maxWait = CombatCadenceMath.ScaleDur(0.55f, animSpeed, 0.22f);
+            while (hits < 2 && guard < maxWait) { guard += Time.deltaTime; yield return null; }
             if (hits < 2) onImpact?.Invoke();
-            yield return new WaitForSeconds(0.14f);
+            yield return new WaitForSeconds(CombatCadenceMath.ScaleDur(0.08f, animSpeed, 0.03f));
         }
 
         private IEnumerator PlayWaterUltimateRoutine(Vector2 from, Vector2 target, Vector2 ground, BattleFxController fx, Action onImpact, Action<Vector2, bool> onHitPulse)
@@ -982,27 +991,30 @@ namespace PetTower.UI.Battle
 
         // ── 火 · 朱雀炎龙：咆哮赤炎龙息 / 炽焰爪斩 + 冲天烈焰火柱 + 升腾火星 ──
 
-        private IEnumerator PlayFireNormalRoutine(Vector2 from, Vector2 target, Vector2 ground, bool crit, BattleFxController fx, Action onImpact, Action<Vector2, bool> onHitPulse, bool clawVariant = false)
+        private IEnumerator PlayFireNormalRoutine(Vector2 from, Vector2 target, Vector2 ground, bool crit, BattleFxController fx, Action onImpact, Action<Vector2, bool> onHitPulse, bool clawVariant = false, float animSpeed = 1f)
         {
+            float flyDur = CombatCadenceMath.ScaleDur(CombatCadenceMath.NormalProjectileFlightSec + 0.01f, animSpeed, 0.08f);
             if (clawVariant)
             {
                 Vector2 start = from + new Vector2(30f, -8f);
                 yield return FlyAaaProjectileRoutine(
-                    _fireSlash, start, target, arcHeight750: -18f, dur: 0.32f,
+                    _fireSlash, start, target, arcHeight750: -18f, dur: flyDur,
                     w750: crit ? 276f : 238f, h750: crit ? 220f : 188f,
                     trailColor: UiTheme.Hex(0xFF5A1A), fx: fx, rotateToVel: true, keepUprightBiasDeg: 0f, spawnGhosts: true, element: "fire");
 
                 PlayOnBodyHitFeedback(target, "fire", crit, fx);
-                _host.StartCoroutine(PlayAaaSpireEruptRoutine(_firePillar ?? _fireBurst, ground, crit ? 295f : 248f, 0.62f));
-                _host.StartCoroutine(PlayAaaImpactRoutine(_fireBurst, target, crit ? 328f : 280f, 0.56f, spinDeg: 22f, punchScale: 1.36f));
+                _host.StartCoroutine(PlayAaaSpireEruptRoutine(_firePillar ?? _fireBurst, ground, crit ? 295f : 248f, CombatCadenceMath.ScaleDur(0.50f, animSpeed, 0.20f)));
+                _host.StartCoroutine(PlayAaaImpactRoutine(_fireBurst, target, crit ? 328f : 280f, CombatCadenceMath.ScaleDur(0.46f, animSpeed, 0.18f), spinDeg: 22f, punchScale: 1.36f));
                 PlayElementImpactSheet(target, "fire", size750: crit ? 265f : 210f, heavy: crit);
-                fx?.BurstElement(target.x, target.y, "fire", count: crit ? 14 : 9, speed: 350f, size: 20f, life: 0.52f);
+                fx?.BurstElement(target.x, target.y, "fire", count: crit ? 14 : 9, speed: 350f, size: 20f, life: 0.44f);
                 onImpact?.Invoke();
-                yield return new WaitForSeconds(0.15f);
+                yield return new WaitForSeconds(CombatCadenceMath.ScaleDur(CombatCadenceMath.NormalPostImpactHoldSec, animSpeed, 0.04f));
                 yield break;
             }
 
             int hits = 0;
+            float flameDur = CombatCadenceMath.ScaleDur(CombatCadenceMath.NormalProjectileFlightSec, animSpeed, 0.08f);
+            float stepDur = CombatCadenceMath.ScaleDur(CombatCadenceMath.MultiProjectileStepSec + 0.012f, animSpeed, 0.03f);
             for (int i = 0; i < 2; i++)
             {
                 int idx = i;
@@ -1013,32 +1025,33 @@ namespace PetTower.UI.Battle
                 float ph = idx == 0 ? (crit ? 128f : 112f) : (crit ? 114f : 100f);
                 _host.StartCoroutine(FlyAaaProjectileAndThen(
                     projSp, from + new Vector2(30f, -8f), aim,
-                    arcHeight750: arc, dur: 0.35f, w750: pw, h750: ph,
+                    arcHeight750: arc, dur: flameDur, w750: pw, h750: ph,
                     trailColor: UiTheme.Hex(0xFF5E18), fx: fx, spawnGhosts: true, element: "fire",
                     onArrive: () =>
                     {
                         hits++;
                         PlayOnBodyHitFeedback(aim, "fire", hits == 2 && crit, fx);
-                        _host.StartCoroutine(PlayAaaImpactRoutine(_fireBurst, aim, crit ? 326f : 278f, 0.54f, spinDeg: 22f, punchScale: 1.36f));
+                        _host.StartCoroutine(PlayAaaImpactRoutine(_fireBurst, aim, crit ? 326f : 278f, CombatCadenceMath.ScaleDur(0.44f, animSpeed, 0.18f), spinDeg: 22f, punchScale: 1.36f));
                         PlayElementImpactSheet(aim, "fire", size750: crit ? 260f : 210f, heavy: crit);
                         if (hits == 1)
                         {
-                            _host.StartCoroutine(PlayAaaImpactRoutine(_fireVortex, target + new Vector2(0f, 16f), 252f, 0.56f, spinDeg: 68f, punchScale: 1.24f));
+                            _host.StartCoroutine(PlayAaaImpactRoutine(_fireVortex, target + new Vector2(0f, 16f), 252f, CombatCadenceMath.ScaleDur(0.46f, animSpeed, 0.18f), spinDeg: 68f, punchScale: 1.24f));
                             onHitPulse?.Invoke(aim, false);
                         }
                         else
                         {
-                            _host.StartCoroutine(PlayAaaSpireEruptRoutine(_firePillar ?? _fireBurst, ground, crit ? 290f : 242f, 0.62f));
-                            fx?.BurstElement(target.x, target.y, "fire", count: crit ? 14 : 9, speed: 360f, size: 20f, life: 0.52f);
+                            _host.StartCoroutine(PlayAaaSpireEruptRoutine(_firePillar ?? _fireBurst, ground, crit ? 290f : 242f, CombatCadenceMath.ScaleDur(0.50f, animSpeed, 0.20f)));
+                            fx?.BurstElement(target.x, target.y, "fire", count: crit ? 14 : 9, speed: 360f, size: 20f, life: 0.44f);
                             onImpact?.Invoke();
                         }
                     }));
-                yield return new WaitForSeconds(0.11f);
+                yield return new WaitForSeconds(stepDur);
             }
             float guard = 0f;
-            while (hits < 2 && guard < 0.76f) { guard += Time.deltaTime; yield return null; }
+            float maxWait = CombatCadenceMath.ScaleDur(0.58f, animSpeed, 0.22f);
+            while (hits < 2 && guard < maxWait) { guard += Time.deltaTime; yield return null; }
             if (hits < 2) onImpact?.Invoke();
-            yield return new WaitForSeconds(0.14f);
+            yield return new WaitForSeconds(CombatCadenceMath.ScaleDur(0.08f, animSpeed, 0.03f));
         }
 
         private IEnumerator PlayFireUltimateRoutine(Vector2 from, Vector2 target, Vector2 ground, BattleFxController fx, Action onImpact, Action<Vector2, bool> onHitPulse)
@@ -1094,41 +1107,42 @@ namespace PetTower.UI.Battle
 
         // ── 土 · 厚重玄岩：崩岩巨浪 / 双峰地刺 + 实体花岗岩崩裂 + 重重力碎石块 ──
 
-        private IEnumerator PlayEarthNormalRoutine(Vector2 from, Vector2 target, Vector2 ground, bool crit, BattleFxController fx, Action onImpact, Action<Vector2, bool> onHitPulse, bool twinSpireVariant = false)
+        private IEnumerator PlayEarthNormalRoutine(Vector2 from, Vector2 target, Vector2 ground, bool crit, BattleFxController fx, Action onImpact, Action<Vector2, bool> onHitPulse, bool twinSpireVariant = false, float animSpeed = 1f)
         {
             if (twinSpireVariant)
             {
-                _host.StartCoroutine(PlayAaaGroundSealRoutine(_earthCrack, ground, 290f, 0.78f));
-                _host.StartCoroutine(PlayAaaSpireEruptRoutine(_earthSpire, ground + new Vector2(-34f, 4f), crit ? 255f : 220f, 0.60f));
-                yield return new WaitForSeconds(0.11f);
+                _host.StartCoroutine(PlayAaaGroundSealRoutine(_earthCrack, ground, 290f, CombatCadenceMath.ScaleDur(0.62f, animSpeed, 0.24f)));
+                _host.StartCoroutine(PlayAaaSpireEruptRoutine(_earthSpire, ground + new Vector2(-34f, 4f), crit ? 255f : 220f, CombatCadenceMath.ScaleDur(0.48f, animSpeed, 0.20f)));
+                yield return new WaitForSeconds(CombatCadenceMath.ScaleDur(0.09f, animSpeed, 0.04f));
                 PlayOnBodyHitFeedback(target + new Vector2(-18f, 0f), "earth", false, fx);
                 onHitPulse?.Invoke(target + new Vector2(-18f, 0f), false);
 
-                _host.StartCoroutine(PlayAaaSpireEruptRoutine(_earthSpire, ground + new Vector2(20f, 0f), crit ? 298f : 262f, 0.66f));
-                yield return new WaitForSeconds(0.11f);
+                _host.StartCoroutine(PlayAaaSpireEruptRoutine(_earthSpire, ground + new Vector2(20f, 0f), crit ? 298f : 262f, CombatCadenceMath.ScaleDur(0.52f, animSpeed, 0.22f)));
+                yield return new WaitForSeconds(CombatCadenceMath.ScaleDur(0.09f, animSpeed, 0.04f));
                 PlayOnBodyHitFeedback(target, "earth", crit, fx);
-                _host.StartCoroutine(PlayAaaImpactRoutine(_earthBurst, target, crit ? 328f : 280f, 0.58f, spinDeg: 0f, punchScale: 1.36f));
-                fx?.BurstElement(target.x, target.y, "earth", count: crit ? 15 : 10, speed: 390f, size: 21f, life: 0.48f);
+                _host.StartCoroutine(PlayAaaImpactRoutine(_earthBurst, target, crit ? 328f : 280f, CombatCadenceMath.ScaleDur(0.46f, animSpeed, 0.18f), spinDeg: 0f, punchScale: 1.36f));
+                fx?.BurstElement(target.x, target.y, "earth", count: crit ? 15 : 10, speed: 390f, size: 21f, life: 0.42f);
                 if (crit) fx?.ShakeMedium();
                 onImpact?.Invoke();
-                yield return new WaitForSeconds(0.15f);
+                yield return new WaitForSeconds(CombatCadenceMath.ScaleDur(CombatCadenceMath.NormalPostImpactHoldSec, animSpeed, 0.04f));
                 yield break;
             }
 
             Vector2 hitBody = new Vector2(target.x, Mathf.Lerp(target.y, ground.y, 0.35f));
+            float waveDur = CombatCadenceMath.ScaleDur(CombatCadenceMath.NormalProjectileFlightSec + 0.01f, animSpeed, 0.08f);
             yield return FlyAaaProjectileRoutine(
                 _earthWave, new Vector2(from.x + 36f, ground.y - 34f), hitBody,
-                arcHeight750: 0f, dur: 0.34f, w750: crit ? 265f : 232f, h750: crit ? 204f : 178f,
+                arcHeight750: 0f, dur: waveDur, w750: crit ? 265f : 232f, h750: crit ? 204f : 178f,
                 trailColor: UiTheme.Hex(0xC99342), fx: fx, rotateToVel: false, keepUprightBiasDeg: 0f, spawnGhosts: true, element: "earth");
 
             PlayOnBodyHitFeedback(target, "earth", crit, fx);
-            _host.StartCoroutine(PlayAaaGroundSealRoutine(_earthCrack, ground, 278f, 0.74f));
-            _host.StartCoroutine(PlayAaaSpireEruptRoutine(_earthSpire, ground, crit ? 290f : 252f, 0.64f));
-            _host.StartCoroutine(PlayAaaImpactRoutine(_earthBurst, target, crit ? 325f : 280f, 0.58f, spinDeg: 0f, punchScale: 1.36f));
-            fx?.BurstElement(target.x, target.y, "earth", count: crit ? 15 : 10, speed: 400f, size: 21f, life: 0.48f);
+            _host.StartCoroutine(PlayAaaGroundSealRoutine(_earthCrack, ground, 278f, CombatCadenceMath.ScaleDur(0.60f, animSpeed, 0.22f)));
+            _host.StartCoroutine(PlayAaaSpireEruptRoutine(_earthSpire, ground, crit ? 290f : 252f, CombatCadenceMath.ScaleDur(0.50f, animSpeed, 0.20f)));
+            _host.StartCoroutine(PlayAaaImpactRoutine(_earthBurst, target, crit ? 325f : 280f, CombatCadenceMath.ScaleDur(0.46f, animSpeed, 0.18f), spinDeg: 0f, punchScale: 1.36f));
+            fx?.BurstElement(target.x, target.y, "earth", count: crit ? 15 : 10, speed: 400f, size: 21f, life: 0.42f);
             if (crit) fx?.ShakeMedium();
             onImpact?.Invoke();
-            yield return new WaitForSeconds(0.16f);
+            yield return new WaitForSeconds(CombatCadenceMath.ScaleDur(CombatCadenceMath.NormalPostImpactHoldSec, animSpeed, 0.04f));
         }
 
         private IEnumerator PlayEarthUltimateRoutine(Vector2 from, Vector2 target, Vector2 ground, BattleFxController fx, Action onImpact, Action<Vector2, bool> onHitPulse)

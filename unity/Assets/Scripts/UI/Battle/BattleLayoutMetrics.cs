@@ -56,38 +56,38 @@ namespace PetTower.UI.Battle
         public const float SkillSwipeThreshold = 40f;
         public const float SwapHysteresisFrac = 0.16f;
 
-        // ── 原版 UI.anim 节拍常量（秒，1:1 对齐 src/balance/ui.ts） ──
-        public const float AnimOrbClear = 0.28f;
-        public const float AnimOrbFall = 0.30f;
+        // ── 业界顶级节奏常量（与 CombatCadenceMath 单源对齐） ──
+        public const float AnimOrbClear = 0.24f;
+        public const float AnimOrbFall = 0.24f;
         public const float AnimOrbSwapLogicLock = 1f / 60f;
         public const float AnimOrbSwapVisual = 3.5f / 60f;
-        public const float AnimComboPop = 0.24f;
-        public const float AnimPetDash = 0.34f;
-        public const float AnimPetReturn = 0.34f;
-        public const float AnimProjectile = 0.42f;
-        public const float AnimBladeImpact = 0.28f;
-        public const float AnimEnemyProjectile = 0.48f;
-        public const float AnimEnemyProjectileHeavy = 0.56f;
-        public const float AnimEnemyHitFlash = 0.22f;
-        public const float AnimEnemyWhiteFlash = 0.10f;
-        public const float AnimEnemyDeath = 0.45f;
-        public const float AnimHpTween = 0.18f;
-        public const float AnimHpWhiteDelay = 0.30f;
-        public const float AnimHpWhiteTween = 0.30f;
+        public const float AnimComboPop = 0.22f;
+        public const float AnimPetDash = 0.16f;
+        public const float AnimPetReturn = 0.18f;
+        public const float AnimProjectile = 0.24f;
+        public const float AnimBladeImpact = 0.22f;
+        public const float AnimEnemyProjectile = 0.44f;
+        public const float AnimEnemyProjectileHeavy = 0.52f;
+        public const float AnimEnemyHitFlash = 0.20f;
+        public const float AnimEnemyWhiteFlash = 0.09f;
+        public const float AnimEnemyDeath = 0.42f;
+        public const float AnimHpTween = 0.085f;
+        public const float AnimHpWhiteDelay = 0.36f;
+        public const float AnimHpWhiteTween = 0.28f;
         public const float AnimDamageFloat = 0.60f;
-        public const float AnimSkillBanner = 0.90f;
-        public const float AnimSkillBuffHold = 0.65f;
-        public const float AnimChargeWarn = 0.45f;
-        public const float AnimWaveEnter = 0.35f;
-        public const float AnimAttackGap = 0.28f;
-        public const float AnimPetAttackStagger = 0.19f;
-        public const float AnimTurnTotalLeadIn = 0.16f;
-        public const float AnimEnemyTurnLeadIn = 0.30f;
-        public const float AnimEnemyAttackTelegraph = 0.72f;
-        public const float AnimDefeatHitHold = 1.20f;
-        public const float AnimVictoryFloatHold = 1.40f;
-        public const float AnimVictoryTotalHold = 2.60f;
-        public const float AnimVictoryReactionHold = 0.55f;
+        public const float AnimSkillBanner = 0.85f;
+        public const float AnimSkillBuffHold = 0.58f;
+        public const float AnimChargeWarn = 0.42f;
+        public const float AnimWaveEnter = 0.32f;
+        public const float AnimAttackGap = 0.22f;
+        public const float AnimPetAttackStagger = PetTower.Gameplay.CombatCadenceMath.BaseMainStaggerSec;
+        public const float AnimTurnTotalLeadIn = PetTower.Gameplay.CombatCadenceMath.TurnTotalLeadInSec;
+        public const float AnimEnemyTurnLeadIn = 0.26f;
+        public const float AnimEnemyAttackTelegraph = 0.64f;
+        public const float AnimDefeatHitHold = 1.10f;
+        public const float AnimVictoryFloatHold = 1.15f;
+        public const float AnimVictoryTotalHold = 2.40f;
+        public const float AnimVictoryReactionHold = 0.48f;
 
         // ── 计算后的布局坐标（全为 750 逻辑坐标，原点左上，Y 向下） ──
         public float BoardX;
@@ -266,19 +266,10 @@ namespace PetTower.UI.Battle
             return (new Vector2(r.x750, r.y750), r.safeBaseScale);
         }
 
-        // ── 连击节奏公式（1:1 对齐 src/scenes/battle/comboRhythm.ts） ──
-        public static float ComboBeat(int comboNum)
-        {
-            int n = Mathf.Max(1, comboNum);
-            return Mathf.Min(48f / 60f, (26f + (n - 1) * 2.8f) / 60f);
-        }
+        // ── 业界顶级 PAD 连击微加速节奏（单源委托 CombatCadenceMath） ──
+        public static float ComboBeat(int comboNum) => PetTower.Gameplay.CombatCadenceMath.ComboBeatSec(comboNum);
 
-        public static float ComboMilestoneHold(int comboNum)
-        {
-            if (!IsComboMilestone(comboNum)) return 0f;
-            int tier = GetComboTier(comboNum);
-            return (12f + tier * 6f) / 60f;
-        }
+        public static float ComboMilestoneHold(int comboNum) => PetTower.Gameplay.CombatCadenceMath.ComboMilestoneHoldSec(comboNum);
 
         public static string ComboShakeKind(int comboNum)
         {
