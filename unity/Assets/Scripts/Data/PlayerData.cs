@@ -39,6 +39,7 @@ namespace PetTower.Data
         public int Tickets;
         public int Exp;
         public int UniversalShards;
+        public int ImprintEssence;
     }
 
     public sealed class RankRewardBundle
@@ -48,9 +49,10 @@ namespace PetTower.Data
         public int Tickets;
         public int Exp;
         public int UniversalShards;
+        public int ImprintEssence;
         public int ClaimedCount;
 
-        public bool Any => Lingyu > 0 || Coins > 0 || Tickets > 0 || Exp > 0 || UniversalShards > 0;
+        public bool Any => Lingyu > 0 || Coins > 0 || Tickets > 0 || Exp > 0 || UniversalShards > 0 || ImprintEssence > 0;
     }
 
     /// <summary>
@@ -735,7 +737,7 @@ namespace PetTower.Data
 
         public bool IsEliteUnlocked(StageDef baseStage)
         {
-            if (baseStage == null || baseStage.Type != "normal" || baseStage.IsBoss || IsEliteStageId(baseStage.Id))
+            if (baseStage == null || (baseStage.Type != "normal" && baseStage.Type != "boss") || IsEliteStageId(baseStage.Id))
                 return false;
             int need = BalanceDatabase.Instance.Root.EliteMode?.UnlockStars ?? 3;
             return StarsOf(baseStage.Id) >= need;
@@ -1778,9 +1780,11 @@ namespace PetTower.Data
             new RankMilestoneDef { Target = 20,  Name = "青霄问鼎", Lingyu = 150, Coins = 1800, Tickets = 2 },
             new RankMilestoneDef { Target = 35,  Name = "九天御灵", Lingyu = 220, Coins = 2600, Tickets = 3 },
             new RankMilestoneDef { Target = 50,  Name = "封神镇塔", Lingyu = 320, Coins = 4000, Tickets = 5 },
-            new RankMilestoneDef { Target = 60,  Name = "太虚凌云", Lingyu = 80,  Coins = 1400, Exp = 6000,  Tickets = 1 },
-            new RankMilestoneDef { Target = 80,  Name = "星穹镇界", Lingyu = 100, Coins = 1800, Exp = 9000,  Tickets = 1 },
-            new RankMilestoneDef { Target = 100, Name = "百层天尊", Lingyu = 120, Coins = 2400, Exp = 15000, Tickets = 2 },
+            new RankMilestoneDef { Target = 60,  Name = "太虚凌云", Lingyu = 80,  Coins = 1400, Exp = 6000,  Tickets = 1, ImprintEssence = 20 },
+            new RankMilestoneDef { Target = 80,  Name = "星穹镇界", Lingyu = 100, Coins = 1800, Exp = 9000,  Tickets = 1, ImprintEssence = 30 },
+            new RankMilestoneDef { Target = 100, Name = "百层天尊", Lingyu = 120, Coins = 2400, Exp = 15000, Tickets = 2, ImprintEssence = 45 },
+            new RankMilestoneDef { Target = 120, Name = "九霄玄尊", Exp = 24000, ImprintEssence = 60 },
+            new RankMilestoneDef { Target = 150, Name = "混沌塔主", Exp = 42000, ImprintEssence = 100 },
         };
 
         private static readonly RankMilestoneDef[] StageRankMilestones =
@@ -1907,9 +1911,21 @@ namespace PetTower.Data
             }
             int basePower = specs.Count > 0 ? Formulas.TeamPowerRating(specs, db) : 0;
             if (basePower <= 0) return 0;
+            double bonusRatio = 0.0;
             var skinBonus = ShopLiveOpsService.ComputeCollectionBonus(_data, db);
-            if (skinBonus.OwnedCount <= 0) return basePower;
-            return (int)Math.Round(basePower * (1.0 + (skinBonus.AtkPct + skinBonus.HpPct) * 0.5));
+            if (skinBonus.OwnedCount > 0) bonusRatio += (skinBonus.AtkPct + skinBonus.HpPct) * 0.5;
+            double imprintBonus = 0.0;
+            for (int i = 0; i < specs.Count; i++)
+            {
+                var sp = specs[i];
+                if (_data.OwnedPets.TryGetValue(sp.Def.Id, out var ow) && ow?.Imprints != null)
+                {
+                    imprintBonus += EndgameImprintService.PetPowerBonusRatio(ow.Imprints, sp.Level, sp.Star) / Math.Max(1, specs.Count);
+                }
+            }
+            bonusRatio += imprintBonus;
+            if (bonusRatio <= 0.0) return basePower;
+            return (int)Math.Round(basePower * (1.0 + bonusRatio));
         }
 
         public (string leaderPetId, List<string> teamIds, List<int> teamLevels, List<int> teamStars) CurrentLineupSnapshot()
@@ -2096,11 +2112,13 @@ namespace PetTower.Data
             _data.Tickets += def.Tickets;
             _data.Exp += def.Exp;
             _data.UniversalShards += def.UniversalShards;
+            if (def.ImprintEssence > 0) _data.ImprintEssence = Math.Max(0, _data.ImprintEssence) + def.ImprintEssence;
             acc.Lingyu += def.Lingyu;
             acc.Coins += def.Coins;
             acc.Tickets += def.Tickets;
             acc.Exp += def.Exp;
             acc.UniversalShards += def.UniversalShards;
+            acc.ImprintEssence += def.ImprintEssence;
             acc.ClaimedCount++;
         }
 

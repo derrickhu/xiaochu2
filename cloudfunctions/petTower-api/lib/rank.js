@@ -67,6 +67,56 @@ function isDevAccount(userId) {
   return !id || id.startsWith('anon:');
 }
 
+function isCheatFlagged(doc) {
+  return !!(doc && doc.cheatFlagged === true);
+}
+
+async function isPlayerCheatFlagged(userId, platform) {
+  if (!userId || isDevAccount(userId)) return false;
+  try {
+    const pCol = _deps.getCollection(platform);
+    const pRes = await pCol.where({ userId }).limit(1).get();
+    const pDoc = pRes && Array.isArray(pRes.data) ? pRes.data[0] : null;
+    if (isCheatFlagged(pDoc)) return true;
+  } catch (_) { /* ignore missing collection */ }
+  try {
+    const rCol = _deps.getMultiRankCollection(platform);
+    const rDoc = await findMultiDoc(rCol, userId);
+    if (isCheatFlagged(rDoc)) return true;
+  } catch (_) { /* ignore missing collection */ }
+  return false;
+}
+
+async function markCheatFlaggedRank(userId, platform, reasons = []) {
+  if (!userId || isDevAccount(userId)) return false;
+  const now = _deps.now();
+  const cleanReasons = Array.isArray(reasons) ? reasons.slice(0, 12) : [];
+  try {
+    const col = _deps.getMultiRankCollection(platform);
+    const prev = await findMultiDoc(col, userId);
+    if (prev && prev._id) {
+      await col.doc(prev._id).update({
+        cheatFlagged: true,
+        cheatReasons: cleanReasons,
+        cheatFlaggedAt: prev.cheatFlaggedAt || now,
+        updatedAt: now,
+      });
+    }
+  } catch (err) {
+    if (!isCollectionNotExistError(err)) {
+      console.warn('[rank] markCheatFlaggedRank multi warn:', (err && err.message) || err);
+    }
+  }
+  try {
+    await removeTowerRank(userId, platform);
+  } catch (err) {
+    if (!isCollectionNotExistError(err)) {
+      console.warn('[rank] markCheatFlaggedRank legacy warn:', (err && err.message) || err);
+    }
+  }
+  return true;
+}
+
 function todayKey(now = _deps.now()) {
   const d = new Date(now + BJ_OFFSET_MS);
   const y = d.getUTCFullYear();
@@ -426,6 +476,7 @@ async function upsertTowerRank(userId, platform, row) {
   if (!userId) return false;
   if (floor <= 0) return removeTowerRank(userId, platform);
   const { col, existing } = await findRankDoc(userId, platform);
+  if (isCheatFlagged(existing)) return removeTowerRank(userId, platform);
   const now = _deps.now();
   const incomingName = sanitizeName(row && row.name);
   const prevName = existing && existing.name ? sanitizeName(existing.name) : '';
@@ -472,6 +523,14 @@ async function upsertMultiRank(userId, platform, data, options = {}) {
       return { ok: false, skipped: 'collection_not_exist' };
     }
     throw err;
+  }
+
+  if (isCheatFlagged(prev) || options.cheatFlagged === true) {
+    // 已被风控隔离的账号不再刷新公开榜单，同时确保清理旧单榜
+    try {
+      await removeTowerRank(userId, platform);
+    } catch (_) { /* ignore */ }
+    return { ok: true, shadowed: true, skipped: 'cheat_flagged' };
   }
 
   const now = _deps.now();
@@ -776,6 +835,10 @@ async function fetchDailySocialState(fromUserId, platform, day) {
 
 async function handleMultiSubmit(req) {
   const { userId, platform } = await _deps.requireUser(req);
+  if (await isPlayerCheatFlagged(userId, platform)) {
+    await markCheatFlaggedRank(userId, platform);
+    return { ok: true, shadowed: true };
+  }
   const body = req.body || {};
   return upsertMultiRank(userId, platform, body);
 }
@@ -854,7 +917,7 @@ async function handleMultiList(req) {
 
         let crossedBelowMinPower = false;
         for (const r of rows) {
-          if (!r || isDevAccount(r.userId)) continue;
+          if (!r || isDevAccount(r.userId) || isCheatFlagged(r)) continue;
           const sc = Number(r[scoreField]) || 0;
           if (sc <= 0) continue;
           const p = Math.max(0, Number(r.power) || 0);
@@ -943,7 +1006,7 @@ async function handleMultiList(req) {
         const res = await col.where({ cohortId: targetCohortId }).limit(COHORT_BATCH_SIZE + 20).get();
         rawRows = (res && Array.isArray(res.data)) ? res.data : [];
       }
-      const qualified = rawRows.filter((r) => r && !isDevAccount(r.userId) && (Number(r[scoreField]) || 0) > 0);
+      const qualified = rawRows.filter((r) => r && !isDevAccount(r.userId) && !isCheatFlagged(r) && (Number(r[scoreField]) || 0) > 0);
       qualified.sort((a, b) => {
         const ds = (Number(b[scoreField]) || 0) - (Number(a[scoreField]) || 0);
         if (ds !== 0) return ds;
@@ -997,7 +1060,7 @@ async function handleMultiList(req) {
         .limit(WEEKLY_BRACKET_SIZE * 2)
         .get();
       const rawRows = (res && Array.isArray(res.data)) ? res.data : [];
-      const members = rawRows.filter((r) => r && !isDevAccount(r.userId));
+      const members = rawRows.filter((r) => r && !isDevAccount(r.userId) && !isCheatFlagged(r));
       members.sort((a, b) => {
         const dd = (Number(b[deltaField]) || 0) - (Number(a[deltaField]) || 0);
         if (dd !== 0) return dd;
@@ -1042,26 +1105,28 @@ async function handleMultiList(req) {
       };
     }
 
-    // ── 轨道 C：全服荣耀殿堂（默认，100% 向下兼容旧版客户端）──
+    // ── 轨道 C：全服荣耀殿堂（默认，100% 向下兼容旧版客户端；自动过滤 cheatFlagged 风控账号）──
     const baseQuery = col.where({ [scoreField]: _.gt(0) });
+    const fetchLimit = Math.min(100, limit + 15);
     const [topRes, countRes] = await Promise.all([
-      baseQuery.orderBy(scoreField, 'desc').orderBy(timeField, 'asc').limit(limit).get(),
+      baseQuery.orderBy(scoreField, 'desc').orderBy(timeField, 'asc').limit(fetchLimit).get(),
       baseQuery.count(),
     ]);
 
     const rawRows = (topRes && Array.isArray(topRes.data)) ? topRes.data : [];
     const top = [];
     for (const r of rawRows) {
-      if (!r || isDevAccount(r.userId)) continue;
+      if (!r || isDevAccount(r.userId) || isCheatFlagged(r)) continue;
       if ((Number(r[scoreField]) || 0) <= 0) continue;
       top.push(toMultiEntry(r, top.length + 1, userId, board, weekKey));
+      if (top.length >= limit) break;
     }
 
     let rank = 0;
     let self = null;
     if (meDoc) {
       const myScore = Number(meDoc[scoreField]) || 0;
-      if (myScore > 0) {
+      if (myScore > 0 && !isCheatFlagged(meDoc)) {
         const at = top.findIndex((r) => r.isSelf);
         if (at >= 0) {
           rank = at + 1;
@@ -1256,6 +1321,10 @@ async function handleRankAssist(req) {
 
 async function handleReport(req) {
   const { userId, platform } = await _deps.requireUser(req);
+  if (await isPlayerCheatFlagged(userId, platform)) {
+    await markCheatFlaggedRank(userId, platform);
+    return { ok: true, floor: 0, removed: true, shadowed: true };
+  }
   const body = req.body || {};
   const floor = parseFloor(body.floor);
   await upsertTowerRank(userId, platform, {
@@ -1300,10 +1369,16 @@ async function handleList(req) {
   const limit = Math.min(LEGACY_LIST_MAX, Math.max(1, Number((req.body || {}).limit) || LEGACY_LIST_MAX));
   try {
     const col = _deps.getRankCollection(platform);
-    const res = await col.orderBy('floor', 'desc').limit(limit).get();
-    const items = ((res && res.data) || [])
-      .map((doc, i) => toRankRow(doc, i + 1, userId))
-      .filter((row) => row.floor > 0);
+    const res = await col.orderBy('floor', 'desc').limit(limit + 10).get();
+    const items = [];
+    for (const doc of ((res && res.data) || [])) {
+      if (!doc || isDevAccount(doc.userId) || isCheatFlagged(doc)) continue;
+      const row = toRankRow(doc, items.length + 1, userId);
+      if (row.floor > 0) {
+        items.push(row);
+        if (items.length >= limit) break;
+      }
+    }
     const self = items.find((row) => row.isSelf) || await resolveSelfRow(col, userId);
     return { items, self: self || null };
   } catch (error) {
@@ -1338,7 +1413,7 @@ async function handleBackfill(req) {
   let wrote = 0;
   let skipped = 0;
   for (const doc of docs) {
-    if (!doc || !doc.userId || isDevAccount(doc.userId)) {
+    if (!doc || !doc.userId || isDevAccount(doc.userId) || isCheatFlagged(doc)) {
       skipped += 1;
       continue;
     }
@@ -1389,6 +1464,8 @@ module.exports = {
   upsertTowerRank,
   upsertMultiRank,
   removeTowerRank,
+  markCheatFlaggedRank,
+  isCheatFlagged,
   upsertFromPayload,
   handleReport,
   handleList,

@@ -101,6 +101,12 @@ namespace PetTower.Data
                     AddPetShards(boss.RewardPetId, outcome.GrantedShards);
                 if (outcome.GrantedLingyu > 0)
                     _data.Lingyu += outcome.GrantedLingyu;
+                int firstEssence = EndgameImprintService.ComputeDescentEssence(tDef.Tier, firstClear: true);
+                if (firstEssence > 0)
+                {
+                    outcome.GrantedEssence += firstEssence;
+                    _data.ImprintEssence = Math.Max(0, _data.ImprintEssence) + firstEssence;
+                }
             }
 
             if (st.DailyWins < DemonDescentService.DailyRewardCap)
@@ -112,6 +118,15 @@ namespace PetTower.Data
                 _data.Coins += outcome.GrantedCoins;
                 _data.Exp += outcome.GrantedExp;
                 _data.UniversalShards += outcome.GrantedUniversal;
+                if (!firstClear)
+                {
+                    int repEssence = EndgameImprintService.ComputeDescentEssence(tDef.Tier, firstClear: false);
+                    if (repEssence > 0)
+                    {
+                        outcome.GrantedEssence += repEssence;
+                        _data.ImprintEssence = Math.Max(0, _data.ImprintEssence) + repEssence;
+                    }
+                }
             }
 
             bool hasPrevBest = st.BestTurns.TryGetValue(key, out int prevBest) && prevBest > 0;

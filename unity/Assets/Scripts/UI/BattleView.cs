@@ -116,6 +116,7 @@ namespace PetTower.UI
             var pd = PlayerData.Instance;
             var db = BalanceDatabase.Instance;
             bool isTower = _ctx.Mode == "tower";
+            bool isElementTower = _ctx.Mode == "elementTower";
             bool isRealm = _ctx.Mode == "realm";
             bool isDescent = _ctx.Mode == "descent";
             bool isPractice = _ctx.Mode == "practice";
@@ -131,6 +132,13 @@ namespace PetTower.UI
             {
                 var cupStage = WeeklyCupService.BuildAndRegisterCupStage(_activeCup, pd.ClearedChapterCount, db);
                 _ctx.StageId = cupStage.Id;
+            }
+            if (isElementTower && db.GetStage(_ctx.StageId) == null)
+            {
+                string el = string.IsNullOrEmpty(_ctx.ElementTowerElement) ? "metal" : _ctx.ElementTowerElement;
+                int fl = Math.Max(1, _ctx.ElementTowerFloor);
+                var etStage = ElementTowerService.BuildAndRegisterFloorStage(el, fl, db);
+                _ctx.StageId = etStage.Id;
             }
             if (isTrial && db.GetStage(_ctx.StageId) == null)
             {
@@ -150,7 +158,10 @@ namespace PetTower.UI
             var battlePetAssists = (isTrial || useFixedCupTeam)
                 ? null
                 : pd.SnapshotPetAssistsForBattle();
-            var assistSpec = (isWeeklyCup || isTrial) ? null : pd.ConsumeActiveAssistForBattle();
+            var battlePetImprints = (isTrial || useFixedCupTeam)
+                ? null
+                : pd.SnapshotPetImprintsForBattle();
+            var assistSpec = (isWeeklyCup || isTrial || isElementTower) ? null : pd.ConsumeActiveAssistForBattle();
             _ctrl = new BattleController(
                 _ctx.StageId,
                 battleTeam,
@@ -161,17 +172,18 @@ namespace PetTower.UI
                 (isTrial || useFixedCupTeam) ? SkinCombatMods.Empty() : SkinCombatMods.FromPlayerData(pd, db),
                 assistPet: assistSpec,
                 isTowerBattle: isTower,
-                petAssists: battlePetAssists);
+                petAssists: battlePetAssists,
+                petImprints: battlePetImprints);
             if (isTrial) _ctrl.PrechargeAllSkillsForTrial();
 
             // 1:1 对齐 BattleScene.ts onEnter：将开战扣体力/记关/引导标/秘境次数合并为单次防抖延迟落盘，
             // 彻底消除点击「开始战斗」当帧 2~4 次同步 JSON 序列化 + 微信同步磁盘双槽 I/O 冻结！
-            int stamCost = (isDescent || isPractice || isWeeklyCup || isTrial) ? 0 : StaminaService.StageStaminaCost(_ctrl.Stage, isTower, isRealm, db);
+            int stamCost = (isDescent || isPractice || isWeeklyCup || isTrial || isElementTower) ? 0 : StaminaService.StageStaminaCost(_ctrl.Stage, isTower, isRealm, db);
             pd.RunWithDeferredSave(() =>
             {
                 if (stamCost > 0) pd.SpendStamina(stamCost);
 
-                if (!isTower && !isRealm && !isDescent && !isPractice && !isWeeklyCup && !isTrial)
+                if (!isTower && !isElementTower && !isRealm && !isDescent && !isPractice && !isWeeklyCup && !isTrial)
                 {
                     pd.SetHomeStage(_ctrl.Stage.Id);
                     if (db.Root.Stages.Count > 0 && _ctrl.Stage.Id == db.Root.Stages[0].Id)
@@ -2884,11 +2896,39 @@ namespace PetTower.UI
                 string petName = db.GetPet(dOut.RewardPetId)?.Name ?? "限定灵宠";
                 if (dOut.FirstClear && dOut.GrantedShards > 0)
                     extraLines.Add($"★ 魔神首通：{petName}碎片 ×{dOut.GrantedShards} · 灵玉 +{dOut.GrantedLingyu}");
+                if (dOut.GrantedEssence > 0)
+                    extraLines.Add($"★ 终局独占：化境玄晶 +{dOut.GrantedEssence}（总计 {pd.ImprintEssence}）");
                 if (dOut.NewSpeedMedal)
                     extraLines.Add($"★ 达成极速认证（{raw.TurnsUsed} 回合破关）！");
                 else if (dOut.NewBestTurns)
                     extraLines.Add($"◆ 刷新魔神降临最佳纪录：{dOut.BestTurns} 回合");
                 pd.ReportQuest("stageClear", 1);
+            }
+            else if (_ctx.Mode == "elementTower")
+            {
+                string etEl = _ctx.ElementTowerElement;
+                int etFl = _ctx.ElementTowerFloor;
+                if (string.IsNullOrEmpty(etEl) && ElementTowerService.TryParseStageId(_ctrl.Stage.Id, out string parsedEl, out int parsedFl))
+                {
+                    etEl = parsedEl;
+                    etFl = parsedFl;
+                }
+                var etOut = pd.RecordElementTowerClear(etEl, Math.Max(1, etFl));
+                grantedCoins = etOut.GrantedCoins;
+                grantedExp = etOut.GrantedExp;
+                grantedLingyu = etOut.GrantedLingyu;
+                grantedUniv = 0;
+                isMainlineFirstClear = etOut.FirstClear;
+                string towerName = ElementTowerService.GetTower(etOut.Element).Name;
+                if (etOut.FirstClear)
+                {
+                    extraLines.Add($"★ {towerName}第 {etOut.Floor} 层首通！化境玄晶 +{etOut.GrantedEssence} · 灵玉 +{etOut.GrantedLingyu}");
+                }
+                else
+                {
+                    extraLines.Add($"◆ {towerName}第 {etOut.Floor} 层演练完成 · 经验 +{etOut.GrantedExp}");
+                }
+                pd.ReportQuest("towerFloor", 1);
             }
             else if (_ctx.Mode == "weeklyCup")
             {
@@ -2910,7 +2950,8 @@ namespace PetTower.UI
                 if (cupOut.NewlyClaimedTiers.Count > 0)
                 {
                     string tkPart = cupOut.GrantedTickets > 0 ? $" · 召唤券 +{cupOut.GrantedTickets}" : "";
-                    extraLines.Add($"解锁档位：{string.Join("/", cupOut.NewlyClaimedTiers)}（灵玉 +{cupOut.GrantedLingyu}{tkPart}）");
+                    string essPart = cupOut.GrantedEssence > 0 ? $" · 化境玄晶 +{cupOut.GrantedEssence}" : "";
+                    extraLines.Add($"解锁档位：{string.Join("/", cupOut.NewlyClaimedTiers)}（灵玉 +{cupOut.GrantedLingyu}{tkPart}{essPart}）");
                 }
                 if (cupOut.CrownEarnedThisRun)
                 {
@@ -2959,6 +3000,12 @@ namespace PetTower.UI
                 grantedLingyu = pd.RecordClear(_ctrl.Stage.Id, raw.Stars, baseCoins);
                 if (grantedExp > 0) pd.AddExp(grantedExp);
                 if (grantedUniv > 0) pd.AddUniversalShards(grantedUniv);
+                int eliteEssence = EndgameImprintService.ComputeEliteStageEssence(_ctrl.Stage, isMainlineFirstClear);
+                if (eliteEssence > 0)
+                {
+                    pd.AddImprintEssence(eliteEssence);
+                    extraLines.Add($"★ 终局独占：化境玄晶 +{eliteEssence}（总计 {pd.ImprintEssence}）");
+                }
                 for (int i = 0; i < raw.BossDropPets.Count; i++)
                 {
                     if (pd.UnlockPet(raw.BossDropPets[i])) newPets.Add(raw.BossDropPets[i]);
@@ -3420,6 +3467,45 @@ namespace PetTower.UI
 
                 var homeBtn = CreateSettlementSecondaryButton("HomeBtn", crt, "返回主页", GoHomeWithOptionalInterstitial, width: 720f, height: 86f);
                 UiKit.AnchorBottom((RectTransform)homeBtn.transform, 40f, 720f, 86f);
+            }
+            else if (_ctx.Mode == "elementTower")
+            {
+                string etEl = _ctx.ElementTowerElement;
+                int etFl = _ctx.ElementTowerFloor;
+                if (string.IsNullOrEmpty(etEl) && ElementTowerService.TryParseStageId(_ctrl.Stage.Id, out string pEl, out int pFl))
+                {
+                    etEl = pEl;
+                    etFl = pFl;
+                }
+                int nextFl = Math.Min(ElementTowerService.MaxFloorPerElement, etFl + 1);
+                bool hasNext = etFl < ElementTowerService.MaxFloorPerElement;
+                var nextBtn = UiKit.CreateActionButton("ElTowerNext", crt, hasNext ? $"挑战第 {nextFl} 层" : "返回五行试炼塔", null, 720f, 98f, "gold", () =>
+                {
+                    AudioManager.StopSettlementSting();
+                    if (hasNext)
+                    {
+                        var st = ElementTowerService.BuildAndRegisterFloorStage(etEl, nextFl, db);
+                        _router.OpenBattle(new BattleLaunchContext
+                        {
+                            Mode = "elementTower",
+                            StageId = st.Id,
+                            ElementTowerElement = etEl,
+                            ElementTowerFloor = nextFl,
+                        });
+                    }
+                    else
+                    {
+                        _router.OpenTower();
+                    }
+                }, fontSize: 38);
+                UiKit.AnchorBottom((RectTransform)nextBtn.transform, 152f, 720f, 98f);
+
+                var backTowerBtn = CreateSettlementSecondaryButton("BackTowerBtn", crt, "返回通天塔", () =>
+                {
+                    AudioManager.StopSettlementSting();
+                    _router.OpenTower();
+                }, width: 720f, height: 86f);
+                UiKit.AnchorBottom((RectTransform)backTowerBtn.transform, 40f, 720f, 86f);
             }
             else if (_ctx.Mode == "realm")
             {

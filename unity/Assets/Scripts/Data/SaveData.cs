@@ -13,6 +13,7 @@ namespace PetTower.Data
         [JsonProperty("level")] public int Level = 1;
         [JsonProperty("star")] public int Star = 1;
         [JsonProperty("shards")] public int Shards = 0;
+        [JsonProperty("imprints")] public List<string> Imprints;
 
         [JsonExtensionData] public Dictionary<string, JToken> ExtraFields;
     }
@@ -183,6 +184,14 @@ namespace PetTower.Data
         [JsonExtensionData] public Dictionary<string, JToken> ExtraFields;
     }
 
+    public sealed class ElementTowerStateData
+    {
+        [JsonProperty("bestFloors")] public Dictionary<string, int> BestFloors = new Dictionary<string, int>();
+        [JsonProperty("clearedTotal")] public int ClearedTotal = 0;
+
+        [JsonExtensionData] public Dictionary<string, JToken> ExtraFields;
+    }
+
     public sealed class SaveData
     {
         public const int CurrentVersion = 10;
@@ -194,6 +203,7 @@ namespace PetTower.Data
         [JsonProperty("gachaSinceHigh")] public int GachaSinceHigh = 0;
         [JsonProperty("gachaSinceUr")] public int GachaSinceUr = 0;
         [JsonProperty("universalShards")] public int UniversalShards = 0;
+        [JsonProperty("imprintEssence")] public int ImprintEssence = 0;
         [JsonProperty("exp")] public int Exp = 0;
         [JsonProperty("stars")] public Dictionary<string, int> Stars = new Dictionary<string, int>();
         [JsonProperty("team")] public List<string> Team = new List<string>();
@@ -224,6 +234,7 @@ namespace PetTower.Data
         [JsonProperty("activeDeckIndex")] public int ActiveDeckIndex = 0;
         [JsonProperty("teamDecks")] public List<SavedTeamDeckData> TeamDecks = new List<SavedTeamDeckData>();
         [JsonProperty("claimedTrialBanners")] public List<string> ClaimedTrialBanners = new List<string>();
+        [JsonProperty("elementTower")] public ElementTowerStateData ElementTower = new ElementTowerStateData();
 
         [JsonExtensionData] public Dictionary<string, JToken> ExtraFields;
     }

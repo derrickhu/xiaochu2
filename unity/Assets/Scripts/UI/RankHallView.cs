@@ -1964,6 +1964,7 @@ namespace PetTower.UI
             if (b.Lingyu > 0) parts.Add($"灵玉+{b.Lingyu}");
             if (b.Tickets > 0) parts.Add($"召唤券+{b.Tickets}");
             if (b.UniversalShards > 0) parts.Add($"万能碎片+{b.UniversalShards}");
+            if (b.ImprintEssence > 0) parts.Add($"化境玄晶+{b.ImprintEssence}");
             if (b.Exp > 0) parts.Add($"经验+{b.Exp}");
             if (b.Coins > 0) parts.Add($"灵宠币+{b.Coins}");
             return string.Join(" ", parts);
@@ -2050,9 +2051,10 @@ namespace PetTower.UI
                     16, 1.8f);
                 var rrt = UiKit.AnchorTop((RectTransform)row.transform, yCursor + i * 98f, 876f, 86f);
 
+                int cupEss = EndgameImprintService.ComputeWeeklyCupTierEssence(tier.TierIndex);
                 string rwd = tier.RewardTickets > 0
-                    ? $"灵玉+{tier.RewardLingyu} · 召唤券+{tier.RewardTickets}" + (tier.GrantsCrown ? " · 永久王冠+1" : "")
-                    : $"灵玉+{tier.RewardLingyu}";
+                    ? $"灵玉+{tier.RewardLingyu} · 券+{tier.RewardTickets} · 玄晶+{cupEss}" + (tier.GrantsCrown ? " · 王冠+1" : "")
+                    : $"灵玉+{tier.RewardLingyu} · 化境玄晶+{cupEss}";
                 var tName = UiKit.CreateText("TN", rrt, $"{tier.Name}（{tier.MinScore:N0}分）", 31,
                     tier.GrantsCrown ? UiTheme.Hex(0xFFE878) : UiTheme.Hex(0xFFF6E0), TextAnchor.MiddleLeft, false, true);
                 UiKit.AnchorTopLeft((RectTransform)tName.transform, 20f, 8f, 460f, 38f);

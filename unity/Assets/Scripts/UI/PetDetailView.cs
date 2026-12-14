@@ -1075,9 +1075,150 @@ namespace PetTower.UI
                     var pickBtn = UiKit.CreateWarmGoldCtaButton("PickAssistBtn", ecRt, "挂载闲置灵宠（零消耗）", 410f, 54f, () => ShowAssistPickerModal(pet, db), fontSize: 30);
                     UiKit.AnchorBottomLeft((RectTransform)pickBtn.transform, 20f, 14f, 410f, 54f);
                 }
+
+                // ── 化境潜觉印记（Lv.99 & ★5 解锁 3 战略槽位）──
+                bool imprintUnlocked = pd.IsPetImprintUnlocked(pet.Id);
+                var petImprints = pd.GetPetImprints(pet.Id);
+                int eqImprintCnt = pd.CountPetEquippedImprints(pet.Id);
+                AddEditorialHeader(contentRt, $"化境潜觉印记（{eqImprintCnt}/{EndgameImprintService.MaxSlotsPerPet}）· 化境玄晶 {pd.ImprintEssence}");
+                if (!imprintUnlocked)
+                {
+                    var lockCard = UiKit.CreateRoundedPanel("ImprintLockCard", contentRt, UiTheme.Hex(0x0B1922, 0.94f), UiTheme.Hex(0x6E92A4, 0.72f), 20, 1.8f);
+                    UiKit.SetLayoutHeight(lockCard, 126f);
+                    var lrt = (RectTransform)lockCard.transform;
+                    var lTxt = UiKit.CreateText("ImprintLockTxt", lrt,
+                        $"Lv.{EndgameImprintService.UnlockLevel} 且 ★{EndgameImprintService.UnlockStar} 解锁 3 枚战略潜觉槽（破防 / 克制 / 7连增伤 / 队血 / 充能 / 延时）\n"
+                        + "「化境玄晶」产自：17-24章精英 · 全章梦魇首领 · 魔神降临 · 通天塔60F+ · 五行试炼塔",
+                        30, UiTheme.Hex(0xC2DCD6), TextAnchor.MiddleLeft, false, false);
+                    lTxt.lineSpacing = 1.15f;
+                    UiKit.Stretch((RectTransform)lTxt.transform, 20f, 10f, 20f, 10f);
+                }
+                else
+                {
+                    var impCard = UiKit.CreateRoundedPanel("ImprintCard", contentRt, UiTheme.Hex(0x111E28, 0.96f), UiTheme.Hex(0xF5B951, 0.85f), 20, 2.2f);
+                    UiKit.SetLayoutHeight(impCard, 168f);
+                    var irt = (RectTransform)impCard.transform;
+
+                    float slotGap = 14f;
+                    float slotW = (contentInnerW - 32f - slotGap * 2f) / 3f;
+                    for (int s = 0; s < EndgameImprintService.MaxSlotsPerPet; s++)
+                    {
+                        var def = EndgameImprintService.Get(petImprints[s]);
+                        int capSlot = s;
+                        Color sFill = def != null ? UiTheme.Hex(0x1C3238, 0.96f) : UiTheme.Hex(0x0B161E, 0.94f);
+                        Color sBorder = def != null ? UiTheme.Hex(def.AccentHex, 0.92f) : UiTheme.Hex(0x527482, 0.72f);
+                        var slotObj = UiKit.CreateRoundedPanel($"ImprintSlot_{s}", irt, sFill, sBorder, 16, 2f, raycast: true);
+                        var slotRt = UiKit.AnchorTopLeft((RectTransform)slotObj.transform, 16f + s * (slotW + slotGap), 16f, slotW, 136f);
+                        var slotBtn = slotObj.gameObject.AddComponent<Button>();
+                        slotBtn.targetGraphic = slotObj;
+                        slotBtn.transition = Selectable.Transition.None;
+                        slotObj.gameObject.AddComponent<PressScaleFeedback>();
+                        slotBtn.onClick.AddListener(() => ShowImprintPickerModal(pet, capSlot));
+
+                        var sTitle = UiKit.CreateText("ST", slotRt, def != null ? def.Name : $"潜觉槽 {s + 1}", 30,
+                            def != null ? UiTheme.Hex(def.AccentHex) : UiTheme.Hex(0xAFC8CE), TextAnchor.MiddleCenter, false, true);
+                        UiKit.AnchorTop((RectTransform)sTitle.transform, 14f, slotW - 12f, 44f);
+                        var sSub = UiKit.CreateText("SS", slotRt, def != null ? def.ShortTag : "点击铭刻 ›", 30,
+                            def != null ? UiTheme.Hex(0xF6F0DC) : UiTheme.Hex(0x88A8B2), TextAnchor.MiddleCenter, false, false);
+                        UiKit.AnchorBottom((RectTransform)sSub.transform, 16f, slotW - 12f, 44f);
+                    }
+                }
             }
 
             UiKit.FinalizeScrollLayout(sr, snapToTop: !restoreScrollY.HasValue, restoreContentY: restoreScrollY);
+        }
+
+        private void ShowImprintPickerModal(PetDef hostPet, int slotIdx)
+        {
+            if (_fullscreenRoot == null) return;
+            var pd = PlayerData.Instance;
+            var curList = pd.GetPetImprints(hostPet.Id);
+            string curId = slotIdx < curList.Count ? curList[slotIdx] : "";
+
+            UiKit.ClearChildren(_fullscreenRoot);
+            _fullscreenRoot.gameObject.SetActive(true);
+
+            void CloseImprintModal()
+            {
+                UiKit.ClearChildren(_fullscreenRoot);
+                _fullscreenRoot.gameObject.SetActive(false);
+            }
+
+            var mask = UiKit.CreateImage("ImprintMask", _fullscreenRoot, UiTheme.Hex(0x061016, 0.84f), raycast: true);
+            UiKit.Stretch((RectTransform)mask.transform);
+            var maskBtn = mask.gameObject.AddComponent<Button>();
+            maskBtn.targetGraphic = mask;
+            maskBtn.transition = Selectable.Transition.None;
+            maskBtn.onClick.AddListener(CloseImprintModal);
+
+            var box = UiKit.CreateRoundedPanel("ImprintPickerBox", _fullscreenRoot, UiTheme.Hex(0x0C1D26, 0.98f), UiTheme.ChampagneGold, 28, 3f);
+            var brt = UiKit.AnchorCenter((RectTransform)box.transform, 0f, 0f, 960f, 1320f);
+
+            var title = UiKit.CreateText("Title", brt, $"{hostPet.Name} · 潜觉槽 {slotIdx + 1}", 40, UiTheme.PlaqueGoldText, TextAnchor.MiddleLeft, true, false);
+            UiKit.AnchorTopLeft((RectTransform)title.transform, 30f, 24f, 640f, 52f);
+            var costBar = UiKit.CreateText("CostBar", brt,
+                $"铭刻消耗：化境玄晶 {EndgameImprintService.CraftEssenceCost}（持有 {pd.ImprintEssence}）· 灵宠币 {EndgameImprintService.CraftCoinCost:N0}",
+                30, UiTheme.Hex(0xCBE8E0), TextAnchor.MiddleLeft, false, false);
+            UiKit.AnchorTopLeft((RectTransform)costBar.transform, 30f, 80f, 860f, 40f);
+            var closeB = UiKit.CreateCloseButton(brt, CloseImprintModal);
+            UiKit.AnchorTopRight((RectTransform)closeB.transform, 18f, 18f, 82f, 82f);
+
+            var (sr, _, listRt) = UiKit.CreateVerticalScrollView("ImprintList", brt, 24f, 134f, 24f, 136f, spacing: 14f, padding: new RectOffset(4, 4, 4, 16));
+            for (int i = 0; i < EndgameImprintService.Catalog.Length; i++)
+            {
+                var def = EndgameImprintService.Catalog[i];
+                bool isEquipped = string.Equals(curId, def.Id, StringComparison.Ordinal);
+                var row = UiKit.CreateRoundedPanel($"ImpRow_{def.Id}", listRt,
+                    isEquipped ? UiTheme.Hex(0x1B322C, 0.96f) : UiTheme.Hex(0x09161E, 0.94f),
+                    isEquipped ? UiTheme.Hex(def.AccentHex) : UiTheme.Hex(0x466876), 18, 2f);
+                UiKit.SetLayoutHeight(row, 146f);
+                var rrt = (RectTransform)row.transform;
+
+                var t1 = UiKit.CreateText("T1", rrt, $"{def.Name}  [{def.ShortTag}]", 32, UiTheme.Hex(def.AccentHex), TextAnchor.MiddleLeft, false, true);
+                UiKit.AnchorTopLeft((RectTransform)t1.transform, 22f, 14f, 620f, 44f);
+                var t2 = UiKit.CreateText("T2", rrt, def.Desc, 30, UiTheme.Hex(0xD8ECE8), TextAnchor.UpperLeft, false, false);
+                t2.lineSpacing = 1.12f;
+                UiKit.AnchorTopLeft((RectTransform)t2.transform, 22f, 62f, 640f, 74f);
+
+                string capId = def.Id;
+                var eqBtn = UiKit.CreateWarmGoldCtaButton("EquipImpBtn", rrt, isEquipped ? "已铭刻" : "铭刻", 190f, 68f, () =>
+                {
+                    var (ok, reason) = pd.EquipPetImprint(hostPet.Id, slotIdx, capId);
+                    if (!ok)
+                    {
+                        AudioManager.PlayErrorDenied();
+                        string msg = reason == "no_essence"
+                            ? $"化境玄晶不足（需 {EndgameImprintService.CraftEssenceCost}，可刷魔神/五行塔/高章精英）"
+                            : (reason == "no_coins" ? $"灵宠币不足（需 {EndgameImprintService.CraftCoinCost:N0}）" : "当前槽位已铭刻该印记");
+                        UiKit.ShowToast(msg);
+                        return;
+                    }
+                    AudioManager.PlayUiClick();
+                    UiKit.ShowToast($"成功铭刻【{def.Name}】！");
+                    CloseImprintModal();
+                    BuildScene();
+                }, fontSize: 30);
+                UiKit.AnchorTopRight((RectTransform)eqBtn.transform, 20f, 39f, 190f, 68f);
+            }
+            UiKit.FinalizeScrollLayout(sr);
+
+            if (!string.IsNullOrEmpty(curId))
+            {
+                var clrBtn = UiKit.CreateButton("ClearImpBtn", brt, "卸下当前潜觉印记", UiTheme.Hex(0x3B2028, 0.96f), UiTheme.Hex(0xFFD6DC), 30, () =>
+                {
+                    AudioManager.PlayUiClick();
+                    pd.ClearPetImprint(hostPet.Id, slotIdx);
+                    UiKit.ShowToast("已卸下该槽位潜觉印记");
+                    CloseImprintModal();
+                    BuildScene();
+                }, cornerRadius: 20);
+                UiKit.AnchorBottom((RectTransform)clrBtn.transform, 28f, 440f, 76f);
+            }
+            else
+            {
+                var tipB = UiKit.CreateText("ImpFooter", brt, "点击任意印记即可为本槽位铭刻（重铸将覆盖旧印记）", 30, UiTheme.Hex(0x9BC4BE), TextAnchor.MiddleCenter, false, false);
+                UiKit.AnchorBottom((RectTransform)tipB.transform, 36f, 880f, 48f);
+            }
         }
 
         private void ShowAssistPickerModal(PetDef hostPet, BalanceDatabase db)

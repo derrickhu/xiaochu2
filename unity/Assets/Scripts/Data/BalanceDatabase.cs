@@ -130,27 +130,39 @@ namespace PetTower.Data
 
         public StageDef GetOrBuildEliteStage(StageDef baseStage)
         {
-            if (baseStage == null || baseStage.IsBoss || baseStage.Type != "normal") return null;
+            if (baseStage == null || (baseStage.Type != "normal" && baseStage.Type != "boss")) return null;
             string suffix = Root.EliteMode?.IdSuffix ?? "_elite";
             if (baseStage.Id.EndsWith(suffix, StringComparison.Ordinal)) return baseStage;
             string eliteId = baseStage.Id + suffix;
             if (StageMap.TryGetValue(eliteId, out var existing)) return existing;
+
+            bool isBossElite = baseStage.IsBoss || baseStage.Type == "boss";
+            double baseDiffMult = Root.EliteMode?.DifficultyMult ?? 1.35;
+            double diffMult = isBossElite
+                ? 1.55
+                : (baseStage.Chapter >= 17 ? Math.Max(baseDiffMult, 1.45) : baseDiffMult);
+            double baseHpMult = baseStage.EnemyHpMult > 0.0 ? baseStage.EnemyHpMult : 1.0;
+            double extraHpMult = isBossElite ? 1.45 : (baseStage.Chapter >= 17 ? 1.25 : 1.0);
+            string tag = isBossElite ? "梦魇" : "精英";
+            int turnBonus = isBossElite ? 3 : (Root.EliteMode?.StarTurnLimitBonus ?? 2);
+
             var elite = new StageDef
             {
                 Id = eliteId,
                 Chapter = baseStage.Chapter,
                 Index = baseStage.Index,
-                Name = $"{baseStage.Name} · 精英",
+                Name = $"{baseStage.Name} · {tag}",
                 Element = baseStage.Element,
                 Type = "elite",
                 DropTableId = baseStage.DropTableId,
-                Difficulty = baseStage.Difficulty * (Root.EliteMode?.DifficultyMult ?? 1.35),
-                IsBoss = false,
-                StarTurnLimit = baseStage.StarTurnLimit + (Root.EliteMode?.StarTurnLimitBonus ?? 2),
+                Difficulty = baseStage.Difficulty * diffMult,
+                EnemyHpMult = baseHpMult * extraHpMult,
+                IsBoss = isBossElite,
+                StarTurnLimit = baseStage.StarTurnLimit + turnBonus,
                 Mechanics = baseStage.Mechanics != null ? new List<string>(baseStage.Mechanics) : new List<string>(),
                 HintTags = baseStage.HintTags != null ? new List<string>(baseStage.HintTags) : new List<string>(),
                 HintText = baseStage.HintText,
-                DisplayLabel = $"{baseStage.Chapter}-{baseStage.Index} {baseStage.Name} · 精英",
+                DisplayLabel = $"{baseStage.Chapter}-{baseStage.Index} {baseStage.Name} · {tag}",
                 Waves = baseStage.Waves,
             };
             StageMap[eliteId] = elite;

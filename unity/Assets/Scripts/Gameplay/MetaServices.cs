@@ -693,13 +693,21 @@ namespace PetTower.Gameplay
             return cfg.HealPctPerFloor + Math.Max(0.0, AggregateLegacy().HealPctBonus);
         }
 
-        /// <summary>通天塔 50 层后攻击维持软收敛，同时 25 层起引入血攻解耦的独立血量攀升，确保 80~120+ 层具备满配大佬长期挑战空间。</summary>
+        /// <summary>通天塔 50 层后攻击维持软收敛，100 层后进入「天尊阶」双词缀与加速血攻攀升，确保满配大佬 100~200 层持续具备挑战压力。</summary>
         public const int SoftCapFloor = 50;
+        public const int SovereignFloor = 100;
         public const double PostSoftCapFloorsPerChapter = 14.0;
         public const double PostSoftCapDifficultyGrowth = 1.010;
+        public const double SovereignDifficultyGrowth = 1.016;
         public const int HighFloorHpStart = 25;
         public const double MidTowerHpGrowthPerFloor = 1.020;
         public const double HighTowerHpGrowthPerFloor = 1.028;
+        public const double SovereignTowerHpGrowthPerFloor = 1.042;
+
+        private static readonly string[] SovereignSecondAffixes =
+        {
+            "seal", "rock", "gateCombo", "void", "noHeart",
+        };
 
         public static double TowerHighFloorHpMult(int floor)
         {
@@ -707,7 +715,10 @@ namespace PetTower.Gameplay
             if (floor <= SoftCapFloor)
                 return Math.Pow(MidTowerHpGrowthPerFloor, floor - HighFloorHpStart);
             double atCap = Math.Pow(MidTowerHpGrowthPerFloor, SoftCapFloor - HighFloorHpStart);
-            return atCap * Math.Pow(HighTowerHpGrowthPerFloor, floor - SoftCapFloor);
+            if (floor <= SovereignFloor)
+                return atCap * Math.Pow(HighTowerHpGrowthPerFloor, floor - SoftCapFloor);
+            double atSov = atCap * Math.Pow(HighTowerHpGrowthPerFloor, SovereignFloor - SoftCapFloor);
+            return atSov * Math.Pow(SovereignTowerHpGrowthPerFloor, floor - SovereignFloor);
         }
 
         public static double TowerChapterFloat(int floor)
@@ -725,7 +736,10 @@ namespace PetTower.Gameplay
             if (floor <= SoftCapFloor)
                 return cfg.DifficultyBase * Math.Pow(cfg.DifficultyGrowth, floor);
             double atCap = cfg.DifficultyBase * Math.Pow(cfg.DifficultyGrowth, SoftCapFloor);
-            return atCap * Math.Pow(PostSoftCapDifficultyGrowth, floor - SoftCapFloor);
+            if (floor <= SovereignFloor)
+                return atCap * Math.Pow(PostSoftCapDifficultyGrowth, floor - SoftCapFloor);
+            double atSov = atCap * Math.Pow(PostSoftCapDifficultyGrowth, SovereignFloor - SoftCapFloor);
+            return atSov * Math.Pow(SovereignDifficultyGrowth, floor - SovereignFloor);
         }
 
         public static double TowerEquivalentChapter(int floor)
@@ -908,6 +922,36 @@ namespace PetTower.Gameplay
             double diff = (milestone ? baseDiff * cfg.Config.MilestoneDifficultyMult : baseDiff) * Math.Max(0.1, kindDef.DifficultyMult);
             double chapterFloat = TowerChapterFloat(floor);
 
+            var mechs = affix != null ? new List<string>(affix.Mechanics) : new List<string>();
+            var hintTags = affix != null ? new List<string> { affix.Name } : new List<string>();
+            string hintText = affix != null ? affix.Hint : "";
+            // 100 层之后进入「天尊阶」双词缀挑战：确保 100F+ 含守卫层在内至少叠加 2 枚不重复高难词缀，逼出针对性配队与潜觉印记
+            if (floor > SovereignFloor)
+            {
+                int startIdx = (floor - SovereignFloor - 1) % SovereignSecondAffixes.Length;
+                int targetCount = Math.Max(2, mechs.Count + 1);
+                for (int step = 0; step < SovereignSecondAffixes.Length && mechs.Count < targetCount; step++)
+                {
+                    string secId = SovereignSecondAffixes[(startIdx + step) % SovereignSecondAffixes.Length];
+                    var secAffix = BuildAffix(secId, floor);
+                    if (secAffix == null || secAffix.Mechanics == null) continue;
+                    bool added = false;
+                    for (int m = 0; m < secAffix.Mechanics.Count; m++)
+                    {
+                        if (!mechs.Contains(secAffix.Mechanics[m]))
+                        {
+                            mechs.Add(secAffix.Mechanics[m]);
+                            added = true;
+                        }
+                    }
+                    if (added)
+                    {
+                        hintTags.Add($"天尊·{secAffix.Name}");
+                        hintText = string.IsNullOrEmpty(hintText) ? secAffix.Hint : $"{hintText}；天尊副词缀：{secAffix.Hint}";
+                    }
+                }
+            }
+
             var st = new StageDef
             {
                 Id = $"tower_f{floor}",
@@ -922,9 +966,9 @@ namespace PetTower.Gameplay
                 Difficulty = diff,
                 IsBoss = milestone,
                 StarTurnLimit = cfg.Config.StarTurnLimit,
-                Mechanics = affix != null ? new List<string>(affix.Mechanics) : new List<string>(),
-                HintTags = affix != null ? new List<string> { affix.Name } : new List<string>(),
-                HintText = affix != null ? affix.Hint : "",
+                Mechanics = mechs,
+                HintTags = hintTags,
+                HintText = hintText,
                 DisplayLabel = $"通天塔 第 {floor} 层",
                 Waves = waves,
             };
@@ -1088,6 +1132,8 @@ namespace PetTower.Gameplay
                 t.ClaimedMilestones.Add(clearedFloor);
                 var reward = TowerMilestoneReward(clearedFloor);
                 milestoneLingyu = reward.Lingyu;
+                int essenceBonus = EndgameImprintService.ComputeTowerMilestoneEssence(clearedFloor);
+                if (essenceBonus > 0) pd.AddImprintEssence(essenceBonus, deferSave: true);
                 pd.GrantRewardBundle(reward);
             }
             else
@@ -1110,6 +1156,8 @@ namespace PetTower.Gameplay
             var t = pd.Raw.Tower;
             if (!IsMilestoneFloor(floor) || t.BestFloor < floor || t.ClaimedMilestones.Contains(floor)) return false;
             t.ClaimedMilestones.Add(floor);
+            int essenceBonus = EndgameImprintService.ComputeTowerMilestoneEssence(floor);
+            if (essenceBonus > 0) pd.AddImprintEssence(essenceBonus, deferSave: true);
             pd.GrantRewardBundle(TowerMilestoneReward(floor));
             return true;
         }

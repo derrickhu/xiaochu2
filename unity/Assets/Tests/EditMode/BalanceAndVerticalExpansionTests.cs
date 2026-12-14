@@ -309,10 +309,10 @@ namespace PetTower.Tests
             }
             Assert.AreEqual(8, seenBossPets.Count);
 
-            // 3. Tower & Stage extended milestones exist for endgame veterans (60/80/100 floor, 144/192 stages)
+            // 3. Tower & Stage extended milestones exist for endgame veterans (60/80/100/120/150 floor, 144/192 stages)
             var towerMs = PlayerData.RankMilestonesOf(RankBoardKind.Tower);
             var stageMs = PlayerData.RankMilestonesOf(RankBoardKind.Stage);
-            Assert.AreEqual(100, towerMs[towerMs.Length - 1].Target, "通天塔里程碑应延伸至 100 层");
+            Assert.AreEqual(150, towerMs[towerMs.Length - 1].Target, "通天塔里程碑应延伸至 150 层天尊阶");
             Assert.AreEqual(192, stageMs[stageMs.Length - 1].Target, "主线榜里程碑应延伸至 192 关（24 章）");
         }
 

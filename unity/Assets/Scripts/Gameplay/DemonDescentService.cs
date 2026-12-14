@@ -50,6 +50,7 @@ namespace PetTower.Gameplay
         public int GrantedCoins;
         public int GrantedExp;
         public int GrantedUniversal;
+        public int GrantedEssence;
         public int BestTurns;
     }
 

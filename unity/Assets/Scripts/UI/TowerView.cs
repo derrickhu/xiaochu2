@@ -173,6 +173,32 @@ namespace PetTower.UI
             legBtn.gameObject.AddComponent<PressScaleFeedback>();
             lb.onClick.AddListener(ShowLegacyPanelModal);
 
+            // 中左：五行试炼塔（单色属性塔入口，零重叠嵌入 338..554 空档）
+            bool etUnlocked = ElementTowerService.IsUnlocked(pd);
+            int etCleared = pd.ElementTowerTotalCleared();
+            var etBtn = UiKit.CreatePill(
+                "ElementTowerPill",
+                root,
+                new Color(UiTheme.ObsidianBg.r, UiTheme.ObsidianBg.g, UiTheme.ObsidianBg.b, 0.92f),
+                etUnlocked ? UiTheme.Hex(0x70F0C4) : UiTheme.ChampagneGold,
+                2.4f,
+                raycast: true);
+            var etRt = UiKit.AnchorTopLeft((RectTransform)etBtn.transform, 338f, topY, 216f, 60f);
+            var etTxt = UiKit.CreateText("ET", etRt, "五行塔 ›", 30,
+                etUnlocked ? UiTheme.Hex(0xC8FFE8) : UiTheme.Hex(0x98AFB6), TextAnchor.MiddleCenter, false, true);
+            UiKit.Stretch((RectTransform)etTxt.transform);
+            if (etUnlocked && etCleared < ElementTowerService.TotalFloors)
+            {
+                var etDot = UiKit.CreateImage("EtDot", etRt, Color.white);
+                etDot.sprite = UiSprites.Circle(UiTheme.Hex(0x52D6A0), UiTheme.Hex(0xFFF6DE), 2.0f, 32);
+                UiKit.AnchorTopRight((RectTransform)etDot.transform, 4f, 4f, 20f, 20f);
+            }
+            var eb = etBtn.gameObject.AddComponent<Button>();
+            eb.targetGraphic = etBtn;
+            eb.transition = Selectable.Transition.None;
+            etBtn.gameObject.AddComponent<PressScaleFeedback>();
+            eb.onClick.AddListener(ShowElementTowerModal);
+
             // 右 1：登塔印记胶囊（最右）
             var sealChip = ChromeWidgets.BuildCurrencyChip(root, "subpackages/pkg-scene/images/ui/tower/tower_currency_seal.png",
                 $"印记 {t.Coins}", 260f, () => _router.OpenShop("honor", () => _router.OpenTower()), showPlus: false);
@@ -1069,6 +1095,109 @@ namespace PetTower.UI
             var rLbl = UiKit.CreateText("RL", rrt, rerolls > 0 ? $"重掷机缘（余 {rerolls}）" : "重掷（余 0）", 32,
                 rerolls > 0 ? UiTheme.Hex(0x4B3212) : UiTheme.TextDisabled, TextAnchor.MiddleLeft, false, true);
             UiKit.AnchorTopLeft((RectTransform)rLbl.transform, 108f, 18f, 308f, 64f);
+        }
+
+        private void ShowElementTowerModal()
+        {
+            if (_modalLayer == null) return;
+            var pd = PlayerData.Instance;
+            var db = BalanceDatabase.Instance;
+            if (!ElementTowerService.IsUnlocked(pd))
+            {
+                AudioManager.PlayErrorDenied();
+                UiKit.ShowToast($"通关主线第 {ElementTowerService.UnlockClearedChapters} 章后解锁五行试炼塔！");
+                return;
+            }
+
+            UiKit.ClearChildren(_modalLayer);
+            _modalLayer.gameObject.SetActive(true);
+
+            var mask = UiKit.CreateImage("EtMask", _modalLayer, UiTheme.Hex(0x051016, 0.84f), raycast: true);
+            UiKit.Stretch((RectTransform)mask.transform);
+            var maskBtn = mask.gameObject.AddComponent<Button>();
+            maskBtn.targetGraphic = mask;
+            maskBtn.transition = Selectable.Transition.None;
+            maskBtn.onClick.AddListener(CloseModal);
+
+            var card = UiKit.CreateRoundedPanel("EtCard", _modalLayer, UiTheme.Hex(0x0B1D26, 0.98f), UiTheme.ChampagneGold, 28, 3f, raycast: true);
+            var crt = UiKit.AnchorCenter((RectTransform)card.transform, 0f, 0f, 996f, 1460f);
+
+            var title = UiKit.CreateText("EtTitle", crt, "五行试炼塔 · 单色精锐", 42, UiTheme.PlaqueGoldText, TextAnchor.MiddleLeft, true, false);
+            UiKit.AnchorTopLeft((RectTransform)title.transform, 30f, 22f, 700f, 54f);
+            var sub = UiKit.CreateText("EtSub", crt,
+                $"总进度 {pd.ElementTowerTotalCleared()}/{ElementTowerService.TotalFloors} 层 · 化境玄晶 {pd.ImprintEssence} · 零体力首通直出玄晶与灵玉",
+                30, UiTheme.Hex(0xC2EAE0), TextAnchor.MiddleLeft, false, false);
+            UiKit.AnchorTopLeft((RectTransform)sub.transform, 30f, 82f, 900f, 40f);
+            var closeB = UiKit.CreateCloseButton(crt, CloseModal);
+            UiKit.AnchorTopRight((RectTransform)closeB.transform, 18f, 18f, 82f, 82f);
+
+            var (sr, _, listRt) = UiKit.CreateVerticalScrollView("EtList", crt, 24f, 138f, 24f, 42f, spacing: 16f, padding: new RectOffset(4, 4, 4, 16));
+            for (int i = 0; i < ElementTowerService.Towers.Length; i++)
+            {
+                var tDef = ElementTowerService.Towers[i];
+                int bestFl = pd.ElementTowerBestFloor(tDef.Element);
+                int nextFl = pd.ElementTowerNextFloor(tDef.Element);
+                bool allCleared = bestFl >= ElementTowerService.MaxFloorPerElement;
+                var reward = ElementTowerService.FloorFirstClearReward(nextFl);
+                var (teamOk, _, matchedCnt, totalCnt) = ElementTowerService.ValidateMonoElementTeam(pd.Team, tDef.Element, db);
+
+                var row = UiKit.CreateRoundedPanel($"EtRow_{tDef.Element}", listRt,
+                    UiTheme.Hex(0x0A1620, 0.96f), UiTheme.Hex(tDef.AccentHex, 0.85f), 20, 2.2f);
+                UiKit.SetLayoutHeight(row, 226f);
+                var rrt = (RectTransform)row.transform;
+
+                var tName = UiKit.CreateText("Name", rrt, $"{tDef.Name}（{bestFl}/{ElementTowerService.MaxFloorPerElement}层）", 34,
+                    UiTheme.Hex(tDef.AccentHex), TextAnchor.MiddleLeft, false, true);
+                UiKit.AnchorTopLeft((RectTransform)tName.transform, 24f, 14f, 640f, 46f);
+
+                string rwdLine = allCleared
+                    ? "已全通 30 层！可继续演练单色极限配队"
+                    : $"第 {nextFl} 层首通：化境玄晶 +{reward.Essence} · 灵玉 +{reward.Lingyu}" + (reward.IsGuardFloor ? "（守卫层）" : "");
+                var tDesc = UiKit.CreateText("Desc", rrt, $"{tDef.Subtitle}\n{rwdLine}", 30, UiTheme.Hex(0xDCEEE8), TextAnchor.UpperLeft, false, false);
+                tDesc.lineSpacing = 1.15f;
+                UiKit.AnchorTopLeft((RectTransform)tDesc.transform, 24f, 64f, 880f, 80f);
+
+                string elKey = tDef.Element;
+                string elCn = BalanceDatabase.ElementName(elKey);
+                var autoBtn = UiKit.CreateButton($"Auto_{elKey}", rrt, $"一键组{elCn}队",
+                    UiTheme.Hex(0x16323C, 0.96f), UiTheme.Hex(0xD8FFF4), 30, () =>
+                    {
+                        if (!pd.ApplyAutoMonoElementTeam(elKey, db))
+                        {
+                            AudioManager.PlayErrorDenied();
+                            UiKit.ShowToast($"暂无【{elCn}系】灵宠，先去召唤坛获取吧！");
+                            return;
+                        }
+                        AudioManager.PlayUiClick();
+                        UiKit.ShowToast($"已自动编入最强【{elCn}系】单色精锐队！");
+                        ShowElementTowerModal();
+                    }, cornerRadius: 18);
+                UiKit.AnchorBottomLeft((RectTransform)autoBtn.transform, 24f, 16f, 280f, 62f);
+
+                string goLabel = teamOk ? $"挑战第 {nextFl} 层" : $"需全{elCn}队（{matchedCnt}/{totalCnt}）";
+                var goBtn = UiKit.CreateWarmGoldCtaButton($"Go_{elKey}", rrt, goLabel, 420f, 62f, () =>
+                {
+                    var (valid, failMsg, _, _) = ElementTowerService.ValidateMonoElementTeam(pd.Team, elKey, db);
+                    if (!valid)
+                    {
+                        AudioManager.PlayErrorDenied();
+                        UiKit.ShowToast(failMsg + "，可点左侧一键组队");
+                        return;
+                    }
+                    AudioManager.PlayUiClick();
+                    var st = ElementTowerService.BuildAndRegisterFloorStage(elKey, nextFl, db);
+                    CloseModal();
+                    _router.OpenBattle(new BattleLaunchContext
+                    {
+                        Mode = "elementTower",
+                        StageId = st.Id,
+                        ElementTowerElement = elKey,
+                        ElementTowerFloor = nextFl,
+                    });
+                }, fontSize: 30);
+                UiKit.AnchorBottomRight((RectTransform)goBtn.transform, 24f, 16f, 420f, 62f);
+            }
+            UiKit.FinalizeScrollLayout(sr);
         }
 
         private void CloseModal()

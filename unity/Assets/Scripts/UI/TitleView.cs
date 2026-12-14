@@ -150,6 +150,7 @@ namespace PetTower.UI
         {
             EliteStage,
             DemonDescent,
+            ElementTower,
             WeeklyCup,
             TowerClimb,
         }
@@ -159,6 +160,7 @@ namespace PetTower.UI
             targetEliteBase = pd != null ? pd.FindNextUnclearEliteStage() : null;
             if (targetEliteBase != null) return EndgameCtaKind.EliteStage;
             if (pd != null && pd.HasAnyDescentBadge) return EndgameCtaKind.DemonDescent;
+            if (pd != null && pd.HasElementTowerProgressLeft) return EndgameCtaKind.ElementTower;
             if (pd != null)
             {
                 int crownBit = 1 << Math.Max(0, WeeklyCupService.Tiers.Length - 1);
@@ -232,10 +234,17 @@ namespace PetTower.UI
                         break;
                     }
                     case EndgameCtaKind.DemonDescent:
-                        ChromeWidgets.BuildHomeStartCta(parent, "魔神降临 ›", "天元首通 · 赢限定 UR 碎片", 0, isAdvanceChapter: true, onTap: () =>
+                        ChromeWidgets.BuildHomeStartCta(parent, "魔神降临 ›", "首通赢限定 UR 碎片 · 产化境玄晶", 0, isAdvanceChapter: true, onTap: () =>
                         {
                             _homeStartGuide?.Complete();
                             _router.OpenOverlay(OverlayKind.DemonDescent);
+                        });
+                        break;
+                    case EndgameCtaKind.ElementTower:
+                        ChromeWidgets.BuildHomeStartCta(parent, "五行试炼塔 ›", $"单色精锐 {pd.ElementTowerTotalCleared()}/{ElementTowerService.TotalFloors} · 赢化境玄晶", 0, isAdvanceChapter: true, onTap: () =>
+                        {
+                            _homeStartGuide?.Complete();
+                            _router.OpenTower();
                         });
                         break;
                     case EndgameCtaKind.WeeklyCup:
@@ -624,9 +633,10 @@ namespace PetTower.UI
             var pd = PlayerData.Instance;
             pd.SetHomeStage(baseStage.Id);
 
-            bool canElite = !baseStage.IsBoss && baseStage.Type == "normal" && !pd.IsEliteStageId(baseStage.Id);
+            bool canElite = (baseStage.Type == "normal" || baseStage.Type == "boss") && !pd.IsEliteStageId(baseStage.Id);
             bool eliteUnlocked = canElite && pd.IsEliteUnlocked(baseStage);
             bool isElite = _dialogEliteMode && eliteUnlocked;
+            bool isBossNightmare = baseStage.IsBoss || baseStage.Type == "boss";
             var activeStage = isElite
                 ? (db.GetOrBuildEliteStage(baseStage) ?? baseStage)
                 : baseStage;
@@ -658,7 +668,7 @@ namespace PetTower.UI
             var plaque = UiKit.CreateNamePlaque(
                 "ModalTitle",
                 crt,
-                isElite ? "精英试炼" : "关卡详情",
+                isElite ? (isBossNightmare ? "梦魇首领" : "精英试炼") : "关卡详情",
                 plate: isElite ? "elite" : "modal",
                 width: 680f,
                 height: 152f,
@@ -796,11 +806,14 @@ namespace PetTower.UI
                     _dialogEliteMode = false;
                     OpenStageDialog(baseStage);
                 });
-                BuildDifficultyPill(crt, "ElitePill", segW * 0.5f + 11f, y, segW, segH, eliteUnlocked ? "精英试炼" : "精英 · 锁", elStars, isElite, !eliteUnlocked, isEliteStyle: true, () =>
+                string eliteLabel = isBossNightmare
+                    ? (eliteUnlocked ? "梦魇首领" : "梦魇 · 锁")
+                    : (eliteUnlocked ? "精英试炼" : "精英 · 锁");
+                BuildDifficultyPill(crt, "ElitePill", segW * 0.5f + 11f, y, segW, segH, eliteLabel, elStars, isElite, !eliteUnlocked, isEliteStyle: true, () =>
                 {
                     if (!eliteUnlocked)
                     {
-                        UiKit.ShowToast($"{db.Root.EliteMode?.UnlockStars ?? 3} 星通关本关后解锁精英模式");
+                        UiKit.ShowToast($"{db.Root.EliteMode?.UnlockStars ?? 3} 星通关本关后解锁{(isBossNightmare ? "梦魇首领" : "精英模式")}");
                         return;
                     }
                     if (_dialogEliteMode) return;
@@ -809,9 +822,13 @@ namespace PetTower.UI
                 });
                 y += segH + 12f;
 
+                int essencePreview = isElite ? EndgameImprintService.ComputeEliteStageEssence(activeStage, curStars <= 0) : 0;
+                string essenceTag = essencePreview > 0 ? $" · 必掉化境玄晶 +{essencePreview}" : "";
                 string hintLine = isElite
-                    ? $"◆ 精英挑战：敌军更强 · 必掉通用碎片与高额经验"
-                    : (eliteUnlocked ? "普通难度 · 3 星已开启一键扫荡与精英试炼" : $"{db.Root.EliteMode?.UnlockStars ?? 3} 星通关本关后解锁一键扫荡与精英试炼");
+                    ? (isBossNightmare ? $"◆ 梦魇首领：高难双阶段决战{essenceTag}" : $"◆ 精英挑战：敌军更强 · 通用碎片与高额经验{essenceTag}")
+                    : (eliteUnlocked
+                        ? $"普通难度 · 3 星已开启一键扫荡与{(isBossNightmare ? "梦魇首领" : "精英试炼")}"
+                        : $"{db.Root.EliteMode?.UnlockStars ?? 3} 星通关本关后解锁一键扫荡与{(isBossNightmare ? "梦魇首领" : "精英试炼")}");
                 Color hintCol = isElite ? UiTheme.Hex(0xA62022) : UiTheme.TextSub;
                 var mHint = UiKit.CreateText("ModeHint", crt, hintLine, 30, hintCol, TextAnchor.MiddleCenter, false, true);
                 UiKit.AnchorTop((RectTransform)mHint.transform, y, innerW, 42f);

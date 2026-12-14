@@ -63,6 +63,7 @@ namespace PetTower.Gameplay
         public int BestScore;
         public int GrantedLingyu;
         public int GrantedTickets;
+        public int GrantedEssence;
         public bool CrownEarnedThisRun;
         public int TotalCrowns;
         public List<string> NewlyClaimedTiers = new List<string>();

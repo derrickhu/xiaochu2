@@ -197,6 +197,12 @@ namespace PetTower.Data
                     _data.Tickets += tier.RewardTickets;
                     outcome.GrantedTickets += tier.RewardTickets;
                 }
+                int cupEssence = EndgameImprintService.ComputeWeeklyCupTierEssence(tier.TierIndex);
+                if (cupEssence > 0)
+                {
+                    _data.ImprintEssence = Math.Max(0, _data.ImprintEssence) + cupEssence;
+                    outcome.GrantedEssence += cupEssence;
+                }
                 if (tier.GrantsCrown && !st.CrownedWeeks.Contains(st.WeekKey))
                 {
                     st.CrownedWeeks.Add(st.WeekKey);

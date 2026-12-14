@@ -268,10 +268,22 @@
       "expBase": 45,
       "expGrowth": 1.078,
       "expGrowthSegments": [
-        { "untilLevel": 30, "growth": 1.078 },
-        { "untilLevel": 60, "growth": 1.088 },
-        { "untilLevel": 80, "growth": 1.098 },
-        { "untilLevel": 99, "growth": 1.112 }
+        {
+          "untilLevel": 30,
+          "growth": 1.078
+        },
+        {
+          "untilLevel": 60,
+          "growth": 1.088
+        },
+        {
+          "untilLevel": 80,
+          "growth": 1.098
+        },
+        {
+          "untilLevel": 99,
+          "growth": 1.112
+        }
       ]
     },
     "enemy": {
@@ -19329,8 +19341,25 @@
             ],
             "image": "subpackages/pkg-enemy/images/enemy/enemy_serpent_water.png"
           }
+        },
+        {
+          "def": {
+            "id": "enemy_chain_serpent_water",
+            "name": "锁链寒蛟",
+            "element": "water",
+            "displayTier": "elite",
+            "baseHp": 1150,
+            "baseAtk": 195,
+            "baseDef": 25,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_combo_gate"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_serpent_water.png"
+          }
         }
-      ]
+      ],
+      "enemyHpMult": 1.35
     },
     {
       "id": "stage_19_2",
@@ -19385,8 +19414,26 @@
             ],
             "image": "subpackages/pkg-enemy/images/enemy/enemy_sealward_toad_water.png"
           }
+        },
+        {
+          "def": {
+            "id": "enemy_sealward_toad_water",
+            "name": "封色毒蟾",
+            "element": "water",
+            "displayTier": "elite",
+            "baseHp": 1250,
+            "baseAtk": 200,
+            "baseDef": 25,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_counter_seal",
+              "enemy_heal_block"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_sealward_toad_water.png"
+          }
         }
-      ]
+      ],
+      "enemyHpMult": 1.35
     },
     {
       "id": "stage_19_3",
@@ -19442,8 +19489,26 @@
             ],
             "image": "subpackages/pkg-enemy/images/enemy/enemy_serpent_water.png"
           }
+        },
+        {
+          "def": {
+            "id": "enemy_devour_serpent_water",
+            "name": "吞灵寒蛟",
+            "element": "water",
+            "displayTier": "elite",
+            "baseHp": 1250,
+            "baseAtk": 205,
+            "baseDef": 25,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_element_absorb",
+              "enemy_serpent_heal_heavy"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_serpent_water.png"
+          }
         }
-      ]
+      ],
+      "enemyHpMult": 1.35
     },
     {
       "id": "stage_19_4",
@@ -19497,8 +19562,25 @@
             ],
             "image": "subpackages/pkg-enemy/images/enemy/enemy_moss_sprite_wood.png"
           }
+        },
+        {
+          "def": {
+            "id": "enemy_ward_slime_wood",
+            "name": "结界藤泥",
+            "element": "wood",
+            "displayTier": "elite",
+            "baseHp": 900,
+            "baseAtk": 150,
+            "baseDef": 15,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_element_gate_light"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_moss_sprite_wood.png"
+          }
         }
-      ]
+      ],
+      "enemyHpMult": 1.35
     },
     {
       "id": "stage_19_5",
@@ -19555,8 +19637,26 @@
             ],
             "image": "subpackages/pkg-enemy/images/enemy/enemy_serpent_water.png"
           }
+        },
+        {
+          "def": {
+            "id": "enemy_devour_serpent_water",
+            "name": "吞灵寒蛟",
+            "element": "water",
+            "displayTier": "elite",
+            "baseHp": 1250,
+            "baseAtk": 205,
+            "baseDef": 25,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_element_absorb",
+              "enemy_serpent_heal_heavy"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_serpent_water.png"
+          }
         }
-      ]
+      ],
+      "enemyHpMult": 1.35
     },
     {
       "id": "stage_19_6",
@@ -19613,8 +19713,26 @@
             ],
             "image": "subpackages/pkg-enemy/images/enemy/enemy_serpent_water.png"
           }
+        },
+        {
+          "def": {
+            "id": "enemy_devour_serpent_water",
+            "name": "吞灵寒蛟",
+            "element": "water",
+            "displayTier": "elite",
+            "baseHp": 1250,
+            "baseAtk": 205,
+            "baseDef": 25,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_element_absorb",
+              "enemy_serpent_heal_heavy"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_serpent_water.png"
+          }
         }
-      ]
+      ],
+      "enemyHpMult": 1.35
     },
     {
       "id": "stage_19_7",
@@ -19667,8 +19785,25 @@
             ],
             "image": "subpackages/pkg-enemy/images/enemy/enemy_golem_bulwark_earth.png"
           }
+        },
+        {
+          "def": {
+            "id": "enemy_wuxing_golem_earth",
+            "name": "五行石傀",
+            "element": "earth",
+            "displayTier": "elite",
+            "baseHp": 1350,
+            "baseAtk": 160,
+            "baseDef": 65,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_element_gate"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_golem_bulwark_earth.png"
+          }
         }
-      ]
+      ],
+      "enemyHpMult": 1.35
     },
     {
       "id": "stage_19_8",
@@ -19820,8 +19955,25 @@
             ],
             "image": "subpackages/pkg-enemy/images/enemy/enemy_bat_fire.png"
           }
+        },
+        {
+          "def": {
+            "id": "enemy_cinder_imp_fire",
+            "name": "余烬小妖",
+            "element": "fire",
+            "displayTier": "mob",
+            "baseHp": 820,
+            "baseAtk": 205,
+            "baseDef": 8,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_time_squeeze"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_bat_fire.png"
+          }
         }
-      ]
+      ],
+      "enemyHpMult": 1.45
     },
     {
       "id": "stage_20_2",
@@ -19877,8 +20029,26 @@
             ],
             "image": "subpackages/pkg-enemy/images/enemy/enemy_bat_king_fire.png"
           }
+        },
+        {
+          "def": {
+            "id": "enemy_wither_bat_fire",
+            "name": "枯翼魔蝠",
+            "element": "fire",
+            "displayTier": "elite",
+            "baseHp": 1320,
+            "baseAtk": 205,
+            "baseDef": 10,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_atk_debuff_heavy",
+              "enemy_poison_team_heavy"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_bat_king_fire.png"
+          }
         }
-      ]
+      ],
+      "enemyHpMult": 1.45
     },
     {
       "id": "stage_20_3",
@@ -19935,8 +20105,26 @@
             ],
             "image": "subpackages/pkg-enemy/images/enemy/enemy_bat_king_fire.png"
           }
+        },
+        {
+          "def": {
+            "id": "enemy_bat_king_fire",
+            "name": "焰狱蝠王",
+            "element": "fire",
+            "displayTier": "miniBoss",
+            "baseHp": 1150,
+            "baseAtk": 255,
+            "baseDef": 20,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_lion_charge",
+              "enemy_atk_debuff"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_bat_king_fire.png"
+          }
         }
-      ]
+      ],
+      "enemyHpMult": 1.45
     },
     {
       "id": "stage_20_4",
@@ -19988,8 +20176,24 @@
               "enemy_serpent_heal"
             ]
           }
+        },
+        {
+          "def": {
+            "id": "enemy_toad_water",
+            "name": "湿苔毒蟾",
+            "element": "water",
+            "displayTier": "elite",
+            "baseHp": 1680,
+            "baseAtk": 215,
+            "baseDef": 20,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_serpent_heal"
+            ]
+          }
         }
-      ]
+      ],
+      "enemyHpMult": 1.45
     },
     {
       "id": "stage_20_5",
@@ -20046,8 +20250,26 @@
             ],
             "image": "subpackages/pkg-enemy/images/enemy/enemy_golem_bulwark_earth.png"
           }
+        },
+        {
+          "def": {
+            "id": "enemy_grit_golem_earth",
+            "name": "不灭岩傀",
+            "element": "earth",
+            "displayTier": "miniBoss",
+            "baseHp": 1500,
+            "baseAtk": 200,
+            "baseDef": 70,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_undying",
+              "enemy_golem_guard_heavy"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_golem_bulwark_earth.png"
+          }
         }
-      ]
+      ],
+      "enemyHpMult": 1.45
     },
     {
       "id": "stage_20_6",
@@ -20104,8 +20326,26 @@
             ],
             "image": "subpackages/pkg-enemy/images/enemy/enemy_wuxing_tyrant_wood.png"
           }
+        },
+        {
+          "def": {
+            "id": "enemy_wuxing_tyrant_wood",
+            "name": "五行魔将",
+            "element": "wood",
+            "displayTier": "miniBoss",
+            "baseHp": 1450,
+            "baseAtk": 225,
+            "baseDef": 40,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_element_gate_boss",
+              "enemy_undying"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_wuxing_tyrant_wood.png"
+          }
         }
-      ]
+      ],
+      "enemyHpMult": 1.45
     },
     {
       "id": "stage_20_7",
@@ -20160,8 +20400,26 @@
             ],
             "image": "subpackages/pkg-enemy/images/enemy/enemy_scorpion_king_metal.png"
           }
+        },
+        {
+          "def": {
+            "id": "enemy_scorpion_king_metal",
+            "name": "金甲蝎王",
+            "element": "metal",
+            "displayTier": "miniBoss",
+            "baseHp": 1280,
+            "baseAtk": 230,
+            "baseDef": 70,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_golem_guard",
+              "enemy_counter_strike"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_scorpion_king_metal.png"
+          }
         }
-      ]
+      ],
+      "enemyHpMult": 1.45
     },
     {
       "id": "stage_20_8",
@@ -20315,8 +20573,26 @@
             ],
             "image": "subpackages/pkg-enemy/images/enemy/enemy_golem_bulwark_earth.png"
           }
+        },
+        {
+          "def": {
+            "id": "enemy_golem_bulwark_earth",
+            "name": "磐岩傀儡",
+            "element": "earth",
+            "displayTier": "elite",
+            "baseHp": 1600,
+            "baseAtk": 165,
+            "baseDef": 75,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_golem_guard_heavy",
+              "enemy_resolve"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_golem_bulwark_earth.png"
+          }
         }
-      ]
+      ],
+      "enemyHpMult": 1.55
     },
     {
       "id": "stage_21_2",
@@ -20378,8 +20654,34 @@
               }
             ]
           }
+        },
+        {
+          "def": {
+            "id": "enemy_crystal_warden_earth",
+            "name": "幽晶魔像",
+            "element": "earth",
+            "displayTier": "miniBoss",
+            "baseHp": 1400,
+            "baseAtk": 230,
+            "baseDef": 60,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_damage_void"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_crystal_boss_earth.png",
+            "phases": [
+              {
+                "hpThreshold": 0.5,
+                "label": "晶壳剥落",
+                "addSkillIds": [
+                  "enemy_charge_heavy"
+                ]
+              }
+            ]
+          }
         }
-      ]
+      ],
+      "enemyHpMult": 1.55
     },
     {
       "id": "stage_21_3",
@@ -20443,8 +20745,25 @@
               "enemy_lion_charge"
             ]
           }
+        },
+        {
+          "def": {
+            "id": "enemy_crystal_boss_earth",
+            "name": "幽晶巨像",
+            "element": "earth",
+            "displayTier": "miniBoss",
+            "baseHp": 1250,
+            "baseAtk": 265,
+            "baseDef": 60,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_golem_guard",
+              "enemy_lion_charge"
+            ]
+          }
         }
-      ]
+      ],
+      "enemyHpMult": 1.55
     },
     {
       "id": "stage_21_4",
@@ -20498,8 +20817,25 @@
               "enemy_heal_block"
             ]
           }
+        },
+        {
+          "def": {
+            "id": "enemy_scorpion_metal",
+            "name": "铁壳毒蝎",
+            "element": "metal",
+            "displayTier": "elite",
+            "baseHp": 1600,
+            "baseAtk": 195,
+            "baseDef": 55,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_blade_charge",
+              "enemy_heal_block"
+            ]
+          }
         }
-      ]
+      ],
+      "enemyHpMult": 1.55
     },
     {
       "id": "stage_21_5",
@@ -20555,8 +20891,26 @@
             ],
             "image": "subpackages/pkg-enemy/images/enemy/enemy_golem_bulwark_earth.png"
           }
+        },
+        {
+          "def": {
+            "id": "enemy_grit_golem_earth",
+            "name": "不灭岩傀",
+            "element": "earth",
+            "displayTier": "miniBoss",
+            "baseHp": 1500,
+            "baseAtk": 200,
+            "baseDef": 70,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_undying",
+              "enemy_golem_guard_heavy"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_golem_bulwark_earth.png"
+          }
         }
-      ]
+      ],
+      "enemyHpMult": 1.55
     },
     {
       "id": "stage_21_6",
@@ -20621,8 +20975,26 @@
             ],
             "image": "subpackages/pkg-enemy/images/enemy/enemy_golem_bulwark_earth.png"
           }
+        },
+        {
+          "def": {
+            "id": "enemy_grit_golem_earth",
+            "name": "不灭岩傀",
+            "element": "earth",
+            "displayTier": "miniBoss",
+            "baseHp": 1500,
+            "baseAtk": 200,
+            "baseDef": 70,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_undying",
+              "enemy_golem_guard_heavy"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_golem_bulwark_earth.png"
+          }
         }
-      ]
+      ],
+      "enemyHpMult": 1.55
     },
     {
       "id": "stage_21_7",
@@ -20676,8 +21048,25 @@
             ],
             "image": "subpackages/pkg-enemy/images/enemy/enemy_moss_sprite_wood.png"
           }
+        },
+        {
+          "def": {
+            "id": "enemy_vine_slime_wood",
+            "name": "藤蔓妖泥",
+            "element": "wood",
+            "displayTier": "elite",
+            "baseHp": 980,
+            "baseAtk": 170,
+            "baseDef": 18,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_poison_team"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_moss_sprite_wood.png"
+          }
         }
-      ]
+      ],
+      "enemyHpMult": 1.55
     },
     {
       "id": "stage_21_8",
@@ -20776,7 +21165,8 @@
             "tier": "tier2"
           }
         }
-      ]
+      ],
+      "enemyHpMult": 1.15
     },
     {
       "id": "stage_22_1",
@@ -20832,8 +21222,25 @@
             ],
             "image": "subpackages/pkg-enemy/images/enemy/enemy_moss_sprite_wood.png"
           }
+        },
+        {
+          "def": {
+            "id": "enemy_vine_slime_wood",
+            "name": "藤蔓妖泥",
+            "element": "wood",
+            "displayTier": "elite",
+            "baseHp": 980,
+            "baseAtk": 170,
+            "baseDef": 18,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_poison_team"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_moss_sprite_wood.png"
+          }
         }
-      ]
+      ],
+      "enemyHpMult": 1.65
     },
     {
       "id": "stage_22_2",
@@ -20888,8 +21295,25 @@
               "enemy_panda_heal"
             ]
           }
+        },
+        {
+          "def": {
+            "id": "enemy_bamboo_tyrant_wood",
+            "name": "蛮竹魔将",
+            "element": "wood",
+            "displayTier": "miniBoss",
+            "baseHp": 1200,
+            "baseAtk": 195,
+            "baseDef": 30,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_panda_guard",
+              "enemy_panda_heal"
+            ]
+          }
         }
-      ]
+      ],
+      "enemyHpMult": 1.65
     },
     {
       "id": "stage_22_3",
@@ -20946,8 +21370,26 @@
             ],
             "image": "subpackages/pkg-enemy/images/enemy/enemy_wuxing_tyrant_wood.png"
           }
+        },
+        {
+          "def": {
+            "id": "enemy_wuxing_tyrant_wood",
+            "name": "五行魔将",
+            "element": "wood",
+            "displayTier": "miniBoss",
+            "baseHp": 1450,
+            "baseAtk": 225,
+            "baseDef": 40,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_element_gate_boss",
+              "enemy_undying"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_wuxing_tyrant_wood.png"
+          }
         }
-      ]
+      ],
+      "enemyHpMult": 1.65
     },
     {
       "id": "stage_22_4",
@@ -21001,8 +21443,25 @@
             ],
             "image": "subpackages/pkg-enemy/images/enemy/enemy_bat_fire.png"
           }
+        },
+        {
+          "def": {
+            "id": "enemy_knot_bat_fire",
+            "name": "缠丝火蝠",
+            "element": "fire",
+            "displayTier": "elite",
+            "baseHp": 760,
+            "baseAtk": 175,
+            "baseDef": 8,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_combo_gate_light"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_bat_fire.png"
+          }
         }
-      ]
+      ],
+      "enemyHpMult": 1.65
     },
     {
       "id": "stage_22_5",
@@ -21059,8 +21518,26 @@
             ],
             "image": "subpackages/pkg-enemy/images/enemy/enemy_bat_king_fire.png"
           }
+        },
+        {
+          "def": {
+            "id": "enemy_wither_bat_fire",
+            "name": "枯翼魔蝠",
+            "element": "fire",
+            "displayTier": "elite",
+            "baseHp": 1320,
+            "baseAtk": 205,
+            "baseDef": 10,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_atk_debuff_heavy",
+              "enemy_poison_team_heavy"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_bat_king_fire.png"
+          }
         }
-      ]
+      ],
+      "enemyHpMult": 1.65
     },
     {
       "id": "stage_22_6",
@@ -21117,8 +21594,26 @@
             ],
             "image": "subpackages/pkg-enemy/images/enemy/enemy_wuxing_tyrant_wood.png"
           }
+        },
+        {
+          "def": {
+            "id": "enemy_wuxing_tyrant_wood",
+            "name": "五行魔将",
+            "element": "wood",
+            "displayTier": "miniBoss",
+            "baseHp": 1450,
+            "baseAtk": 225,
+            "baseDef": 40,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_element_gate_boss",
+              "enemy_undying"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_wuxing_tyrant_wood.png"
+          }
         }
-      ]
+      ],
+      "enemyHpMult": 1.65
     },
     {
       "id": "stage_22_7",
@@ -21173,8 +21668,25 @@
             ],
             "image": "subpackages/pkg-enemy/images/enemy/enemy_golem_bulwark_earth.png"
           }
+        },
+        {
+          "def": {
+            "id": "enemy_wuxing_golem_earth",
+            "name": "五行石傀",
+            "element": "earth",
+            "displayTier": "elite",
+            "baseHp": 1350,
+            "baseAtk": 160,
+            "baseDef": 65,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_element_gate"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_golem_bulwark_earth.png"
+          }
         }
-      ]
+      ],
+      "enemyHpMult": 1.65
     },
     {
       "id": "stage_22_8",
@@ -21273,7 +21785,8 @@
             "tier": "tier2"
           }
         }
-      ]
+      ],
+      "enemyHpMult": 1.22
     },
     {
       "id": "stage_23_1",
@@ -21330,8 +21843,26 @@
             ],
             "image": "subpackages/pkg-enemy/images/enemy/enemy_bat_king_fire.png"
           }
+        },
+        {
+          "def": {
+            "id": "enemy_bat_king_fire",
+            "name": "焰狱蝠王",
+            "element": "fire",
+            "displayTier": "miniBoss",
+            "baseHp": 1150,
+            "baseAtk": 255,
+            "baseDef": 20,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_lion_charge",
+              "enemy_atk_debuff"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_bat_king_fire.png"
+          }
         }
-      ]
+      ],
+      "enemyHpMult": 1.75
     },
     {
       "id": "stage_23_2",
@@ -21397,8 +21928,35 @@
               }
             ]
           }
+        },
+        {
+          "def": {
+            "id": "enemy_gatelord_metal",
+            "name": "万缚蝎王",
+            "element": "metal",
+            "displayTier": "miniBoss",
+            "baseHp": 1600,
+            "baseAtk": 240,
+            "baseDef": 75,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_combo_gate_boss",
+              "enemy_damage_void"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_scorpion_king_metal.png",
+            "phases": [
+              {
+                "hpThreshold": 0.5,
+                "label": "万缚展开",
+                "addSkillIds": [
+                  "enemy_element_gate_boss"
+                ]
+              }
+            ]
+          }
         }
-      ]
+      ],
+      "enemyHpMult": 1.75
     },
     {
       "id": "stage_23_3",
@@ -21464,8 +22022,35 @@
               }
             ]
           }
+        },
+        {
+          "def": {
+            "id": "enemy_gatelord_metal",
+            "name": "万缚蝎王",
+            "element": "metal",
+            "displayTier": "miniBoss",
+            "baseHp": 1600,
+            "baseAtk": 240,
+            "baseDef": 75,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_combo_gate_boss",
+              "enemy_damage_void"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_scorpion_king_metal.png",
+            "phases": [
+              {
+                "hpThreshold": 0.5,
+                "label": "万缚展开",
+                "addSkillIds": [
+                  "enemy_element_gate_boss"
+                ]
+              }
+            ]
+          }
         }
-      ]
+      ],
+      "enemyHpMult": 1.75
     },
     {
       "id": "stage_23_4",
@@ -21519,8 +22104,26 @@
             ],
             "image": "subpackages/pkg-enemy/images/enemy/enemy_serpent_king_water.png"
           }
+        },
+        {
+          "def": {
+            "id": "enemy_serpent_king_water",
+            "name": "寒渊蛟王",
+            "element": "water",
+            "displayTier": "miniBoss",
+            "baseHp": 1300,
+            "baseAtk": 240,
+            "baseDef": 30,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_serpent_heal",
+              "enemy_time_squeeze"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_serpent_king_water.png"
+          }
         }
-      ]
+      ],
+      "enemyHpMult": 1.75
     },
     {
       "id": "stage_23_5",
@@ -21577,8 +22180,26 @@
             ],
             "image": "subpackages/pkg-enemy/images/enemy/enemy_serpent_water.png"
           }
+        },
+        {
+          "def": {
+            "id": "enemy_devour_serpent_water",
+            "name": "吞灵寒蛟",
+            "element": "water",
+            "displayTier": "elite",
+            "baseHp": 1250,
+            "baseAtk": 205,
+            "baseDef": 25,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_element_absorb",
+              "enemy_serpent_heal_heavy"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_serpent_water.png"
+          }
         }
-      ]
+      ],
+      "enemyHpMult": 1.75
     },
     {
       "id": "stage_23_6",
@@ -21635,8 +22256,26 @@
             ],
             "image": "subpackages/pkg-enemy/images/enemy/enemy_golem_bulwark_earth.png"
           }
+        },
+        {
+          "def": {
+            "id": "enemy_grit_golem_earth",
+            "name": "不灭岩傀",
+            "element": "earth",
+            "displayTier": "miniBoss",
+            "baseHp": 1500,
+            "baseAtk": 200,
+            "baseDef": 70,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_undying",
+              "enemy_golem_guard_heavy"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_golem_bulwark_earth.png"
+          }
         }
-      ]
+      ],
+      "enemyHpMult": 1.75
     },
     {
       "id": "stage_23_7",
@@ -21691,8 +22330,26 @@
             ],
             "image": "subpackages/pkg-enemy/images/enemy/enemy_slime_wood.png"
           }
+        },
+        {
+          "def": {
+            "id": "enemy_bind_slime_wood",
+            "name": "缚灵藤泥",
+            "element": "wood",
+            "displayTier": "elite",
+            "baseHp": 1000,
+            "baseAtk": 165,
+            "baseDef": 15,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_seal_orbs_heavy",
+              "enemy_time_squeeze_heavy"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_slime_wood.png"
+          }
         }
-      ]
+      ],
+      "enemyHpMult": 1.75
     },
     {
       "id": "stage_23_8",
@@ -21800,7 +22457,8 @@
             "tier": "tier2"
           }
         }
-      ]
+      ],
+      "enemyHpMult": 1.3
     },
     {
       "id": "stage_24_1",
@@ -21856,8 +22514,26 @@
             ],
             "image": "subpackages/pkg-enemy/images/enemy/enemy_sealward_toad_water.png"
           }
+        },
+        {
+          "def": {
+            "id": "enemy_sealward_toad_water",
+            "name": "封色毒蟾",
+            "element": "water",
+            "displayTier": "elite",
+            "baseHp": 1250,
+            "baseAtk": 200,
+            "baseDef": 25,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_counter_seal",
+              "enemy_heal_block"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_sealward_toad_water.png"
+          }
         }
-      ]
+      ],
+      "enemyHpMult": 1.85
     },
     {
       "id": "stage_24_2",
@@ -21914,8 +22590,26 @@
             ],
             "image": "subpackages/pkg-enemy/images/enemy/enemy_serpent_water.png"
           }
+        },
+        {
+          "def": {
+            "id": "enemy_devour_serpent_water",
+            "name": "吞灵寒蛟",
+            "element": "water",
+            "displayTier": "elite",
+            "baseHp": 1250,
+            "baseAtk": 205,
+            "baseDef": 25,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_element_absorb",
+              "enemy_serpent_heal_heavy"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_serpent_water.png"
+          }
         }
-      ]
+      ],
+      "enemyHpMult": 1.85
     },
     {
       "id": "stage_24_3",
@@ -21981,8 +22675,26 @@
             ],
             "image": "subpackages/pkg-enemy/images/enemy/enemy_golem_bulwark_earth.png"
           }
+        },
+        {
+          "def": {
+            "id": "enemy_grit_golem_earth",
+            "name": "不灭岩傀",
+            "element": "earth",
+            "displayTier": "miniBoss",
+            "baseHp": 1500,
+            "baseAtk": 200,
+            "baseDef": 70,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_undying",
+              "enemy_golem_guard_heavy"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_golem_bulwark_earth.png"
+          }
         }
-      ]
+      ],
+      "enemyHpMult": 1.85
     },
     {
       "id": "stage_24_4",
@@ -22045,8 +22757,25 @@
             ],
             "image": "subpackages/pkg-enemy/images/enemy/enemy_golem_bulwark_earth.png"
           }
+        },
+        {
+          "def": {
+            "id": "enemy_wuxing_golem_earth",
+            "name": "五行石傀",
+            "element": "earth",
+            "displayTier": "elite",
+            "baseHp": 1350,
+            "baseAtk": 160,
+            "baseDef": 65,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_element_gate"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_golem_bulwark_earth.png"
+          }
         }
-      ]
+      ],
+      "enemyHpMult": 1.85
     },
     {
       "id": "stage_24_5",
@@ -22103,8 +22832,26 @@
             ],
             "image": "subpackages/pkg-enemy/images/enemy/enemy_serpent_water.png"
           }
+        },
+        {
+          "def": {
+            "id": "enemy_devour_serpent_water",
+            "name": "吞灵寒蛟",
+            "element": "water",
+            "displayTier": "elite",
+            "baseHp": 1250,
+            "baseAtk": 205,
+            "baseDef": 25,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_element_absorb",
+              "enemy_serpent_heal_heavy"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_serpent_water.png"
+          }
         }
-      ]
+      ],
+      "enemyHpMult": 1.85
     },
     {
       "id": "stage_24_6",
@@ -22171,8 +22918,35 @@
               }
             ]
           }
+        },
+        {
+          "def": {
+            "id": "enemy_gatelord_metal",
+            "name": "万缚蝎王",
+            "element": "metal",
+            "displayTier": "miniBoss",
+            "baseHp": 1600,
+            "baseAtk": 240,
+            "baseDef": 75,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_combo_gate_boss",
+              "enemy_damage_void"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_scorpion_king_metal.png",
+            "phases": [
+              {
+                "hpThreshold": 0.5,
+                "label": "万缚展开",
+                "addSkillIds": [
+                  "enemy_element_gate_boss"
+                ]
+              }
+            ]
+          }
         }
-      ]
+      ],
+      "enemyHpMult": 1.85
     },
     {
       "id": "stage_24_7",
@@ -22228,8 +23002,26 @@
             ],
             "image": "subpackages/pkg-enemy/images/enemy/enemy_bat_king_fire.png"
           }
+        },
+        {
+          "def": {
+            "id": "enemy_wither_bat_fire",
+            "name": "枯翼魔蝠",
+            "element": "fire",
+            "displayTier": "elite",
+            "baseHp": 1320,
+            "baseAtk": 205,
+            "baseDef": 10,
+            "attackInterval": 1,
+            "skillIds": [
+              "enemy_atk_debuff_heavy",
+              "enemy_poison_team_heavy"
+            ],
+            "image": "subpackages/pkg-enemy/images/enemy/enemy_bat_king_fire.png"
+          }
         }
-      ]
+      ],
+      "enemyHpMult": 1.85
     },
     {
       "id": "stage_24_8",
@@ -22331,7 +23123,8 @@
             "tier": "tier2"
           }
         }
-      ]
+      ],
+      "enemyHpMult": 1.38
     }
   ]
 }

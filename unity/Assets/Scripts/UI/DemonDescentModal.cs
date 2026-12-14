@@ -348,11 +348,12 @@ namespace PetTower.UI
                 firstCleared ? $"+{tierDef.RepeatCoins}" : $"+{tierDef.FirstClearLingyu}",
                 highlight: !firstCleared);
 
+            int essenceAmt = EndgameImprintService.ComputeDescentEssence(tierDef.Tier, !firstCleared);
             BuildLootCard(lrt, 616f, 60f, 282f, 148f,
                 "images/ui/icon/currency_shard.png",
-                "通用碎片",
-                $"+{tierDef.RepeatUniversal}",
-                highlight: false);
+                "化境玄晶",
+                $"+{essenceAmt}",
+                highlight: true);
 
             // 6. 底部对称浮雕双操作栏（左：一键配队备战 | 右：立即降临出战）
             void LaunchDescent(bool goTeamFirst)

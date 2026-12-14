@@ -2,7 +2,8 @@ const { httpError } = require('./http');
 const { requireUser } = require('./auth');
 const { getCollection } = require('./db');
 const { getMaxBytes } = require('./config');
-const { upsertFromPayload, removeTowerRank } = require('./rank');
+const { upsertFromPayload, removeTowerRank, markCheatFlaggedRank } = require('./rank');
+const { evaluateSaveIntegrity } = require('./anti-cheat');
 
 function isCollectionNotExistError(error) {
   const msg = String((error && error.message) || error || '');
@@ -144,6 +145,36 @@ async function handlePush(req) {
   }
 
   const now = Date.now();
+  const existingFlagged = !!(existing && existing.cheatFlagged === true);
+  const integrity = evaluateSaveIntegrity(
+    existing && existing.payload ? existing.payload : null,
+    mergedPayload,
+    { userId, existingCheatFlagged: existingFlagged, force },
+  );
+
+  if (!integrity.ok) {
+    // 发现干净账号突发非法资源篡改：不覆盖云端合法存档，立即对账号和排行榜打标隔离并拒写 403
+    console.warn('[petTower-api] SAVE_INTEGRITY_VIOLATION', userId, integrity.reasons.join(';'));
+    try {
+      if (existing && existing._id) {
+        await col.doc(existing._id).update({
+          cheatFlagged: true,
+          cheatReasons: integrity.reasons.slice(0, 12),
+          cheatFlaggedAt: now,
+        });
+      }
+      await markCheatFlaggedRank(userId, platform, integrity.reasons);
+    } catch (flagErr) {
+      console.warn('[petTower-api] flag cheat doc warn', (flagErr && flagErr.message) || flagErr);
+    }
+    throw httpError(403, 'SAVE_INTEGRITY_VIOLATION', '存档数据校验异常，已拒绝同步');
+  }
+
+  const mergedReasons = existing && Array.isArray(existing.cheatReasons) ? existing.cheatReasons : [];
+  const finalReasons = integrity.reasons.length > 0
+    ? Array.from(new Set([...mergedReasons, ...integrity.reasons])).slice(0, 12)
+    : mergedReasons;
+
   const docData = {
     userId,
     platform,
@@ -154,16 +185,38 @@ async function handlePush(req) {
     payload: mergedPayload,
     payloadKeys: mergedKeys,
     lastWriteAt: now,
+    ...(integrity.cheatFlagged
+      ? {
+          cheatFlagged: true,
+          cheatReasons: finalReasons,
+          cheatFlaggedAt: (existing && existing.cheatFlaggedAt) || now,
+        }
+      : {}),
   };
 
   if (existing && existing._id) {
     await col.doc(existing._id).update(docData);
-    await upsertRankQuietly(userId, platform, mergedPayload, body.rankProfile);
-    return { userId, updatedAt, savedAt: now, mode: 'update', sizeBytes: mergedSize };
+    if (integrity.cheatFlagged) {
+      await markCheatFlaggedRank(userId, platform, finalReasons);
+    } else {
+      await upsertRankQuietly(userId, platform, mergedPayload, body.rankProfile);
+    }
+    return {
+      userId,
+      updatedAt,
+      savedAt: now,
+      mode: 'update',
+      sizeBytes: mergedSize,
+      ...(integrity.cheatFlagged ? { shadowed: true } : {}),
+    };
   }
 
   const addRes = await col.add(docData);
-  await upsertRankQuietly(userId, platform, mergedPayload, body.rankProfile);
+  if (integrity.cheatFlagged) {
+    await markCheatFlaggedRank(userId, platform, finalReasons);
+  } else {
+    await upsertRankQuietly(userId, platform, mergedPayload, body.rankProfile);
+  }
   return {
     userId,
     updatedAt,
@@ -171,6 +224,7 @@ async function handlePush(req) {
     mode: 'insert',
     sizeBytes: mergedSize,
     _id: addRes && (addRes.id || addRes._id),
+    ...(integrity.cheatFlagged ? { shadowed: true } : {}),
   };
 }
 

@@ -31,6 +31,7 @@ namespace PetTower.Gameplay
         public bool IsTransformed;
         public string TransformTitle;
         public List<PetAwakeningSlot> Awakenings = new List<PetAwakeningSlot>();
+        public List<string> Imprints = new List<string>();
         public PetAssistCombatBonus AssistBonus;
         public int AssistChargeMax;
         public bool IsAssistSkillReady => AssistBonus?.AssistSkill != null && AssistChargeMax > ChargeMax && Charge >= AssistChargeMax;
@@ -379,6 +380,7 @@ namespace PetTower.Gameplay
         public BattleStatusStore Statuses { get; } = new BattleStatusStore();
         public TowerRunModifiers RunMods { get; }
         public SkinCombatMods SkinMods { get; }
+        public TeamImprintSummary TeamImprints { get; private set; } = new TeamImprintSummary();
         public bool IsTowerSeason { get; }
         public SeasonInfo ActiveSeason { get; }
         public AssistPetSpec ActiveAssist { get; }
@@ -406,7 +408,8 @@ namespace PetTower.Gameplay
             AssistPetSpec assistPet = null,
             bool isTowerBattle = false,
             long? nowMs = null,
-            IReadOnlyDictionary<string, string> petAssists = null)
+            IReadOnlyDictionary<string, string> petAssists = null,
+            IReadOnlyDictionary<string, List<string>> petImprints = null)
         {
             _db = db ?? BalanceDatabase.Instance;
             Stage = _db.GetStage(stageId) ?? throw new ArgumentException($"未知关卡: {stageId}");
@@ -469,6 +472,14 @@ namespace PetTower.Gameplay
                     ? chargeMax + assistBonus.AssistExtraChargeMax
                     : chargeMax;
 
+                List<string> petImprintList = null;
+                if (!em.IsAssist && petImprints != null
+                    && EndgameImprintService.IsPetEligible(m.Level, m.Star)
+                    && petImprints.TryGetValue(m.Def.Id, out var rawImp) && rawImp != null)
+                {
+                    petImprintList = new List<string>(rawImp);
+                }
+
                 atkSum += petAtk;
                 Team.Add(new TeamPetUnit
                 {
@@ -486,16 +497,19 @@ namespace PetTower.Gameplay
                     IsResonated = em.IsResonated,
                     SubElement = LeaderArchetypeEngine.SubElementOf(m.Def),
                     Awakenings = awakenings,
+                    Imprints = petImprintList ?? new List<string>(),
                     AssistBonus = assistBonus,
                 });
             }
             _teamAtkTotal = atkSum;
             TeamAwakenings = PetAwakeningEngine.AggregateTeam(Team);
-            if (TeamAwakenings.InitialChargeBonusPct > 0.0)
+            TeamImprints = EndgameImprintService.AggregateTeam(Team);
+            double totalInitChargePct = (TeamAwakenings?.InitialChargeBonusPct ?? 0.0) + (TeamImprints?.StartChargeBonusPct ?? 0.0);
+            if (totalInitChargePct > 0.0)
             {
                 for (int i = 0; i < Team.Count; i++)
                 {
-                    int addC = (int)Math.Floor(Team[i].ChargeMax * TeamAwakenings.InitialChargeBonusPct);
+                    int addC = (int)Math.Floor(Team[i].ChargeMax * totalInitChargePct);
                     Team[i].Charge = Math.Min(Team[i].ChargeMax, Team[i].Charge + addC);
                 }
             }
@@ -511,7 +525,8 @@ namespace PetTower.Gameplay
             CoLeaderSlotIndex = coIdx;
             CoLeaderArchetype = coIdx >= 0 ? LeaderArchetypeEngine.ResolveProfile(Team[coIdx].Def) : null;
 
-            HeroMaxHp = (int)Math.Floor(Formulas.TeamMaxHp(_memberSpecs, _db) * RunMods.HpMult * SkinMods.CollectionHpMult) + assistHpSum;
+            double imprintHpMult = 1.0 + (TeamImprints?.TeamHpBonusPct ?? 0.0);
+            HeroMaxHp = (int)Math.Floor(Formulas.TeamMaxHp(_memberSpecs, _db) * RunMods.HpMult * SkinMods.CollectionHpMult * imprintHpMult) + assistHpSum;
             HeroHp = HeroMaxHp;
             TeamRcvTotal = Formulas.TeamRcv(_memberSpecs, _db) + assistRcvSum;
 
@@ -558,7 +573,7 @@ namespace PetTower.Gameplay
             get
             {
                 var c = _db.Root.Combat;
-                double t = c.DragTimeLimit + Statuses.DragTimeDelta() + RunMods.DragTimeAdd + (TeamAwakenings?.DragTimeAddSec ?? 0.0);
+                double t = c.DragTimeLimit + Statuses.DragTimeDelta() + RunMods.DragTimeAdd + (TeamAwakenings?.DragTimeAddSec ?? 0.0) + (TeamImprints?.DragTimeAddSec ?? 0.0);
                 return Math.Min(c.DragTimeMax, Math.Max(c.DragTimeMin, t));
             }
         }
@@ -872,7 +887,8 @@ namespace PetTower.Gameplay
                         double effectiveEnemyDr = Enemy.DmgReduction * (1.0 - Formulas.MatchShapeEnemyDrIgnorePct(g.Shape));
 
                         var (awkDmgMult, awkDefIgnore) = PetAwakeningEngine.EvaluatePersonalStrikeBonus(pet, g, combo);
-                        double petDef = effDef * Math.Max(0.0, 1.0 - Math.Min(0.85, baseDefIgnore + awkDefIgnore));
+                        var (impDmgMult, impDefIgnore) = EndgameImprintService.EvaluatePersonalStrike(pet.Imprints, counterRel, combo);
+                        double petDef = effDef * Math.Max(0.0, 1.0 - Math.Min(0.88, baseDefIgnore + awkDefIgnore + impDefIgnore));
 
                         double raw = Formulas.CalcDamage(new DamageInput
                         {
@@ -884,7 +900,7 @@ namespace PetTower.Gameplay
                             DefenderDef = petDef,
                             IsCrit = isCrit,
                             CritDamage = pet.CritDamage,
-                            BuffMult = baseTeamMult * elBuff * totalRunMult * elLeaderMult * bigMatchMult * skinCounterMult * shapeDmgMult * rowMult * enhancedMult * thornClearMult * crystalShieldDmgScale * awkDmgMult,
+                            BuffMult = baseTeamMult * elBuff * totalRunMult * elLeaderMult * bigMatchMult * skinCounterMult * shapeDmgMult * rowMult * enhancedMult * thornClearMult * crystalShieldDmgScale * awkDmgMult * impDmgMult,
                             ComboBonus = LeaderComboBonus,
                         }, _db) * traitAndKillerMult;
 
@@ -1202,7 +1218,8 @@ namespace PetTower.Gameplay
                 double effectiveEnemyDr = enemyDr * (1.0 - Formulas.MatchShapeEnemyDrIgnorePct(g.Shape));
 
                 var (awkDmgMult, awkDefIgnore) = PetAwakeningEngine.EvaluatePersonalStrikeBonus(pet, g, effCombo);
-                double petDef = effDef * Math.Max(0.0, 1.0 - Math.Min(0.85, baseDefIgnore + awkDefIgnore));
+                var (impDmgMult, impDefIgnore) = EndgameImprintService.EvaluatePersonalStrike(pet.Imprints, counterRel, effCombo);
+                double petDef = effDef * Math.Max(0.0, 1.0 - Math.Min(0.88, baseDefIgnore + awkDefIgnore + impDefIgnore));
 
                 double raw = Formulas.CalcDamage(new DamageInput
                 {
@@ -1214,7 +1231,7 @@ namespace PetTower.Gameplay
                     DefenderDef = petDef,
                     IsCrit = false,
                     CritDamage = pet.CritDamage,
-                    BuffMult = baseTeamMult * elBuff * totalRunMult * elLeaderMult * bigMatchMult * skinCounterMult * shapeDmgMult * rowMult * enhancedMult * thornClearMult * crystalShieldDmgScale * awkDmgMult,
+                    BuffMult = baseTeamMult * elBuff * totalRunMult * elLeaderMult * bigMatchMult * skinCounterMult * shapeDmgMult * rowMult * enhancedMult * thornClearMult * crystalShieldDmgScale * awkDmgMult * impDmgMult,
                     ComboBonus = LeaderComboBonus,
                 }, _db) * traitAndKillerMult;
 

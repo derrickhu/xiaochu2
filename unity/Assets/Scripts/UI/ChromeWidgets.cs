@@ -39,12 +39,14 @@ namespace PetTower.UI
 
     public sealed class BattleLaunchContext
     {
-        public string Mode = "mainline"; // mainline | elite | realm | tower | descent
+        public string Mode = "mainline"; // mainline | elite | realm | tower | elementTower | descent | weeklyCup | trial | practice
         public string StageId;
         public string RealmId;
         public int RealmTier = 1;
         public int TowerFloor;
         public string TowerPathKind = "battle";
+        public string ElementTowerElement;
+        public int ElementTowerFloor;
         public string DescentBossId;
         public int DescentTier = 1;
         public Action<bool, double> OnCustomFinish;
