@@ -179,6 +179,8 @@ namespace PetTower.Data
     {
         [JsonProperty("chapterGrowth")] public double ChapterGrowth;
         [JsonProperty("perStarBonus")] public double PerStarBonus;
+        [JsonProperty("postCh16SoftCapChapter")] public double PostCh16SoftCapChapter;
+        [JsonProperty("postCh16ChapterGrowth")] public double PostCh16ChapterGrowth;
     }
 
     public sealed class RecruitEconomyConfig
@@ -263,11 +265,18 @@ namespace PetTower.Data
         [JsonProperty("skillTier")] public int SkillTier;
     }
 
+    public sealed class PetExpGrowthSegment
+    {
+        [JsonProperty("untilLevel")] public int UntilLevel;
+        [JsonProperty("growth")] public double Growth;
+    }
+
     public sealed class PetGrowthConfig
     {
         [JsonProperty("defaultMaxLevel")] public int DefaultMaxLevel;
         [JsonProperty("expBase")] public double ExpBase;
         [JsonProperty("expGrowth")] public double ExpGrowth;
+        [JsonProperty("expGrowthSegments")] public List<PetExpGrowthSegment> ExpGrowthSegments;
     }
 
     public sealed class EnemyGrowthConfig

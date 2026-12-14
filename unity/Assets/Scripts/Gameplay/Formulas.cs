@@ -377,11 +377,32 @@ namespace PetTower.Gameplay
         public static int PetHp(PetDef pet, int level, int star, BalanceDatabase db = null) => PetStat(pet, "hp", level, star, db);
         public static int PetRcv(PetDef pet, int level, int star, BalanceDatabase db = null) => PetStat(pet, "rcv", level, star, db);
 
+        /// <summary>
+        /// 宠物升下一级所需经验：支持按等级区间连续分段复利（expGrowthSegments，无台阶跳变）；
+        /// 若配置未提供分段则无缝回退至单段 expBase * expGrowth^(level-1)。
+        /// </summary>
         public static int PetExpToNext(int level, BalanceDatabase db = null)
         {
             db = db ?? BalanceDatabase.Instance;
             var p = db.Root.Growth.Pet;
-            return (int)Math.Floor(p.ExpBase * Math.Pow(p.ExpGrowth, level - 1));
+            if (level <= 1) return (int)Math.Floor(p.ExpBase);
+            var segs = p.ExpGrowthSegments;
+            if (segs == null || segs.Count == 0)
+            {
+                return (int)Math.Floor(p.ExpBase * Math.Pow(p.ExpGrowth, level - 1));
+            }
+            double val = p.ExpBase;
+            for (int cur = 1; cur < level; cur++)
+            {
+                double rate = p.ExpGrowth;
+                for (int i = 0; i < segs.Count; i++)
+                {
+                    rate = segs[i].Growth;
+                    if (cur < segs[i].UntilLevel) break;
+                }
+                val *= rate;
+            }
+            return (int)Math.Floor(val);
         }
 
         /// <summary>主线第 17~24 章「天元八域」及 16 章以上高阶副本启用终局攀升斜率：与收敛后伤害乘区 1:1 挂钩，支撑 Lv70->99 长线挑战且控制防御免伤 <=75%。</summary>
@@ -389,6 +410,7 @@ namespace PetTower.Gameplay
         public const double PostCh16GrowthHp = 1.22;
         public const double PostCh16GrowthAtk = 1.155;
         public const double PostCh16GrowthDef = 1.035;
+        public const double PostCh16GrowthExp = 1.08;
 
         public static EnemyStatsResult EnemyStatsForStage(EnemyDef enemy, StageDef stage, BalanceDatabase db = null)
         {
@@ -852,8 +874,15 @@ namespace PetTower.Gameplay
             var dt = db.GetDropTable(dropTableId);
             if (dt == null) return new StageDropsResult();
             var st = db.GetStageType(stageType);
-            double chapterMult = Math.Pow(db.Root.Economy.Exp.ChapterGrowth, chapter - 1.0);
-            double starBonus = 1.0 + stars * db.Root.Economy.Exp.PerStarBonus;
+            var expCfg = db.Root.Economy.Exp;
+            double ch = chapter - 1.0;
+            double softCapCh = expCfg.PostCh16SoftCapChapter > 0.0 ? expCfg.PostCh16SoftCapChapter : PostCh16SoftCapChapter;
+            double postExpGrowth = expCfg.PostCh16ChapterGrowth > 0.0 ? expCfg.PostCh16ChapterGrowth : PostCh16GrowthExp;
+            double capSpan = softCapCh - 1.0;
+            double baseCh = Math.Min(capSpan, ch);
+            double overCh = Math.Max(0.0, ch - capSpan);
+            double chapterMult = Math.Pow(expCfg.ChapterGrowth, baseCh) * (overCh > 0.0 ? Math.Pow(postExpGrowth, overCh) : 1.0);
+            double starBonus = 1.0 + stars * expCfg.PerStarBonus;
             int exp = (int)Math.Floor(dt.ExpBase * st.ExpMult * chapterMult * starBonus);
             int universal = st.ShardMult > 1.0
                 ? (int)Math.Floor(db.Root.Economy.Universal.StageEliteBase * st.ShardMult)

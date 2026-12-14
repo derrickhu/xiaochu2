@@ -181,11 +181,13 @@
       "stageBase": 24,
       "chapterGrowth": 1.12,
       "perStarBonus": 0.2,
-      "repeatClearPct": 0.45
+      "repeatClearPct": 0.35
     },
     "exp": {
       "chapterGrowth": 1.18,
-      "perStarBonus": 0.2
+      "perStarBonus": 0.2,
+      "postCh16SoftCapChapter": 16,
+      "postCh16ChapterGrowth": 1.08
     },
     "recruit": {
       "basePrice": 100,
@@ -264,7 +266,13 @@
     "pet": {
       "defaultMaxLevel": 50,
       "expBase": 45,
-      "expGrowth": 1.072
+      "expGrowth": 1.078,
+      "expGrowthSegments": [
+        { "untilLevel": 30, "growth": 1.078 },
+        { "untilLevel": 60, "growth": 1.088 },
+        { "untilLevel": 80, "growth": 1.098 },
+        { "untilLevel": 99, "growth": 1.112 }
+      ]
     },
     "enemy": {
       "chapterGrowthHp": 1.255,

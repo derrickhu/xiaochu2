@@ -250,7 +250,7 @@ namespace PetTower.Tests
             var db = BalanceDatabase.Instance;
             Assert.AreEqual(1, pd.ClearedChapterCount);
 
-            // First clear grants full coins + first-clear lingyu; repeat clear grants 25% coins & 0 lingyu
+            // First clear grants full coins + first-clear lingyu; repeat clear grants 35% coins & 0 lingyu
             int c0 = pd.Coins;
             int l0 = pd.Lingyu;
             int firstLingyu = pd.RecordClear("stage_1_1", 3, 200);
@@ -262,7 +262,7 @@ namespace PetTower.Tests
             int l1 = pd.Lingyu;
             int repeatLingyu = pd.RecordClear("stage_1_1", 3, 200);
             Assert.AreEqual(0, repeatLingyu);
-            Assert.AreEqual(c1 + 90, pd.Coins, "Repeat clear coins must be 45%");
+            Assert.AreEqual(c1 + 70, pd.Coins, "Repeat clear coins must be 35%");
             Assert.AreEqual(l1, pd.Lingyu);
 
             // Elite unlocks on 3-star clear of each non-boss normal stage (src/balance/eliteMode.ts)

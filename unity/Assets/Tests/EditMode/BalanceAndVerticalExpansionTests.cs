@@ -96,16 +96,51 @@ namespace PetTower.Tests
         [Test]
         public void PetLv99ExpEconomy_UnblockedAndRepeatClearGenerous()
         {
+            // 方案 B 四段连续复利曲线校验：前期保首日爽感、中后期拉出合理养成纵深，且逐级严格单调无跳变台阶
+            long singleLv1To30 = 0;
+            long singleLv85To99 = 0;
             long singlePetLv99 = 0;
+            int prev = 0;
             for (int lv = 1; lv < 99; lv++)
             {
-                singlePetLv99 += Formulas.PetExpToNext(lv, _db);
+                int cost = Formulas.PetExpToNext(lv, _db);
+                Assert.IsTrue(cost > prev, $"Lv{lv} 升级经验 {cost} 必须严格大于前一级 {prev}");
+                if (prev > 0)
+                {
+                    double stepRatio = (double)cost / prev;
+                    Assert.IsTrue(stepRatio >= 1.05 && stepRatio <= 1.15,
+                        $"Lv{lv - 1}->Lv{lv} 经验斜率 {stepRatio:F4} 出现非平滑台阶跳变");
+                }
+                prev = cost;
+                singlePetLv99 += cost;
+                if (lv < 30) singleLv1To30 += cost;
+                if (lv >= 85) singleLv85To99 += cost;
             }
+
+            long fivePetsLv1To30 = singleLv1To30 * 5L;
             long fivePetsLv99 = singlePetLv99 * 5L;
-            Assert.IsTrue(fivePetsLv99 >= 1500000L && fivePetsLv99 <= 4500000L,
-                $"5 宠 Lv1->99 总经验 {fivePetsLv99:N0} 偏离健康养成区间 [1.5M, 4.5M]");
-            Assert.IsTrue(_db.Root.Economy.Coin.RepeatClearPct >= 0.40,
-                $"复刷/扫荡系数 {_db.Root.Economy.Coin.RepeatClearPct} 过低，易拖慢后期养成");
+            double lateShare = (double)singleLv85To99 / singlePetLv99;
+
+            Assert.IsTrue(fivePetsLv1To30 >= 18000L && fivePetsLv1To30 <= 26000L,
+                $"5 宠 Lv1->30 前期经验 {fivePetsLv1To30:N0} 偏离首日护航区间 [18K, 26K]");
+            Assert.IsTrue(fivePetsLv99 >= 9500000L && fivePetsLv99 <= 13000000L,
+                $"5 宠 Lv1->99 总经验 {fivePetsLv99:N0} 偏离方案 B 长线养成区间 [9.5M, 13.0M]");
+            Assert.IsTrue(lateShare >= 0.70,
+                $"Lv85->99 后期经验占比 {lateShare:P1} 偏低，应 >= 70% 以保证终局升级含金量");
+
+            double repPct = _db.Root.Economy.Coin.RepeatClearPct;
+            Assert.IsTrue(repPct >= 0.30 && repPct <= 0.40,
+                $"复刷/扫荡系数 {repPct} 偏离校准区间 [0.30, 0.40]");
+
+            // 16 章后经验产出软收敛校验（1.18 -> 1.08）：Ch16 < Ch20 < Ch24 严格递增，同时避免 45× 指数通胀冲垮养成线
+            var dropCh16 = Formulas.StageDrops("dt_ch16_boss", 16.0, 3, "boss", _db);
+            var dropCh20 = Formulas.StageDrops("dt_ch16_boss", 20.0, 3, "boss", _db);
+            var dropCh24 = Formulas.StageDrops("dt_ch16_boss", 24.0, 3, "boss", _db);
+            Assert.IsTrue(dropCh20.Exp > dropCh16.Exp && dropCh24.Exp > dropCh20.Exp,
+                $"高章经验产出必须严格递增：Ch16={dropCh16.Exp}, Ch20={dropCh20.Exp}, Ch24={dropCh24.Exp}");
+            double ch24To16Ratio = (double)dropCh24.Exp / Math.Max(1, dropCh16.Exp);
+            Assert.IsTrue(ch24To16Ratio >= 1.70 && ch24To16Ratio <= 2.10,
+                $"同掉落表 Ch24/Ch16 经验倍率 {ch24To16Ratio:F3} 偏离软收敛目标区间 [1.70, 2.10]（预期 1.08^8 ≈ 1.85）");
         }
 
         [Test]
