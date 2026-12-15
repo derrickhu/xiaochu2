@@ -863,28 +863,32 @@ namespace PetTower.UI.Battle
             _masterMultFadeT = durationSec;
         }
 
-        /// <summary>PAD 级「队长倍率核爆」仪式瞬间：消珠完毕开火前，无框倍率爆发弹跳 + 圣光冲击波！</summary>
+        /// <summary>PAD 级「队长倍率核爆」仪式瞬间：消珠完毕开火前，无框倍率急速滚涨冲顶弹跳 + 圣光冲击波！</summary>
         public void TriggerMultiplierDetonation(double finalMult, int combo)
         {
             if (_livePreviewRt == null || !_livePreviewRt.gameObject.activeSelf) return;
             _masterMultFadeT = 0f;
             if (_livePreviewCg != null) _livePreviewCg.alpha = 1f;
             _targetMultVal = finalMult;
-            _displayedMultVal = finalMult;
-            if (_livePreviewText != null) _livePreviewText.text = FormatCrestMultiplier(finalMult);
+            // 若当前已显示值与最终倍率相近，做短促 60%→100% 冲顶滚跳，增强“倍率核爆”视觉张力
+            if (_displayedMultVal <= 0.01 || _displayedMultVal > finalMult)
+            {
+                _displayedMultVal = Math.Max(1.0, finalMult * 0.58);
+            }
+            if (_livePreviewText != null) _livePreviewText.text = FormatCrestMultiplier(_displayedMultVal);
             if (_livePreviewSubText != null && combo > 0) _livePreviewSubText.text = $"{combo} 连击";
 
-            _masterMultPunchT = 0.24f;
-            _masterMultPeakScale = finalMult >= 12.0 ? 1.24f : 1.16f;
+            _masterMultPunchT = 0.28f;
+            _masterMultPeakScale = finalMult >= 12.0 ? 1.28f : 1.18f;
             _livePreviewRt.localScale = Vector3.one * _masterMultPeakScale;
 
             _masterMultShockCol = finalMult >= 18.0 ? UiTheme.Hex(0xEE98FF) : (finalMult >= 8.0 ? UiTheme.Hex(0xFFAE46) : UiTheme.Hex(0xFFE46A));
-            _masterMultShockT = 0.28f;
+            _masterMultShockT = 0.34f;
             if (_liveShockRingImg != null)
             {
                 _liveShockRingImg.gameObject.SetActive(true);
                 _liveShockRingRt.localScale = Vector3.one * 0.65f;
-                _liveShockRingImg.color = new Color(_masterMultShockCol.r, _masterMultShockCol.g, _masterMultShockCol.b, 0.82f);
+                _liveShockRingImg.color = new Color(_masterMultShockCol.r, _masterMultShockCol.g, _masterMultShockCol.b, 0.85f);
             }
         }
 

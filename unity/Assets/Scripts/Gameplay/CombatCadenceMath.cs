@@ -42,30 +42,44 @@ namespace PetTower.Gameplay
 
     public static class CombatCadenceMath
     {
-        // 灵宠骨骼攻击与弹道飞行核心标杆（1× 速）
-        public const float NormalRigDurationSec = 0.48f;
-        public const float HeavyRigDurationSec = 0.58f;
-        public const float RigStrikePeakU = 0.28f;           // 0.134s 起手蓄力即挥出，脆爽零拖沓
-        public const float NormalProjectileFlightSec = 0.19f; // 清晰可见的疾光弹道（Launch -> Impact ≈ 0.324s）
-        public const float MultiProjectileStepSec = 0.048f;   // 箭雨/双冰矛等单宠自带连发子间隔
-        public const float NormalPostImpactHoldSec = 0.10f;
+        // 灵宠骨骼攻击与弹道飞行核心标杆（1× 速清晰节奏；2× 速整体等比加速）
+        public const float NormalRigDurationSec = 0.50f;
+        public const float HeavyRigDurationSec = 0.60f;
+        public const float RigStrikePeakU = 0.28f;           // 0.140s 起手蓄力挥出，蓄力姿态清晰可辨
+        public const float NormalProjectileFlightSec = 0.20f; // 清晰可见的元素弹道（Launch -> Impact ≈ 0.340s）
+        public const float MultiProjectileStepSec = 0.052f;   // 箭雨/双冰矛等单宠自带连发子间隔
+        public const float NormalPostImpactHoldSec = 0.12f;
 
-        // 阶梯清晰度关键常数
-        public const float BaseMainStaggerSec = 0.31f;
-        public const float BaseSubTransitionSec = 0.28f;
-        public const float BaseSubStaggerSec = 0.19f;
-        public const float TurnTotalLeadInSec = 0.30f;
-        public const float LeaderDetonationHoldSec = 0.24f; // PAD 级「全盘柔暗 → 队长总倍核爆冲入灵宠卡槽」瞬间仪式拍
+        // 阶梯清晰度关键常数（1× 速「一宠一拍、打一下看一数掉一截血」黄金节奏）
+        public const float BaseMainStaggerSec = 0.45f;
+        public const float BaseSubTransitionSec = 0.36f;
+        public const float BaseSubStaggerSec = 0.27f;
+        public const float PostImpactReadBeatSec = 0.12f;    // 上宠命中落地后的清晰视觉呼吸拍，杜绝空中叠罗汉
+        public const float TurnTotalLeadInSec = 0.38f;       // 末宠落字与血条扣段完全看清后再滚出回合总伤害
+        public const float LeaderDetonationHoldSec = 0.56f;  // 四幕核心仪式拍：给足人眼从棋盘上抬聚焦倍率与宠栏灌注滚涨的时间
+
+        /// <summary>
+        /// 命中瞬间微顿帧时长（秒）：仅作用于受击闪白/震动定格，增强打击实感而不卡顿。
+        /// </summary>
+        public static float ComputeHitStopSec(bool isCrit, int counter, float animSpeed = 1f)
+        {
+            float spd = animSpeed > 0.1f ? animSpeed : 1f;
+            float baseSec = (isCrit || counter > 0) ? 0.045f : 0.022f;
+            float scaled = baseSec / spd;
+            if (scaled < 0.014f) return 0.014f;
+            if (scaled > 0.055f) return 0.055f;
+            return scaled;
+        }
 
         /// <summary>
         /// 业界顶级 PAD 消珠连击递增微加速节拍（秒，1× 速）：
-        /// 1 连 0.30s 清脆起拍 → 4 连 0.24s 明快推进 → 6 连+ 0.20s 多米诺丝滑连爆！
+        /// 1 连 0.30s 清脆起拍 → 4 连 0.246s 明快推进 → 6 连+ 0.21s 多米诺丝滑连爆！
         /// </summary>
         public static float ComboBeatSec(int comboNum)
         {
             int n = Math.Max(1, comboNum);
-            float raw = 0.30f - (n - 1) * 0.02f;
-            if (raw < 0.20f) raw = 0.20f;
+            float raw = 0.30f - (n - 1) * 0.018f;
+            if (raw < 0.21f) raw = 0.21f;
             return raw;
         }
 
@@ -106,14 +120,14 @@ namespace PetTower.Gameplay
             float spd = animSpeed > 0.1f ? animSpeed : 1f;
             int count = Math.Max(1, totalAttacks);
 
-            // 按出手宠数精调拍距：1~2 宠稍沉稳清晰，3~4 宠标准踩点，5+ 宠明快利落但严守不糊成一团
+            // 按出手宠数精调拍距（1× 速清晰可辨，每拍间隔 > 单宠命中耗时，真正做到打一下看一数）：
             float countStagger;
-            if (count <= 2) countStagger = 0.33f;
-            else if (count <= 4) countStagger = 0.30f;
-            else countStagger = 0.27f;
+            if (count <= 2) countStagger = 0.48f;
+            else if (count <= 4) countStagger = 0.45f;
+            else countStagger = 0.42f;
 
-            // 高连仅做 6%~10% 轻盈提速（彻底废除旧版 0.65× 压扁全员叠罗汉！）
-            float comboScale = combo >= 10 ? 0.90f : (combo >= 7 ? 0.94f : 1.0f);
+            // 高连仅做 3%~6% 轻盈律动提速，绝不把连击宠压扁成一团
+            float comboScale = combo >= 10 ? 0.94f : (combo >= 7 ? 0.97f : 1.0f);
 
             float mainStagger = (countStagger * comboScale) / spd;
             float subTrans = (BaseSubTransitionSec * comboScale) / spd;

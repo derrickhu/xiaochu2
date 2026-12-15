@@ -67,12 +67,12 @@ namespace PetTower.UI.Battle
         public const float AnimBladeImpact = 0.22f;
         public const float AnimEnemyProjectile = 0.44f;
         public const float AnimEnemyProjectileHeavy = 0.52f;
-        public const float AnimEnemyHitFlash = 0.20f;
-        public const float AnimEnemyWhiteFlash = 0.09f;
+        public const float AnimEnemyHitFlash = 0.22f;
+        public const float AnimEnemyWhiteFlash = 0.11f;
         public const float AnimEnemyDeath = 0.42f;
-        public const float AnimHpTween = 0.085f;
-        public const float AnimHpWhiteDelay = 0.36f;
-        public const float AnimHpWhiteTween = 0.28f;
+        public const float AnimHpTween = 0.10f;
+        public const float AnimHpWhiteDelay = 0.48f;
+        public const float AnimHpWhiteTween = 0.32f;
         public const float AnimDamageFloat = 0.60f;
         public const float AnimSkillBanner = 0.85f;
         public const float AnimSkillBuffHold = 0.58f;

@@ -245,20 +245,24 @@ namespace PetTower.Tests
             Assert.Greater(c4, c8, "8 连节奏应比 4 连更丝滑紧凑");
             Assert.GreaterOrEqual(c8, 0.20f, "高连节奏下限不得低于 0.20s，避免肉眼跟不上");
 
-            // 2. 1× 速一宠一拍不糊屏：相邻主攻接拍间隔 >= 80% 单宠起手至命中时长
+            // 2. 1× 速真·一宠一拍清晰节拍：相邻主攻接拍间隔 >= 单宠起手至命中时长（彻底不叠罗汉）
             var p4 = CombatCadenceMath.ComputePacing(totalAttacks: 4, combo: 6, animSpeed: 1f);
-            Assert.GreaterOrEqual(p4.MainStaggerSec, p4.LaunchToImpactSec * 0.80f,
-                $"4 宠接拍间隔 ({p4.MainStaggerSec:F3}s) 过短于起手命中 ({p4.LaunchToImpactSec:F3}s)，会导致多宠空中堆叠糊屏！");
+            Assert.GreaterOrEqual(p4.MainStaggerSec, p4.LaunchToImpactSec,
+                $"4 宠接拍间隔 ({p4.MainStaggerSec:F3}s) 必须 >= 起手命中 ({p4.LaunchToImpactSec:F3}s)，确保 1× 速每击独立清晰可读！");
+            Assert.GreaterOrEqual(CombatCadenceMath.LeaderDetonationHoldSec, 0.50f,
+                "1× 速总倍率核爆与卡槽灌注定格须 >= 0.50s，留足人眼从棋盘上抬聚焦与看清倍率来源的时间");
 
-            // 3. 标杆流畅度：4 宠完整逐拍打完 <= 1.40s（比旧版 2.2s+ 乱射更快且每下清晰！）
+            // 3. 1× 速清晰可读时长区间：4 宠完整逐拍打完落在 [1.50s, 2.05s]（打一下看一数掉一截血，清晰又不拖沓）
             float span4At1x = CombatCadenceMath.EstimateVolleyImpactSpanSec(4, 0, combo: 6, animSpeed: 1f);
-            Assert.IsTrue(span4At1x <= 1.40f && span4At1x >= 1.05f,
-                $"4 宠 1× 速总打击时长应落在 [1.05s, 1.40s] 黄金爽快区间，实测={span4At1x:F3}s");
+            Assert.IsTrue(span4At1x <= 2.05f && span4At1x >= 1.50f,
+                $"4 宠 1× 速总打击时长应落在 [1.50s, 2.05s] 清晰节奏区间，实测={span4At1x:F3}s");
 
-            // 4. 1.65× 倍速全局等比生效
+            // 4. 1.65× (2×UI) 倍速全局等比生效，刷图明快不拖沓
             float span4AtFast = CombatCadenceMath.EstimateVolleyImpactSpanSec(4, 0, combo: 6, animSpeed: 1.65f);
             Assert.IsTrue(Math.Abs(span4AtFast - span4At1x / 1.65f) < 0.01f,
                 $"1.65× 倍速应全局等比缩短出招总耗时: 1x={span4At1x:F3}s, fast={span4AtFast:F3}s");
+            Assert.Greater(CombatCadenceMath.ComputeHitStopSec(true, 1, 1f), CombatCadenceMath.ComputeHitStopSec(false, 0, 1f),
+                "暴击/克制顿帧应强于普通命中");
 
             // 5. 主→副切换与副→副追击有清晰层次
             float mainToMain = CombatCadenceMath.ComputeNextStrikeDelaySec(false, false, 5, 6, 1f);
@@ -301,9 +305,14 @@ namespace PetTower.Tests
                 "BattleFxController 必须具备完整的抵抗/无效盾/贯通破盾语义徽标");
             Assert.IsTrue(fxSrc.Contains("ClearTurnTotalOnlyAndSoftFadeHits"),
                 "ShowTurnTotalDamage 必须自然淡出单段飘字，禁止粗暴瞬删最后一只宠的伤害数字");
+            Assert.IsTrue(fxSrc.Contains("LaunchMultiplierInfusionPulses") && fxSrc.Contains("NudgePreviousSingleEnemyHitsUpward")
+                && fxSrc.Contains("leadingElementOrb") && fxSrc.Contains("OdometerTarget"),
+                "BattleFxController 必须具备倍率光脉灌注、单敌阶梯上浮防叠、属性珠归属图标与总伤里程表滚跳");
 
-            Assert.IsTrue(bvSrc.Contains("TriggerPetBarDetonation") && bvSrc.Contains("PulseActiveAttackerSlot") && bvSrc.Contains("ConfirmPetStrikeLanded"),
-                "BattleView 必须完整串联「PAD 爆倍锁实伤 → 出手聚光灯 → 命中实伤确认」的灵宠卡槽因果链");
+            Assert.IsTrue(bvSrc.Contains("TriggerPetBarDetonation") && bvSrc.Contains("PulseActiveAttackerSlot")
+                && bvSrc.Contains("ConfirmPetStrikeLanded") && bvSrc.Contains("HighlightTurnMvpSlot")
+                && bvSrc.Contains("LaunchMultiplierInfusionPulses"),
+                "BattleView 必须完整串联「PAD 爆倍光脉灌注 → 出手聚光灯 → 命中闸门实伤确认 → MVP 聚焦」的灵宠卡槽因果链");
             Assert.IsTrue(bvSrc.Contains("SpawnBoardComboStamp") && bvSrc.Contains("SetAttackFocusDim")
                 && bvSrc.Contains("TriggerMultiplierDetonation") && bvSrc.Contains("FadeOutMasterMultiplier"),
                 "BattleView 必须完整接入 PAD 原位连击落印、出招暗幕聚光、队长倍率核爆与出招即刻淡隐");

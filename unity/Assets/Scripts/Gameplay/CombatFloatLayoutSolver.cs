@@ -74,10 +74,10 @@ namespace PetTower.Gameplay
         public const float DefaultPadX = 10f;
         public const float DefaultPadY = 8f;
 
-        // 8 槽紧贴怪物受击区阶梯扇面（锚定右半场怪物胸肩与头顶 X≈435..620，绝不飞越左侧遮盖己方灵宠，且阶梯升腾零重叠！）
-        private static readonly float[] SingleEnemyFanDx = { -38f, 44f, -86f, 18f, 66f, -112f, 48f, -72f };
-        private static readonly float[] SingleEnemyFanDy = { -20f, -82f, 40f, -134f, 18f, -66f, 84f, -116f };
-        private static readonly float[] SingleEnemyArcDx = { -10f, 10f, -14f, 6f, 12f, -14f, 8f, -10f };
+        // 8 槽紧贴怪物受击区阶梯扇面（锚定右半场怪物正上方与胸肩 X≈465..620，绝不飞越左侧遮盖己方灵宠，且阶梯升腾零重叠！）
+        private static readonly float[] SingleEnemyFanDx = { -16f, 34f, -68f, 22f, -46f, 44f, -76f, 16f };
+        private static readonly float[] SingleEnemyFanDy = { -14f, -78f, 46f, -138f, -46f, 26f, -108f, 84f };
+        private static readonly float[] SingleEnemyArcDx = { -6f, 8f, -10f, 6f, -8f, 10f, -10f, 6f };
 
         private static readonly float[] MultiEnemyFanDx = { -58f, 54f, -78f, 62f, -22f, 32f };
         private static readonly float[] MultiEnemyFanDy = { -42f, -74f, 26f, 18f, -98f, -14f };
