@@ -15,9 +15,11 @@ namespace PetTower.Data
         private static readonly Regex TowerStageRegex = new Regex(@"^tower_f\d+$", RegexOptions.Compiled);
         private static readonly Regex RealmStageRegex = new Regex(@"^realm_(metal|wood|water|fire|earth)_t\d+$", RegexOptions.Compiled);
 
+        private static readonly Regex ValidTutorialFlagRegex = new Regex(@"^[a-zA-Z0-9_]{1,48}$", RegexOptions.Compiled);
+
         public static readonly string[] AllTeachingFlags =
         {
-            "homeStart", "dragHint", "comboHint", "counterHint", "teamOrb",
+            "homeStart", "dragHint", "comboHint", "counterHint", "teamOrb", "starOrbHint",
         };
 
         public static SaveData InitialData(BalanceDatabase db = null, long? nowMs = null)
@@ -166,6 +168,7 @@ namespace PetTower.Data
                 GachaSinceHigh = ReadInt(jo["gachaSinceHigh"], 0),
                 GachaSinceUr = Math.Max(0, ReadInt(jo["gachaSinceUr"], 0)),
                 UniversalShards = Math.Max(0, ReadInt(jo["universalShards"], 0)),
+                ImprintEssence = Math.Max(0, ReadInt(jo["imprintEssence"], 0)),
                 Exp = ReadInt(jo["exp"], 0),
                 Stars = stars,
                 OwnedPets = owned,
@@ -174,6 +177,8 @@ namespace PetTower.Data
                 RecruitedCount = recruitedCount,
                 CodexRewarded = codexRewarded,
                 SidebarRewardDate = ReadString(jo["sidebarRewardDate"], ""),
+                DesktopShortcutClaimed = ReadBool(jo["desktopShortcutClaimed"]),
+                VideoShareRewardDate = ReadString(jo["videoShareRewardDate"], ""),
                 Daily = SanitizeDaily(jo["daily"] as JObject),
                 Checkin = SanitizeCheckin(jo["checkin"] as JObject),
                 Tower = SanitizeTower(jo["tower"] as JObject),
@@ -181,9 +186,17 @@ namespace PetTower.Data
                 Tutorial = SanitizeTutorial(jo["tutorial"] as JObject, veteran, stars, db),
                 HomeChapter = Math.Max(0, ReadInt(jo["homeChapter"], 0)),
                 HomeStageId = ReadString(jo["homeStageId"], ""),
+                GameClub = SanitizeGameClub(jo["gameClub"] as JObject),
                 Rank = SanitizeRank(jo["rank"] as JObject),
                 ShopOps = SanitizeShopOps(jo["shopOps"] as JObject),
                 Catchup = SanitizeCatchup(jo["catchup"] as JObject, stars, db, ts),
+                Descent = SanitizeDescent(jo["descent"] as JObject),
+                PetAssists = SanitizePetAssists(jo["petAssists"] as JObject, owned, db),
+                WeeklyCup = SanitizeWeeklyCup(jo["weeklyCup"] as JObject),
+                ActiveDeckIndex = Math.Max(0, ReadInt(jo["activeDeckIndex"], 0)),
+                TeamDecks = SanitizeTeamDecks(jo["teamDecks"] as JArray, owned, db),
+                ClaimedTrialBanners = SanitizeUniqueStringList(jo["claimedTrialBanners"] as JArray),
+                ElementTower = SanitizeElementTower(jo["elementTower"] as JObject),
             };
 
             SanitizePetSkins(jo["ownedSkins"] as JArray, jo["equippedSkins"] as JObject, jo["skinAdWatched"] as JObject, owned, save, db);
@@ -192,10 +205,11 @@ namespace PetTower.Data
             var known = new HashSet<string>
             {
                 "version", "coins", "lingyu", "tickets", "gachaSinceHigh", "gachaSinceUr",
-                "universalShards", "exp", "stars", "team", "ownedPets", "pendingShards",
-                "recruitedCount", "codexRewarded", "sidebarRewardDate", "daily", "checkin",
-                "tower", "stamina", "tutorial", "homeChapter", "homeStageId",
-                "ownedSkins", "equippedSkins", "skinAdWatched", "discovered", "rank", "shopOps", "catchup",
+                "universalShards", "imprintEssence", "exp", "stars", "team", "ownedPets", "pendingShards",
+                "recruitedCount", "codexRewarded", "sidebarRewardDate", "desktopShortcutClaimed", "videoShareRewardDate",
+                "daily", "checkin", "tower", "stamina", "tutorial", "homeChapter", "homeStageId",
+                "ownedSkins", "equippedSkins", "skinAdWatched", "discovered", "gameClub", "rank", "shopOps", "catchup",
+                "descent", "petAssists", "weeklyCup", "activeDeckIndex", "teamDecks", "claimedTrialBanners", "elementTower",
             };
             foreach (var prop in jo.Properties())
             {
@@ -226,12 +240,14 @@ namespace PetTower.Data
                 string mapped = MigrateCreatureId(prop.Name, db);
                 if (string.IsNullOrEmpty(mapped)) continue;
                 var extras = new Dictionary<string, JToken>();
-                PreserveExtras(petObj, extras, "level", "star", "shards");
+                PreserveExtras(petObj, extras, "level", "star", "shards", "imprints");
+                var imprints = ReadPetImprints(petObj["imprints"] as JArray);
                 var candidate = new OwnedPetData
                 {
                     Level = ReadInt(petObj["level"], defLv),
                     Star = ReadInt(petObj["star"], defStar),
                     Shards = Math.Max(0, ReadInt(petObj["shards"], 0)),
+                    Imprints = imprints,
                     ExtraFields = extras.Count > 0 ? extras : null,
                 };
                 if (result.TryGetValue(mapped, out var prev))
@@ -239,6 +255,10 @@ namespace PetTower.Data
                     prev.Star = Math.Max(prev.Star, candidate.Star);
                     prev.Level = Math.Max(prev.Level, candidate.Level);
                     prev.Shards = Math.Max(prev.Shards, candidate.Shards);
+                    if ((prev.Imprints == null || prev.Imprints.Count == 0) && candidate.Imprints != null && candidate.Imprints.Count > 0)
+                    {
+                        prev.Imprints = candidate.Imprints;
+                    }
                     if (candidate.ExtraFields != null)
                     {
                         if (prev.ExtraFields == null) prev.ExtraFields = new Dictionary<string, JToken>();
@@ -267,6 +287,7 @@ namespace PetTower.Data
                     Star = star,
                     Level = ClampInt(kv.Value.Level, 1, maxLv, db.Root.Defaults.InitialPetLevel),
                     Shards = Math.Max(0, kv.Value.Shards),
+                    Imprints = kv.Value.Imprints,
                     ExtraFields = kv.Value.ExtraFields,
                 };
             }
@@ -466,7 +487,10 @@ namespace PetTower.Data
             {
                 foreach (var prop in raw.Properties())
                 {
-                    if (prop.Value.Type == JTokenType.Boolean && prop.Value.Value<bool>() && validFlags.Contains(prop.Name))
+                    // 保留所有合法命名的一次性教学/机制提示标记（含 starOrbHint、preemptive_shroud、preemptive_seal 及未来新增提示），
+                    // 彻底避免每次重启/云档重载时把已看过的教学标记洗掉导致反复弹窗。
+                    if (prop.Value.Type == JTokenType.Boolean && prop.Value.Value<bool>()
+                        && (validFlags.Contains(prop.Name) || ValidTutorialFlagRegex.IsMatch(prop.Name)))
                     {
                         outMap[prop.Name] = true;
                     }
@@ -737,6 +761,164 @@ namespace PetTower.Data
             if (c.ExtraFields.Count == 0) c.ExtraFields = null;
             return c;
         }
+
+        private static List<string> ReadPetImprints(JArray arr)
+        {
+            if (arr == null || arr.Count == 0) return null;
+            var list = new List<string>(Math.Min(arr.Count, 3));
+            bool anyNonEmpty = false;
+            for (int i = 0; i < arr.Count && i < 3; i++)
+            {
+                string id = arr[i]?.Type == JTokenType.String ? (arr[i].Value<string>() ?? "") : "";
+                if (!string.IsNullOrEmpty(id)) anyNonEmpty = true;
+                list.Add(id);
+            }
+            return anyNonEmpty ? list : null;
+        }
+
+        private static GameClubStateData SanitizeGameClub(JObject raw)
+        {
+            var g = new GameClubStateData();
+            if (raw == null) return g;
+            g.SyncDate = ReadString(raw["syncDate"], "");
+            g.Joined = ReadBool(raw["joined"]);
+            g.Seen = ReadBool(raw["seen"]);
+            g.DayLikes = Math.Max(0, ReadInt(raw["dayLikes"], 0));
+            g.DayComments = Math.Max(0, ReadInt(raw["dayComments"], 0));
+            g.DayPosts = Math.Max(0, ReadInt(raw["dayPosts"], 0));
+            g.TotalLikes = Math.Max(0, ReadInt(raw["totalLikes"], 0));
+            g.TotalComments = Math.Max(0, ReadInt(raw["totalComments"], 0));
+            g.TotalPosts = Math.Max(0, ReadInt(raw["totalPosts"], 0));
+            g.OnceClaimedMask = Math.Max(0, ReadInt(raw["onceClaimedMask"], 0));
+            g.DailyClaimedMask = Math.Max(0, ReadInt(raw["dailyClaimedMask"], 0));
+            PreserveExtras(raw, g.ExtraFields ?? (g.ExtraFields = new Dictionary<string, JToken>()),
+                "syncDate", "joined", "seen", "dayLikes", "dayComments", "dayPosts",
+                "totalLikes", "totalComments", "totalPosts", "onceClaimedMask", "dailyClaimedMask");
+            if (g.ExtraFields.Count == 0) g.ExtraFields = null;
+            return g;
+        }
+
+        private static DescentStateData SanitizeDescent(JObject raw)
+        {
+            var d = new DescentStateData();
+            if (raw == null) return d;
+            d.Date = ReadString(raw["date"], "");
+            d.DailyWins = Math.Max(0, ReadInt(raw["dailyWins"], 0));
+            ReadUniqueStringList(raw["firstClearedKeys"] as JArray, d.FirstClearedKeys);
+            ReadNonNegIntMap(raw["bestTurns"] as JObject, d.BestTurns, allowZero: false);
+            ReadUniqueStringList(raw["speedMedals"] as JArray, d.SpeedMedals);
+            PreserveExtras(raw, d.ExtraFields ?? (d.ExtraFields = new Dictionary<string, JToken>()),
+                "date", "dailyWins", "firstClearedKeys", "bestTurns", "speedMedals");
+            if (d.ExtraFields.Count == 0) d.ExtraFields = null;
+            return d;
+        }
+
+        private static Dictionary<string, string> SanitizePetAssists(
+            JObject raw,
+            Dictionary<string, OwnedPetData> owned,
+            BalanceDatabase db)
+        {
+            var map = new Dictionary<string, string>(StringComparer.Ordinal);
+            if (raw == null) return map;
+            var usedAssists = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var p in raw.Properties())
+            {
+                if (p.Value?.Type != JTokenType.String) continue;
+                string hostId = MigrateCreatureId(p.Name, db);
+                string assistId = MigrateCreatureId(p.Value.Value<string>(), db);
+                if (string.IsNullOrEmpty(hostId) || string.IsNullOrEmpty(assistId) || hostId == assistId) continue;
+                if (!owned.ContainsKey(hostId) || !owned.ContainsKey(assistId)) continue;
+                if (!usedAssists.Add(assistId)) continue;
+                map[hostId] = assistId;
+            }
+            return map;
+        }
+
+        private static WeeklyCupStateData SanitizeWeeklyCup(JObject raw)
+        {
+            var w = new WeeklyCupStateData();
+            if (raw == null) return w;
+            w.WeekKey = ReadString(raw["weekKey"], "");
+            w.BestScore = Math.Max(0, ReadInt(raw["bestScore"], 0));
+            w.ClaimedMask = Math.Max(0, ReadInt(raw["claimedMask"], 0));
+            w.Runs = Math.Max(0, ReadInt(raw["runs"], 0));
+            w.Crowns = Math.Max(0, ReadInt(raw["crowns"], 0));
+            ReadUniqueStringList(raw["crownedWeeks"] as JArray, w.CrownedWeeks);
+            PreserveExtras(raw, w.ExtraFields ?? (w.ExtraFields = new Dictionary<string, JToken>()),
+                "weekKey", "bestScore", "claimedMask", "runs", "crowns", "crownedWeeks");
+            if (w.ExtraFields.Count == 0) w.ExtraFields = null;
+            return w;
+        }
+
+        private static List<SavedTeamDeckData> SanitizeTeamDecks(
+            JArray raw,
+            Dictionary<string, OwnedPetData> owned,
+            BalanceDatabase db)
+        {
+            var list = new List<SavedTeamDeckData>();
+            if (raw == null) return list;
+            foreach (var tok in raw)
+            {
+                if (!(tok is JObject obj)) continue;
+                var deck = new SavedTeamDeckData
+                {
+                    Name = ReadString(obj["name"], ""),
+                    Team = new List<string>(),
+                    PetAssists = SanitizePetAssists(obj["petAssists"] as JObject, owned, db),
+                };
+                var seen = new HashSet<string>(StringComparer.Ordinal);
+                if (obj["team"] is JArray tArr)
+                {
+                    foreach (var t in tArr)
+                    {
+                        if (t.Type != JTokenType.String) continue;
+                        string mapped = MigrateCreatureId(t.Value<string>(), db);
+                        if (!string.IsNullOrEmpty(mapped) && owned.ContainsKey(mapped) && seen.Add(mapped))
+                        {
+                            deck.Team.Add(mapped);
+                            if (deck.Team.Count >= db.Root.Defaults.TeamSize) break;
+                        }
+                    }
+                }
+                PreserveExtras(obj, deck.ExtraFields ?? (deck.ExtraFields = new Dictionary<string, JToken>()),
+                    "name", "team", "petAssists");
+                if (deck.ExtraFields.Count == 0) deck.ExtraFields = null;
+                list.Add(deck);
+            }
+            return list;
+        }
+
+        private static ElementTowerStateData SanitizeElementTower(JObject raw)
+        {
+            var et = new ElementTowerStateData();
+            if (raw == null) return et;
+            if (raw["bestFloors"] is JObject bf)
+            {
+                foreach (var p in bf.Properties())
+                {
+                    if (!IsNumber(p.Value)) continue;
+                    int fl = Math.Max(0, Math.Min(30, ReadInt(p.Value, 0)));
+                    if (fl > 0) et.BestFloors[p.Name] = fl;
+                }
+            }
+            int sum = 0;
+            foreach (var kv in et.BestFloors) sum += kv.Value;
+            et.ClearedTotal = Math.Max(sum, Math.Max(0, ReadInt(raw["clearedTotal"], 0)));
+            PreserveExtras(raw, et.ExtraFields ?? (et.ExtraFields = new Dictionary<string, JToken>()),
+                "bestFloors", "clearedTotal");
+            if (et.ExtraFields.Count == 0) et.ExtraFields = null;
+            return et;
+        }
+
+        private static List<string> SanitizeUniqueStringList(JArray arr)
+        {
+            var list = new List<string>();
+            ReadUniqueStringList(arr, list);
+            return list;
+        }
+
+        private static bool ReadBool(JToken tok) =>
+            tok != null && tok.Type == JTokenType.Boolean && tok.Value<bool>();
 
         private static void ReadUniqueStringList(JArray arr, List<string> dst)
         {

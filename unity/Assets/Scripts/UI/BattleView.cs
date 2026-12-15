@@ -950,7 +950,9 @@ namespace PetTower.UI
                             animSpeed: AnimSpeed,
                             orbElement: surgeOrbEl);
 
-                        if (!PlayerData.Instance.IsTutorialDone("starOrbHint") && _guideLayer != null)
+                        if (PlayerData.Instance.IsTutorialDone("dragHint")
+                            && !PlayerData.Instance.IsTutorialDone("starOrbHint")
+                            && _guideLayer != null)
                         {
                             PlayerData.Instance.MarkTutorialDone("starOrbHint");
                             try
