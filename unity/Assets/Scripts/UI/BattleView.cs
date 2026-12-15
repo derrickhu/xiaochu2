@@ -107,7 +107,7 @@ namespace PetTower.UI
         private bool _hasRecorderTop;
         private readonly HashSet<string> _urCinemaPlayedThisBattle = new HashSet<string>(StringComparer.Ordinal);
         private const string BattleFastStorageKey = "xc2_battle_fast_v1";
-        private float AnimSpeed => _fastMode ? 1.65f : 1f;
+        private float AnimSpeed => _fastMode ? 1.85f : 1f;
 
         public void Init(IAppRouter router, BattleLaunchContext ctx)
         {
@@ -697,7 +697,15 @@ namespace PetTower.UI
             _boardView.Build(_shakeRoot);
 
             // 6. 转珠倒计时条（叠在棋盘框顶边之上，拖珠或定格布阵时显示）+ 定格布阵「完成布阵」快捷结算钮
+            // 6. Combo 正中粒子/冲击波爆发层（挂于正中统一总倍率之后，绝不再遮挡棋盘或重复弹 x1.5）
+            _comboDisplay = new BattleComboDisplay(_L, _ctrl.LeaderComboBonus);
+            _comboDisplay.Build(_shakeRoot);
+
+            // 7. 倒计时条 + 正中统一 PAD 级「3D 立体连击 × 巨型总倍率」爆发台
             _hud.BuildDragBar(_shakeRoot);
+            _comboDisplay.SetFxBurstOnly(true);
+            _comboDisplay.SetCenterAnchor(_hud.GetMasterMultCenter750());
+
             var ctwBtn = UiKit.CreateButton("CtwFinishBtn", _shakeRoot, "定格完成 · 结算",
                 UiTheme.Hex(0x8C5610, 0.96f), UiTheme.Hex(0xFFF6D6), _L.FontPx(22f), () =>
                 {
@@ -707,10 +715,6 @@ namespace PetTower.UI
             _L.SetCenter((RectTransform)ctwBtn.transform, BattleLayoutMetrics.LogicW - 122f, _L.BoardY - 38f, 206f, 44f);
             _ctwFinishBtnGo = ctwBtn.gameObject;
             _ctwFinishBtnGo.SetActive(false);
-
-            // 7. Combo 位图爆发层（棋盘中央）
-            _comboDisplay = new BattleComboDisplay(_L, _ctrl.LeaderComboBonus);
-            _comboDisplay.Build(_shakeRoot);
 
             // 8. 顶栏关卡匾 + 下挂三星回合胶囊 + 敌人名匾
             _hud.BuildStageHeader(_shakeRoot);
@@ -1348,19 +1352,26 @@ namespace PetTower.UI
                             _ctrl.UndyingTriggered = false;
                             _fx.SpawnStatusAnnounceFloat("敌人触发【不灭】保留 1 血！", _L.EnemyCenterX, _L.EnemyCenterY - 70f, UiTheme.Hex(0xFF8A80));
                         }
-                        // 多目标群体攻击：其余副目标同步受击爆闪 + 伤害飘字！
+                        // 多目标 5+ 珠全体群攻：先扫出横贯全敌的属性群攻光弧，再按 0.09s 涟漪节奏逐怪爆字，彻底消除「单攻莫名连出 3 个数字」的错觉！
                         if (_ctrl.IsMultiEnemyWave && _arenaStage != null && hits.Count > 1)
                         {
+                            Vector2 primaryHitPt = _arenaStage.GetEnemyImpactPos750(targetBefore);
+                            var extraTargets = new List<Vector2>(hits.Count - 1);
+                            var extraHits = new List<(int enemyIdx, int dmg, Vector2 pos)>(hits.Count - 1);
                             for (int hi = 0; hi < hits.Count; hi++)
                             {
                                 var h = hits[hi];
                                 if (h.EnemyIndex == targetBefore) continue;
                                 Vector2 ep = _arenaStage.GetEnemyImpactPos750(h.EnemyIndex);
-                                _arenaStage.TriggerEnemyHitAt(h.EnemyIndex, atk.Element, atk.IsCrit, _fx);
-                                _fx.SpawnEnemyHitDamage(
-                                    ep.x, ep.y, atk.Element, h.Damage, atk.IsCrit, atk.Counter, orderIdx, hitCount,
-                                    combo: res.Combo, isMultiEnemy: true,
-                                    voided: atk.Voided, pierced: atk.Pierced, isSubElement: atk.IsSubElement);
+                                extraTargets.Add(ep);
+                                extraHits.Add((h.EnemyIndex, h.Damage, ep));
+                            }
+                            if (extraHits.Count > 0)
+                            {
+                                _fx.PlayMassAttackSweepVfx(primaryHitPt, extraTargets, atk.Element, AnimSpeed);
+                                StartCoroutine(PlayMassSecondaryHitsRoutine(
+                                    extraHits, atk.Element, atk.IsCrit, atk.Counter, orderIdx, hitCount,
+                                    res.Combo, atk.Voided, atk.Pierced, atk.IsSubElement));
                             }
                         }
                         if (_ctrl.IsMultiEnemyWave)
@@ -1383,11 +1394,12 @@ namespace PetTower.UI
                         res.Attacks.Count, res.Combo, AnimSpeed);
                     yield return new WaitForSeconds(nextDelay);
 
-                    // 真·一宠一拍命中闸门：主攻之间确保上一只宠已经实打实命中落字并留出清脆呼吸拍（1× 清晰可辨，2× 等比提速），
-                    // 彻底消灭前宠弹道还在半空、后宠已经冲出去糊成一团的混乱感！
-                    if (!enemyDied && !atk.IsSubElement && !nextAtk.IsSubElement)
+                    // 全段通用真·一宠一拍命中闸门（主攻→主攻、主攻→UR副属、副属→副属全覆盖！）：
+                    // 确保上一只宠已实打实命中落字并留足清晰阅读呼吸拍（1× 0.34s+顿帧，2× 等比加速），
+                    // 彻底消灭两只宠或副属追击同时落地堆出三个莫名数字的混乱感！
+                    if (!enemyDied)
                     {
-                        float maxImpactWait = CombatCadenceMath.ScaleDur(0.45f, AnimSpeed, 0.22f);
+                        float maxImpactWait = CombatCadenceMath.ScaleDur(0.62f, AnimSpeed, 0.26f);
                         float impactWait = 0f;
                         while (!currentStrikeImpacted && !enemyDied && impactWait < maxImpactWait)
                         {
@@ -1396,7 +1408,10 @@ namespace PetTower.UI
                         }
                         if (currentStrikeImpacted && !enemyDied)
                         {
-                            float minPostImpact = CombatCadenceMath.PostImpactReadBeatSec / AnimSpeed;
+                            float baseReadBeat = nextAtk.IsSubElement
+                                ? CombatCadenceMath.SubPostImpactReadBeatSec
+                                : CombatCadenceMath.PostImpactReadBeatSec;
+                            float minPostImpact = baseReadBeat / AnimSpeed;
                             float hitStopExtra = CombatCadenceMath.ComputeHitStopSec(atk.IsCrit, atk.Counter, AnimSpeed);
                             float elapsedSinceImpact = strikeImpactTime > 0f ? (Time.unscaledTime - strikeImpactTime) : (Time.unscaledTime - strikeLaunchTime);
                             float remainBeat = (minPostImpact + hitStopExtra) - elapsedSinceImpact;
@@ -1418,10 +1433,10 @@ namespace PetTower.UI
             }
             _petBar.ClearAttackSpotlight();
 
-            // ── 五行追打流固定真伤追击（在常规出招后降下鎏金追雷，直接终结 1 血不灭根性残血；多目标自动全体扫射！） ──
+            // ── 五行追打流固定真伤追击（先留足 0.30s 末宠阅读拍再降下鎏金追雷，与常规攻击清清楚楚分开！） ──
             if (!enemyDied && res.AutoFollowUpTrueDamage > 0 && !_ctrl.AllEnemiesDead)
             {
-                yield return new WaitForSeconds(0.16f / AnimSpeed);
+                yield return new WaitForSeconds(0.30f / AnimSpeed);
                 int fuaDmg = res.AutoFollowUpTrueDamage;
                 appliedDamage += fuaDmg;
                 enemyDied = _ctrl.ApplyAutoFollowUpTrueDamage(fuaDmg);
@@ -1527,10 +1542,47 @@ namespace PetTower.UI
             yield return EnemyPhaseRoutine();
         }
 
+        private string PetAvatarPathForIndex(int petIndex)
+        {
+            if (_ctrl?.Team == null || petIndex < 0 || petIndex >= _ctrl.Team.Count) return null;
+            var pet = _ctrl.Team[petIndex];
+            if (pet?.Def == null) return null;
+            string skinId = PlayerData.Instance.EffectiveSkinOf(pet.Def.Id);
+            return AssetLoader.PetAvatarPath(pet.Def.Id, pet.Star, skinId);
+        }
+
+        private IEnumerator PlayMassSecondaryHitsRoutine(
+            List<(int enemyIdx, int dmg, Vector2 pos)> extraHits,
+            string element,
+            bool isCrit,
+            int counter,
+            int orderIdx,
+            int hitCount,
+            int combo,
+            bool voided,
+            bool pierced,
+            bool isSubElement)
+        {
+            float stepSec = 0.09f / AnimSpeed;
+            for (int i = 0; i < extraHits.Count; i++)
+            {
+                yield return new WaitForSeconds(stepSec);
+                var eh = extraHits[i];
+                _arenaStage?.TriggerEnemyHitAt(eh.enemyIdx, element, isCrit, _fx);
+                _fx.SpawnEnemyHitDamage(
+                    eh.pos.x, eh.pos.y, element, eh.dmg, isCrit, counter, orderIdx, hitCount,
+                    combo: combo, isMultiEnemy: true,
+                    voided: voided, pierced: pierced, isSubElement: isSubElement,
+                    isMassAttack: true, isMassSecondary: true);
+            }
+        }
+
         private IEnumerator PlaySinglePetAttackRoutine(PetAttackEvent atk, int orderIdx, int hitCount, int combo, Action onImpact, Action onDone)
         {
             Vector2 slotPos = _petBar.SlotPos750(atk.PetIndex);
             StartCoroutine(_petBar.DashAttackRoutine(atk.PetIndex, AnimSpeed));
+            string petAvatar = PetAvatarPathForIndex(atk.PetIndex);
+            bool showMassTag = atk.IsMassAttack && _ctrl.IsMultiEnemyWave && _ctrl.AliveEnemyCount > 1;
 
             if (_arenaStage != null)
             {
@@ -1555,17 +1607,18 @@ namespace PetTower.UI
                     _fx.SpawnEnemyHitDamage(
                         hitPt.x, hitPt.y, atk.Element, atk.Damage, atk.IsCrit, atk.Counter, orderIdx, hitCount,
                         combo: combo, isMultiEnemy: _ctrl.IsMultiEnemyWave,
-                        voided: atk.Voided, pierced: atk.Pierced, isSubElement: atk.IsSubElement);
+                        voided: atk.Voided, pierced: atk.Pierced, isSubElement: atk.IsSubElement,
+                        petAvatarPath: petAvatar, isMassAttack: showMassTag);
                 }, petRole: petRole, isSubElement: atk.IsSubElement, animSpeed: AnimSpeed);
             }
             else
             {
-                yield return FinishPetBladeImpactRoutine(new Vector2(slotPos.x, slotPos.y - 60f), atk, orderIdx, hitCount, combo, onImpact, null);
+                yield return FinishPetBladeImpactRoutine(new Vector2(slotPos.x, slotPos.y - 60f), atk, orderIdx, hitCount, combo, onImpact, null, petAvatar, showMassTag);
             }
             onDone?.Invoke();
         }
 
-        private IEnumerator FinishPetBladeImpactRoutine(Vector2 launchPos, PetAttackEvent atk, int orderIdx, int hitCount, int combo, Action onImpact, Action onFinished)
+        private IEnumerator FinishPetBladeImpactRoutine(Vector2 launchPos, PetAttackEvent atk, int orderIdx, int hitCount, int combo, Action onImpact, Action onFinished, string petAvatarPath = null, bool showMassTag = false)
         {
             yield return _fx.FireElementBladeVolleyRoutine(
                 launchPos.x, launchPos.y,
@@ -1587,7 +1640,8 @@ namespace PetTower.UI
             _hud.RefreshEnemyHp();
             _fx.SpawnEnemyHitDamage(
                 _L.EnemyCenterX, _L.EnemyCenterY, atk.Element, atk.Damage, atk.IsCrit, atk.Counter, orderIdx, hitCount,
-                combo: combo, voided: atk.Voided, pierced: atk.Pierced, isSubElement: atk.IsSubElement);
+                combo: combo, voided: atk.Voided, pierced: atk.Pierced, isSubElement: atk.IsSubElement,
+                petAvatarPath: petAvatarPath, isMassAttack: showMassTag);
             onFinished?.Invoke();
         }
 
@@ -5078,7 +5132,9 @@ namespace PetTower.UI
             int[] ctrs = { 1, 1, 0, 1, -1, 1 };
             for (int i = 0; i < dmgs.Length; i++)
             {
-                _fx.SpawnEnemyHitDamage(hitPt.x, hitPt.y, els[i], dmgs[i], crits[i], ctrs[i], i, dmgs.Length, combo: 8);
+                int petIdx = _ctrl.Team.Count > 0 ? (i % _ctrl.Team.Count) : -1;
+                string petAv = petIdx >= 0 ? PetAvatarPathForIndex(petIdx) : null;
+                _fx.SpawnEnemyHitDamage(hitPt.x, hitPt.y, els[i], dmgs[i], crits[i], ctrs[i], i, dmgs.Length, combo: 8, petAvatarPath: petAv);
             }
             _fx.SpawnFloat("十连破天！", BattleLayoutMetrics.LogicW * 0.5f, _L.EnemyCenterY - 96f, UiTheme.Hex(0xF6B4FF), 1.32f);
             _fx.SpawnFloat("破防 -40% ×3", _L.EnemyCenterX, _L.EnemyCenterY - 50f, UiTheme.Hex(0xFF8A65), 1.18f);

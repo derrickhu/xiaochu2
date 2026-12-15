@@ -118,12 +118,20 @@ namespace PetTower.UI.Battle
         private float _fxFlipY = 1f;
         private float _raysSpinDeg;
         private bool _childrenBuilt;
+        private bool _fxBurstOnly;
+        private Vector2? _customAnchor750;
 
         public BattleComboDisplay(BattleLayoutMetrics layout, double leaderComboBonus = 0.0)
         {
             _L = layout;
             _leaderComboBonus = leaderComboBonus;
         }
+
+        /// <summary>启用纯特效爆发模式：不再在棋盘上方重复绘制第二套连击字与 x1.5，只为正中统一 PAD 连击台注入冲击波、圣光与金箔粒子！</summary>
+        public void SetFxBurstOnly(bool fxOnly) => _fxBurstOnly = fxOnly;
+
+        /// <summary>绑定屏幕正中心锚点（与 BattleHudView 统一总倍率台同轴，绝不漂浮遮挡棋盘）。</summary>
+        public void SetCenterAnchor(Vector2 center750) => _customAnchor750 = center750;
 
         public void Build(Transform parent)
         {
@@ -228,8 +236,9 @@ namespace PetTower.UI.Battle
             EnsureBuilt();
             _tier = BattleLayoutMetrics.GetComboTier(combo);
             bool isLow = _tier == 0;
-            _anchorY750 = _L.BoardY + _L.BoardH * (isLow ? 0.08f : 0.16f);
-            _L.SetCenter(_rootRt, BattleLayoutMetrics.LogicW * 0.5f, _anchorY750, 10f, 10f);
+            float anchorX = _customAnchor750.HasValue ? _customAnchor750.Value.x : BattleLayoutMetrics.LogicW * 0.5f;
+            _anchorY750 = _customAnchor750.HasValue ? _customAnchor750.Value.y : (_L.BoardY + _L.BoardH * (isLow ? 0.08f : 0.16f));
+            _L.SetCenter(_rootRt, anchorX, _anchorY750, 10f, 10f);
             _rootRt.gameObject.SetActive(true);
             _rootCg.alpha = 1f;
 
@@ -260,6 +269,16 @@ namespace PetTower.UI.Battle
             _inBattle = true;
             _pendingBurst = true;
             _active = true;
+
+            if (_fxBurstOnly)
+            {
+                _rowW750 = 260f;
+                _popRt.gameObject.SetActive(false);
+                _mulText.gameObject.SetActive(false);
+                LayoutFxMetrics();
+                UpdateVisuals(0f);
+                return;
+            }
 
             _popRt.gameObject.SetActive(true);
             _popRt.anchoredPosition = Vector2.zero;

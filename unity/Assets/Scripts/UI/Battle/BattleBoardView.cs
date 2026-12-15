@@ -1973,8 +1973,17 @@ namespace PetTower.UI.Battle
             }
         }
 
+        private static string BoardComboBitmapStyleFor(int comboNum)
+        {
+            if (comboNum >= 10) return "mythic";
+            if (comboNum >= 7) return "violet";
+            if (comboNum >= 5) return "amber";
+            if (comboNum >= 3) return "ice";
+            return "gold";
+        }
+
         /// <summary>
-        /// 1:1 智龙迷城核心多巴胺机制：每消一组珠，在消除格中心原地弹印清晰醒目的「N连」+ 局部倍率（「×1.25 / ×1.65」）印章，
+        /// 1:1 智龙迷城核心多巴胺机制：每消一组珠，在消除格中心原地弹印 3D 立体烘焙位图「N连」+ 元素辉光 + 局部倍率（「×1.25 / ×1.65」），
         /// 整波天降连续在棋盘上点亮「1连 → 2连 → 3连 → 6连」，让空间连击节奏肉眼爽到极致！
         /// </summary>
         public void SpawnBoardComboStamp(IReadOnlyList<BoardCell> cells, int comboNum, string orbElement, double localMult = 1.0)
@@ -1988,19 +1997,20 @@ namespace PetTower.UI.Battle
             }
             Vector2 centerLocal = localSum / cells.Count;
 
-            float padPx = _L.Px(58f);
+            float padPx = _L.Px(68f);
             float maxX = _L.Px(_gridW750) - padPx;
-            float minY = -(_L.Px(_gridH750) - _L.Px(44f));
+            float minY = -(_L.Px(_gridH750) - _L.Px(50f));
             centerLocal.x = Mathf.Clamp(centerLocal.x, padPx, Mathf.Max(padPx, maxX));
-            centerLocal.y = Mathf.Clamp(centerLocal.y, Mathf.Min(-_L.Px(40f), minY), -_L.Px(40f));
+            centerLocal.y = Mathf.Clamp(centerLocal.y, Mathf.Min(-_L.Px(46f), minY), -_L.Px(46f));
 
             var rootRt = UiKit.CreateRect($"BoardCombo_{comboNum}", _comboStampLayerRt);
             rootRt.anchorMin = rootRt.anchorMax = new Vector2(0f, 1f);
             rootRt.pivot = new Vector2(0.5f, 0.5f);
             rootRt.anchoredPosition = centerLocal;
-            bool showSub = localMult > 1.02;
-            rootRt.sizeDelta = new Vector2(_L.Px(148f), _L.Px(showSub ? 68f : 42f));
+            bool showSub = localMult > 1.04;
+            rootRt.sizeDelta = new Vector2(_L.Px(176f), _L.Px(showSub ? 84f : 56f));
             rootRt.localScale = Vector3.one * 0.42f;
+            rootRt.localEulerAngles = new Vector3(0f, 0f, (comboNum % 2 == 0 ? 1f : -1f) * 4.5f);
             var cg = rootRt.gameObject.AddComponent<CanvasGroup>();
             cg.alpha = 1f;
 
@@ -2011,22 +2021,75 @@ namespace PetTower.UI.Battle
                 : (comboNum >= 7 ? Color.Lerp(elBright, UiTheme.Hex(0xFFE678), 0.35f) : elBright);
             Color strokeCol = comboNum >= 10 ? UiTheme.Hex(0x220836) : UiTheme.Hex(0x0E0A06);
 
-            var mainTxt = UiKit.CreateText("ComboLbl", rootRt, $"{comboNum}连", _L.FontPx(26f),
-                mainCol, TextAnchor.MiddleCenter, useTitleFont: true, bold: true);
-            mainTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
-            UiKit.AddOutline(mainTxt, strokeCol, 2.8f);
-            UiKit.AddShadow(mainTxt, new Color(0f, 0f, 0f, 0.80f), 0f, -2.4f);
-            UiKit.AnchorCenter((RectTransform)mainTxt.transform, 0f, showSub ? _L.Px(14f) : 0f, _L.Px(144f), _L.Px(38f));
+            // 柔和属性柔晕托底（无方框，让 3D 立体连击数字在暗蓝棋盘格上光彩照人）
+            var auraImg = UiKit.CreateImage("ComboGlow", rootRt, new Color(elBright.r, elBright.g, elBright.b, 0.34f));
+            auraImg.sprite = UiSprites.SoftGoldHalo();
+            if (BattleMaterials.Additive != null) auraImg.material = BattleMaterials.Additive;
+            UiKit.AnchorCenter((RectTransform)auraImg.transform, 0f, showSub ? _L.Px(6f) : 0f, _L.Px(168f), _L.Px(88f));
+
+            // 3D 立体烘焙位图数字 + 醒目「连」字（真正对标智龙迷城棋盘跳连击质感！）
+            string numStr = comboNum.ToString();
+            string bmpStyle = BoardComboBitmapStyleFor(comboNum);
+            float digitH750 = comboNum >= 7 ? 46f : (comboNum >= 4 ? 42f : 38f);
+            float overlap750 = digitH750 * 0.08f;
+            var digitSps = new List<Sprite>(numStr.Length);
+            var digitWs = new List<float>(numStr.Length);
+            float numW750 = 0f;
+            bool allBmpLoaded = true;
+            for (int i = 0; i < numStr.Length; i++)
+            {
+                var sp = AssetLoader.LoadSpriteSync($"subpackages/pkg-battle/images/ui/battle/combo/combo_digit_{bmpStyle}_{numStr[i]}.png");
+                if (sp == null) { allBmpLoaded = false; break; }
+                float asp = sp.rect.height > 1f ? sp.rect.width / sp.rect.height : 0.72f;
+                float gw = digitH750 * asp;
+                digitSps.Add(sp);
+                digitWs.Add(gw);
+                numW750 += (i == 0) ? gw : (gw - overlap750);
+            }
+
+            float mainRowY750 = showSub ? 17f : 0f;
+            if (allBmpLoaded && digitSps.Count > 0)
+            {
+                const float suffixW750 = 32f;
+                const float suffixGap750 = -4f;
+                float totalRowW = numW750 + suffixGap750 + suffixW750;
+                float cursorX = -totalRowW * 0.5f;
+                for (int i = 0; i < digitSps.Count; i++)
+                {
+                    float gw = digitWs[i];
+                    var dImg = UiKit.CreateImage($"BD_{i}", rootRt, Color.white);
+                    dImg.sprite = digitSps[i];
+                    dImg.preserveAspect = true;
+                    UiKit.AnchorCenter((RectTransform)dImg.transform, _L.Px(cursorX + gw * 0.5f), _L.Px(mainRowY750), _L.Px(gw), _L.Px(digitH750));
+                    cursorX += gw - overlap750;
+                }
+                cursorX += overlap750 + suffixGap750;
+                var suffixTxt = UiKit.CreateText("ComboUnit", rootRt, "连", _L.FontPx(28f),
+                    mainCol, TextAnchor.MiddleCenter, useTitleFont: true, bold: true);
+                suffixTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
+                UiKit.AddOutline(suffixTxt, strokeCol, 2.8f);
+                UiKit.AddShadow(suffixTxt, new Color(0f, 0f, 0f, 0.82f), 0f, -2.4f);
+                UiKit.AnchorCenter((RectTransform)suffixTxt.transform, _L.Px(cursorX + suffixW750 * 0.5f), _L.Px(mainRowY750 - 2f), _L.Px(suffixW750 + 8f), _L.Px(36f));
+            }
+            else
+            {
+                var mainTxt = UiKit.CreateText("ComboLbl", rootRt, $"{comboNum}连", _L.FontPx(30f),
+                    mainCol, TextAnchor.MiddleCenter, useTitleFont: true, bold: true);
+                mainTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
+                UiKit.AddOutline(mainTxt, strokeCol, 2.8f);
+                UiKit.AddShadow(mainTxt, new Color(0f, 0f, 0f, 0.80f), 0f, -2.4f);
+                UiKit.AnchorCenter((RectTransform)mainTxt.transform, 0f, _L.Px(mainRowY750), _L.Px(144f), _L.Px(38f));
+            }
 
             if (showSub)
             {
                 string mulStr = localMult >= 10.0 ? $"×{localMult:0.#}" : $"×{localMult:0.##}";
-                var subTxt = UiKit.CreateText("SubMul", rootRt, mulStr, _L.FontPx(21f),
+                var subTxt = UiKit.CreateText("SubMul", rootRt, mulStr, _L.FontPx(22f),
                     UiTheme.Hex(0xFFE870), TextAnchor.MiddleCenter, useTitleFont: true, bold: true);
                 subTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
-                UiKit.AddOutline(subTxt, UiTheme.Hex(0x160A02), 2.4f);
-                UiKit.AddShadow(subTxt, new Color(0f, 0f, 0f, 0.72f), 0f, -1.8f);
-                UiKit.AnchorCenter((RectTransform)subTxt.transform, 0f, -_L.Px(15f), _L.Px(136f), _L.Px(30f));
+                UiKit.AddOutline(subTxt, UiTheme.Hex(0x160A02), 2.5f);
+                UiKit.AddShadow(subTxt, new Color(0f, 0f, 0f, 0.76f), 0f, -1.8f);
+                UiKit.AnchorCenter((RectTransform)subTxt.transform, 0f, -_L.Px(22f), _L.Px(136f), _L.Px(30f));
             }
 
             _boardComboStamps.Add(new BoardComboStampItem { Rt = rootRt, Cg = cg, Age = 0f, BaseAlpha = 1f });

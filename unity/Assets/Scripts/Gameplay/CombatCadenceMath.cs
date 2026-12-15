@@ -42,21 +42,22 @@ namespace PetTower.Gameplay
 
     public static class CombatCadenceMath
     {
-        // 灵宠骨骼攻击与弹道飞行核心标杆（1× 速清晰节奏；2× 速整体等比加速）
-        public const float NormalRigDurationSec = 0.50f;
-        public const float HeavyRigDurationSec = 0.60f;
-        public const float RigStrikePeakU = 0.28f;           // 0.140s 起手蓄力挥出，蓄力姿态清晰可辨
-        public const float NormalProjectileFlightSec = 0.20f; // 清晰可见的元素弹道（Launch -> Impact ≈ 0.340s）
+        // 灵宠骨骼攻击与弹道飞行核心标杆（1× 速刻意放稳，确保每一刀从起手→飞行→命中→飘字→扣血100%清晰可辨；2× 速整体等比加速）
+        public const float NormalRigDurationSec = 0.54f;
+        public const float HeavyRigDurationSec = 0.64f;
+        public const float RigStrikePeakU = 0.28f;           // 0.151s 起手蓄力挥出，蓄力姿态清晰可辨
+        public const float NormalProjectileFlightSec = 0.24f; // 清晰可见的元素弹道（Launch -> Impact ≈ 0.391s）
         public const float MultiProjectileStepSec = 0.052f;   // 箭雨/双冰矛等单宠自带连发子间隔
-        public const float NormalPostImpactHoldSec = 0.12f;
+        public const float NormalPostImpactHoldSec = 0.14f;
 
-        // 阶梯清晰度关键常数（1× 速「一宠一拍、打一下看一数掉一截血」黄金节奏）
-        public const float BaseMainStaggerSec = 0.45f;
-        public const float BaseSubTransitionSec = 0.36f;
-        public const float BaseSubStaggerSec = 0.27f;
-        public const float PostImpactReadBeatSec = 0.12f;    // 上宠命中落地后的清晰视觉呼吸拍，杜绝空中叠罗汉
-        public const float TurnTotalLeadInSec = 0.38f;       // 末宠落字与血条扣段完全看清后再滚出回合总伤害
-        public const float LeaderDetonationHoldSec = 0.56f;  // 四幕核心仪式拍：给足人眼从棋盘上抬聚焦倍率与宠栏灌注滚涨的时间
+        // 阶梯清晰度关键常数（1× 速「一宠一拍、打一下看清谁打的与掉血」舒缓可读节奏；2× 速 1.85× 等比提速刷图）
+        public const float BaseMainStaggerSec = 0.72f;
+        public const float BaseSubTransitionSec = 0.64f;     // 主攻完毕 → UR 副属性追击的清晰过渡顿拍
+        public const float BaseSubStaggerSec = 0.58f;        // 副属性追击之间同样逐拍清晰，绝不重叠乱弹
+        public const float PostImpactReadBeatSec = 0.34f;    // 上宠命中落地后的充足视觉阅读拍（0.34s+顿帧 ≈ 0.38s，彻底告别数字闪逝！）
+        public const float SubPostImpactReadBeatSec = 0.28f; // UR 副属性追击命中后的清晰阅读拍
+        public const float TurnTotalLeadInSec = 0.54f;       // 末宠落字与血条扣段完全看清后再滚出回合总伤害
+        public const float LeaderDetonationHoldSec = 0.72f;  // 四幕核心仪式拍：留足时间看清正中 PAD 连击与总倍率核爆，并欣赏光脉灌注宠栏
 
         /// <summary>
         /// 命中瞬间微顿帧时长（秒）：仅作用于受击闪白/震动定格，增强打击实感而不卡顿。
@@ -120,14 +121,14 @@ namespace PetTower.Gameplay
             float spd = animSpeed > 0.1f ? animSpeed : 1f;
             int count = Math.Max(1, totalAttacks);
 
-            // 按出手宠数精调拍距（1× 速清晰可辨，每拍间隔 > 单宠命中耗时，真正做到打一下看一数）：
+            // 按出手宠数精调拍距（1× 速舒缓清晰可辨，每拍间隔显著大于单宠起手+弹道命中耗时，真正做到打一下看清谁打的再下一只）：
             float countStagger;
-            if (count <= 2) countStagger = 0.48f;
-            else if (count <= 4) countStagger = 0.45f;
-            else countStagger = 0.42f;
+            if (count <= 2) countStagger = 0.76f;
+            else if (count <= 4) countStagger = 0.72f;
+            else countStagger = 0.68f;
 
-            // 高连仅做 3%~6% 轻盈律动提速，绝不把连击宠压扁成一团
-            float comboScale = combo >= 10 ? 0.94f : (combo >= 7 ? 0.97f : 1.0f);
+            // 高连仅做 3%~5% 轻盈律动提速，绝不把连击宠压扁成一团
+            float comboScale = combo >= 10 ? 0.95f : (combo >= 7 ? 0.98f : 1.0f);
 
             float mainStagger = (countStagger * comboScale) / spd;
             float subTrans = (BaseSubTransitionSec * comboScale) / spd;
