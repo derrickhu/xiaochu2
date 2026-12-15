@@ -139,6 +139,19 @@ namespace PetTower.UI.Battle
             }
         }
 
+        public void PrewarmStep(int addCount)
+        {
+            if (_parent == null || addCount <= 0) return;
+            int room = _maxCached - _free.Count;
+            int n = Mathf.Min(addCount, room);
+            for (int i = 0; i < n; i++)
+            {
+                var img = CreateFresh("FxPoolIdle");
+                img.gameObject.SetActive(false);
+                _free.Enqueue(img);
+            }
+        }
+
         public Image Rent(string name, Color color, Sprite sprite, Material mat = null, bool preserveAspect = true)
         {
             if (_parent == null) return null;
@@ -227,6 +240,19 @@ namespace PetTower.UI.Battle
                     raw.gameObject.SetActive(false);
                     _free.Enqueue(raw);
                 }
+            }
+        }
+
+        public void PrewarmStep(int addCount)
+        {
+            if (_parent == null || addCount <= 0) return;
+            int room = _maxCached - _free.Count;
+            int n = Mathf.Min(addCount, room);
+            for (int i = 0; i < n; i++)
+            {
+                var raw = CreateFresh("FxRawPoolIdle");
+                raw.gameObject.SetActive(false);
+                _free.Enqueue(raw);
             }
         }
 

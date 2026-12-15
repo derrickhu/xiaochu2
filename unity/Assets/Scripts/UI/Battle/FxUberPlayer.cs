@@ -43,8 +43,16 @@ namespace PetTower.UI.Battle
         private Sprite _fireOrb, _fireBurst, _fireSlash, _fireVortex, _fireDragonFlame, _firePillar;
         private Sprite _earthSpire, _earthBurst, _earthWave, _earthCrack;
         private Sprite _moteFire, _moteWater, _moteWood, _moteMetal, _moteEarth, _moteHeart;
+        private bool _allResourcesBound;
 
-        public Sprite PetalSprite => _petalSp;
+        public Sprite PetalSprite
+        {
+            get
+            {
+                if (_petalSp == null) _petalSp = AssetLoader.LoadSpriteSync("images/fx/fx_petal_mote.png");
+                return _petalSp;
+            }
+        }
 
         public FxUberPlayer(BattleLayoutMetrics layout, MonoBehaviour host)
         {
@@ -146,8 +154,137 @@ namespace PetTower.UI.Battle
             _layerRt = UiKit.CreateRect("StyleAAaaVfxLayer", parent);
             UiKit.Stretch(_layerRt);
             BattleSubCanvas.Attach(_layerRt, interactive: false);
-            _imgPool = new BattleFxImagePool(_layerRt, prewarmCount: 24, maxCached: 96);
-            _rawPool = new BattleFxRawImagePool(_layerRt, prewarmCount: 4, maxCached: 12);
+            // 首帧仅建 4 槽轻量池且零同步磁盘/Resources 阻塞加载：若首页预热已完成则 O(1) 命中缓存，否则第 2~7 帧无感分帧补齐
+            _imgPool = new BattleFxImagePool(_layerRt, prewarmCount: 4, maxCached: 96);
+            _rawPool = new BattleFxRawImagePool(_layerRt, prewarmCount: 0, maxCached: 12);
+            _allResourcesBound = false;
+            BindCachedResourcesOnly();
+            if (Application.isPlaying && _host != null)
+            {
+                _host.StartCoroutine(WarmDeferredRoutine());
+            }
+        }
+
+        private void BindCachedResourcesOnly()
+        {
+            _noiseTex = _cachedNoiseTex;
+            _expSheet = _cachedExpSheet;
+            _frostSheet = _cachedFrostSheet;
+            _boltSheet = _cachedBoltSheet;
+
+            _hitCoreFlashSp = AssetLoader.TryGetCachedSprite("subpackages/pkg-battle/images/ui/battle/combo/combo_star_flare.png");
+            _healPlusSp = AssetLoader.TryGetCachedSprite("images/fx/status/fx_status_heal_plus.png");
+            _talismanSp = AssetLoader.TryGetCachedSprite("images/fx/fx_talisman_ring.png");
+            _petalSp = AssetLoader.TryGetCachedSprite("images/fx/fx_petal_mote.png");
+            _shieldDomeSp = AssetLoader.TryGetCachedSprite("images/fx/fx_shield_dome.png");
+
+            _metalSlash = AssetLoader.TryGetCachedSprite("images/fx/fx_aaa_metal_slash.png");
+            _metalXBurst = AssetLoader.TryGetCachedSprite("images/fx/fx_aaa_metal_xburst.png");
+            _metalBolt = AssetLoader.TryGetCachedSprite("images/fx/fx_aaa_metal_bolt.png");
+            _metalRing = AssetLoader.TryGetCachedSprite("images/fx/fx_aaa_metal_ring.png");
+            _metalSwordWave = AssetLoader.TryGetCachedSprite("images/fx/fx_aaa_metal_sword_wave.png") ?? _metalSlash;
+            _metalThunderSpear = AssetLoader.TryGetCachedSprite("images/fx/fx_aaa_metal_thunder_spear.png") ?? _metalSlash;
+
+            _woodArrow = AssetLoader.TryGetCachedSprite("images/fx/fx_aaa_wood_arrow.png");
+            _woodBurst = AssetLoader.TryGetCachedSprite("images/fx/fx_aaa_wood_burst.png");
+            _woodSlash = AssetLoader.TryGetCachedSprite("images/fx/fx_aaa_wood_slash.png");
+            _woodLotus = AssetLoader.TryGetCachedSprite("images/fx/fx_aaa_wood_lotus.png");
+            _woodGaleBlade = AssetLoader.TryGetCachedSprite("images/fx/fx_aaa_wood_gale_blade.png") ?? _woodSlash;
+            _woodThornVine = AssetLoader.TryGetCachedSprite("images/fx/fx_aaa_wood_thorn_vine.png") ?? _woodSlash;
+
+            _waterSpear = AssetLoader.TryGetCachedSprite("images/fx/fx_aaa_water_spear.png");
+            _waterBurst = AssetLoader.TryGetCachedSprite("images/fx/fx_aaa_water_burst.png");
+            _waterBeam = AssetLoader.TryGetCachedSprite("images/fx/fx_aaa_water_beam.png");
+            _waterRing = AssetLoader.TryGetCachedSprite("images/fx/fx_aaa_water_ring.png");
+            _iceClawSlash = AssetLoader.TryGetCachedSprite("images/fx/fx_aaa_ice_claw_slash.png") ?? _waterSpear;
+            _iceCrystalSpire = AssetLoader.TryGetCachedSprite("images/fx/fx_aaa_ice_crystal_spire.png") ?? _waterBurst;
+
+            _fireOrb = AssetLoader.TryGetCachedSprite("images/fx/fx_aaa_fire_orb.png");
+            _fireBurst = AssetLoader.TryGetCachedSprite("images/fx/fx_aaa_fire_burst.png");
+            _fireSlash = AssetLoader.TryGetCachedSprite("images/fx/fx_aaa_fire_slash.png");
+            _fireVortex = AssetLoader.TryGetCachedSprite("images/fx/fx_aaa_fire_vortex.png");
+            _fireDragonFlame = AssetLoader.TryGetCachedSprite("images/fx/fx_aaa_fire_dragon_flame.png") ?? _fireOrb;
+            _firePillar = AssetLoader.TryGetCachedSprite("images/fx/fx_aaa_fire_pillar.png") ?? _fireBurst;
+
+            _earthSpire = AssetLoader.TryGetCachedSprite("images/fx/fx_aaa_earth_spire.png");
+            _earthBurst = AssetLoader.TryGetCachedSprite("images/fx/fx_aaa_earth_burst.png");
+            _earthWave = AssetLoader.TryGetCachedSprite("images/fx/fx_aaa_earth_wave.png");
+            _earthCrack = AssetLoader.TryGetCachedSprite("images/fx/fx_aaa_earth_crack.png");
+
+            _moteFire = AssetLoader.TryGetCachedSprite("images/fx/fx_mote_fire.png");
+            _moteWater = AssetLoader.TryGetCachedSprite("images/fx/fx_mote_water.png");
+            _moteWood = AssetLoader.TryGetCachedSprite("images/fx/fx_mote_wood.png");
+            _moteMetal = AssetLoader.TryGetCachedSprite("images/fx/fx_mote_metal.png");
+            _moteEarth = AssetLoader.TryGetCachedSprite("images/fx/fx_mote_earth.png");
+            _moteHeart = AssetLoader.TryGetCachedSprite("images/fx/fx_mote_heart.png");
+
+            if (_noiseTex != null && _expSheet != null && _frostSheet != null && _boltSheet != null
+                && _metalSlash != null && _woodArrow != null && _waterSpear != null && _fireOrb != null && _earthSpire != null
+                && _hitCoreFlashSp != null && _moteHeart != null)
+            {
+                _allResourcesBound = true;
+            }
+        }
+
+        /// <summary>进局内第 2 帧起静默分帧预热未命中的 VFX 贴图与对象池，绝不阻塞点击进入当帧。</summary>
+        public IEnumerator WarmDeferredRoutine()
+        {
+            // 避让首帧与第 1 帧（棋盘/宠栏/BGM 启动），第 2 帧起平滑补齐对象池与未缓存特效贴图
+            yield return null;
+            yield return null;
+            if (_layerRt == null) yield break;
+            _imgPool?.PrewarmStep(10);
+            _rawPool?.PrewarmStep(2);
+            yield return null;
+            if (_layerRt == null) yield break;
+            _imgPool?.PrewarmStep(10);
+            _rawPool?.PrewarmStep(2);
+
+            if (_allResourcesBound) yield break;
+
+            if (_cachedNoiseTex == null)
+            {
+                _cachedNoiseTex = Resources.Load<Texture2D>("Art/images/fx/fx_noise_tile");
+                if (_cachedNoiseTex != null) _cachedNoiseTex.wrapMode = TextureWrapMode.Repeat;
+                yield return null;
+            }
+            if (_cachedExpSheet == null)
+            {
+                _cachedExpSheet = Resources.Load<Texture2D>("Art/images/fx/fx_sheet_explosion");
+                yield return null;
+            }
+            if (_cachedFrostSheet == null)
+            {
+                _cachedFrostSheet = Resources.Load<Texture2D>("Art/images/fx/fx_sheet_frost");
+                yield return null;
+            }
+            if (_cachedBoltSheet == null)
+            {
+                _cachedBoltSheet = Resources.Load<Texture2D>("Art/images/fx/fx_sheet_lightning");
+                yield return null;
+            }
+
+            int loadedThisFrame = 0;
+            for (int i = 0; i < PrewarmSpritePaths.Length; i++)
+            {
+                if (AssetLoader.TryGetCachedSprite(PrewarmSpritePaths[i]) != null) continue;
+                _ = AssetLoader.LoadSpriteSync(PrewarmSpritePaths[i]);
+                loadedThisFrame++;
+                if (loadedThisFrame >= 4)
+                {
+                    loadedThisFrame = 0;
+                    yield return null;
+                }
+            }
+            EnsureResourcesLoaded();
+        }
+
+        /// <summary>任意战斗特效播放前的幂等兜底：确保 100% 贴图已绑定，即使玩家极速首帧开大也不缺图。</summary>
+        public void EnsureResourcesLoaded()
+        {
+            if (_allResourcesBound) return;
+            _allResourcesBound = true;
+
             _hitCoreFlashSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/combo/combo_star_flare.png");
             _healPlusSp = AssetLoader.LoadSpriteSync("images/fx/status/fx_status_heal_plus.png");
 
@@ -215,6 +352,7 @@ namespace PetTower.UI.Battle
 
         private Image RentImg(string name, Color color, Sprite sprite, Material mat = null, bool preserveAspect = true)
         {
+            if (!_allResourcesBound) EnsureResourcesLoaded();
             if (_imgPool != null) return _imgPool.Rent(name, color, sprite, mat, preserveAspect);
             var img = UiKit.CreateImage(name, _layerRt, color);
             img.sprite = sprite;
@@ -233,6 +371,7 @@ namespace PetTower.UI.Battle
         public void PlayCastChargeHalo(Vector2 casterPos750, PetRigArchetype arch, string element)
         {
             if (_layerRt == null) return;
+            EnsureResourcesLoaded();
             string kind = ResolveStyleKind(arch, element);
             Sprite ringSp = kind == "metal" ? _metalRing
                 : kind == "water" ? _waterRing
@@ -252,6 +391,7 @@ namespace PetTower.UI.Battle
             bool isCrit, BattleFxController fx, Action onImpact, Action<Vector2, bool> onHitPulse = null,
             string petRole = null, bool isSubElement = false, float animSpeed = 1f)
         {
+            EnsureResourcesLoaded();
             string kind = ResolveStyleKind(archetype, element);
             var profile = ElementalVfxCatalog.ResolveNormalAttack(kind, petRole, isSubElement);
             switch (profile.Style)
@@ -297,6 +437,7 @@ namespace PetTower.UI.Battle
             PetRigArchetype archetype, string element, Vector2 casterPos750, Vector2 casterGround750,
             Vector2 targetCenter750, Vector2 targetGround750, BattleFxController fx, Action onImpact, Action<Vector2, bool> onHitPulse = null)
         {
+            EnsureResourcesLoaded();
             string kind = ResolveStyleKind(archetype, element);
             PlayTalismanCircle(casterGround750, kind, diameter750: 215f, duration: 1.05f);
 
@@ -336,6 +477,7 @@ namespace PetTower.UI.Battle
             Action onGravitySquash = null)
         {
             if (plan == null || plan.Steps == null || plan.Steps.Count == 0) yield break;
+            EnsureResourcesLoaded();
 
             PlayTalismanCircle(casterGround750, plan.PrimaryElement, diameter750: 215f, duration: 1.05f);
 
@@ -1182,6 +1324,7 @@ namespace PetTower.UI.Battle
         public void PlayFollowUpThunderStrike(Vector2 targetCenter750, BattleFxController fx)
         {
             if (_layerRt == null) return;
+            EnsureResourcesLoaded();
             _host.StartCoroutine(PlayAaaBoltStrikeRoutine(_metalBolt, targetCenter750 + new Vector2(0f, -64f), 260f, 390f, 0.54f));
             _host.StartCoroutine(PlayAaaImpactRoutine(_metalXBurst, targetCenter750, 320f, 0.52f, spinDeg: 22f, punchScale: 1.38f));
             PlayOnBodyHitFeedback(targetCenter750, "metal", true, fx);
@@ -1192,19 +1335,24 @@ namespace PetTower.UI.Battle
 
         public void PlayHealLotus(Vector2 center750)
         {
-            if (_layerRt == null || _woodLotus == null) return;
+            if (_layerRt == null) return;
+            EnsureResourcesLoaded();
+            if (_woodLotus == null) return;
             _host.StartCoroutine(PlayAaaImpactRoutine(_woodLotus, center750, 290f, 0.92f, spinDeg: 24f, punchScale: 1.18f));
             PlayTalismanCircle(center750 + new Vector2(0f, 44f), "wood", diameter750: 270f, duration: 0.88f);
         }
 
         public void PlayShieldDome(Vector2 groundCenter750)
         {
-            if (_layerRt == null || _shieldDomeSp == null) return;
+            if (_layerRt == null) return;
+            EnsureResourcesLoaded();
+            if (_shieldDomeSp == null) return;
             _host.StartCoroutine(PlayExpandingSpriteRoutine(_shieldDomeSp, groundCenter750 + new Vector2(0f, -72f), 330f, 175f, 0.92f, Color.white, spinDeg: 0f, additive: true));
         }
 
         public void PlayBossSlamWave(Vector2 from750, Vector2 targetCenter750, Vector2 targetGround750, string element, bool heavy, bool hitShield = false)
         {
+            EnsureResourcesLoaded();
             if (hitShield)
             {
                 _host.StartCoroutine(PlayAaaImpactRoutine(_waterRing != null ? _waterRing : _metalRing, targetCenter750, heavy ? 260f : 210f, 0.44f, spinDeg: 35f, punchScale: 1.24f));
@@ -1281,6 +1429,7 @@ namespace PetTower.UI.Battle
         public void PlayElementImpactSheet(Vector2 pos750, string element, float size750 = 260f, bool heavy = false)
         {
             if (_layerRt == null) return;
+            EnsureResourcesLoaded();
             Texture2D sheet;
             Color tint = Color.white;
             float dur = heavy ? 0.62f : 0.48f;
@@ -1298,7 +1447,9 @@ namespace PetTower.UI.Battle
 
         public void PlayTalismanCircle(Vector2 groundPos750, string element, float diameter750 = 190f, float duration = 0.85f)
         {
-            if (_layerRt == null || _talismanSp == null) return;
+            if (_layerRt == null) return;
+            EnsureResourcesLoaded();
+            if (_talismanSp == null) return;
             Color col = BattleLayoutMetrics.FxElementColor(element);
             _host.StartCoroutine(PlayExpandingSpriteRoutine(_talismanSp, groundPos750, diameter750, diameter750 * 0.36f, duration, col, spinDeg: 58f, additive: true));
         }

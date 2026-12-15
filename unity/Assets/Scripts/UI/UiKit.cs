@@ -660,6 +660,33 @@ namespace PetTower.UI
             return img;
         }
 
+        /// <summary>创建纯白可染色无边框圆角面板（复用单张共享 WhiteRounded 贴图，0 CPU SDF 重建 + 更佳合批）。</summary>
+        public static Image CreateTintedRoundedPanel(
+            string name,
+            Transform parent,
+            Color fill,
+            int radius = 24,
+            bool raycast = false)
+        {
+            var img = CreateImage(name, parent, fill, raycast);
+            img.sprite = UiSprites.WhiteRounded(radius);
+            img.type = Image.Type.Sliced;
+            return img;
+        }
+
+        /// <summary>创建纯白可染色无边框胶囊条（复用单张共享 WhitePill 贴图）。</summary>
+        public static Image CreateTintedPill(
+            string name,
+            Transform parent,
+            Color fill,
+            bool raycast = false)
+        {
+            var img = CreateImage(name, parent, fill, raycast);
+            img.sprite = UiSprites.WhitePill();
+            img.type = Image.Type.Sliced;
+            return img;
+        }
+
         public static Image CreateFilledImage(string name, Transform parent, Color color, float initialFill = 1f)
         {
             var img = CreateImage(name, parent, color, raycast: false);

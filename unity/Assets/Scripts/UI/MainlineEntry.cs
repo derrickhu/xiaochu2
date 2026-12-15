@@ -28,7 +28,7 @@ namespace PetTower.UI
             if (dest == MainlineGate.Destination.Team)
             {
                 PlayerData.Instance.SetHomeStage(stage.Id);
-                AssetLoader.PrewarmForStageEntry(stage);
+                // TeamView.Init 紧随其后按精确视觉顺序以 Immediate 级入队，避免点击当帧重复全表排序与双次入队
                 router.OpenTeam(stage.Id, ctx);
                 return;
             }

@@ -192,6 +192,12 @@ namespace PetTower.UI.Battle
             _host = host;
         }
 
+        private bool _spritesLoaded;
+        private bool _teamShieldBuilt;
+        private bool _teamBuffsBuilt;
+        private bool _enemyStatusBuilt;
+        private Coroutine _warmCo;
+
         public void Build(
             RectTransform groundLayerRt,
             RectTransform backLayerRt,
@@ -210,11 +216,64 @@ namespace PetTower.UI.Battle
             _sanctuaryBotY750 = _L.ArenaBottom + 2f;
             SyncSanctuaryMetrics();
 
+            // 首帧 0 GO、0 自定义 Shader Material 实例：护盾/增益/减益/怪物异常层 100% 延后至第 3~6 帧静默分帧预热或首次触发按需创建
+            _spritesLoaded = false;
+            _teamShieldBuilt = false;
+            _teamBuffsBuilt = false;
+            _enemyStatusBuilt = false;
+            if (Application.isPlaying && _host != null)
+            {
+                _warmCo = _host.StartCoroutine(WarmDeferredRoutine());
+            }
+        }
+
+        private IEnumerator WarmDeferredRoutine()
+        {
+            // 避让首帧与第 1~2 帧（棋盘/宠栏/连击/BGM），第 3~6 帧逐层建完，零单帧卡顿
+            yield return null;
+            yield return null;
+            yield return null;
+            EnsureSpritesLoaded();
+            yield return null;
+            EnsureTeamShieldBuilt();
+            yield return null;
+            EnsureTeamBuffsBuilt();
+            yield return null;
+            EnsureEnemyStatusBuilt();
+            _warmCo = null;
+        }
+
+        private void EnsureSpritesLoaded()
+        {
+            if (_spritesLoaded) return;
+            _spritesLoaded = true;
             LoadSprites();
+        }
+
+        private void EnsureTeamShieldBuilt()
+        {
+            if (_teamShieldBuilt || _groundLayerRt == null || _backLayerRt == null || _frontLayerRt == null) return;
+            _teamShieldBuilt = true;
+            EnsureSpritesLoaded();
             BuildTeamShieldLayers();
-            BuildTeamBuffDebuffLayers();
-            BuildEnemyStatusLayers();
             RepositionTeamVisuals();
+        }
+
+        private void EnsureTeamBuffsBuilt()
+        {
+            if (_teamBuffsBuilt || _groundLayerRt == null || _frontLayerRt == null) return;
+            _teamBuffsBuilt = true;
+            EnsureSpritesLoaded();
+            BuildTeamBuffDebuffLayers();
+            RepositionTeamVisuals();
+        }
+
+        private void EnsureEnemyStatusBuilt()
+        {
+            if (_enemyStatusBuilt || _groundLayerRt == null || _backLayerRt == null || _frontLayerRt == null) return;
+            _enemyStatusBuilt = true;
+            EnsureSpritesLoaded();
+            BuildEnemyStatusLayers();
             RepositionEnemyVisuals();
         }
 
@@ -240,6 +299,11 @@ namespace PetTower.UI.Battle
 
         public void Dispose()
         {
+            if (_warmCo != null && _host != null)
+            {
+                _host.StopCoroutine(_warmCo);
+                _warmCo = null;
+            }
             DestroyMat(ref _teamShieldBackMat);
             DestroyMat(ref _teamShieldFrontMat);
             DestroyMat(ref _enemyBarrierBackMat);
@@ -879,6 +943,7 @@ namespace PetTower.UI.Battle
             // 1. 全阵 5 宠左锚定天穹护壁结界
             var shield = statuses.Get("team", "shield");
             bool wantShield = shield != null && shield.Value > 0.5;
+            if (wantShield) EnsureTeamShieldBuilt();
             if (wantShield && !_teamShieldActive)
             {
                 SetTeamShieldVisible(true, playCastAnim: true);
@@ -896,6 +961,14 @@ namespace PetTower.UI.Battle
             string wantEl = elemBuff != null ? elemBuff.Element : null;
             bool hasTeamPoison = statuses.Get("team", "dot") != null;
             bool hasTeamWeak = statuses.Get("team", "atkDebuff") != null;
+            bool hasExtraTime = statuses.Get("team", "extraDragTime") != null;
+            bool hasTimeSqueeze = statuses.Get("team", "timeSqueeze") != null;
+            int? sealedIdx = statuses.SealedPetIndex();
+            bool hasSeal = sealedIdx.HasValue;
+            if (hasTeamAtk || hasCrit || !string.IsNullOrEmpty(wantEl) || hasTeamPoison || hasTeamWeak || hasExtraTime || hasTimeSqueeze || hasSeal)
+            {
+                EnsureTeamBuffsBuilt();
+            }
 
             if (_petRigs != null)
             {
@@ -944,8 +1017,6 @@ namespace PetTower.UI.Battle
             }
             if (_teamElemGroupRt != null) _teamElemGroupRt.gameObject.SetActive(!string.IsNullOrEmpty(wantEl));
 
-            bool hasExtraTime = statuses.Get("team", "extraDragTime") != null;
-            bool hasTimeSqueeze = statuses.Get("team", "timeSqueeze") != null;
             if (_teamTimeBadgeRt != null && _teamTimeBadgeImg != null)
             {
                 _teamTimeBadgeRt.gameObject.SetActive(hasExtraTime || hasTimeSqueeze);
@@ -955,7 +1026,6 @@ namespace PetTower.UI.Battle
             if (_teamPoisonGroupRt != null) _teamPoisonGroupRt.gameObject.SetActive(hasTeamPoison);
             if (_teamWeakGroupRt != null) _teamWeakGroupRt.gameObject.SetActive(hasTeamWeak);
 
-            int? sealedIdx = statuses.SealedPetIndex();
             _sealedPetIndex = sealedIdx ?? -1;
             bool showLock = _sealedPetIndex >= 0 && _petRigs != null && _sealedPetIndex < _petRigs.Count && _petRigs[_sealedPetIndex] != null;
             if (_teamSealLockRt != null)
@@ -983,6 +1053,15 @@ namespace PetTower.UI.Battle
             bool enemyDefBreak = enemyAlive && statuses.Get("enemy", "enemyDefenseBreak") != null;
             bool enemyStun = enemyAlive && statuses.IsStunned("enemy");
             bool enemyRage = enemyAlive && (statuses.Get("enemy", "enrage") != null || statuses.Get("enemy", "charge") != null || enemy.Charging != null);
+            bool enemyBarrier = enemyAlive && (
+                (enemy.DmgReduction > 0.001)
+                || statuses.Get("enemy", "enemyDamageReduction") != null
+                || statuses.HasActiveGate()
+                || statuses.Get("enemy", "resolve") != null);
+            if (enemyBurn || enemyDefBreak || enemyStun || enemyRage || enemyBarrier)
+            {
+                EnsureEnemyStatusBuilt();
+            }
 
             // 直接驱动怪物本体全身材质 Shader（通体灼烧/破防龟裂/眩晕失神摇晃/狂暴血红过载）！
             _enemyRig?.SetStatusVisuals(
@@ -1005,11 +1084,6 @@ namespace PetTower.UI.Battle
             if (_enemyRageFloorGlowImg != null) _enemyRageFloorGlowImg.gameObject.SetActive(enemyRage);
             if (_enemyRageFrontRt != null) _enemyRageFrontRt.gameObject.SetActive(enemyRage);
 
-            bool enemyBarrier = enemyAlive && (
-                (enemy.DmgReduction > 0.001)
-                || statuses.Get("enemy", "enemyDamageReduction") != null
-                || statuses.HasActiveGate()
-                || statuses.Get("enemy", "resolve") != null);
             if (_enemyBarrierBackRt != null) _enemyBarrierBackRt.gameObject.SetActive(enemyBarrier);
             if (_enemyBarrierFrontRt != null) _enemyBarrierFrontRt.gameObject.SetActive(enemyBarrier);
         }
@@ -1057,6 +1131,7 @@ namespace PetTower.UI.Battle
 
         public void PlayShieldCastFx()
         {
+            EnsureTeamShieldBuilt();
             SetTeamShieldVisible(true, playCastAnim: true);
         }
 
@@ -1087,6 +1162,7 @@ namespace PetTower.UI.Battle
         public void TriggerTeamShieldHit(int absorbed, bool broken, BattleFxController fx)
         {
             if (!_teamShieldActive && absorbed <= 0) return;
+            EnsureTeamShieldBuilt();
             Vector2 hitPt = TeamShieldImpactPos750;
             _teamShieldHitT = 0f;
             if (_teamShieldFrontMat != null)
@@ -1167,6 +1243,7 @@ namespace PetTower.UI.Battle
         /// <summary>威吓推迟敌人行动：释放震慑寒芒冲击波环并令敌怪轻度震颤。</summary>
         public void TriggerEnemyIntimidateExpression()
         {
+            EnsureEnemyStatusBuilt();
             _enemyShockLeft = 0.65f;
             if (_enemyShockRingRt != null) _enemyShockRingRt.gameObject.SetActive(true);
             _enemyRig?.TriggerDotTint(new Color(0.55f, 0.88f, 1f, 1f), 0.32f);

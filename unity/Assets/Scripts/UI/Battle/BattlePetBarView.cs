@@ -163,6 +163,10 @@ namespace PetTower.UI.Battle
             _onSkillCast = onSkillCast;
         }
 
+        private Sprite _cachedMoteSp;
+        private Sprite _cachedArrowSp;
+        private float _cachedPetSize750;
+
         public void Build(Transform parent)
         {
             // 1. Style A 青玉暗金紧凑宠物托盘（与下半棋盘底座一体融合，大幅节约竖向空间让给上方 5v1 战场）
@@ -186,6 +190,7 @@ namespace PetTower.UI.Battle
             if (count <= 0) return;
 
             float petSize = _L.PetSize;
+            _cachedPetSize750 = petSize;
             float frameSize = petSize * BattleLayoutMetrics.PetFrameScale;
             float innerW = _L.PetBarPanelWVal - BattleLayoutMetrics.PetBarPanelPadX * 2f;
             float gap = count > 1 ? Mathf.Max(4f, (innerW - count * petSize) / (count - 1)) : 0f;
@@ -193,9 +198,9 @@ namespace PetTower.UI.Battle
             float startX = (BattleLayoutMetrics.LogicW - totalW) * 0.5f + petSize * 0.5f;
             var pd = PlayerData.Instance;
 
-            var moteSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/battle_skill_ready_mote.png")
-                ?? AssetLoader.LoadSpriteSync("subpackages/pkg-fx/images/ui/fx/p_spark.png");
-            var arrowSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/battle_skill_ready_arrow.png");
+            _cachedMoteSp = AssetLoader.TryGetCachedSprite("subpackages/pkg-battle/images/ui/battle/battle_skill_ready_mote.png")
+                ?? AssetLoader.TryGetCachedSprite("subpackages/pkg-fx/images/ui/fx/p_spark.png");
+            _cachedArrowSp = AssetLoader.TryGetCachedSprite("subpackages/pkg-battle/images/ui/battle/battle_skill_ready_arrow.png");
             var addMat = BattleMaterials.Additive;
             int maxStar = Mathf.Clamp(BalanceDatabase.Instance?.Root?.Growth?.MaxPetStar ?? 5, 1, 5);
             float starGap750 = 2f;
@@ -226,10 +231,10 @@ namespace PetTower.UI.Battle
                 ptr.OnDragMove = HandleSlotDrag;
                 ptr.OnUp = HandleSlotUp;
 
-                // 槽位暖玉宣纸高明度内底 + 局部裁切容器 + 五行暖白柔光背衬（暗边手绘灵宠与浅玉底形成顶级对比，轮廓锐利立现！）
+                // 槽位暖玉宣纸高明度内底（共享单张 WhiteRounded(14) 贴图 + Image.color 染色，消除 5 次独立 CPU SDF 上传！）
                 Color cardTint = Color.Lerp(UiTheme.Hex(0xDFEFE7), elCol, 0.16f);
                 cardTint.a = 0.98f;
-                var innerBg = UiKit.CreateRoundedPanel("SlotBg", slotRoot, cardTint, Color.clear, 14, 0f);
+                var innerBg = UiKit.CreateTintedRoundedPanel("SlotBg", slotRoot, cardTint, 14);
                 UiKit.AnchorCenter((RectTransform)innerBg.transform, 0f, 0f, _L.Px(petSize), _L.Px(petSize));
 
                 var avatarClip = UiKit.CreateRect("AvatarClip", slotRoot);
@@ -382,100 +387,24 @@ namespace PetTower.UI.Battle
                 UiKit.Stretch((RectTransform)lvTxt.transform, 2, 0, 2, 0);
                 UiKit.AddOutline(lvTxt, UiTheme.Hex(0x071016), 1.6f);
 
-                // 相框下方清晰五星托盘（Q 版星标 battle_pet_star.png + 暗星槽，1★~5★ 一目了然）
+                // 相框下方清晰五星托盘（共享单张 WhitePill 贴图，0 额外 CPU SDF）
                 int starCount = Mathf.Clamp(pet.Star, 1, maxStar);
                 float starY750 = -(frameSize * 0.5f + BattleLayoutMetrics.PetFrameStarGap + BattleLayoutMetrics.PetStarRowH * 0.5f);
-                var starTray = UiKit.CreatePill("StarTray", slotRoot, UiTheme.Hex(0x0D1B24, 0.90f), Color.clear, 0f);
+                var starTray = UiKit.CreateTintedPill("StarTray", slotRoot, UiTheme.Hex(0x0D1B24, 0.90f));
                 var starTrayRt = UiKit.AnchorCenter((RectTransform)starTray.transform, 0f, _L.Px(starY750),
                     _L.Px(starRowW750 + 8f), _L.Px(BattleLayoutMetrics.PetStarRowH));
                 var starRow = UiKit.CreateStarRow(starTrayRt, starCount, maxStar, _L.Px(starSize750), _L.Px(starGap750), darkBg: true);
                 UiKit.AnchorCenter(starRow, 0f, 0f, starRow.sizeDelta.x, starRow.sizeDelta.y);
 
-                // 封技覆盖层
-                var sealBg = UiKit.CreateRoundedPanel("SealOverlay", slotRoot, new Color(0.14f, 0.08f, 0.22f, 0.62f), UiTheme.Hex(0xC06CF0), 16, 2.5f);
-                UiKit.AnchorCenter((RectTransform)sealBg.transform, 0f, 0f, _L.Px(petSize), _L.Px(petSize));
-                var sealTxt = UiKit.CreateText("SealTxt", sealBg.transform, "封", _L.FontPx(34f), UiTheme.Hex(0xE0B0FF), TextAnchor.MiddleCenter, bold: true);
-                UiKit.Stretch((RectTransform)sealTxt.transform);
-                UiKit.AddOutline(sealTxt, Color.black, 2f);
-                sealBg.gameObject.SetActive(false);
-
-                // ── PetSkillReadyFx 就绪动效层 ──
-                var readyGo = new GameObject("SkillReadyFx", typeof(RectTransform));
-                readyGo.transform.SetParent(slotRoot, false);
-                var readyRt = (RectTransform)readyGo.transform;
-                UiKit.AnchorCenter(readyRt, 0f, 0f, _L.Px(petSize), _L.Px(petSize));
-
-                // 中空外圈加法光晕，彻底不给宠物面部蒙雾，保持就绪态头像 100% 锐利
-                var glowImg = UiKit.CreateRoundedPanel("ReadyGlow", readyRt, Color.clear, fxCol, 22, 9f);
-                glowImg.color = new Color(1f, 1f, 1f, 0.45f);
-                if (addMat != null) glowImg.material = addMat;
-                UiKit.AnchorCenter((RectTransform)glowImg.transform, 0f, 0f, _L.Px(petSize + 10f), _L.Px(petSize + 10f));
-
-                var ringImg = UiKit.CreateImage("ReadyRing", readyRt, Color.white);
-                ringImg.sprite = UiSprites.RoundedPanel(Color.clear, fxCol, 18, 4f, Color.Lerp(fxCol, Color.white, 0.4f), 4f);
-                ringImg.type = Image.Type.Sliced;
-                UiKit.AnchorCenter((RectTransform)ringImg.transform, 0f, 0f, _L.Px(petSize + 4f), _L.Px(petSize + 4f));
-
-                // 挂载到 slotRoot（而非 readyRt），确保未满充灵宠收到增伤珠灌注时同样能绽放对应元素色蓄能闪光！
-                var flashImg = UiKit.CreateRoundedPanel("ReadyFlash", slotRoot, Color.white, Color.clear, 18, 0f);
-                flashImg.color = new Color(fxCol.r, fxCol.g, fxCol.b, 0f);
+                // 蓄能/增伤闪光片（复用共享 WhiteRounded(18)，首帧默认隐身）
+                var flashImg = UiKit.CreateTintedRoundedPanel("ReadyFlash", slotRoot, new Color(fxCol.r, fxCol.g, fxCol.b, 0f), 18);
                 if (addMat != null) flashImg.material = addMat;
                 UiKit.AnchorCenter((RectTransform)flashImg.transform, 0f, 0f, _L.Px(petSize), _L.Px(petSize));
                 flashImg.gameObject.SetActive(false);
 
-                var elMoteSp = AssetLoader.LoadSpriteSync(ElementalVfxCatalog.MoteSpritePath(pet.Def.Element));
-                bool useHandPaintedMote = elMoteSp != null;
-                var motes = new List<MoteState>(MoteCount);
-                for (int m = 0; m < MoteCount; m++)
-                {
-                    var mImg = UiKit.CreateImage($"Mote_{m}", readyRt, useHandPaintedMote ? Color.white : fxCol);
-                    mImg.sprite = useHandPaintedMote ? elMoteSp : (moteSp != null ? moteSp : UiSprites.Circle(Color.white, Color.clear, 0f, 24));
-                    mImg.preserveAspect = true;
-                    if (!useHandPaintedMote && addMat != null) mImg.material = addMat;
-                    var mRt = UiKit.AnchorCenter((RectTransform)mImg.transform, 0f, 0f, _L.Px(18f), _L.Px(18f));
-                    motes.Add(new MoteState
-                    {
-                        Rt = mRt,
-                        Img = mImg,
-                        Lane = 0.08f + (m / (float)(MoteCount - 1)) * 0.84f,
-                        Phase = (m * 0.37f) % 1f,
-                        SizeFrac = (useHandPaintedMote ? 0.165f : 0.11f) * (0.86f + (m % 3) * 0.11f),
-                        Drift = m * 1.3f,
-                    });
-                }
-
-                // 就绪上滑箭头内收在相框顶部居中偏内侧，彻底不碰 HeroHpText「3309/3309」与右下角 LvPill！
-                float arrowSzPx = _L.Px(petSize * 0.25f);
-                var arrowImg = UiKit.CreateImage("ReadyArrow", readyRt, fxCol);
-                arrowImg.sprite = arrowSp;
-                arrowImg.preserveAspect = true;
-                var arrowRt = UiKit.AnchorCenter((RectTransform)arrowImg.transform, 0f, _L.Px(petSize * 0.5f - petSize * 0.14f), arrowSzPx, arrowSzPx);
-                readyGo.SetActive(false);
-
-                // PAD 级无框放大版滚涨攻击力：30px 粗描边锐利数字 + 轻羽暗雾，五槽统一等高不挤扁，手机端一眼看清每只灵宠的伤害暴涨！
-                float rollY = -_L.Px(petSize * 0.5f - ChargeBarH750 - 20f);
-                var rollBg = UiKit.CreateImage("RollingMultPill", slotRoot, UiTheme.Hex(0x061016, 0.72f));
-                rollBg.sprite = UiSprites.SoftGoldHalo();
-                var rollRt = UiKit.AnchorCenter((RectTransform)rollBg.transform,
-                    0f, rollY, _L.Px(petSize + 14f), _L.Px(46f));
-                var rollTxt = UiKit.CreateText("Val", rollRt, "", _L.FontPx(30f),
-                    UiTheme.Hex(0xFFF3B8), TextAnchor.MiddleCenter, useTitleFont: true, bold: true);
-                rollTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
-                UiKit.Stretch((RectTransform)rollTxt.transform, _L.Px(2f), 0, _L.Px(2f), 0);
-                UiKit.AddOutline(rollTxt, UiTheme.Hex(0x0B0806), 3.2f);
-                UiKit.AddShadow(rollTxt, new Color(0f, 0f, 0f, 0.85f), 0f, -2.8f);
-                rollBg.gameObject.SetActive(false);
-
-                // PAD 级「队长核爆瞬间」卡槽顶沿悬浮无框倍率 / MVP 标（25px 粗描边，出手命中后即隐不挡头像！）
-                var detMultTxt = UiKit.CreateText("DetonationMultTag", slotRoot, "", _L.FontPx(25f),
-                    UiTheme.Hex(0xFFE978), TextAnchor.MiddleCenter, useTitleFont: true, bold: true);
-                detMultTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
-                UiKit.AddOutline(detMultTxt, UiTheme.Hex(0x180902), 2.8f);
-                UiKit.AddShadow(detMultTxt, new Color(0f, 0f, 0f, 0.82f), 0f, -2.2f);
-                UiKit.AnchorCenter((RectTransform)detMultTxt.transform, 0f, _L.Px(petSize * 0.44f), _L.Px(petSize), _L.Px(30f));
-                detMultTxt.gameObject.SetActive(false);
-
-                _slots.Add(new SlotView
+                // 首帧跳过 SealOverlay / SkillReadyFx(含 12 颗微粒 + 2 层 SDF 光环) / RollingMultPill / DetonationMultTag，
+                // 削减 ~80 个首帧不可见 GO 与 10 次 CPU SDF 纹理生成；由第 1~5 帧每帧静默预热 1 槽或首次就绪/滚伤按需即时构建！
+                var sv = new SlotView
                 {
                     Index = i,
                     RootRt = slotRoot,
@@ -485,31 +414,145 @@ namespace PetTower.UI.Battle
                     ChargeBar = chargeBar,
                     ChargeDisp = initRatio,
                     WasReady = _ctrl.CanCastSkill(i),
-                    SealOverlayGo = sealBg.gameObject,
-                    ReadyFxGo = readyGo,
-                    ReadyGlowImg = glowImg,
-                    ReadyRingImg = ringImg,
                     ReadyFlashImg = flashImg,
-                    ReadyArrowRt = arrowRt,
-                    ReadyArrowImg = arrowImg,
-                    Motes = motes,
                     ElementColor = fxCol,
                     LiveChargeColor = Color.Lerp(UiTheme.ElementColor(pet.Def.Element), fxCol, 0.35f),
                     Element = ElementalVfxCatalog.NormalizeElement(pet.Def.Element),
-                    UseHandPaintedMote = useHandPaintedMote,
                     LvPillGo = lvPill.gameObject,
                     CounterBadgeGo = ctrMist.gameObject,
                     CounterBadgeTxt = ctrTxt,
-                    RollingMultGo = rollBg.gameObject,
-                    RollingMultRt = rollRt,
-                    RollingMultBg = rollBg,
-                    RollingMultTxt = rollTxt,
-                    DetonationMultTagTxt = detMultTxt,
                     SubElementGemRt = subGemRt,
                     LeaderCrownRt = leaderCrownRt,
-                });
+                };
+                _slots.Add(sv);
+                if (sv.WasReady) EnsureSlotReadyFxBuilt(sv);
             }
             RefreshEnemyCounterIndicators();
+        }
+
+        /// <summary>进局内第 1~5 帧每帧静默预热 1 个灵宠槽的就绪动效与滚伤面板，首帧 0 开销且首回合就绪 0 顿挫。</summary>
+        public void WarmDeferredSlotStep(int slotIdx)
+        {
+            if (slotIdx < 0 || slotIdx >= _slots.Count) return;
+            var sv = _slots[slotIdx];
+            EnsureSlotReadyFxBuilt(sv);
+            EnsureSlotRollingBuilt(sv);
+        }
+
+        private void EnsureSlotSealBuilt(SlotView sv)
+        {
+            if (sv == null || sv.SealOverlayGo != null || sv.RootRt == null) return;
+            float petSize = _cachedPetSize750 > 1f ? _cachedPetSize750 : _L.PetSize;
+            var sealBg = UiKit.CreateRoundedPanel("SealOverlay", sv.RootRt, new Color(0.14f, 0.08f, 0.22f, 0.62f), UiTheme.Hex(0xC06CF0), 16, 2.5f);
+            UiKit.AnchorCenter((RectTransform)sealBg.transform, 0f, 0f, _L.Px(petSize), _L.Px(petSize));
+            var sealTxt = UiKit.CreateText("SealTxt", sealBg.transform, "封", _L.FontPx(34f), UiTheme.Hex(0xE0B0FF), TextAnchor.MiddleCenter, bold: true);
+            UiKit.Stretch((RectTransform)sealTxt.transform);
+            UiKit.AddOutline(sealTxt, Color.black, 2f);
+            sealBg.gameObject.SetActive(false);
+            sv.SealOverlayGo = sealBg.gameObject;
+        }
+
+        private void EnsureSlotReadyFxBuilt(SlotView sv)
+        {
+            if (sv == null || sv.ReadyFxGo != null || sv.RootRt == null) return;
+            float petSize = _cachedPetSize750 > 1f ? _cachedPetSize750 : _L.PetSize;
+            var addMat = BattleMaterials.Additive;
+            if (_cachedMoteSp == null)
+            {
+                _cachedMoteSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/battle_skill_ready_mote.png")
+                    ?? AssetLoader.LoadSpriteSync("subpackages/pkg-fx/images/ui/fx/p_spark.png");
+            }
+            if (_cachedArrowSp == null)
+            {
+                _cachedArrowSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/battle_skill_ready_arrow.png");
+            }
+            Color fxCol = sv.ElementColor;
+
+            var readyGo = new GameObject("SkillReadyFx", typeof(RectTransform));
+            readyGo.transform.SetParent(sv.RootRt, false);
+            var readyRt = (RectTransform)readyGo.transform;
+            UiKit.AnchorCenter(readyRt, 0f, 0f, _L.Px(petSize), _L.Px(petSize));
+
+            // 共享纯白可染色中空圆角光环（5 属性共用单张贴图，消除 5 次独立 CPU SDF 上传！）
+            var glowImg = UiKit.CreateImage("ReadyGlow", readyRt, new Color(fxCol.r, fxCol.g, fxCol.b, 0.45f));
+            glowImg.sprite = UiSprites.WhiteRoundedBorder(22, 9f);
+            glowImg.type = Image.Type.Sliced;
+            if (addMat != null) glowImg.material = addMat;
+            UiKit.AnchorCenter((RectTransform)glowImg.transform, 0f, 0f, _L.Px(petSize + 10f), _L.Px(petSize + 10f));
+
+            var ringImg = UiKit.CreateImage("ReadyRing", readyRt, Color.white);
+            ringImg.sprite = UiSprites.RoundedPanel(Color.clear, fxCol, 18, 4f, Color.Lerp(fxCol, Color.white, 0.4f), 4f);
+            ringImg.type = Image.Type.Sliced;
+            UiKit.AnchorCenter((RectTransform)ringImg.transform, 0f, 0f, _L.Px(petSize + 4f), _L.Px(petSize + 4f));
+
+            var elMoteSp = AssetLoader.LoadSpriteSync(ElementalVfxCatalog.MoteSpritePath(sv.Element));
+            bool useHandPaintedMote = elMoteSp != null;
+            sv.UseHandPaintedMote = useHandPaintedMote;
+            sv.Motes.Clear();
+            for (int m = 0; m < MoteCount; m++)
+            {
+                var mImg = UiKit.CreateImage($"Mote_{m}", readyRt, useHandPaintedMote ? Color.white : fxCol);
+                mImg.sprite = useHandPaintedMote ? elMoteSp : (_cachedMoteSp != null ? _cachedMoteSp : UiSprites.WhiteCircle(24));
+                mImg.preserveAspect = true;
+                if (!useHandPaintedMote && addMat != null) mImg.material = addMat;
+                var mRt = UiKit.AnchorCenter((RectTransform)mImg.transform, 0f, 0f, _L.Px(18f), _L.Px(18f));
+                sv.Motes.Add(new MoteState
+                {
+                    Rt = mRt,
+                    Img = mImg,
+                    Lane = 0.08f + (m / (float)(MoteCount - 1)) * 0.84f,
+                    Phase = (m * 0.37f) % 1f,
+                    SizeFrac = (useHandPaintedMote ? 0.165f : 0.11f) * (0.86f + (m % 3) * 0.11f),
+                    Drift = m * 1.3f,
+                });
+            }
+
+            float arrowSzPx = _L.Px(petSize * 0.25f);
+            var arrowImg = UiKit.CreateImage("ReadyArrow", readyRt, fxCol);
+            arrowImg.sprite = _cachedArrowSp;
+            arrowImg.preserveAspect = true;
+            var arrowRt = UiKit.AnchorCenter((RectTransform)arrowImg.transform, 0f, _L.Px(petSize * 0.5f - petSize * 0.14f), arrowSzPx, arrowSzPx);
+            readyGo.SetActive(false);
+
+            sv.ReadyFxGo = readyGo;
+            sv.ReadyGlowImg = glowImg;
+            sv.ReadyRingImg = ringImg;
+            sv.ReadyArrowRt = arrowRt;
+            sv.ReadyArrowImg = arrowImg;
+        }
+
+        private void EnsureSlotRollingBuilt(SlotView sv)
+        {
+            if (sv == null || sv.RollingMultGo != null || sv.RootRt == null) return;
+            float petSize = _cachedPetSize750 > 1f ? _cachedPetSize750 : _L.PetSize;
+            // PAD 级无框放大版滚涨攻击力：30px 粗描边锐利数字 + 轻羽暗雾，五槽统一等高不挤扁，手机端一眼看清每只灵宠的伤害暴涨！
+            float rollY = -_L.Px(petSize * 0.5f - ChargeBarH750 - 20f);
+            var rollBg = UiKit.CreateImage("RollingMultPill", sv.RootRt, UiTheme.Hex(0x061016, 0.72f));
+            rollBg.sprite = UiSprites.SoftGoldHalo();
+            var rollRt = UiKit.AnchorCenter((RectTransform)rollBg.transform,
+                0f, rollY, _L.Px(petSize + 14f), _L.Px(46f));
+            var rollTxt = UiKit.CreateText("Val", rollRt, "", _L.FontPx(30f),
+                UiTheme.Hex(0xFFF3B8), TextAnchor.MiddleCenter, useTitleFont: true, bold: true);
+            rollTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
+            UiKit.Stretch((RectTransform)rollTxt.transform, _L.Px(2f), 0, _L.Px(2f), 0);
+            UiKit.AddOutline(rollTxt, UiTheme.Hex(0x0B0806), 3.2f);
+            UiKit.AddShadow(rollTxt, new Color(0f, 0f, 0f, 0.85f), 0f, -2.8f);
+            rollBg.gameObject.SetActive(false);
+
+            // PAD 级「队长核爆瞬间」卡槽顶沿悬浮无框倍率 / MVP 标（25px 粗描边，出手命中后即隐不挡头像！）
+            var detMultTxt = UiKit.CreateText("DetonationMultTag", sv.RootRt, "", _L.FontPx(25f),
+                UiTheme.Hex(0xFFE978), TextAnchor.MiddleCenter, useTitleFont: true, bold: true);
+            detMultTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
+            UiKit.AddOutline(detMultTxt, UiTheme.Hex(0x180902), 2.8f);
+            UiKit.AddShadow(detMultTxt, new Color(0f, 0f, 0f, 0.82f), 0f, -2.2f);
+            UiKit.AnchorCenter((RectTransform)detMultTxt.transform, 0f, _L.Px(petSize * 0.44f), _L.Px(petSize), _L.Px(30f));
+            detMultTxt.gameObject.SetActive(false);
+
+            sv.RollingMultGo = rollBg.gameObject;
+            sv.RollingMultRt = rollRt;
+            sv.RollingMultBg = rollBg;
+            sv.RollingMultTxt = rollTxt;
+            sv.DetonationMultTagTxt = detMultTxt;
         }
 
         /// <summary>
@@ -586,6 +629,7 @@ namespace PetTower.UI.Battle
         {
             if (petIndex < 0 || petIndex >= _slots.Count || estAtk <= 0) return;
             var sv = _slots[petIndex];
+            EnsureSlotRollingBuilt(sv);
             if (sv.RollingMultGo == null || sv.RollingMultTxt == null) return;
 
             bool mythic = mult >= 16.0;
@@ -703,6 +747,7 @@ namespace PetTower.UI.Battle
         {
             if (petIndex < 0 || petIndex >= _slots.Count || damage <= 0) return;
             var sv = _slots[petIndex];
+            EnsureSlotRollingBuilt(sv);
             if (sv.RollingMultGo == null || sv.RollingMultTxt == null) return;
 
             Color fillCol, rimCol, txtCol;
@@ -771,6 +816,7 @@ namespace PetTower.UI.Battle
         {
             if (petIndex < 0 || petIndex >= _slots.Count || cumulativeDamage <= 0) return;
             var sv = _slots[petIndex];
+            EnsureSlotRollingBuilt(sv);
             if (sv.RollingMultGo == null || sv.RollingMultTxt == null) return;
 
             Color fillCol, rimCol, txtCol;
@@ -952,7 +998,11 @@ namespace PetTower.UI.Battle
             {
                 var sv = _slots[i];
                 bool isSealed = sealedIdx.HasValue && sealedIdx.Value == i;
-                sv.SealOverlayGo.SetActive(isSealed);
+                if (isSealed) EnsureSlotSealBuilt(sv);
+                if (sv.SealOverlayGo != null && sv.SealOverlayGo.activeSelf != isSealed)
+                {
+                    sv.SealOverlayGo.SetActive(isSealed);
+                }
                 bool ready = _ctrl.CanCastSkill(i);
                 if (ready && !sv.WasReady)
                 {
@@ -1069,8 +1119,9 @@ namespace PetTower.UI.Battle
                     sv.UseFlashOverride = false;
                 }
 
-                if (sv.ReadyFxGo.activeSelf != showReady) sv.ReadyFxGo.SetActive(showReady);
-                if (!showReady)
+                if (showReady) EnsureSlotReadyFxBuilt(sv);
+                if (sv.ReadyFxGo != null && sv.ReadyFxGo.activeSelf != showReady) sv.ReadyFxGo.SetActive(showReady);
+                if (!showReady || sv.ReadyFxGo == null)
                 {
                     if (!isSwipingThis && !sv.AuditCastPopActive && sv.CastPopT <= 0f && sv.PowerSurgePunchT <= 0f && sv.ScaleDirty)
                     {
@@ -1084,7 +1135,7 @@ namespace PetTower.UI.Battle
                 float t = sv.ReadyAnimT * 5.2f;
                 float pulse = 0.5f + 0.5f * Mathf.Sin(t * 1.15f);
 
-                var gc = Color.white;
+                var gc = sv.ElementColor;
                 gc.a = canAct ? (0.48f + pulse * 0.26f) : 0.25f;
                 sv.ReadyGlowImg.color = gc;
 

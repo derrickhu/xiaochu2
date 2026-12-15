@@ -266,6 +266,29 @@ namespace PetTower.UI.Battle
         private readonly Dictionary<string, Sprite> _enhancedBadgeByEl = new Dictionary<string, Sprite>(StringComparer.Ordinal);
         private Sprite _fallbackEnhancedAuraSp;
         private Sprite _fallbackEnhancedBadgeSp;
+        private Sprite _sealSp;
+        private Sprite _shroudSp;
+        private Sprite _rouletteSp;
+        private Sprite _ringSp;
+        private Sprite _radialGlowSp;
+        private Sprite _thornBadgeSp;
+        private Sprite _cloudSp;
+        private Material _addMat;
+        private float _orbSzPx;
+        private float _enhGlowSzPx;
+        private float _sealSzPx;
+        private float _ringSzPx;
+        private float _enhAuraSzPx;
+        private float _enhSzPx;
+        private float _enhOffPx;
+        private float _shroudSzPx;
+        private float _rouletteSzPx;
+        private float _thornRingSzPx;
+        private float _thornBadgeSzPx;
+        private float _thornOffPx;
+        private float _cloudSzPx;
+        private RectTransform _trailLayerRt;
+        private bool _dragPoolsBuilt;
         private Image[,] _shroudImgs;
         private Image[,] _rouletteImgs;
         private RectTransform[,] _rouletteRts;
@@ -563,7 +586,12 @@ namespace PetTower.UI.Battle
             _activeSlideCount = 0;
             _visualGen.Reset(rows, cols);
 
-            var sealSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/battle_orb_seal.png");
+            _sealSp = null;
+            _shroudSp = null;
+            _rouletteSp = null;
+            _thornBadgeSp = null;
+            _cloudSp = null;
+            _dragPoolsBuilt = false;
             _fallbackEnhancedAuraSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/orb_enhanced_aura.png");
             _fallbackEnhancedBadgeSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/orb_enhanced_badge.png");
             _orbSpriteByEl.Clear();
@@ -582,152 +610,45 @@ namespace PetTower.UI.Battle
             }
             var poisonSp = AssetLoader.LoadSpriteSync(AssetLoader.OrbImagePath("poison"));
             if (poisonSp != null) _orbSpriteByEl["poison"] = poisonSp;
-            var enhancedAuraSp = _fallbackEnhancedAuraSp;
-            var enhancedSp = _fallbackEnhancedBadgeSp;
-            var shroudSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/orb_blind_shroud.png");
-            var rouletteSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/orb_roulette_ring.png");
-            var ringSp = BattleMaterials.ThinRingSprite();
-            var radialGlowSp = UiSprites.SoftRadialAura();
-            var addMat = BattleMaterials.Additive;
-            float orbSzPx = _L.Px(cell * 0.92f);
-            float enhGlowSzPx = _L.Px(cell * 1.38f);
-            float sealSzPx = _L.Px(cell * 0.96f);
-            float ringSzPx = _L.Px(cell * 1.04f);
-            float enhAuraSzPx = _L.Px(cell * 1.08f);
-            float enhSzPx = _L.Px(cell * 0.46f);
-            float enhOffPx = _L.Px(cell * 0.25f);
-            float shroudSzPx = _L.Px(cell * 0.98f);
-            float rouletteSzPx = _L.Px(cell * 1.05f);
+            _ringSp = BattleMaterials.ThinRingSprite();
+            _radialGlowSp = UiSprites.SoftRadialAura();
+            _addMat = BattleMaterials.Additive;
+            _orbSzPx = _L.Px(cell * 0.92f);
+            _enhGlowSzPx = _L.Px(cell * 1.38f);
+            _sealSzPx = _L.Px(cell * 0.96f);
+            _ringSzPx = _L.Px(cell * 1.04f);
+            _enhAuraSzPx = _L.Px(cell * 1.08f);
+            _enhSzPx = _L.Px(cell * 0.46f);
+            _enhOffPx = _L.Px(cell * 0.25f);
+            _shroudSzPx = _L.Px(cell * 0.98f);
+            _rouletteSzPx = _L.Px(cell * 1.05f);
+            _thornRingSzPx = _L.Px(cell * 1.02f);
+            _thornBadgeSzPx = _L.Px(cell * 0.40f);
+            _thornOffPx = _L.Px(cell * 0.27f);
+            _cloudSzPx = _L.Px(cell * 1.10f);
 
+            // 首帧零浪费构盘：仅同步构建 30~42 颗可见主珠；强化环/预览环/轮盘/暗黑/封印/荆棘/色盲标/仙雾云团均按需惰性创建，
+            // 首帧 GO 数从 480~622 直降至 ~45，且彻底消除 60~84 个不可见 Text+Outline 排版开销！
             for (int r = 0; r < rows; r++)
             {
                 for (int c = 0; c < cols; c++)
                 {
-                    var enhGlow = UiKit.CreateImage($"EnhancedGlow_{r}_{c}", _enhancedGlowLayerRt, Color.clear);
-                    enhGlow.sprite = radialGlowSp;
-                    if (addMat != null) enhGlow.material = addMat;
-                    var egrt = (RectTransform)enhGlow.transform;
-                    egrt.anchorMin = egrt.anchorMax = new Vector2(0f, 1f);
-                    egrt.pivot = new Vector2(0.5f, 0.5f);
-                    egrt.anchoredPosition = CellLocalPos(r, c);
-                    egrt.sizeDelta = new Vector2(enhGlowSzPx, enhGlowSzPx);
-                    enhGlow.gameObject.SetActive(false);
-                    _enhancedGlowImgs[r, c] = enhGlow;
-                    _enhancedGlowRts[r, c] = egrt;
-
                     var img = UiKit.CreateImage($"Orb_{r}_{c}", _orbsLayerRt, Color.white);
                     img.preserveAspect = true;
                     var ort = (RectTransform)img.transform;
                     ort.anchorMin = ort.anchorMax = new Vector2(0f, 1f);
                     ort.pivot = new Vector2(0.5f, 0.5f);
                     ort.anchoredPosition = CellLocalPos(r, c);
-                    ort.sizeDelta = new Vector2(orbSzPx, orbSzPx);
+                    ort.sizeDelta = new Vector2(_orbSzPx, _orbSzPx);
                     _orbImgs[r, c] = img;
                     _orbRts[r, c] = ort;
-
-                    var pRing = UiKit.CreateImage($"PreviewRing_{r}_{c}", _previewRingsLayerRt, UiTheme.Hex(0xFFE57F, 0.92f));
-                    pRing.sprite = ringSp;
-                    if (addMat != null) pRing.material = addMat;
-                    var prt = (RectTransform)pRing.transform;
-                    prt.anchorMin = prt.anchorMax = new Vector2(0f, 1f);
-                    prt.pivot = new Vector2(0.5f, 0.5f);
-                    prt.anchoredPosition = CellLocalPos(r, c);
-                    prt.sizeDelta = new Vector2(ringSzPx, ringSzPx);
-                    pRing.gameObject.SetActive(false);
-                    _previewRingImgs[r, c] = pRing;
-                    _previewRingRts[r, c] = prt;
-
-                    var enhAura = UiKit.CreateImage($"EnhancedAura_{r}_{c}", ort, new Color(1f, 1f, 1f, 0.86f));
-                    enhAura.sprite = enhancedAuraSp;
-                    enhAura.preserveAspect = true;
-                    var eart = UiKit.AnchorCenter((RectTransform)enhAura.transform, 0f, 0f, enhAuraSzPx, enhAuraSzPx);
-                    enhAura.gameObject.SetActive(false);
-                    _enhancedAuraImgs[r, c] = enhAura;
-                    _enhancedAuraRts[r, c] = eart;
-
-                    var enh = UiKit.CreateImage($"Enhanced_{r}_{c}", ort, Color.white);
-                    enh.sprite = enhancedSp;
-                    enh.preserveAspect = true;
-                    var ert = UiKit.AnchorCenter((RectTransform)enh.transform, enhOffPx, -enhOffPx, enhSzPx, enhSzPx);
-                    enh.gameObject.SetActive(false);
-                    _enhancedImgs[r, c] = enh;
-                    _enhancedRts[r, c] = ert;
-
-                    var roul = UiKit.CreateImage($"Roulette_{r}_{c}", ort, Color.white);
-                    roul.sprite = rouletteSp != null ? rouletteSp : ringSp;
-                    roul.preserveAspect = true;
-                    var rrt = UiKit.AnchorCenter((RectTransform)roul.transform, 0f, 0f, rouletteSzPx, rouletteSzPx);
-                    roul.gameObject.SetActive(false);
-                    _rouletteImgs[r, c] = roul;
-                    _rouletteRts[r, c] = rrt;
-
-                    var shroud = UiKit.CreateImage($"Shroud_{r}_{c}", ort, Color.white);
-                    shroud.sprite = shroudSp;
-                    shroud.preserveAspect = true;
-                    UiKit.AnchorCenter((RectTransform)shroud.transform, 0f, 0f, shroudSzPx, shroudSzPx);
-                    shroud.gameObject.SetActive(false);
-                    _shroudImgs[r, c] = shroud;
-
-                    var seal = UiKit.CreateImage($"Seal_{r}_{c}", ort, Color.white);
-                    seal.sprite = sealSp;
-                    seal.preserveAspect = true;
-                    UiKit.AnchorCenter((RectTransform)seal.transform, 0f, 0f, sealSzPx, sealSzPx);
-                    seal.gameObject.SetActive(false);
-                    _sealImgs[r, c] = seal;
-
-                    var thornRing = UiKit.CreateImage($"ThornRing_{r}_{c}", ort, UiTheme.Hex(0xFF335C, 0.94f));
-                    thornRing.sprite = ringSp;
-                    var trRt = UiKit.AnchorCenter((RectTransform)thornRing.transform, 0f, 0f, _L.Px(cell * 1.02f), _L.Px(cell * 1.02f));
-                    thornRing.gameObject.SetActive(false);
-                    _thornRingImgs[r, c] = thornRing;
-
-                    float thornBadgeSz = _L.Px(cell * 0.40f);
-                    float thornOff = _L.Px(cell * 0.27f);
-                    var tBadgeImg = UiKit.CreateImage($"ThornBadge_{r}_{c}", ort, Color.white);
-                    tBadgeImg.sprite = UiSprites.Circle(UiTheme.Hex(0x6E0B20, 0.96f), UiTheme.Hex(0xFF8AA0), 2.2f, 64);
-                    var tbrt = UiKit.AnchorCenter((RectTransform)tBadgeImg.transform, -thornOff, thornOff, thornBadgeSz, thornBadgeSz);
-                    var tTxt = UiKit.CreateText("K", tbrt, "棘", _L.FontPx(21f), UiTheme.Hex(0xFFF3F6), TextAnchor.MiddleCenter, false, true);
-                    tTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
-                    tTxt.verticalOverflow = VerticalWrapMode.Overflow;
-                    UiKit.Stretch((RectTransform)tTxt.transform);
-                    UiKit.AddOutline(tTxt, UiTheme.Hex(0x28040C, 0.96f), 1.8f);
-                    tbrt.gameObject.SetActive(false);
-                    _thornBadgeRts[r, c] = tbrt;
-
-                    var cbTxt = UiKit.CreateText($"Cb_{r}_{c}", ort, "", _L.FontPx(22f), UiTheme.Hex(0xFFFDF2), TextAnchor.MiddleCenter, false, true);
-                    UiKit.AnchorCenter((RectTransform)cbTxt.transform, 0f, 0f, orbSzPx * 0.80f, orbSzPx * 0.80f);
-                    UiKit.AddOutline(cbTxt, UiTheme.Hex(0x071218, 0.98f), 2.4f);
-                    cbTxt.gameObject.SetActive(false);
-                    _colorblindLabels[r, c] = cbTxt;
                 }
             }
 
-            // 3a. 仙雾云团遮蔽层（位于珠层之上、AI 路径指引之下，独立 Sub-Canvas 零波及珠层合批）
+            // 3a. 仙雾云团遮蔽层（位于珠层之上、AI 路径指引之下，独立 Sub-Canvas；具体云团节点按需惰性创建）
             _cloudLayerRt = UiKit.CreateRect("CloudHazardLayer", _boardRootRt);
             UiKit.Stretch(_cloudLayerRt);
             BattleSubCanvas.Attach(_cloudLayerRt, interactive: false);
-            var cloudSp = UiSprites.RoundedPanel(UiTheme.Hex(0xEAF7FA, 0.92f), UiTheme.Hex(0x9FDCEB, 0.78f), 26, 2.2f);
-            float cloudSzPx = _L.Px(cell * 1.10f);
-            for (int r = 0; r < rows; r++)
-            {
-                for (int c = 0; c < cols; c++)
-                {
-                    var cImg = UiKit.CreateImage($"Cloud_{r}_{c}", _cloudLayerRt, Color.white);
-                    cImg.sprite = cloudSp;
-                    cImg.type = Image.Type.Sliced;
-                    var crt = (RectTransform)cImg.transform;
-                    crt.anchorMin = crt.anchorMax = new Vector2(0f, 1f);
-                    crt.pivot = new Vector2(0.5f, 0.5f);
-                    crt.anchoredPosition = CellLocalPos(r, c);
-                    crt.sizeDelta = new Vector2(cloudSzPx, cloudSzPx);
-                    var mistGlow = UiKit.CreateImage("Mist", crt, new Color(1f, 1f, 1f, 0.55f));
-                    mistGlow.sprite = radialGlowSp;
-                    UiKit.AnchorCenter((RectTransform)mistGlow.transform, 0f, 0f, cloudSzPx * 1.15f, cloudSzPx * 0.85f);
-                    cImg.gameObject.SetActive(false);
-                    _cloudImgs[r, c] = cImg;
-                    _cloudRts[r, c] = crt;
-                }
-            }
 
             // 3a2. AI 灵师天机指路流光轨迹层（拖拽期间自动淡至 65% 陪跑跟手，松手后清空）
             _routeGuideLayerRt = UiKit.CreateRect("RouteGuideLayer", _boardRootRt);
@@ -737,50 +658,13 @@ namespace PetTower.UI.Battle
             _routeGuideGroup.interactable = false;
             _routeGuideLayerRt.gameObject.SetActive(false);
 
-            // 3b. 零 GC 灵力拖尾光带池（24 槽）+ 换珠涟漪池（10 槽）+ 跟手浮珠（同驻 DragTrailLayer 独立 Sub-Canvas，纯白高斯漫射保六色零偏黄！）
-            var trailLayer = UiKit.CreateRect("DragTrailLayer", _boardRootRt);
-            UiKit.Stretch(trailLayer);
-            BattleSubCanvas.Attach(trailLayer, interactive: false);
-            var haloSp = radialGlowSp;
-            float beadSzPx = _L.Px(cell * 0.78f);
-            for (int i = 0; i < TrailPoolSize; i++)
-            {
-                var bImg = UiKit.CreateImage($"Trail_{i}", trailLayer, Color.white);
-                bImg.sprite = haloSp;
-                if (addMat != null) bImg.material = addMat;
-                var brt = (RectTransform)bImg.transform;
-                brt.anchorMin = brt.anchorMax = new Vector2(0f, 1f);
-                brt.pivot = new Vector2(0.5f, 0.5f);
-                brt.sizeDelta = new Vector2(beadSzPx, beadSzPx);
-                bImg.gameObject.SetActive(false);
-                _trailPool[i] = new TrailBead
-                {
-                    Img = bImg,
-                    Rt = brt,
-                    BaseSzPx = beadSzPx,
-                    Active = false,
-                };
-            }
-
-            float rippleSzPx = _L.Px(cell * 0.96f);
-            for (int i = 0; i < SwapRipplePoolSize; i++)
-            {
-                var rImg = UiKit.CreateImage($"SwapRipple_{i}", trailLayer, Color.white);
-                rImg.sprite = ringSp;
-                if (addMat != null) rImg.material = addMat;
-                var rrt = (RectTransform)rImg.transform;
-                rrt.anchorMin = rrt.anchorMax = new Vector2(0f, 1f);
-                rrt.pivot = new Vector2(0.5f, 0.5f);
-                rrt.sizeDelta = new Vector2(rippleSzPx, rippleSzPx);
-                rImg.gameObject.SetActive(false);
-                _swapRipplePool[i] = new SwapRipple
-                {
-                    Img = rImg,
-                    Rt = rrt,
-                    BaseSzPx = rippleSzPx,
-                    Active = false,
-                };
-            }
+            // 3b. 零 GC 灵力拖尾光带池（24 槽）+ 换珠涟漪池（10 槽）+ 跟手浮珠（拖尾/涟漪池延迟到第 1 帧或首拖按需构建）
+            _trailLayerRt = UiKit.CreateRect("DragTrailLayer", _boardRootRt);
+            UiKit.Stretch(_trailLayerRt);
+            BattleSubCanvas.Attach(_trailLayerRt, interactive: false);
+            var trailLayer = _trailLayerRt;
+            var ringSp = _ringSp;
+            var addMat = _addMat;
 
             // 位置环只标记逻辑落格；跟手珠略向指尖上方偏移，不能用浮珠位置判定交换。
             _dragFloatHaloImg = UiKit.CreateImage("DragFloatHalo", trailLayer, Color.white);
@@ -922,19 +806,254 @@ namespace PetTower.UI.Battle
             }
         }
 
+        /// <summary>第 1 帧静默预热拖拽拖尾与换珠涟漪池（首帧不占点击响应时间，首次拖拽前已就绪）。</summary>
+        public void WarmDragPools() => EnsureDragPoolsBuilt();
+
+        /// <summary>第 2~3 帧分批预热连消预览环（每批 3~4 行，首拖零实时创建开销）。</summary>
+        public void WarmPreviewRingsBatch(int startRow, int rowCount)
+        {
+            if (_board == null || _previewRingImgs == null || _previewRingsLayerRt == null) return;
+            int endRow = Math.Min(_board.Rows, startRow + rowCount);
+            int cols = _board.Cols;
+            for (int r = Math.Max(0, startRow); r < endRow; r++)
+            {
+                for (int c = 0; c < cols; c++)
+                {
+                    EnsurePreviewRing(r, c);
+                }
+            }
+        }
+
+        private void EnsureDragPoolsBuilt()
+        {
+            if (_dragPoolsBuilt || _trailLayerRt == null) return;
+            _dragPoolsBuilt = true;
+            float cell = _cellSize750;
+            var haloSp = _radialGlowSp ?? UiSprites.SoftRadialAura();
+            var ringSp = _ringSp ?? BattleMaterials.ThinRingSprite();
+            var addMat = _addMat ?? BattleMaterials.Additive;
+            float beadSzPx = _L.Px(cell * 0.78f);
+            for (int i = 0; i < TrailPoolSize; i++)
+            {
+                var bImg = UiKit.CreateImage($"Trail_{i}", _trailLayerRt, Color.white);
+                bImg.sprite = haloSp;
+                if (addMat != null) bImg.material = addMat;
+                var brt = (RectTransform)bImg.transform;
+                brt.anchorMin = brt.anchorMax = new Vector2(0f, 1f);
+                brt.pivot = new Vector2(0.5f, 0.5f);
+                brt.sizeDelta = new Vector2(beadSzPx, beadSzPx);
+                bImg.gameObject.SetActive(false);
+                _trailPool[i] = new TrailBead
+                {
+                    Img = bImg,
+                    Rt = brt,
+                    BaseSzPx = beadSzPx,
+                    Active = false,
+                };
+            }
+            float rippleSzPx = _L.Px(cell * 0.96f);
+            for (int i = 0; i < SwapRipplePoolSize; i++)
+            {
+                var rImg = UiKit.CreateImage($"SwapRipple_{i}", _trailLayerRt, Color.white);
+                rImg.sprite = ringSp;
+                if (addMat != null) rImg.material = addMat;
+                var rrt = (RectTransform)rImg.transform;
+                rrt.anchorMin = rrt.anchorMax = new Vector2(0f, 1f);
+                rrt.pivot = new Vector2(0.5f, 0.5f);
+                rrt.sizeDelta = new Vector2(rippleSzPx, rippleSzPx);
+                rImg.gameObject.SetActive(false);
+                _swapRipplePool[i] = new SwapRipple
+                {
+                    Img = rImg,
+                    Rt = rrt,
+                    BaseSzPx = rippleSzPx,
+                    Active = false,
+                };
+            }
+        }
+
+        private void EnsureEnhancedVisuals(int r, int c)
+        {
+            var ort = _orbRts != null ? _orbRts[r, c] : null;
+            if (ort == null) return;
+            if (_enhancedGlowImgs[r, c] == null && _enhancedGlowLayerRt != null)
+            {
+                var enhGlow = UiKit.CreateImage($"EnhancedGlow_{r}_{c}", _enhancedGlowLayerRt, Color.clear);
+                enhGlow.sprite = _radialGlowSp ?? UiSprites.SoftRadialAura();
+                if (_addMat != null) enhGlow.material = _addMat;
+                var egrt = (RectTransform)enhGlow.transform;
+                egrt.anchorMin = egrt.anchorMax = new Vector2(0f, 1f);
+                egrt.pivot = new Vector2(0.5f, 0.5f);
+                egrt.anchoredPosition = ort.anchoredPosition;
+                egrt.sizeDelta = new Vector2(_enhGlowSzPx, _enhGlowSzPx);
+                enhGlow.gameObject.SetActive(false);
+                _enhancedGlowImgs[r, c] = enhGlow;
+                _enhancedGlowRts[r, c] = egrt;
+            }
+            if (_enhancedAuraImgs[r, c] == null)
+            {
+                var enhAura = UiKit.CreateImage($"EnhancedAura_{r}_{c}", ort, new Color(1f, 1f, 1f, 0.86f));
+                enhAura.sprite = _fallbackEnhancedAuraSp;
+                enhAura.preserveAspect = true;
+                var eart = UiKit.AnchorCenter((RectTransform)enhAura.transform, 0f, 0f, _enhAuraSzPx, _enhAuraSzPx);
+                enhAura.gameObject.SetActive(false);
+                _enhancedAuraImgs[r, c] = enhAura;
+                _enhancedAuraRts[r, c] = eart;
+            }
+            if (_enhancedImgs[r, c] == null)
+            {
+                var enh = UiKit.CreateImage($"Enhanced_{r}_{c}", ort, Color.white);
+                enh.sprite = _fallbackEnhancedBadgeSp;
+                enh.preserveAspect = true;
+                var ert = UiKit.AnchorCenter((RectTransform)enh.transform, _enhOffPx, -_enhOffPx, _enhSzPx, _enhSzPx);
+                enh.gameObject.SetActive(false);
+                _enhancedImgs[r, c] = enh;
+                _enhancedRts[r, c] = ert;
+            }
+        }
+
+        private Image EnsurePreviewRing(int r, int c)
+        {
+            if (_previewRingImgs[r, c] != null) return _previewRingImgs[r, c];
+            if (_previewRingsLayerRt == null) return null;
+            var pRing = UiKit.CreateImage($"PreviewRing_{r}_{c}", _previewRingsLayerRt, UiTheme.Hex(0xFFE57F, 0.92f));
+            pRing.sprite = _ringSp ?? BattleMaterials.ThinRingSprite();
+            if (_addMat != null) pRing.material = _addMat;
+            var prt = (RectTransform)pRing.transform;
+            prt.anchorMin = prt.anchorMax = new Vector2(0f, 1f);
+            prt.pivot = new Vector2(0.5f, 0.5f);
+            prt.anchoredPosition = CellLocalPos(r, c);
+            prt.sizeDelta = new Vector2(_ringSzPx, _ringSzPx);
+            pRing.gameObject.SetActive(false);
+            _previewRingImgs[r, c] = pRing;
+            _previewRingRts[r, c] = prt;
+            return pRing;
+        }
+
+        private Image EnsureSeal(int r, int c)
+        {
+            if (_sealImgs[r, c] != null) return _sealImgs[r, c];
+            var ort = _orbRts != null ? _orbRts[r, c] : null;
+            if (ort == null) return null;
+            if (_sealSp == null) _sealSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/battle_orb_seal.png");
+            var seal = UiKit.CreateImage($"Seal_{r}_{c}", ort, Color.white);
+            seal.sprite = _sealSp;
+            seal.preserveAspect = true;
+            UiKit.AnchorCenter((RectTransform)seal.transform, 0f, 0f, _sealSzPx, _sealSzPx);
+            seal.gameObject.SetActive(false);
+            _sealImgs[r, c] = seal;
+            return seal;
+        }
+
+        private Image EnsureShroud(int r, int c)
+        {
+            if (_shroudImgs[r, c] != null) return _shroudImgs[r, c];
+            var ort = _orbRts != null ? _orbRts[r, c] : null;
+            if (ort == null) return null;
+            if (_shroudSp == null) _shroudSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/orb_blind_shroud.png");
+            var shroud = UiKit.CreateImage($"Shroud_{r}_{c}", ort, Color.white);
+            shroud.sprite = _shroudSp;
+            shroud.preserveAspect = true;
+            UiKit.AnchorCenter((RectTransform)shroud.transform, 0f, 0f, _shroudSzPx, _shroudSzPx);
+            shroud.gameObject.SetActive(false);
+            _shroudImgs[r, c] = shroud;
+            return shroud;
+        }
+
+        private Image EnsureRoulette(int r, int c)
+        {
+            if (_rouletteImgs[r, c] != null) return _rouletteImgs[r, c];
+            var ort = _orbRts != null ? _orbRts[r, c] : null;
+            if (ort == null) return null;
+            if (_rouletteSp == null) _rouletteSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/orb_roulette_ring.png");
+            var roul = UiKit.CreateImage($"Roulette_{r}_{c}", ort, Color.white);
+            roul.sprite = _rouletteSp != null ? _rouletteSp : (_ringSp ?? BattleMaterials.ThinRingSprite());
+            roul.preserveAspect = true;
+            var rrt = UiKit.AnchorCenter((RectTransform)roul.transform, 0f, 0f, _rouletteSzPx, _rouletteSzPx);
+            roul.gameObject.SetActive(false);
+            _rouletteImgs[r, c] = roul;
+            _rouletteRts[r, c] = rrt;
+            return roul;
+        }
+
+        private void EnsureThorn(int r, int c)
+        {
+            var ort = _orbRts != null ? _orbRts[r, c] : null;
+            if (ort == null) return;
+            if (_thornRingImgs[r, c] == null)
+            {
+                var thornRing = UiKit.CreateImage($"ThornRing_{r}_{c}", ort, UiTheme.Hex(0xFF335C, 0.94f));
+                thornRing.sprite = _ringSp ?? BattleMaterials.ThinRingSprite();
+                UiKit.AnchorCenter((RectTransform)thornRing.transform, 0f, 0f, _thornRingSzPx, _thornRingSzPx);
+                thornRing.gameObject.SetActive(false);
+                _thornRingImgs[r, c] = thornRing;
+            }
+            if (_thornBadgeRts[r, c] == null)
+            {
+                if (_thornBadgeSp == null)
+                    _thornBadgeSp = UiSprites.Circle(UiTheme.Hex(0x6E0B20, 0.96f), UiTheme.Hex(0xFF8AA0), 2.2f, 64);
+                var tBadgeImg = UiKit.CreateImage($"ThornBadge_{r}_{c}", ort, Color.white);
+                tBadgeImg.sprite = _thornBadgeSp;
+                var tbrt = UiKit.AnchorCenter((RectTransform)tBadgeImg.transform, -_thornOffPx, _thornOffPx, _thornBadgeSzPx, _thornBadgeSzPx);
+                var tTxt = UiKit.CreateText("K", tbrt, "棘", _L.FontPx(21f), UiTheme.Hex(0xFFF3F6), TextAnchor.MiddleCenter, false, true);
+                tTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
+                tTxt.verticalOverflow = VerticalWrapMode.Overflow;
+                UiKit.Stretch((RectTransform)tTxt.transform);
+                UiKit.AddOutline(tTxt, UiTheme.Hex(0x28040C, 0.96f), 1.8f);
+                tbrt.gameObject.SetActive(false);
+                _thornBadgeRts[r, c] = tbrt;
+            }
+        }
+
+        private Text EnsureColorblindLabel(int r, int c)
+        {
+            if (_colorblindLabels[r, c] != null) return _colorblindLabels[r, c];
+            var ort = _orbRts != null ? _orbRts[r, c] : null;
+            if (ort == null) return null;
+            var cbTxt = UiKit.CreateText($"Cb_{r}_{c}", ort, "", _L.FontPx(22f), UiTheme.Hex(0xFFFDF2), TextAnchor.MiddleCenter, false, true);
+            UiKit.AnchorCenter((RectTransform)cbTxt.transform, 0f, 0f, _orbSzPx * 0.80f, _orbSzPx * 0.80f);
+            UiKit.AddOutline(cbTxt, UiTheme.Hex(0x071218, 0.98f), 2.4f);
+            cbTxt.gameObject.SetActive(false);
+            _colorblindLabels[r, c] = cbTxt;
+            return cbTxt;
+        }
+
+        private Image EnsureCloud(int r, int c)
+        {
+            if (_cloudImgs[r, c] != null) return _cloudImgs[r, c];
+            if (_cloudLayerRt == null) return null;
+            if (_cloudSp == null)
+                _cloudSp = UiSprites.RoundedPanel(UiTheme.Hex(0xEAF7FA, 0.92f), UiTheme.Hex(0x9FDCEB, 0.78f), 26, 2.2f);
+            var cImg = UiKit.CreateImage($"Cloud_{r}_{c}", _cloudLayerRt, Color.white);
+            cImg.sprite = _cloudSp;
+            cImg.type = Image.Type.Sliced;
+            var crt = (RectTransform)cImg.transform;
+            crt.anchorMin = crt.anchorMax = new Vector2(0f, 1f);
+            crt.pivot = new Vector2(0.5f, 0.5f);
+            crt.anchoredPosition = CellLocalPos(r, c);
+            crt.sizeDelta = new Vector2(_cloudSzPx, _cloudSzPx);
+            var mistGlow = UiKit.CreateImage("Mist", crt, new Color(1f, 1f, 1f, 0.55f));
+            mistGlow.sprite = _radialGlowSp ?? UiSprites.SoftRadialAura();
+            UiKit.AnchorCenter((RectTransform)mistGlow.transform, 0f, 0f, _cloudSzPx * 1.15f, _cloudSzPx * 0.85f);
+            cImg.gameObject.SetActive(false);
+            _cloudImgs[r, c] = cImg;
+            _cloudRts[r, c] = crt;
+            return cImg;
+        }
+
         private void ApplyCellVisual(int r, int c)
         {
             string orb = _board.Get(r, c);
             var img = _orbImgs[r, c];
-            var seal = _sealImgs[r, c];
+            var seal = _sealImgs != null ? _sealImgs[r, c] : null;
             var enhAura = _enhancedAuraImgs != null ? _enhancedAuraImgs[r, c] : null;
             var enh = _enhancedImgs != null ? _enhancedImgs[r, c] : null;
             var shroud = _shroudImgs != null ? _shroudImgs[r, c] : null;
             var roul = _rouletteImgs != null ? _rouletteImgs[r, c] : null;
             var thornRing = _thornRingImgs != null ? _thornRingImgs[r, c] : null;
             var thornBadge = _thornBadgeRts != null ? _thornBadgeRts[r, c] : null;
-            var cloudImg = _cloudImgs != null ? _cloudImgs[r, c] : null;
             bool clouded = _board.IsClouded(r, c);
+            var cloudImg = clouded ? EnsureCloud(r, c) : (_cloudImgs != null ? _cloudImgs[r, c] : null);
             if (cloudImg != null && cloudImg.gameObject.activeSelf != clouded)
             {
                 cloudImg.gameObject.SetActive(clouded);
@@ -948,7 +1067,7 @@ namespace PetTower.UI.Battle
             if (string.IsNullOrEmpty(orb))
             {
                 if (img.enabled) img.enabled = false;
-                if (seal.gameObject.activeSelf) seal.gameObject.SetActive(false);
+                if (seal != null && seal.gameObject.activeSelf) seal.gameObject.SetActive(false);
                 if (_enhancedGlowImgs != null && _enhancedGlowImgs[r, c] != null && _enhancedGlowImgs[r, c].gameObject.activeSelf)
                     _enhancedGlowImgs[r, c].gameObject.SetActive(false);
                 if (enhAura != null && enhAura.gameObject.activeSelf) enhAura.gameObject.SetActive(false);
@@ -961,6 +1080,8 @@ namespace PetTower.UI.Battle
                     _thornVisibleCount = Math.Max(0, _thornVisibleCount - 1);
                 }
                 if (thornBadge != null && thornBadge.gameObject.activeSelf) thornBadge.gameObject.SetActive(false);
+                if (_colorblindLabels != null && _colorblindLabels[r, c] != null && _colorblindLabels[r, c].gameObject.activeSelf)
+                    _colorblindLabels[r, c].gameObject.SetActive(false);
                 UpdateCellEnhancedTracking(r, c, false, false, false);
                 return;
             }
@@ -982,9 +1103,17 @@ namespace PetTower.UI.Battle
             else targetCol = sp != null ? Color.white : UiTheme.ElementColor(orb);
             if (img.color != targetCol) img.color = targetCol;
 
-            if (seal.gameObject.activeSelf != locked) seal.gameObject.SetActive(locked);
+            if (locked) seal = EnsureSeal(r, c);
+            if (seal != null && seal.gameObject.activeSelf != locked) seal.gameObject.SetActive(locked);
+
             bool showEnhanced = enhanced && !shrouded && !isDraggedCell;
             bool showAura = showEnhanced && !roulette;
+            if (showEnhanced)
+            {
+                EnsureEnhancedVisuals(r, c);
+                enhAura = _enhancedAuraImgs[r, c];
+                enh = _enhancedImgs[r, c];
+            }
             var enhGlow = _enhancedGlowImgs != null ? _enhancedGlowImgs[r, c] : null;
             if (enhGlow != null)
             {
@@ -1024,19 +1153,30 @@ namespace PetTower.UI.Battle
             UpdateCellEnhancedTracking(r, c, showEnhanced, showAura, active);
 
             bool showShroud = shrouded && !isDraggedCell;
+            if (showShroud) shroud = EnsureShroud(r, c);
             if (shroud != null && shroud.gameObject.activeSelf != showShroud) shroud.gameObject.SetActive(showShroud);
+
+            if (roulette) roul = EnsureRoulette(r, c);
             if (roul != null && roul.gameObject.activeSelf != roulette) roul.gameObject.SetActive(roulette);
+
             bool showThorn = _board.IsThorn(r, c) && !shrouded && !isDraggedCell;
+            if (showThorn)
+            {
+                EnsureThorn(r, c);
+                thornRing = _thornRingImgs[r, c];
+                thornBadge = _thornBadgeRts[r, c];
+            }
             if (thornRing != null && thornRing.gameObject.activeSelf != showThorn)
             {
                 thornRing.gameObject.SetActive(showThorn);
                 _thornVisibleCount = Math.Max(0, _thornVisibleCount + (showThorn ? 1 : -1));
             }
             if (thornBadge != null && thornBadge.gameObject.activeSelf != showThorn) thornBadge.gameObject.SetActive(showThorn);
-            var cb = _colorblindLabels != null ? _colorblindLabels[r, c] : null;
+
+            bool showCb = CombatPreferences.OrbColorblindLabels && !shrouded && !isDraggedCell && !string.IsNullOrEmpty(orb);
+            var cb = showCb ? EnsureColorblindLabel(r, c) : (_colorblindLabels != null ? _colorblindLabels[r, c] : null);
             if (cb != null)
             {
-                bool showCb = CombatPreferences.OrbColorblindLabels && !shrouded && !isDraggedCell && !string.IsNullOrEmpty(orb);
                 if (showCb)
                 {
                     string kanji = CombatPreferences.OrbShortKanji(orb);
@@ -1086,7 +1226,7 @@ namespace PetTower.UI.Battle
                 {
                     for (int c = 0; c < cols; c++)
                     {
-                        if (!_cellEnhancedVisible[r, c]) continue;
+                        if (!_cellEnhancedVisible[r, c] || _enhancedRts[r, c] == null) continue;
                         bool matchedLive = _previewMatched != null && _previewMatched[r, c];
                         float wave = 0.5f + 0.5f * Mathf.Sin(_feverPulseT * (matchedLive ? 8.5f : 3.8f) + r * 1.1f + c * 0.7f);
                         float tw = matchedLive ? (1.02f + 0.16f * wave) : (0.94f + 0.12f * wave);
@@ -1572,6 +1712,7 @@ namespace PetTower.UI.Battle
 
         private void SpawnSwapRipple(int r, int c, Color col, float life, float endScale)
         {
+            EnsureDragPoolsBuilt();
             var rip = _swapRipplePool[_swapRippleCursor];
             _swapRippleCursor = (_swapRippleCursor + 1) % SwapRipplePoolSize;
             if (rip == null || rip.Img == null) return;
@@ -1609,6 +1750,7 @@ namespace PetTower.UI.Battle
 
         private void SpawnTrailBead(float localX750, float localY750, string orb, float scaleMult)
         {
+            EnsureDragPoolsBuilt();
             var bead = _trailPool[_trailCursor];
             _trailCursor = (_trailCursor + 1) % TrailPoolSize;
             if (bead == null || bead.Img == null) return;
@@ -1682,10 +1824,11 @@ namespace PetTower.UI.Battle
                     _previewMatched[cell.R, cell.C] = true;
                     _previewSpecial[cell.R, cell.C] = isSpecial;
                     _previewMass[cell.R, cell.C] = isMass;
-                    if (_previewRingImgs[cell.R, cell.C] != null)
+                    var pRingImg = EnsurePreviewRing(cell.R, cell.C);
+                    if (pRingImg != null)
                     {
-                        _previewRingImgs[cell.R, cell.C].color = ringCol;
-                        _previewRingImgs[cell.R, cell.C].gameObject.SetActive(true);
+                        pRingImg.color = ringCol;
+                        pRingImg.gameObject.SetActive(true);
                     }
                 }
             }
@@ -1724,7 +1867,10 @@ namespace PetTower.UI.Battle
                     bool sp = _previewSpecial[r, c];
                     bool ms = _previewMass != null && _previewMass[r, c];
                     float ringSc = ms ? massRingSc : (sp ? specRingSc : normRingSc);
-                    _previewRingRts[r, c].localScale = Vector3.one * ringSc;
+                    if (_previewRingRts[r, c] != null)
+                    {
+                        _previewRingRts[r, c].localScale = Vector3.one * ringSc;
+                    }
                     if (!(r == _dragR && c == _dragC))
                     {
                         _orbRts[r, c].localScale = Vector3.one * (ms ? orbLift + 0.04f : (sp ? orbLift + 0.02f : orbLift));

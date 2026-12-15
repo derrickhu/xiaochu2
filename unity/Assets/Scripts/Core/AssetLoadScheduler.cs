@@ -360,6 +360,19 @@ namespace PetTower.Core
             }
         }
 
+        /// <summary>
+        /// 判定逻辑路径是否 100% 存放于远端 ArtCdn（永不进 Resources/Art 首包）：
+        /// 命中后跳过无效 Resources.Load 查找与串行 PrewarmResQueue，直接进入并行 3 级 FIFO CDN 队列。
+        /// </summary>
+        public static bool IsCdnOnlyLogicalPath(string norm)
+        {
+            if (string.IsNullOrEmpty(norm)) return false;
+            return norm.StartsWith("subpackages/pkg-enemy", StringComparison.Ordinal)
+                || norm.StartsWith("subpackages/pkg-pet/", StringComparison.Ordinal)
+                || norm.StartsWith("subpackages/pkg-anim/", StringComparison.Ordinal)
+                || norm.StartsWith("subpackages/pkg-scene/images/bg/", StringComparison.Ordinal);
+        }
+
         private ScheduledDownload PopFrontDownload(LinkedList<ScheduledDownload> q)
         {
             var first = q.First;

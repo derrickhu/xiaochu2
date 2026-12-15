@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using PetTower.Core;
 using PetTower.Data;
 using PetTower.Gameplay;
+using PetTower.UI.Battle;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -424,6 +425,7 @@ namespace PetTower.UI
         private string _defaultLeaderDesc = "";
         private string _previewedLeaderPetId;
 
+        private readonly Dictionary<string, RectTransform> _poolCardRoots = new Dictionary<string, RectTransform>();
         private readonly Dictionary<string, GameObject> _poolVeils = new Dictionary<string, GameObject>();
         private readonly Dictionary<string, GameObject> _poolDraggingMarks = new Dictionary<string, GameObject>();
         private readonly Dictionary<string, GameObject> _poolSelectedMarks = new Dictionary<string, GameObject>();
@@ -514,6 +516,21 @@ namespace PetTower.UI
             // 战场底图与后续波次敌人改在编队首屏全部入队后以 Prewarm 低优静默预热，绝不抢占编队立绘首屏带宽！
             var preStage = BalanceDatabase.Instance?.GetStage(_stageId);
             if (preStage != null) AssetLoader.PrewarmBattleStageAssets(preStage, AssetLoadPriority.Prewarm);
+            // 若玩家刚进首页即极速点进编队，利用编队停留的黄金窗口无感补齐战斗 Shader / VFX / SDF 预热，确保点「开始战斗」零卡顿！
+            StartCoroutine(PrewarmBattleReadyRoutine());
+        }
+
+        private IEnumerator PrewarmBattleReadyRoutine()
+        {
+            // 避让编队页首帧与第 1 帧（候选池续建与首屏立绘解码）
+            yield return null;
+            yield return null;
+            if (this == null || !gameObject.activeInHierarchy) yield break;
+            yield return StartCoroutine(UiSprites.PrewarmSceneShellRoutine());
+            if (this == null || !gameObject.activeInHierarchy) yield break;
+            yield return StartCoroutine(BattleMaterials.PrewarmAllRoutine(PortraitViewport.SceneLayer));
+            if (this == null || !gameObject.activeInHierarchy) yield break;
+            yield return StartCoroutine(FxUberPlayer.PrewarmResourcesRoutine());
         }
 
         public void Refresh() => BuildFullScene(preserveScroll: true);
@@ -531,6 +548,7 @@ namespace PetTower.UI
             _rootRt = (RectTransform)transform;
             UiKit.Stretch(_rootRt);
             UiKit.ClearChildren(_rootRt);
+            _poolCardRoots.Clear();
             _poolVeils.Clear();
             _poolDraggingMarks.Clear();
             _poolSelectedMarks.Clear();
@@ -653,7 +671,8 @@ namespace PetTower.UI
             RebuildDeckSwitcher();
             RebuildStage();
             RebuildSummary();
-            RebuildCandidatePool(preserveScroll: false, explicitRestoreY: restorePoolScrollY);
+            // GameBootstrap.ReplaceActiveView 已推进本场景加载代际，禁止此处二次 BeginSceneLoadEpoch 误将敌方与 5 宠舞台立绘降级！
+            RebuildCandidatePool(preserveScroll: false, explicitRestoreY: restorePoolScrollY, resetLoadEpoch: false);
             RebuildCta(stage);
 
             if (_ctx.Mode == "mainline")
@@ -675,10 +694,19 @@ namespace PetTower.UI
             RebuildDeckSwitcher();
             RebuildStage();
             RebuildSummary();
-            // 就地切换候选格绿罩，不重建 ScrollRect 保持滚动位置零抖动
-            foreach (var kv in _poolVeils)
+            // 就地切换候选格绿罩（按需惰性创建），不重建 ScrollRect 保持滚动位置零抖动
+            foreach (var kv in _poolCardRoots)
             {
-                if (kv.Value != null) kv.Value.SetActive(pd.IsInTeam(kv.Key));
+                bool inTeam = pd.IsInTeam(kv.Key);
+                if (inTeam)
+                {
+                    var veilGo = EnsurePoolVeil(kv.Key);
+                    if (veilGo != null && !veilGo.activeSelf) veilGo.SetActive(true);
+                }
+                else if (_poolVeils.TryGetValue(kv.Key, out var veilGo) && veilGo != null && veilGo.activeSelf)
+                {
+                    veilGo.SetActive(false);
+                }
             }
             ClearAllPoolDraggingMarks();
             var db = BalanceDatabase.Instance;
@@ -689,6 +717,42 @@ namespace PetTower.UI
             {
                 TriggerSlotLandingJuice(landedSlotIdx);
             }
+        }
+
+        private GameObject EnsurePoolVeil(string petId)
+        {
+            if (string.IsNullOrEmpty(petId)) return null;
+            if (_poolVeils.TryGetValue(petId, out var existing) && existing != null) return existing;
+            if (!_poolCardRoots.TryGetValue(petId, out var crt) || crt == null) return null;
+            var veil = UiKit.CreateRoundedPanel("Veil", crt, new Color(0.18f, 0.72f, 0.56f, 0.24f), UiTheme.Hex(0x64ECC0), 16, 4f);
+            UiKit.Stretch((RectTransform)veil.transform);
+            veil.gameObject.SetActive(false);
+            _poolVeils[petId] = veil.gameObject;
+            return veil.gameObject;
+        }
+
+        private GameObject EnsurePoolSelectedMark(string petId)
+        {
+            if (string.IsNullOrEmpty(petId)) return null;
+            if (_poolSelectedMarks.TryGetValue(petId, out var existing) && existing != null) return existing;
+            if (!_poolCardRoots.TryGetValue(petId, out var crt) || crt == null) return null;
+            var selMark = UiKit.CreateRoundedPanel("SelectedMark", crt, new Color(1f, 0.88f, 0.45f, 0.14f), UiTheme.Hex(0xFFE684), 16, 4.4f);
+            UiKit.Stretch((RectTransform)selMark.transform);
+            selMark.gameObject.SetActive(false);
+            _poolSelectedMarks[petId] = selMark.gameObject;
+            return selMark.gameObject;
+        }
+
+        private GameObject EnsurePoolDraggingMark(string petId)
+        {
+            if (string.IsNullOrEmpty(petId)) return null;
+            if (_poolDraggingMarks.TryGetValue(petId, out var existing) && existing != null) return existing;
+            if (!_poolCardRoots.TryGetValue(petId, out var crt) || crt == null) return null;
+            var dragMark = UiKit.CreateRoundedPanel("DragMark", crt, new Color(0.05f, 0.10f, 0.14f, 0.52f), UiTheme.Hex(0xFFE07A), 16, 4f);
+            UiKit.Stretch((RectTransform)dragMark.transform);
+            dragMark.gameObject.SetActive(false);
+            _poolDraggingMarks[petId] = dragMark.gameObject;
+            return dragMark.gameObject;
         }
 
         private void ClearAllPoolDraggingMarks()
@@ -705,6 +769,11 @@ namespace PetTower.UI
             {
                 if (kv.Value != null) kv.Value.SetActive(!string.IsNullOrEmpty(petId) && kv.Key == petId);
             }
+            if (!string.IsNullOrEmpty(petId))
+            {
+                var mark = EnsurePoolSelectedMark(petId);
+                if (mark != null) mark.SetActive(true);
+            }
         }
 
         private EnemyDef ResolveCurrentWaveEnemy()
@@ -720,7 +789,7 @@ namespace PetTower.UI
         {
             RebuildEnemyIntel(stage);
             RebuildStage();
-            RebuildCandidatePool(preserveScroll: true);
+            RebuildCandidatePool(preserveScroll: true, resetLoadEpoch: false);
             if (!string.IsNullOrEmpty(_inspectedPetId)) OpenPetDecisionSheet(_inspectedPetId);
         }
 
@@ -1366,11 +1435,12 @@ namespace PetTower.UI
             AudioManager.PlayUiClick(0.68f);
             PlatformService.VibrateShort("light");
 
-            // 原候选格显示「拖拽中」暗态标记
+            // 原候选格显示「拖拽中」暗态标记（按需惰性创建）
             ClearAllPoolDraggingMarks();
-            if (fromStageIdx < 0 && _poolDraggingMarks.TryGetValue(petId, out var mark) && mark != null)
+            if (fromStageIdx < 0)
             {
-                mark.SetActive(true);
+                var mark = EnsurePoolDraggingMark(petId);
+                if (mark != null) mark.SetActive(true);
             }
 
             // 1) 构建拖拽浮层：下方暗幕（只盖属性总览条以下候选区，上方 5 台座与属性总览全亮！）+ 悬浮立绘拖影
@@ -2123,7 +2193,8 @@ namespace PetTower.UI
             PlatformService.VibrateShort("light");
 
             ClearAllPoolDraggingMarks();
-            if (_poolDraggingMarks.TryGetValue(petId, out var mark) && mark != null) mark.SetActive(true);
+            var dragMark = EnsurePoolDraggingMark(petId);
+            if (dragMark != null) dragMark.SetActive(true);
 
             UiKit.ClearChildren(_dragLayer);
             BuildDimBelowStage(
@@ -2325,18 +2396,22 @@ namespace PetTower.UI
 
         // ═══════════ 4. 候选灵宠区（6 属性筛选 + 5 列方格 + 零冲突顺滑滚 & 长按即拖直换） ═══════════
 
-        private void RebuildCandidatePool(bool preserveScroll = false, float? explicitRestoreY = null)
+        private void RebuildCandidatePool(bool preserveScroll = false, float? explicitRestoreY = null, bool resetLoadEpoch = true)
         {
             float? restoreScrollY = explicitRestoreY ?? (preserveScroll ? UiKit.CaptureScrollY(_poolScroll) : null);
             StopPoolBuild();
             CancelPetDrag();
             CancelTapReplaceMode();
             UiKit.ClearChildren(_poolHost);
+            _poolCardRoots.Clear();
             _poolVeils.Clear();
             _poolDraggingMarks.Clear();
             _poolSelectedMarks.Clear();
             _poolScroll = null;
-            AssetLoader.BeginSceneLoadEpoch();
+            if (resetLoadEpoch)
+            {
+                AssetLoader.BeginSceneLoadEpoch();
+            }
 
             var pd = PlayerData.Instance;
             var db = BalanceDatabase.Instance;
@@ -2474,8 +2549,9 @@ namespace PetTower.UI
             float estViewH = sr.viewport != null && sr.viewport.rect.height > 100f
                 ? sr.viewport.rect.height
                 : 720f;
+            // 首屏同步只构前 2 满行（8 张大卡即可填满首屏可见候选区），其余行从第 1 帧起每帧 4 张顺滑续建，削减 33%+ 点击当帧耗时！
             var (syncStart, syncEnd) = UiKit.ComputeVisibleGridRange(
-                targetY, estViewH, padTop, cellH, gapY, cols, list.Count, minSyncCount: 12);
+                targetY, estViewH, padTop, cellH, gapY, cols, list.Count, minSyncCount: 8);
             for (int i = syncStart; i < syncEnd; i++)
             {
                 BuildCandidateCellAt(contentRt, list[i], i, cols, startGridX, padTop, cellW, cellH, gapX, gapY, pd, db, isImmediateVisible: true);
@@ -2634,23 +2710,19 @@ namespace PetTower.UI
                 UiKit.Stretch((RectTransform)cTxt.transform, 2, 1, 2, 1);
             }
 
-            // 已上阵清透翠玉框罩
-            var veil = UiKit.CreateRoundedPanel("Veil", crt, new Color(0.18f, 0.72f, 0.56f, 0.24f), UiTheme.Hex(0x64ECC0), 16, 4f);
-            UiKit.Stretch((RectTransform)veil.transform);
-            veil.gameObject.SetActive(inTeam);
-            _poolVeils[p.Id] = veil.gameObject;
+            _poolCardRoots[p.Id] = crt;
 
-            // 短按检视态鎏金选中框
-            var selMark = UiKit.CreateRoundedPanel("SelectedMark", crt, new Color(1f, 0.88f, 0.45f, 0.14f), UiTheme.Hex(0xFFE684), 16, 4.4f);
-            UiKit.Stretch((RectTransform)selMark.transform);
-            selMark.gameObject.SetActive(!string.IsNullOrEmpty(_inspectedPetId) && _inspectedPetId == p.Id);
-            _poolSelectedMarks[p.Id] = selMark.gameObject;
-
-            // 拖拽中 / 待替换态柔和金边暗罩
-            var dragMark = UiKit.CreateRoundedPanel("DragMark", crt, new Color(0.05f, 0.10f, 0.14f, 0.52f), UiTheme.Hex(0xFFE07A), 16, 4f);
-            UiKit.Stretch((RectTransform)dragMark.transform);
-            dragMark.gameObject.SetActive(false);
-            _poolDraggingMarks[p.Id] = dragMark.gameObject;
+            // 已上阵翠玉框罩 / 检视态选中框 / 拖拽暗罩改为按需惰性创建（每张未上阵卡省 3 个不可见 GO，100 宠省 280+ GO！）
+            if (inTeam)
+            {
+                var veil = EnsurePoolVeil(p.Id);
+                if (veil != null) veil.SetActive(true);
+            }
+            if (!string.IsNullOrEmpty(_inspectedPetId) && _inspectedPetId == p.Id)
+            {
+                var selMark = EnsurePoolSelectedMark(p.Id);
+                if (selMark != null) selMark.SetActive(true);
+            }
 
             // 统一手势仲裁器：短滑零延迟滚列表，短按弹出战术决策卡看详情再换，按住 0.15s 丝滑拖起直换
             var inter = cell.gameObject.AddComponent<TeamPoolCardInteractor>();

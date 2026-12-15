@@ -117,6 +117,7 @@ namespace PetTower.UI.Battle
         private float _fxFlipX = 1f;
         private float _fxFlipY = 1f;
         private float _raysSpinDeg;
+        private bool _childrenBuilt;
 
         public BattleComboDisplay(BattleLayoutMetrics layout, double leaderComboBonus = 0.0)
         {
@@ -126,11 +127,20 @@ namespace PetTower.UI.Battle
 
         public void Build(Transform parent)
         {
-            var addMat = BattleMaterials.Additive;
+            // 首帧仅挂轻量空壳 Sub-Canvas，将 20 个隐藏子特效节点与 6 张贴图加载延后至第 2 帧或首次连击按需构建
             _rootRt = UiKit.CreateRect("ComboDisplayRoot", parent);
             _L.SetCenter(_rootRt, BattleLayoutMetrics.LogicW * 0.5f, _L.BoardY + _L.BoardH * 0.28f, 10f, 10f);
             BattleSubCanvas.Attach(_rootRt, interactive: false);
             _rootCg = _rootRt.gameObject.AddComponent<CanvasGroup>();
+            _rootRt.gameObject.SetActive(false);
+            _childrenBuilt = false;
+        }
+
+        public void EnsureBuilt()
+        {
+            if (_childrenBuilt || _rootRt == null) return;
+            _childrenBuilt = true;
+            var addMat = BattleMaterials.Additive;
 
             // 1. 全屏泛光（加法白片）
             _flashImg = UiKit.CreateImage("ComboFlash", _rootRt, new Color(1, 1, 1, 0));
@@ -201,8 +211,6 @@ namespace PetTower.UI.Battle
             _mulText = UiKit.CreateText("MulText", _rootRt, "x1.0", _L.FontPx(24.8f), UiTheme.Hex(0xFFE082), TextAnchor.UpperCenter, bold: true);
             _mulText.horizontalOverflow = HorizontalWrapMode.Overflow;
             UiKit.AddOutline(_mulText, UiTheme.Hex(0x1A1028), 2.4f);
-
-            _rootRt.gameObject.SetActive(false);
         }
 
         private static Image MakeAddSprite(string name, Transform parent, string path, Material addMat, out RectTransform rt)
@@ -217,6 +225,7 @@ namespace PetTower.UI.Battle
         public void Show(int combo)
         {
             if (combo <= 0 || _rootRt == null) return;
+            EnsureBuilt();
             _tier = BattleLayoutMetrics.GetComboTier(combo);
             bool isLow = _tier == 0;
             _anchorY750 = _L.BoardY + _L.BoardH * (isLow ? 0.08f : 0.16f);
@@ -275,13 +284,17 @@ namespace PetTower.UI.Battle
             {
                 _active = false;
                 _rootRt.gameObject.SetActive(false);
-                HideFxLayers();
-                ClearParticles();
+                if (_childrenBuilt)
+                {
+                    HideFxLayers();
+                    ClearParticles();
+                }
             }
         }
 
         public void Update(float dt)
         {
+            if (!_childrenBuilt) return;
             UpdateParticles(dt);
             if (!_active || _rootRt == null || !_rootRt.gameObject.activeSelf) return;
 

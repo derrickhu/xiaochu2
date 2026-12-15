@@ -312,8 +312,9 @@ namespace PetTower.UI
         /// </summary>
         private IEnumerator IdlePrewarmBattleAndTeamRoutine()
         {
-            yield return new WaitForSecondsRealtime(0.45f);
+            yield return new WaitForSecondsRealtime(0.18f);
             AssetLoader.PrewarmTeamAssets();
+            yield return StartCoroutine(UiSprites.PrewarmSceneShellRoutine());
             yield return StartCoroutine(BattleMaterials.PrewarmAllRoutine(PortraitViewport.SceneLayer));
             yield return StartCoroutine(FxUberPlayer.PrewarmResourcesRoutine());
             AssetLoader.PrewarmHubAssets();
@@ -342,20 +343,20 @@ namespace PetTower.UI
             _refreshActiveCallback = refreshCallback;
             if (old != null)
             {
-                // 立即隐藏旧界面，把层级销毁与 GC 拆到下一帧执行，避免与新界面首帧构建叠加造成点击卡顿
+                // 立即隐藏旧界面，把层级销毁、LRU 纹理裁剪与 GC 拆到下一帧执行，避免与新界面首帧构建叠加造成点击卡顿
                 old.SetActive(false);
                 StartCoroutine(DestroyNextFrameRoutine(old));
             }
             // 推进异步加载代际：立刻剪除旧界面已失活卡片的排队下载，让新界面首屏立绘 0ms 独享全部带宽
             AssetLoader.BeginSceneLoadEpoch();
-            // markNonReadable=true 后 CPU 纹理占用减半，放宽 LRU 至 180 张，确保 首页↔编队↔图鉴↔商店 来回切换零重载
-            AssetLoader.TrimSceneDynamicTextures(180);
         }
 
         private static IEnumerator DestroyNextFrameRoutine(GameObject oldView)
         {
             yield return null;
             if (oldView != null) Destroy(oldView);
+            // markNonReadable=true 后 CPU 纹理占用减半，放宽 LRU 至 180 张，确保 首页↔编队↔图鉴↔商店 来回切换零重载
+            AssetLoader.TrimSceneDynamicTextures(180);
         }
 
         // ═══════════ IAppRouter 全场景路由 ═══════════

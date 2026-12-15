@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -139,6 +140,92 @@ namespace PetTower.UI
             return RoundedPanel(fill, border, 28, borderWidth, innerBorder, 5.5f);
         }
 
+        /// <summary>
+        /// 纯白可染色无边框圆角九宫格（与 Image.color 组合渲染任意纯色/半透明圆角底板，
+        /// 消除按颜色重复生成 CPU SDF 与 glTexImage2D 纹理上传，且多元素槽位可共享单张图集纹理合批）。
+        /// </summary>
+        public static Sprite WhiteRounded(int radius = 24)
+        {
+            return RoundedPanel(Color.white, Color.clear, radius, 0f);
+        }
+
+        /// <summary>纯白可染色无边框胶囊九宫格（配合 Image.color 着色，零重复纹理生成）。</summary>
+        public static Sprite WhitePill()
+        {
+            return RoundedPanel(Color.white, Color.clear, 28, 0f);
+        }
+
+        /// <summary>纯白可染色实心圆（配合 Image.color 着色，零重复纹理生成）。</summary>
+        public static Sprite WhiteCircle(int size = 64)
+        {
+            return Circle(Color.white, Color.clear, 0f, size);
+        }
+
+        /// <summary>
+        /// 纯白可染色中空圆角边框九宫格（直通 Alpha 抗锯齿，配合 Image.color 着色；
+        /// 五行就绪外圈光晕共用单张贴图，消除 5 次独立 CPU SDF 上传与材质切换）。
+        /// </summary>
+        public static Sprite WhiteRoundedBorder(int radius = 24, float borderWidth = 3f)
+        {
+            int effR = Mathf.Clamp(radius, 2, 30);
+            float bw = Mathf.Max(0.5f, borderWidth);
+            string key = $"wrb_{effR}_{bw:F1}";
+            if (Cache.TryGetValue(key, out var cached) && cached != null) return cached;
+
+            int size = Mathf.Clamp(effR * 2 + 8, 24, 68);
+            if ((size & 1) == 1) size++;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                hideFlags = HideFlags.HideAndDontSave,
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear,
+            };
+            float half = size * 0.5f;
+            float r = Mathf.Min(effR, half - 2f);
+            float innerW = half - r - 1f;
+            var pixels = new Color32[size * size];
+            int halfInt = size >> 1;
+
+            for (int y = 0; y < halfInt; y++)
+            {
+                float dy = (half - (y + 0.5f)) - innerW;
+                float qy = dy > 0f ? dy : 0f;
+                float qy2 = qy * qy;
+                int row0 = y * size;
+                int row1 = (size - 1 - y) * size;
+                for (int x = 0; x < halfInt; x++)
+                {
+                    float dx = (half - (x + 0.5f)) - innerW;
+                    float qx = dx > 0f ? dx : 0f;
+                    float dist = Mathf.Sqrt(qx * qx + qy2) + Mathf.Min(Mathf.Max(dx, dy), 0f) - r;
+                    float outerAlpha = Mathf.Clamp01(0.5f - dist);
+                    float innerHole = Mathf.Clamp01(0.5f - (dist + bw));
+                    float a = outerAlpha * (1f - innerHole);
+                    byte ab = a <= 0.001f ? (byte)0 : (byte)Mathf.Clamp(Mathf.RoundToInt(a * 255f), 0, 255);
+                    var c32 = new Color32(255, 255, 255, ab);
+                    int mx = size - 1 - x;
+                    pixels[row0 + x] = c32;
+                    pixels[row0 + mx] = c32;
+                    pixels[row1 + x] = c32;
+                    pixels[row1 + mx] = c32;
+                }
+            }
+            tex.SetPixels32(pixels);
+            tex.Apply(false, true);
+            int pad = Mathf.Min(halfInt - 1, Mathf.CeilToInt(r + 2));
+            var sp = Sprite.Create(
+                tex,
+                new Rect(0, 0, size, size),
+                new Vector2(0.5f, 0.5f),
+                100f,
+                0,
+                SpriteMeshType.FullRect,
+                new Vector4(pad, pad, pad, pad));
+            sp.hideFlags = HideFlags.HideAndDontSave;
+            Cache[key] = sp;
+            return sp;
+        }
+
         /// <summary>生成抗锯齿实心圆/圆环 Sprite（四象限对称镜像 + Color32 极速构建）。</summary>
         public static Sprite Circle(Color fill, Color border, float borderWidth = 0f, int size = 96)
         {
@@ -220,6 +307,82 @@ namespace PetTower.UI
             RoundedPanel(UiTheme.ObsidianCard, UiTheme.ChampagneGold, 20, 2.8f);
             Pill(UiTheme.ObsidianBg, UiTheme.ChampagneGold, 2.4f);
             Pill(UiTheme.RankRowBg, UiTheme.PanelBorder, 2.2f);
+            WhiteRounded(14);
+            WhiteRounded(18);
+            WhitePill();
+            WhiteCircle(96);
+        }
+
+        private static bool _sceneShellPrewarmed;
+
+        /// <summary>
+        /// 首页空闲分帧预热编队页与战斗页全部 SDF 面板/胶囊/边框贴图（每帧 3 张，总计 ~8 帧，零单帧卡顿）：
+        /// 让点击「开始挑战 / 出战编队」与「开始战斗」时 SDF 缓存命中率达到 100%，彻底消除点击瞬间的 CPU SDF 与 glTexImage2D 卡顿。
+        /// </summary>
+        public static IEnumerator PrewarmSceneShellRoutine()
+        {
+            if (_sceneShellPrewarmed) yield break;
+            _sceneShellPrewarmed = true;
+
+            Color obs92 = new Color(UiTheme.ObsidianBg.r, UiTheme.ObsidianBg.g, UiTheme.ObsidianBg.b, 0.92f);
+            Color gold65 = new Color(UiTheme.ChampagneGold.r, UiTheme.ChampagneGold.g, UiTheme.ChampagneGold.b, 0.65f);
+            Color gold78 = new Color(UiTheme.ChampagneGold.r, UiTheme.ChampagneGold.g, UiTheme.ChampagneGold.b, 0.78f);
+
+            // Batch 1: 纯白可染色通用基元
+            WhiteRounded(14);
+            WhiteRounded(16);
+            WhiteRounded(18);
+            WhiteRounded(22);
+            WhitePill();
+            WhiteRoundedBorder(22, 9f);
+            WhiteCircle(24);
+            WhiteCircle(48);
+            WhiteCircle(96);
+            yield return null;
+
+            // Batch 2: 编队页敌情/队长牌/属性汇总/方案卡
+            RoundedPanel(obs92, UiTheme.ChampagneGold, 24, 2.4f);
+            RoundedPanel(obs92, UiTheme.ChampagneGold, 20, 2.4f);
+            RoundedPanel(obs92, UiTheme.Hex(0x74E0FF), 20, 2.4f);
+            yield return null;
+
+            Pill(UiTheme.Hex(0x164E48, 0.98f), UiTheme.Hex(0xFFE078, 0.98f), 2.4f);
+            Pill(UiTheme.Hex(0x0A1C24, 0.88f), UiTheme.Hex(0x527A82, 0.62f), 1.6f);
+            Pill(UiTheme.Hex(0x0C1E27, 0.92f), gold78, 1.8f);
+            yield return null;
+
+            // Batch 3: 编队台座/主副队长彩带/筛选胶囊
+            Pill(UiTheme.Hex(0x114436, 0.94f), UiTheme.Hex(0x64F2C6), 1.8f);
+            Pill(UiTheme.Hex(0xC99638, 0.96f), UiTheme.Hex(0xFCE8AF), 2.2f);
+            Pill(UiTheme.Hex(0x145E82, 0.96f), UiTheme.Hex(0x86E8FF), 2.2f);
+            yield return null;
+
+            Pill(UiTheme.Hex(0x1E7862, 0.98f), UiTheme.Hex(0xF6DC88), 2.6f);
+            Pill(UiTheme.Hex(0x143C34, 0.95f), UiTheme.Hex(0x64F2C6), 2.6f);
+            Pill(UiTheme.Hex(0x0F232C, 0.90f), gold65, 1.8f);
+            yield return null;
+
+            // Batch 4: 编队候选池 4 品质底卡 + 克制边 + 已上阵罩 + 角标
+            RoundedPanel(UiTheme.Hex(0x2E1606, 0.96f), UiTheme.Hex(0xFFA824, 0.92f), 18, 2.6f);
+            RoundedPanel(UiTheme.Hex(0x220D3B, 0.96f), UiTheme.Hex(0xC274FF, 0.90f), 18, 2.6f);
+            RoundedPanel(UiTheme.Hex(0x0B2042, 0.96f), UiTheme.Hex(0x4EA8FF, 0.88f), 18, 2.6f);
+            yield return null;
+
+            RoundedPanel(UiTheme.Hex(0x0D2920, 0.96f), UiTheme.Hex(0x4AC880, 0.84f), 18, 2.6f);
+            RoundedPanel(new Color(0.18f, 0.72f, 0.56f, 0.24f), UiTheme.Hex(0x64ECC0), 16, 4f);
+            Pill(UiTheme.Hex(0x125440, 0.96f), UiTheme.Hex(0x6AF2C8), 1.8f);
+            yield return null;
+
+            // Batch 5: 战斗宠栏与 HUD 按钮胶囊
+            RoundedPanel(UiTheme.Hex(0x182A36, 0.94f), UiTheme.Hex(0xC6A662, 0.46f), 16, 1.5f);
+            Pill(UiTheme.Hex(0x0B1922, 0.94f), UiTheme.Hex(0xE5C170, 0.42f), 1f);
+            Circle(UiTheme.Hex(0x101B24, 0.96f), UiTheme.Hex(0xFFE07A, 0.98f), 2.0f, 40);
+            yield return null;
+
+            Pill(UiTheme.Hex(0x14262E, 0.90f), UiTheme.Hex(0xDFBC74, 0.88f), 2.0f);
+            Pill(UiTheme.Hex(0x8C4A12, 0.95f), UiTheme.Hex(0xFFD55A, 0.96f), 2.0f);
+            Pill(UiTheme.Hex(0x102E32, 0.88f), UiTheme.Hex(0xB2D3C1, 0.52f), 1.5f);
+            Pill(UiTheme.Hex(0x9E500B), UiTheme.Hex(0xFFE694), 1.4f);
         }
 
         /// <summary>纯柔光体积漫射晕（彻底移除生硬细线圆框，全游主角/奖励/舞台共用无圆环仙气背光）。</summary>

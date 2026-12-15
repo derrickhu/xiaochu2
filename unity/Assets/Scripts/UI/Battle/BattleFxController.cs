@@ -181,6 +181,7 @@ namespace PetTower.UI.Battle
         private Sprite _tacticalBeamSp;
         private Sprite _tacticalPrismSp;
         private Sprite _healPlusSp;
+        private bool _fxSpritesLoaded;
         private readonly Dictionary<string, Sprite> _elMoteSp = new Dictionary<string, Sprite>(StringComparer.Ordinal);
         private GameObject _auditCutinGo;
         private GameObject _auditInPlaceGo;
@@ -206,16 +207,47 @@ namespace PetTower.UI.Battle
             UiKit.Stretch(_floatLayerRt);
             BattleSubCanvas.Attach(_floatLayerRt, interactive: false);
 
-            _fxPool = new BattleFxImagePool(_fxLayerRt, prewarmCount: 64, maxCached: 240);
+            _fxPool = new BattleFxImagePool(_fxLayerRt, prewarmCount: 8, maxCached: 240);
             _tweens = new BattleSpriteTweenRunner();
             _moteSp = MoteSprite();
+            _fxSpritesLoaded = false;
+            _flareSp = AssetLoader.TryGetCachedSprite("subpackages/pkg-battle/images/ui/battle/combo/combo_flare.png") ?? _moteSp;
+            _starFlareSp = AssetLoader.TryGetCachedSprite("subpackages/pkg-battle/images/ui/battle/combo/combo_star_flare.png") ?? _moteSp;
+            _raysSp = AssetLoader.TryGetCachedSprite("subpackages/pkg-battle/images/ui/battle/combo/combo_rays.png");
+            _tacticalBeamSp = AssetLoader.TryGetCachedSprite(ElementalVfxCatalog.TacticalBeamSpritePath);
+            _tacticalPrismSp = AssetLoader.TryGetCachedSprite(ElementalVfxCatalog.TacticalVdpPrismSpritePath);
+            _healPlusSp = AssetLoader.TryGetCachedSprite("images/fx/status/fx_status_heal_plus.png");
+            _elMoteSp.Clear();
+            for (int i = 0; i < ElementalVfxCatalog.AllOrbElements.Length; i++)
+            {
+                string el = ElementalVfxCatalog.AllOrbElements[i];
+                var phys = ElementalVfxCatalog.ParticlePhysicsOf(el);
+                var sp = AssetLoader.TryGetCachedSprite(phys.MoteSpritePath) ?? _moteSp;
+                if (sp != null) _elMoteSp[el] = sp;
+            }
+
+            _flashOverlayImg = UiKit.CreateImage("BattleFlashOverlay", parent, new Color(1, 1, 1, 0));
+            UiKit.Stretch((RectTransform)_flashOverlayImg.transform);
+            _flashOverlayImg.gameObject.SetActive(false);
+        }
+
+        /// <summary>分帧增量预热特效对象池（首帧仅建 8 槽，后续帧无感补齐至满池，消除进局内瞬卡）。</summary>
+        public void WarmPoolStep(int addCount)
+        {
+            _fxPool?.PrewarmStep(addCount);
+        }
+
+        /// <summary>补齐尚未命中缓存的战斗通用 VFX 贴图（由首帧后第 1 帧静默调用，或首次播特效前按需补齐）。</summary>
+        public void EnsureFxSpritesLoaded()
+        {
+            if (_fxSpritesLoaded) return;
+            _fxSpritesLoaded = true;
             _flareSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/combo/combo_flare.png") ?? _moteSp;
             _starFlareSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/combo/combo_star_flare.png") ?? _moteSp;
             _raysSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/combo/combo_rays.png");
             _tacticalBeamSp = AssetLoader.LoadSpriteSync(ElementalVfxCatalog.TacticalBeamSpritePath);
             _tacticalPrismSp = AssetLoader.LoadSpriteSync(ElementalVfxCatalog.TacticalVdpPrismSpritePath);
             _healPlusSp = AssetLoader.LoadSpriteSync("images/fx/status/fx_status_heal_plus.png");
-            _elMoteSp.Clear();
             for (int i = 0; i < ElementalVfxCatalog.AllOrbElements.Length; i++)
             {
                 string el = ElementalVfxCatalog.AllOrbElements[i];
@@ -223,10 +255,6 @@ namespace PetTower.UI.Battle
                 var sp = AssetLoader.LoadSpriteSync(phys.MoteSpritePath) ?? _moteSp;
                 if (sp != null) _elMoteSp[el] = sp;
             }
-
-            _flashOverlayImg = UiKit.CreateImage("BattleFlashOverlay", parent, new Color(1, 1, 1, 0));
-            UiKit.Stretch((RectTransform)_flashOverlayImg.transform);
-            _flashOverlayImg.gameObject.SetActive(false);
         }
 
         public void Update(float dt)

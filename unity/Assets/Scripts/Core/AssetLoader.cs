@@ -208,10 +208,8 @@ namespace PetTower.Core
             if (!string.IsNullOrEmpty(prefix)) _cdnPrefix = prefix.Trim('/');
         }
 
-        private static bool IsCdnOnlyLogicalPath(string norm) =>
-            norm.StartsWith("subpackages/pkg-enemy", StringComparison.Ordinal)
-            || norm.StartsWith("subpackages/pkg-pet/", StringComparison.Ordinal)
-            || norm.StartsWith("subpackages/pkg-anim/", StringComparison.Ordinal);
+        public static bool IsCdnOnlyLogicalPath(string norm) =>
+            AssetLoadScheduler.IsCdnOnlyLogicalPath(norm);
 
         public static Sprite LoadSpriteSync(string logicalPath, bool battleScoped = false)
         {

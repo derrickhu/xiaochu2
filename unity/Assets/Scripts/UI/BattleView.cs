@@ -89,6 +89,7 @@ namespace PetTower.UI
         private int _cupMaxTurnDamage;
         private int _cupSpecialShapes;
         private WeeklyCupDef _activeCup;
+        private static bool? _cachedFastMode;
         private bool _fastMode;
         private float? _auditDragBarRatio;
         private Image _speedBtnBg;
@@ -220,20 +221,12 @@ namespace PetTower.UI
 
             _battleStartMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             AnalyticsService.Instance.TrackLevelStart(_ctrl.Stage.Id, _ctrl.Stage.Name);
-            SyncBattleBgm(playEntranceSfx: true);
 
             BuildSceneTree();
             _coach = new BattleCoachEngine();
             _hud.RefreshEnemy(switchWave: false);
             _hud.RefreshHeroHp(snap: true);
             _petBar.RefreshSkills();
-
-            // 抖音/快手端开战自动开启精彩战报录屏（严禁静默强发，仅结算时由玩家主动点击发视频）
-            if (PlatformService.IsRecorderSupported())
-            {
-                PlatformService.StartVideoRecording(120);
-                RefreshRecorderPill();
-            }
 
             // 1-1 首战视觉拖珠手势示范（1:1 BattleDragHint.ts）
             if (!isTower && !isRealm && !isDescent && !isPractice && !isTrial && db.Root.Stages.Count > 0 && _ctrl.Stage.Id == db.Root.Stages[0].Id
@@ -249,8 +242,51 @@ namespace PetTower.UI
                     orb => orb == "heart" || _ctrl.TeamElementSet.Contains(orb));
             }
 
+            // 首帧落屏后再异步切 BGM / 启动抖音录屏 / 分帧预热拖拽池、连击壳、特效池与 5 宠就绪微粒，让点击「开始战斗」瞬时切屏！
+            StartCoroutine(PostFirstFrameWarmupRoutine());
             // 开战机制提示：7×6 天元大盘明确告知触发灵宠 + 首领/特殊机制开场提示（零遮挡飘字，绝不阻塞操作）
             StartCoroutine(PlayBattleOpeningCuesRoutine());
+        }
+
+        private IEnumerator PostFirstFrameWarmupRoutine()
+        {
+            // 第 1 帧：首帧战区与棋盘已完整上屏，此时再过 WASM→JS 桥切 BGM / 启动录屏，并热起拖拽池 + 16 槽特效池 + 第 1 只宠就绪层
+            yield return null;
+            if (_ctrl == null || _resultOpen) yield break;
+            SyncBattleBgm(playEntranceSfx: true);
+            if (PlatformService.IsRecorderSupported())
+            {
+                PlatformService.StartVideoRecording(120);
+                RefreshRecorderPill();
+            }
+            _boardView?.WarmDragPools();
+            _fx?.WarmPoolStep(16);
+            _petBar?.WarmDeferredSlotStep(0);
+
+            // 第 2 帧：热起连击面板壳、棋盘前半预览环、16 槽特效池与第 2 只宠
+            yield return null;
+            if (_ctrl == null || _resultOpen) yield break;
+            _comboDisplay?.EnsureBuilt();
+            _boardView?.WarmPreviewRingsBatch(0, 3);
+            _fx?.WarmPoolStep(16);
+            _petBar?.WarmDeferredSlotStep(1);
+
+            // 第 3 帧：热起棋盘后半预览环、16 槽特效池、通用 VFX 贴图与第 3 只宠
+            yield return null;
+            if (_ctrl == null || _resultOpen) yield break;
+            _boardView?.WarmPreviewRingsBatch(3, 4);
+            _fx?.WarmPoolStep(16);
+            _fx?.EnsureFxSpritesLoaded();
+            _petBar?.WarmDeferredSlotStep(2);
+
+            // 第 4~5 帧：热起剩余 2 只宠的就绪微粒与滚伤面板
+            yield return null;
+            if (_ctrl == null || _resultOpen) yield break;
+            _petBar?.WarmDeferredSlotStep(3);
+
+            yield return null;
+            if (_ctrl == null || _resultOpen) yield break;
+            _petBar?.WarmDeferredSlotStep(4);
         }
 
         private IEnumerator PlayBattleOpeningCuesRoutine()
@@ -493,14 +529,19 @@ namespace PetTower.UI
                 _recPillLabel = recBtn.GetComponentInChildren<Text>();
             }
 
-            // 战斗演出倍速切换胶囊（1× / 2×：仅加速消珠/出招/敌方非交互演出，绝不压缩玩家 12 秒拖珠时限）
-            _fastMode = PlatformService.Host != null && PlatformService.Host.GetStorageSync(BattleFastStorageKey) == "1";
+            // 战斗演出倍速切换胶囊（静态内存缓存，消除每次进战斗同步跨桥 wx.getStorageSync 卡顿）
+            if (!_cachedFastMode.HasValue)
+            {
+                _cachedFastMode = PlatformService.Host != null && PlatformService.Host.GetStorageSync(BattleFastStorageKey) == "1";
+            }
+            _fastMode = _cachedFastMode.Value;
             var speedBtn = UiKit.CreateButton("BattleSpeedBtn", _shakeRoot, _fastMode ? "2×速" : "1×速",
                 _fastMode ? UiTheme.Hex(0x8C4A12, 0.95f) : UiTheme.Hex(0x14262E, 0.90f),
                 _fastMode ? UiTheme.Hex(0xFFF5C2) : UiTheme.Hex(0xDCEEE8), _L.FontPx(21f), () =>
                 {
                     if (_resultOpen) return;
                     _fastMode = !_fastMode;
+                    _cachedFastMode = _fastMode;
                     PlatformService.Host?.SetStorageSync(BattleFastStorageKey, _fastMode ? "1" : "0");
                     AudioManager.PlayUiClick();
                     RefreshSpeedButton();
