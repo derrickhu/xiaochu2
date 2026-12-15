@@ -525,7 +525,7 @@ namespace PetTower.UI
             }
             RefreshSpeedButton();
 
-            // Milestone 8 + v2.35 彻底防误触重构：AI 灵师「天机指路」精工胶囊（免费态=青玉星芒+[免费]角标；广告态=全游统一宝蓝+官方立体播放图标+[广告]角标 + 二次防误触确认弹窗！）
+            // 指路图标、操作和费用在同一热区内排成一行，避免浮标挤到敌方血条。
             _hasRecorderTop = hasRecorder;
             _freeRouteHintsLeft = 1;
             var routeBg = UiKit.CreateImage("BattleRouteHintBtn", _shakeRoot, Color.white, raycast: true);
@@ -535,40 +535,29 @@ namespace PetTower.UI
             routeBg.gameObject.AddComponent<PressScaleFeedback>();
             routeBtn.onClick.AddListener(() => OnRouteHintButtonClicked());
             _routeHintBtnRt = (RectTransform)routeBg.transform;
-            _L.SetCenter(_routeHintBtnRt, 336f,
-                hasRecorder ? (_L.SpriteZoneTop + 82f) : (_L.SpriteZoneTop + 28f), 172f, 48f);
             _routeHintBtnBg = routeBg;
 
             // 左侧状态图标圆徽（免费态显示鎏金星芒 ★；广告态切换为官方立体视频播放图标 shop_icon_play.png，0.1 秒一眼识别！）
-            var icRt = UiKit.AnchorCenter((RectTransform)UiKit.CreateRect("IconWrap", _routeHintBtnRt), -_L.Px(58f), 0f, _L.Px(30f), _L.Px(30f));
+            var icRt = UiKit.AnchorCenter(UiKit.CreateRect("IconWrap", _routeHintBtnRt), -_L.Px(71f), 0f, _L.Px(26f), _L.Px(26f));
             _routeHintIconImg = UiKit.CreateSpriteImage("PlayIcon", icRt, "images/ui/shop/shop_icon_play.png", preserveAspect: true);
             UiKit.Stretch((RectTransform)_routeHintIconImg.transform);
             _routeHintIconImg.gameObject.SetActive(false);
 
-            _routeHintStarGlyph = UiKit.CreateText("StarGlyph", icRt, "★", _L.FontPx(22f), UiTheme.Hex(0xFFE478), TextAnchor.MiddleCenter, bold: true);
+            _routeHintStarGlyph = UiKit.CreateText("StarGlyph", icRt, "★", _L.FontPx(21f), UiTheme.Hex(0xE6CD87), TextAnchor.MiddleCenter, bold: true);
             UiKit.Stretch((RectTransform)_routeHintStarGlyph.transform);
             UiKit.AddOutline(_routeHintStarGlyph, UiTheme.Hex(0x0B2428), 1.4f);
 
             _routeHintBtnLabel = UiKit.CreateText("Label", _routeHintBtnRt, "天机指路", _L.FontPx(21f),
-                UiTheme.Hex(0xFFF8DE), TextAnchor.MiddleLeft, bold: true);
+                UiTheme.Hex(0xFFF8DE), TextAnchor.MiddleCenter, bold: true);
             _routeHintBtnLabel.horizontalOverflow = HorizontalWrapMode.Overflow;
             _routeHintBtnLabel.verticalOverflow = VerticalWrapMode.Overflow;
             UiKit.AddOutline(_routeHintBtnLabel, UiTheme.Hex(0x09161E), 1.6f);
-            UiKit.Stretch((RectTransform)_routeHintBtnLabel.transform, _L.Px(46f), 0f, _L.Px(10f), 0f);
 
-            // 右上独立浮标角标（「免费」亮翠 / 「广告」亮琥珀，彻底消除误触疑虑）
-            _routeHintTagBg = UiKit.CreatePill("ModeBadge", _routeHintBtnRt, UiTheme.Hex(0x168A5E, 0.98f), UiTheme.Hex(0xA4FFE0), 1.4f);
-            var tagRt = (RectTransform)_routeHintTagBg.transform;
-            tagRt.anchorMin = tagRt.anchorMax = new Vector2(1f, 1f);
-            tagRt.pivot = new Vector2(0.85f, 0.65f);
-            tagRt.anchoredPosition = new Vector2(_L.Px(4f), _L.Px(4f));
-            tagRt.sizeDelta = new Vector2(_L.Px(54f), _L.Px(24f));
-            _routeHintTagLabel = UiKit.CreateText("T", tagRt, "免费", _L.FontPx(21f), UiTheme.Hex(0xFFFFFF), TextAnchor.MiddleCenter, bold: true);
-            _routeHintTagLabel.resizeTextForBestFit = true;
-            _routeHintTagLabel.resizeTextMinSize = 18;
-            _routeHintTagLabel.resizeTextMaxSize = _L.FontPx(21f);
+            // 免费态仅用薄荷色文字，广告态才显示琥珀底标；关闭指路时不显示费用。
+            _routeHintTagBg = UiKit.CreatePill("ModeBadge", _routeHintBtnRt, UiTheme.Hex(0x9E500B), UiTheme.Hex(0xFFE694), 1.4f);
+            var tagRt = UiKit.AnchorCenter(_routeHintTagBg.rectTransform, _L.Px(58f), 0f, _L.Px(54f), _L.Px(34f));
+            _routeHintTagLabel = UiKit.CreateText("T", tagRt, "免费", _L.FontPx(21f), Color.white, TextAnchor.MiddleCenter, bold: true);
             UiKit.Stretch((RectTransform)_routeHintTagLabel.transform, 2f, 0f, 2f, 0f);
-            RefreshRouteHintButton();
 
             // GM 局内跳波按钮（仅 Editor / 微信 DevTools 生效，落于战区左上方不撞加宽敌方血条）
             if (PlatformService.IsGmAllowed)
@@ -638,26 +627,17 @@ namespace PetTower.UI
             _boardView.AnimSpeedGetter = () => AnimSpeed;
             _boardView.OnLivePreviewChanged = previewGroups =>
             {
+                // 转珠时只呈现已成组、连击数和总倍率。来源行与整盘金光留到松手结算。
+                _boardView.SetFeverLevel(0);
                 if (previewGroups == null || previewGroups.Count == 0)
                 {
                     _hud?.HideMasterMultiplier();
-                    _boardView?.SetFeverLevel(0);
                 }
                 else
                 {
-                    // 单次估算实时倍率同时驱动 HUD 翼冠总倍率计与棋盘 Fever 档位（消除每次换珠双倍重复计算！）
                     var prev = _ctrl.EstimateLiveMultiplierPreview(previewGroups);
-                    _hud?.ShowMasterMultiplier(prev.Combo, prev.TotalMultiplier, prev.Breakdown, isLiveDrag: true, punch: false, chips: prev.Chips);
-                    int flv = prev.TotalMultiplier >= 8.0 || prev.Combo >= 7 ? 2
-                        : (prev.TotalMultiplier >= 3.0 || prev.Combo >= 4 ? 1 : 0);
-                    _boardView?.SetFeverLevel(flv);
+                    _hud?.ShowMasterMultiplier(prev.Combo, prev.TotalMultiplier, null, isLiveDrag: true, punch: false);
                 }
-            };
-            _boardView.OnDiagonalCut = (fromW, toW, orb) =>
-            {
-                Vector2 mid = (fromW + toW) * 0.5f;
-                _fx?.Burst(mid.x, mid.y, BattleLayoutMetrics.FxElementColor(orb),
-                    count: 6, speed: 190f, size: 11f, life: 0.24f, gravity: 60f, additive: true);
             };
             _boardView.OnThornTouched = (tr, tc, posW) =>
             {
@@ -3221,23 +3201,20 @@ namespace PetTower.UI
             var headerBand = UiKit.CreateFlagshipPanel("VictoryHeaderBand", crt, "obsidian");
             var hrt = UiKit.AnchorTop((RectTransform)headerBand.transform, 22f, cardW - 44f, headerH);
 
-            // 灵宠探头庆典插画（先绘在缎带之后，爪子自然搭于赤金顶匾上沿）+ 凯旋朱红燕尾缎带顶匾「战斗胜利」
+            // 红匾与探头一起上移。红匾只占冠板顶部 32，底部战报胶囊从 212 开始。
+            const float plaqueTop = -114f;
             var peek = UiKit.CreateSpriteImage("VictoryPeek", crt, "subpackages/pkg-scene/images/ui/panel/battle_victory_peek.png", preserveAspect: true);
-            UiKit.AnchorTop((RectTransform)peek.transform, -210f, 356f, 186f);
+            UiKit.AnchorTop((RectTransform)peek.transform, plaqueTop - 144f, 356f, 186f);
 
             var plaque = UiKit.CreateNamePlaque("VictoryPlaque", crt, "战斗胜利", plate: "victory", width: 736f, height: 168f, fontSize: 58);
-            UiKit.AnchorTop(plaque, -66f, 736f, 168f);
-            if (PlatformService.IsRecorderSupported())
-            {
-                PlatformService.StopVideoRecording();
-                AddDouyinVideoShareChip(hrt, victory: true);
-            }
+            UiKit.AnchorTop(plaque, plaqueTop, 736f, 168f);
 
             // 4. 拱形三星仪典展示（4× 超采切面宝石金星 ui_star_lit + 暗玉星槽 ui_star_dim + 金晕底座 + 砸入动效）
+            const float rowCenter = 124f;
             if (_ctx.Mode != "tower")
             {
                 var starRowRt = UiKit.CreateRect("VictoryStarArch", hrt);
-                UiKit.AnchorTop(starRowRt, 86f, 400f, 114f);
+                UiKit.AnchorTop(starRowRt, rowCenter - 57f, 400f, 114f);
                 var starLitSp = AssetLoader.LoadSpriteSync("images/ui/modal/ui_star_lit.png")
                     ?? AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/battle_pet_star.png");
                 var starDimSp = AssetLoader.LoadSpriteSync("images/ui/modal/ui_star_dim.png") ?? starLitSp;
@@ -3266,7 +3243,10 @@ namespace PetTower.UI
             else
             {
                 var towerTag = UiKit.CreateText("TowerClearTag", hrt, $"通天塔 · 第 {Mathf.Max(1, pd.Raw.Tower.RunFloor)} 层破关", 38, UiTheme.PlaqueGoldText, TextAnchor.MiddleCenter, useTitleFont: true, bold: false);
-                UiKit.AnchorTop((RectTransform)towerTag.transform, 118f, 720f, 48f);
+                UiKit.AnchorTop((RectTransform)towerTag.transform, rowCenter - 26f, 400f, 52f);
+                towerTag.resizeTextForBestFit = true;
+                towerTag.resizeTextMinSize = 30;
+                towerTag.resizeTextMaxSize = 38;
                 UiKit.AddOutline(towerTag, UiTheme.Hex(0x09161B), 2.2f);
             }
 
@@ -3277,20 +3257,7 @@ namespace PetTower.UI
             var statTxt = UiKit.CreateText("StatText", sprt, $"{stageCaption}   ·   {raw.TurnsUsed} 回合   ·   最高 {_maxCombo} 连击", 30, UiTheme.PlaqueGoldText, TextAnchor.MiddleCenter, bold: true);
             UiKit.Stretch((RectTransform)statTxt.transform, 16f, 2f, 16f, 2f);
 
-            // 顶左：5 宠 MVP 输出拆解入口（所有胜利局常驻，一眼看清谁是输出王牌与副属/绝技占比）
-            var dmgBtn = UiKit.CreateButton("DmgBreakdownBtn", hrt, "伤害统计",
-                UiTheme.Hex(0x102C38, 0.96f), UiTheme.Hex(0x88F6DC), 30,
-                () => ShowBattleDamageBreakdownModal(), cornerRadius: 20);
-            UiKit.AnchorTopLeft((RectTransform)dmgBtn.transform, 18f, 16f, 184f, 58f);
-
-            // 高光战报一键炫耀徽章（高连 >= 7 / 魔神降临 / 每周公平杯 / 首领击破时常驻顶右，一键生成全屏仙侠鎏金战报分享卡！）
-            bool showHighlightCta = _maxCombo >= 7 || _ctx.Mode == "weeklyCup" || _ctx.Mode == "descent" || _ctx.Mode == "trial" || (_ctrl?.Stage?.IsBoss ?? false);
-            if (showHighlightCta)
-            {
-                var hlBtn = UiKit.CreateWarmGoldCtaButton("HighlightCardBtn", hrt, "炫耀战报", 196f, 58f,
-                    () => ShowBattleHighlightCardModal(stageCaption, raw.TurnsUsed, _maxCombo, _cupMaxTurnDamage), fontSize: 30);
-                UiKit.AnchorTopRight((RectTransform)hlBtn.transform, 18f, 16f, 196f, 58f);
-            }
+            BuildVictoryHeaderActions(hrt, rowCenter, stageCaption, raw.TurnsUsed);
 
             // 5. 宣白玉瓷战利品陈列区（精致标题饰栏 + 4× 内凹宣白托盘 + 鎏金雕边珍宝战利品卡 + 青玉丝带提示条）
             float curY = 22f + headerH + 18f;
@@ -3387,7 +3354,7 @@ namespace PetTower.UI
             var noteTxt = UiKit.CreateText("Notes", ncrt, finalNotes, 30, UiTheme.TextTitle, TextAnchor.MiddleCenter, bold: true);
             UiKit.Stretch((RectTransform)noteTxt.transform, 20f, 8f, 20f, 8f);
 
-            // 6. 底部三层 100% 同型立体琉璃雕金 CTA 区（碧玉视频双倍 > 琥珀鎏金主进关 > 宣白玉瓷次操作）
+            // 6. 主线把高亮留给原队续关，视频奖励保留在原位。
             int extraMult = Math.Max(1, db.Root.AdRewardMult - 1);
             bool hasDoubleVal = (grantedCoins + grantedExp + grantedLingyu + grantedUniv + grantedTowerMarks) > 0;
             if (!_adDoubled && hasDoubleVal && pd.AdRemainingToday("victory_double") > 0)
@@ -3400,7 +3367,7 @@ namespace PetTower.UI
                     null,
                     720f,
                     96f,
-                    "success",
+                    _ctx.Mode == "mainline" ? "obsidian" : "success",
                     async () =>
                 {
                     if (_adDoubled || _adBusy) return;
@@ -3574,7 +3541,12 @@ namespace PetTower.UI
                     : db.NextMainlineStage(_ctrl.Stage.Id);
                 if (nextStage != null && !pd.IsEliteStageId(nextStage.Id) && !pd.IsUnlocked(nextStage)) nextStage = null;
 
-                if (nextStage != null)
+                bool mainline = _ctx.Mode == "mainline" && db.MainlineStageIds.Contains(_ctrl.Stage.Id);
+                if (mainline && nextStage != null)
+                {
+                    BuildMainlineContinuation(crt, nextStage);
+                }
+                else if (nextStage != null)
                 {
                     string nextMode = pd.IsEliteStageId(nextStage.Id) ? "elite" : "mainline";
                     var nextBtn = UiKit.CreateActionButton("NextBtn", crt, "下一关", null, 720f, 98f, "gold", () =>
@@ -3585,8 +3557,14 @@ namespace PetTower.UI
                     UiKit.AnchorBottom((RectTransform)nextBtn.transform, 152f, 720f, 98f);
                 }
 
-                var retryBtn = CreateSettlementSecondaryButton("RetryBtn", crt, "再打一次", () =>
+                string retryLabel = mainline ? $"再战 · {MainlineEntry.CostLabel(StaminaService.StageStaminaCost(_ctrl.Stage))}" : "再打一次";
+                var retryBtn = CreateSettlementSecondaryButton("RetryBtn", crt, retryLabel, () =>
                 {
+                    if (mainline)
+                    {
+                        ContinueMainline(_ctrl.Stage, editTeam: false);
+                        return;
+                    }
                     int cost = StaminaService.StageStaminaCost(_ctrl.Stage, false, false, db);
                     if (!pd.HasStamina(cost)) { _router.OpenOverlay(OverlayKind.Stamina, cost.ToString()); return; }
                     AudioManager.StopSettlementSting();
@@ -3597,6 +3575,58 @@ namespace PetTower.UI
                 var homeBtn = CreateSettlementSecondaryButton("HomeBtn", crt, "返回主页", GoHomeWithOptionalInterstitial, width: 348f, height: 86f);
                 UiKit.AnchorBottom((RectTransform)homeBtn.transform, 40f, 348f, 86f, 186f);
             }
+        }
+
+        private void BuildVictoryHeaderActions(RectTransform header, float centerY, string stageCaption, int turns)
+        {
+            // 中间 400 留给星排或塔层，左右独立热区；仅当两种分享都可用时才分行。
+            const float margin = 26f, width = 224f, height = 86f, gap = 14f;
+            var damage = UiKit.CreateButton("DmgBreakdownBtn", header, "伤害统计",
+                UiTheme.Hex(0x102C38, 0.96f), UiTheme.Hex(0x88F6DC), 32,
+                () => ShowBattleDamageBreakdownModal(), cornerRadius: 20);
+            UiKit.AnchorTopLeft((RectTransform)damage.transform, margin, centerY - height / 2, width, height);
+
+            bool highlight = _maxCombo >= 7 || _ctx.Mode == "weeklyCup" || _ctx.Mode == "descent"
+                || _ctx.Mode == "trial" || (_ctrl?.Stage?.IsBoss ?? false);
+            bool video = PlatformService.IsRecorderSupported();
+            bool stacked = highlight && video;
+            float shareHeight = stacked ? 70f : height;
+            float offset = stacked ? (shareHeight + gap) / 2 : 0f;
+            float top = centerY - shareHeight / 2;
+            if (highlight)
+            {
+                var report = UiKit.CreateWarmGoldCtaButton("HighlightCardBtn", header, "炫耀战报", width, shareHeight,
+                    () => ShowBattleHighlightCardModal(stageCaption, turns, _maxCombo, _cupMaxTurnDamage), fontSize: 32);
+                UiKit.AnchorTopRight((RectTransform)report.transform, margin, top - offset, width, shareHeight);
+            }
+            if (video)
+            {
+                PlatformService.StopVideoRecording();
+                var chip = AddDouyinVideoShareChip(header, victory: true);
+                UiKit.AnchorTopRight(chip, margin, top + offset, width, shareHeight);
+            }
+        }
+
+        private void BuildMainlineContinuation(RectTransform parent, StageDef next)
+        {
+            AssetLoader.PrewarmBattleStageAssets(next);
+            var edit = CreateSettlementSecondaryButton("NextTeamBtn", parent, "调整编队",
+                () => ContinueMainline(next, editTeam: true), width: 248f, height: 108f);
+            UiKit.AnchorBottom((RectTransform)edit.transform, 148f, 248f, 108f, -236f);
+
+            string cost = MainlineEntry.CostLabel(StaminaService.StageStaminaCost(next));
+            var start = UiKit.CreateActionButton("NextBtn", parent, "原队下一关",
+                $"{next.Chapter}-{next.Index} · {cost}", 448f, 108f, "gold",
+                () => ContinueMainline(next, editTeam: false), fontSize: 38);
+            UiKit.AnchorBottom((RectTransform)start.transform, 148f, 448f, 108f, 136f);
+        }
+
+        private void ContinueMainline(StageDef stage, bool editTeam)
+        {
+            // 路由切换时 GameBootstrap 同步停用旧视图，防止连点复用同一张结算卡。
+            if (_adBusy || !isActiveAndEnabled) return;
+            AudioManager.StopSettlementSting();
+            MainlineEntry.Open(_router, stage, editTeam);
         }
 
         private static IEnumerator RollUpDoubledRewardsRoutine(List<(Text txt, int baseAmt)> items, int mult)
@@ -3743,7 +3773,8 @@ namespace PetTower.UI
             if (PlatformService.IsRecorderSupported())
             {
                 PlatformService.StopVideoRecording();
-                AddDouyinVideoShareChip(hrt, victory: false);
+                var chip = AddDouyinVideoShareChip(hrt, victory: false);
+                UiKit.AnchorTopRight(chip, 18f, 114f, 224f, 60f);
             }
 
             var mHalo = UiKit.CreateImage("MascotHalo", hrt, UiTheme.Hex(0x5CE0C4, 0.28f));
@@ -4081,6 +4112,9 @@ namespace PetTower.UI
             if (_routeHintBtnBg == null || _routeHintBtnLabel == null) return;
             bool guideActive = _boardView != null && _boardView.IsRouteGuideActive;
             bool freeAvail = _freeRouteHintsLeft > 0;
+            UiKit.AnchorCenter(_routeHintBtnLabel.rectTransform, _L.Px(guideActive ? 6f : -14f), 0f, _L.Px(86f), _L.Px(36f));
+            _routeHintTagBg.gameObject.SetActive(!guideActive);
+            _routeHintTagBg.enabled = !freeAvail;
 
             if (guideActive)
             {
@@ -4092,37 +4126,32 @@ namespace PetTower.UI
                 _routeHintBtnBg.color = Color.white;
                 if (_routeHintIconImg != null) _routeHintIconImg.gameObject.SetActive(false);
                 if (_routeHintStarGlyph != null) { _routeHintStarGlyph.text = "×"; _routeHintStarGlyph.gameObject.SetActive(true); }
-                if (_routeHintTagBg != null) _routeHintTagBg.gameObject.SetActive(false);
                 return;
             }
 
             if (freeAvail)
             {
                 _routeHintBtnLabel.text = "天机指路";
-                _routeHintBtnLabel.color = UiTheme.Hex(0xFFF9E0);
-                _routeHintBtnBg.sprite = UiSprites.Pill(UiTheme.Hex(0x0D443E, 0.95f), UiTheme.Hex(0xF6D272, 0.96f), 2.2f);
+                _routeHintBtnLabel.color = UiTheme.Hex(0xF1F5EB);
+                _routeHintBtnBg.sprite = UiSprites.Pill(UiTheme.Hex(0x102E32, 0.88f), UiTheme.Hex(0xB2D3C1, 0.52f), 1.5f);
                 _routeHintBtnBg.type = Image.Type.Sliced;
                 _routeHintBtnBg.pixelsPerUnitMultiplier = 1f;
                 _routeHintBtnBg.color = Color.white;
                 if (_routeHintIconImg != null) _routeHintIconImg.gameObject.SetActive(false);
                 if (_routeHintStarGlyph != null) { _routeHintStarGlyph.text = "★"; _routeHintStarGlyph.gameObject.SetActive(true); }
-                if (_routeHintTagBg != null)
-                {
-                    _routeHintTagBg.gameObject.SetActive(true);
-                    _routeHintTagBg.sprite = UiSprites.Pill(UiTheme.Hex(0x158F62, 0.98f), UiTheme.Hex(0xA4FFE0), 1.4f);
-                }
-                if (_routeHintTagLabel != null) { _routeHintTagLabel.text = "免费"; _routeHintTagLabel.color = UiTheme.Hex(0xFFFFFF); }
+                _routeHintTagLabel.text = "免费";
+                _routeHintTagLabel.color = UiTheme.Hex(0x91EBC4);
             }
             else
             {
-                // 全游统一「宝蓝激励视频」视觉语言 + 左侧官方立体播放图标 + 醒目「广告」浮标，0.1 秒识别杜绝误点！
+                // 广告态保留统一宝蓝底、播放图标及显式费用标识。
                 _routeHintBtnLabel.text = "视频指路";
                 _routeHintBtnLabel.color = UiTheme.Hex(0xFFFFFF);
                 var adSp = AssetLoader.LoadSpriteSync("images/ui/shop/shop_btn_ad.png");
                 if (adSp != null)
                 {
                     _routeHintBtnBg.sprite = adSp;
-                    if (adSp.border != Vector4.zero) UiKit.ApplySmartNineSlice(_routeHintBtnBg, _L.Px(48f), _L.Px(172f));
+                    if (adSp.border != Vector4.zero) UiKit.ApplySmartNineSlice(_routeHintBtnBg, _routeHintBtnRt.rect.height, _routeHintBtnRt.rect.width);
                     else _routeHintBtnBg.type = Image.Type.Simple;
                 }
                 else
@@ -4134,12 +4163,8 @@ namespace PetTower.UI
                 _routeHintBtnBg.color = Color.white;
                 if (_routeHintIconImg != null) _routeHintIconImg.gameObject.SetActive(true);
                 if (_routeHintStarGlyph != null) _routeHintStarGlyph.gameObject.SetActive(false);
-                if (_routeHintTagBg != null)
-                {
-                    _routeHintTagBg.gameObject.SetActive(true);
-                    _routeHintTagBg.sprite = UiSprites.Pill(UiTheme.Hex(0xC86B0C, 0.98f), UiTheme.Hex(0xFFE694), 1.4f);
-                }
-                if (_routeHintTagLabel != null) { _routeHintTagLabel.text = "广告"; _routeHintTagLabel.color = UiTheme.Hex(0xFFFDF0); }
+                _routeHintTagLabel.text = "广告";
+                _routeHintTagLabel.color = UiTheme.Hex(0xFFFDF0);
             }
         }
 
@@ -4154,7 +4179,7 @@ namespace PetTower.UI
             {
                 bool gateUp = _hud != null && _hud.IsGateBarVisible;
                 float y750 = (_hasRecorderTop || gateUp) ? (_L.SpriteZoneTop + 88f) : (_L.SpriteZoneTop + 28f);
-                _L.SetCenter(_routeHintBtnRt, 336f, y750, 172f, 48f);
+                _L.SetCenter(_routeHintBtnRt, 344f, y750, 188f, 48f);
                 RefreshRouteHintButton();
             }
         }
@@ -4458,27 +4483,28 @@ namespace PetTower.UI
             if (_ctrl == null || _board == null || _boardView == null) return;
             var opts = _ctrl.BuildRouteSolveOptions(_board);
             var plan = BoardRouteSolver.Solve(_board, opts);
-            RefreshRouteHintButton();
             if (plan == null || !plan.IsValid)
             {
+                RefreshRouteHintButton();
                 UiKit.ShowToast("当前盘面暂无可连路径，请先发动技能洗盘");
                 return;
             }
             AudioManager.PlaySfx("reward_get", 0.72f);
             PlatformService.VibrateShort("light");
             _boardView.ShowRouteGuide(plan);
+            // 路径生效后再读状态，否则免费次数耗尽时会把「收起」误显示为视频入口。
+            RefreshRouteHintButton();
             _hud?.ShowRouteGuideBanner(plan.SummaryText);
         }
 
-        private void AddDouyinVideoShareChip(RectTransform headerRt, bool victory)
+        private RectTransform AddDouyinVideoShareChip(RectTransform headerRt, bool victory)
         {
-            if (headerRt == null) return;
             var pd = PlayerData.Instance;
             bool rewardAvail = !pd.VideoShareRewardClaimedToday;
             string label = rewardAvail ? $"拍抖音 +{PlayerData.VideoShareLingyuReward}" : "拍抖音分享";
             var chip = UiKit.CreateRoundedPanel("DouyinShareVideoBtn", headerRt,
                 UiTheme.Hex(0x8C2332, 0.96f), UiTheme.ChampagneGold, 24, 2.2f, raycast: true);
-            var rt = UiKit.AnchorTopRight((RectTransform)chip.transform, 18f, 114f, 224f, 60f);
+            var rt = (RectTransform)chip.transform;
             var txt = UiKit.CreateText("Label", rt, label, 30, UiTheme.Hex(0xFFF6DE), TextAnchor.MiddleCenter, false, true);
             UiKit.Stretch((RectTransform)txt.transform, 8f, 2f, 8f, 2f);
             var btn = chip.gameObject.AddComponent<Button>();
@@ -4490,6 +4516,7 @@ namespace PetTower.UI
                 AudioManager.PlayUiClick();
                 StartCoroutine(ShareBattleVideoRoutine(txt, victory));
             });
+            return rt;
         }
 
         private IEnumerator ShareBattleVideoRoutine(Text btnLabel, bool victory)

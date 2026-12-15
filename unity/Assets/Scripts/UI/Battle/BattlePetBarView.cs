@@ -161,7 +161,7 @@ namespace PetTower.UI.Battle
         {
             // 1. Style A 青玉暗金紧凑宠物托盘（与下半棋盘底座一体融合，大幅节约竖向空间让给上方 5v1 战场）
             var panelImg = UiKit.CreateRoundedPanel("PetBarPanel", parent,
-                UiTheme.Hex(0x182A36, 0.94f), UiTheme.Hex(0xC6A662, 0.85f), 16, 2.2f);
+                UiTheme.Hex(0x182A36, 0.94f), UiTheme.Hex(0xC6A662, 0.46f), 16, 1.5f);
             _panelRt = (RectTransform)panelImg.transform;
             _L.SetCenter(_panelRt, BattleLayoutMetrics.LogicW * 0.5f, _L.PetBarPanelY, _L.PetBarPanelWVal, _L.PetBarPanelH);
             BattleSubCanvas.Attach(_panelRt, interactive: false);
@@ -249,8 +249,9 @@ namespace PetTower.UI.Battle
                 avRt.anchoredPosition = new Vector2(0f, -_L.Px((petSize - 4f) * 0.5f - 6f));
                 avRt.sizeDelta = new Vector2(avSz, avSz);
 
-                // 五行相框（1.05x）；穿戴限定皮肤时叠加对应主题 4 风格雕花金边外框 + 局内轻祝福徽记！
+                // 相框原图自带暗底；降低整层不透明度，让头像透出，亮边留给技能就绪态。
                 var frameImg = UiKit.CreateSpriteImage("Frame", slotRoot, AssetLoader.PetFramePath(pet.Def.Element), preserveAspect: false);
+                frameImg.color = new Color(1f, 1f, 1f, effSkinDef == null ? 0.62f : 0.46f);
                 float framePx = _L.Px(frameSize);
                 UiKit.AnchorCenter((RectTransform)frameImg.transform, 0f, 0f, framePx, framePx);
                 if (effSkinDef != null)
@@ -258,6 +259,7 @@ namespace PetTower.UI.Battle
                     var sm = ShopLiveOpsService.ResolveSkinMeta(effSkinDef);
                     var skinFrame = UiKit.CreateSpriteImage("SkinThemeFrame", slotRoot,
                         $"images/ui/shop/battle_skin_frame_{sm.ThemeKey}.png", preserveAspect: false, raycast: false, sliced: true);
+                    skinFrame.color = new Color(1f, 1f, 1f, 0.72f);
                     UiKit.AnchorCenter((RectTransform)skinFrame.transform, 0f, 0f, framePx * 1.03f, framePx * 1.03f);
 
                     Color badgeFill = sm.Theme == SkinThemeKind.Crimson ? UiTheme.Hex(0x8E1C1E, 0.96f)
@@ -361,7 +363,7 @@ namespace PetTower.UI.Battle
                 UiKit.AnchorCenter(chargeBar.RectTransform, 0f, -_L.Px(petSize * 0.5f - ChargeBarH750 * 0.5f - 2f), barWpx, barHpx);
 
                 // 框内右下角（充能条正上方）清晰高对比 Lv.X 胶囊（1080p ≥26px 字号底线）
-                var lvPill = UiKit.CreatePill("LvPill", slotRoot, UiTheme.Hex(0x0B1922, 0.94f), UiTheme.Hex(0xE5C170, 0.92f), 1.5f);
+                var lvPill = UiKit.CreatePill("LvPill", slotRoot, UiTheme.Hex(0x0B1922, 0.94f), UiTheme.Hex(0xE5C170, 0.42f), 1f);
                 var lvPillRt = (RectTransform)lvPill.transform;
                 lvPillRt.anchorMin = lvPillRt.anchorMax = new Vector2(0.5f, 0.5f);
                 lvPillRt.pivot = new Vector2(1f, 0f);
@@ -377,7 +379,7 @@ namespace PetTower.UI.Battle
                 // 相框下方清晰五星托盘（Q 版星标 battle_pet_star.png + 暗星槽，1★~5★ 一目了然）
                 int starCount = Mathf.Clamp(pet.Star, 1, maxStar);
                 float starY750 = -(frameSize * 0.5f + BattleLayoutMetrics.PetFrameStarGap + BattleLayoutMetrics.PetStarRowH * 0.5f);
-                var starTray = UiKit.CreatePill("StarTray", slotRoot, UiTheme.Hex(0x0D1B24, 0.90f), UiTheme.Hex(0x9E7F43, 0.65f), 1.2f);
+                var starTray = UiKit.CreatePill("StarTray", slotRoot, UiTheme.Hex(0x0D1B24, 0.90f), Color.clear, 0f);
                 var starTrayRt = UiKit.AnchorCenter((RectTransform)starTray.transform, 0f, _L.Px(starY750),
                     _L.Px(starRowW750 + 8f), _L.Px(BattleLayoutMetrics.PetStarRowH));
                 var starRow = UiKit.CreateStarRow(starTrayRt, starCount, maxStar, _L.Px(starSize750), _L.Px(starGap750), darkBg: true);

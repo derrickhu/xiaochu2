@@ -281,8 +281,9 @@ namespace PetTower.Gameplay
                 case MatchShapeKind.RowFull: shapeTag = " · 横排齐鸣"; break;
                 case MatchShapeKind.Tpa4: shapeTag = " · 4连破甲"; break;
             }
-            string thornNote = n.ThornTouches == 0 ? "" : $" · 触棘{n.ThornTouches}次";
-            return $"天机指路 · 预估 {n.Combos}连{shapeTag}{thornNote} · 按光轨拉珠";
+            // 横幅只占战场中间一行，荆棘风险优先于拖动提示。
+            string hint = n.ThornTouches == 0 ? "按光轨拉珠" : $"触棘{n.ThornTouches}次";
+            return $"预估 {n.Combos}连{shapeTag} · {hint}";
         }
 
         private static bool IsBetterPlan(SearchNode candidate, SearchNode incumbent)

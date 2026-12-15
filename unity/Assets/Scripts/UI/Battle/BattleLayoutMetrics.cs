@@ -59,7 +59,6 @@ namespace PetTower.UI.Battle
         // ── 业界顶级节奏常量（与 CombatCadenceMath 单源对齐） ──
         public const float AnimOrbClear = 0.24f;
         public const float AnimOrbFall = 0.24f;
-        public const float AnimOrbSwapLogicLock = 1f / 60f;
         public const float AnimOrbSwapVisual = 3.5f / 60f;
         public const float AnimComboPop = 0.22f;
         public const float AnimPetDash = 0.16f;

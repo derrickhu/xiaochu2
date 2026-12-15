@@ -122,39 +122,29 @@ namespace PetTower.UI.Battle
             }
         }
 
-        public void OnBeginDrag(PointerEventData eventData)
+        private void MoveTo(Vector2 position)
         {
-            if (!_pointerActive || eventData == null || eventData.pointerId != _activePointerId) return;
-            _lastPointerPos = eventData.position;
-            OnMove?.Invoke(eventData.position);
+            if (_lastPointerPos == position) return;
+            _lastPointerPos = position;
+            OnMove?.Invoke(position);
         }
+
+        public void OnBeginDrag(PointerEventData eventData) => OnDrag(eventData);
 
         public void OnDrag(PointerEventData eventData)
         {
             if (!_pointerActive || eventData == null || eventData.pointerId != _activePointerId) return;
-            _lastPointerPos = eventData.position;
-            OnMove?.Invoke(eventData.position);
+            MoveTo(eventData.position);
         }
+
+        public void OnEndDrag(PointerEventData eventData) => OnPointerUp(eventData);
 
         public void OnPointerUp(PointerEventData eventData)
         {
-            if (!_pointerActive)
-            {
-                if (IsDraggingProvider != null && IsDraggingProvider()) ForceRelease();
-                return;
-            }
-            if (eventData != null && eventData.pointerId != _activePointerId && IsTrackedHardwarePointerStillDown()) return;
-            ForceRelease();
-        }
-
-        public void OnEndDrag(PointerEventData eventData)
-        {
-            if (!_pointerActive)
-            {
-                if (IsDraggingProvider != null && IsDraggingProvider()) ForceRelease();
-                return;
-            }
-            if (eventData != null && eventData.pointerId != _activePointerId && IsTrackedHardwarePointerStillDown()) return;
+            if (!_pointerActive || (eventData != null && eventData.pointerId != _activePointerId)) return;
+            // 只消费主指真实落点。失焦、取消和丢触时沿用上一个有效点。
+            bool canceled = _startedViaTouch && TryFindTouch(_activePointerId, out var t) && t.phase == TouchPhase.Canceled;
+            if (!canceled && eventData != null) MoveTo(eventData.position);
             ForceRelease();
         }
 
@@ -189,6 +179,7 @@ namespace PetTower.UI.Battle
                     _missingTouchFrames = 0;
                     trackedEnded = t.phase == TouchPhase.Ended || t.phase == TouchPhase.Canceled;
                     livePos = t.position;
+                    if (t.phase == TouchPhase.Ended) MoveTo(livePos);
                 }
                 else
                 {
@@ -198,6 +189,10 @@ namespace PetTower.UI.Battle
             else if (Input.GetMouseButton(0))
             {
                 livePos = (Vector2)Input.mousePosition;
+            }
+            else if (Input.GetMouseButtonUp(0))
+            {
+                MoveTo(Input.mousePosition);
             }
 
             if (BoardDragReleaseGuard.ShouldForceReleaseOnWatchdog(
@@ -217,19 +212,13 @@ namespace PetTower.UI.Battle
             // 同步驱动跟手位移：即使手指滑出棋盘边缘导致 EventSystem 暂缓 OnDrag，浮珠依然丝滑贴手
             if (!sameDownFrame && (livePos - _lastPointerPos).sqrMagnitude > 1.5f)
             {
-                _lastPointerPos = livePos;
-                OnMove?.Invoke(livePos);
+                MoveTo(livePos);
             }
         }
     }
 
     /// <summary>
-    /// 1:1 复刻 src/game/board/BoardView.ts + boardBackground.ts + boardDragMath.ts + boardAnimations.ts：
-    /// - 厚奶油雕花外框（battle_board_panel.png，pad=24）+ 暖米色棋盘格（#F5ECD8 / #E8D5B0，非紫灰石砖）
-    /// - 队伍未上场属性珠压暗至 alpha=0.42（心珠恒亮）；封印珠淡蓝染色 + battle_orb_seal.png
-    /// - 正交 4 向迟滞换珠（SWAP_HYSTERESIS_FRAC = 0.16，2 帧逻辑冷却，被换邻珠 4 帧 EaseOutQuad 平滑滑位）
-    /// - 拎起跟手浮珠 1.15x 放大（钳制在棋盘内）+ 底层珠 alpha=0.35 + pickUp/rolling/dragEnd 原版变调音效
-    /// - 逐组消除动画（0.32s：先弹大 1.25x 再缩隐）+ 距离缩放 EaseOutBounce 重力回弹下落（0.34s）+ 转珠缩翻弹动画
+    /// 墨青棋盘、八向拖珠与消除表现。换位由 BoardDragPath 驱动，邻珠动画不锁输入。
     /// </summary>
     public sealed class BattleBoardView
     {
@@ -238,6 +227,8 @@ namespace PetTower.UI.Battle
         private static readonly Color TileB = UiTheme.Hex(0x162C35);
         private static readonly Color TileBorder = UiTheme.Hex(0xD9B66B, 0.16f);
         private static readonly Color SealedTint = UiTheme.Hex(0xB8D4FF, 0.88f);
+        // 未上阵属性仍可换位、消除；保留原珠纹样，亮度与满色珠、拖动残影分层。
+        private static readonly Color OffTeamTint = new Color(1f, 1f, 1f, 0.74f);
 
         private readonly BoardModel _board;
         private readonly BattleLayoutMetrics _L;
@@ -369,11 +360,11 @@ namespace PetTower.UI.Battle
         private BoardPointerSurface _pointerSurface;
         private bool _dragging;
         private bool _hasSwapped;
-        private int _dragR;
-        private int _dragC;
+        private readonly BoardDragPath _dragPath;
+        private int _dragR => _dragPath.Row;
+        private int _dragC => _dragPath.Col;
         private float _dragTimer;
         private float _dragLimit = 12f;
-        private float _swapLockUntil;
         private bool _ctwArmed;
         private bool _ctwRunning;
         private bool _ctwMovedAny;
@@ -385,7 +376,6 @@ namespace PetTower.UI.Battle
         public bool HasActiveClearAnimations => _visualGen.HasActiveClearAnimations;
 
         public Action<IReadOnlyList<MatchGroup>> OnLivePreviewChanged;
-        public Action<Vector2, Vector2, string> OnDiagonalCut;
         public Action<bool> OnCtwStateChanged;
         public Action<int, int, Vector2> OnThornTouched;
         public Func<float> AnimSpeedGetter;
@@ -416,6 +406,7 @@ namespace PetTower.UI.Battle
         public void FinishCtwNow()
         {
             if (!_ctwArmed && !_ctwRunning) return;
+            if (_dragging) _dragPath.Finish();
             bool shouldResolve = _ctwMovedAny || _board.FindMatches(0).Count > 0;
             _ctwArmed = false;
             _ctwRunning = false;
@@ -453,6 +444,7 @@ namespace PetTower.UI.Battle
             Action<bool> onDragEnd)
         {
             _board = board;
+            _dragPath = new BoardDragPath(board.Rows, board.Cols, board.IsLocked, ApplyDragSwap);
             _L = layout;
             _host = host;
             _canDrag = canDrag;
@@ -790,14 +782,14 @@ namespace PetTower.UI.Battle
                 };
             }
 
-            // 4. 拎起跟手浮珠光晕 + 浮珠本体（1.15x 放大，驻留 DragTrailLayer 顶层，高频拖拽零波及下方棋盘与上舞台！）
+            // 位置环只标记逻辑落格；跟手珠略向指尖上方偏移，不能用浮珠位置判定交换。
             _dragFloatHaloImg = UiKit.CreateImage("DragFloatHalo", trailLayer, Color.white);
-            _dragFloatHaloImg.sprite = haloSp;
+            _dragFloatHaloImg.sprite = ringSp;
             if (addMat != null) _dragFloatHaloImg.material = addMat;
             _dragFloatHaloRt = (RectTransform)_dragFloatHaloImg.transform;
             _dragFloatHaloRt.anchorMin = _dragFloatHaloRt.anchorMax = new Vector2(0f, 1f);
             _dragFloatHaloRt.pivot = new Vector2(0.5f, 0.5f);
-            float haloSzPx = _L.Px(cell * 1.44f);
+            float haloSzPx = _L.Px(cell * 1.06f);
             _dragFloatHaloRt.sizeDelta = new Vector2(haloSzPx, haloSzPx);
             _dragFloatHaloImg.gameObject.SetActive(false);
 
@@ -986,7 +978,7 @@ namespace PetTower.UI.Battle
             Color targetCol;
             if (isDraggedCell) targetCol = new Color(1f, 1f, 1f, 0.35f);
             else if (locked) targetCol = SealedTint;
-            else if (!active) targetCol = new Color(1f, 1f, 1f, 0.42f);
+            else if (!active) targetCol = OffTeamTint;
             else targetCol = sp != null ? Color.white : UiTheme.ElementColor(orb);
             if (img.color != targetCol) img.color = targetCol;
 
@@ -1309,11 +1301,9 @@ namespace PetTower.UI.Battle
 
             _dragging = true;
             _hasSwapped = false;
-            _dragR = row;
-            _dragC = col;
+            _dragPath.Begin(row, col, gx / csz, gy / csz);
             _dragTimer = 0f;
             _dragLimit = Mathf.Max(1f, _dragTimeLimit != null ? _dragTimeLimit() : 12f);
-            _swapLockUntil = 0f;
             if (_ctwArmed && !_ctwRunning)
             {
                 _ctwRunning = true;
@@ -1325,7 +1315,7 @@ namespace PetTower.UI.Battle
             _onDragStart?.Invoke();
 
             _dragFloatImg.sprite = ResolveOrbSprite(orb);
-            _dragFloatImg.color = Color.white;
+            _dragFloatImg.color = new Color(1f, 1f, 1f, 0.84f);
             bool dragEnhanced = _board.IsEnhanced(row, col);
             if (_dragFloatEnhancedAuraImg != null)
             {
@@ -1339,11 +1329,8 @@ namespace PetTower.UI.Battle
             }
             if (_dragFloatHaloImg != null)
             {
-                Color hc = dragEnhanced
-                    ? UiTheme.Hex(ElementalVfxCatalog.EnhancedOrbRingOf(orb).SurgeGlowHex)
-                    : BattleLayoutMetrics.FxElementColor(orb);
-                _dragFloatHaloImg.color = new Color(hc.r, hc.g, hc.b, dragEnhanced ? 0.88f : 0.62f);
-                if (_dragFloatHaloRt != null) _dragFloatHaloRt.localScale = Vector3.one * (dragEnhanced ? 1.14f : 1f);
+                _dragFloatHaloImg.color = UiTheme.Hex(0xFFF7CE, 0.96f);
+                _dragFloatHaloRt.anchoredPosition = CellLocalPos(row, col);
                 _dragFloatHaloImg.gameObject.SetActive(true);
             }
             _lastTrailLocal750 = new Vector2(x750, y750);
@@ -1359,59 +1346,50 @@ namespace PetTower.UI.Battle
             ScreenToBoardLocal750(screenPos, out float x750, out float y750);
             UpdateFloatOrbPos(x750, y750);
 
-            // 丝滑灵力残影尾迹（旗舰全开每 14px 落一颗；特效省电档拉大至 25px 降低低端机负载）
+            // 轻量尾迹只提供方向，不盖住已成组的珠子。
             float dxTrail = x750 - _lastTrailLocal750.x;
             float dyTrail = y750 - _lastTrailLocal750.y;
-            float trailThreshSq = CombatPreferences.LowFxMode ? 625f : 196f;
+            float trailThreshSq = CombatPreferences.LowFxMode ? 1600f : 676f;
             if (dxTrail * dxTrail + dyTrail * dyTrail >= trailThreshSq)
             {
                 _lastTrailLocal750 = new Vector2(x750, y750);
-                SpawnTrailBead(x750, y750, _board.Get(_dragR, _dragC), 0.78f);
+                SpawnTrailBead(x750, y750, _board.Get(_dragR, _dragC), 0.48f);
             }
 
-            if (Time.unscaledTime < _swapLockUntil) return;
+            int swaps = _dragPath.Move((x750 - _gridOffsetX750) / _cellSize750, (y750 - _gridOffsetY750) / _cellSize750);
+            if (swaps == 0) return;
+            // 跨多格时逐格结算机关，但只对最终盘面做一次预览和音效。
+            AudioManager.PlaySwap();
+            RefreshLiveMatchPreview();
+        }
 
-            // PAD 级 8 向（正交 + 精准斜拉走廊）换珠判定（自动适配 6×5 与 7×6 动态格宽）
-            var swap = BoardDragMath.PickSwapTarget(
-                _dragR, _dragC, _board.Rows, _board.Cols,
-                _cellSize750, x750 - _gridOffsetX750, y750 - _gridOffsetY750, _board.IsLocked);
-            if (!swap.Found) return;
-
-            int oldR = _dragR;
-            int oldC = _dragC;
+        private void ApplyDragSwap(int oldR, int oldC, SwapTargetResult swap)
+        {
             int tr = swap.TargetRow;
             int tc = swap.TargetCol;
             bool touchedThorn = _board.IsThorn(tr, tc);
             _board.Swap(oldR, oldC, tr, tc);
-            _dragR = tr;
-            _dragC = tc;
             _hasSwapped = true;
             if (_ctwRunning) _ctwMovedAny = true;
-            _swapLockUntil = Time.unscaledTime + BattleLayoutMetrics.AnimOrbSwapLogicLock;
+            _dragFloatHaloRt.anchoredPosition = CellLocalPos(tr, tc);
 
-            AudioManager.PlaySwap();
-            SpawnSwapRipple(oldR, oldC, touchedThorn ? UiTheme.Hex(0xFF335C) : BattleLayoutMetrics.FxElementColor(_board.Get(tr, tc)), life: touchedThorn ? 0.30f : 0.22f, endScale: touchedThorn ? 1.44f : 1.28f);
             if (touchedThorn)
             {
+                SpawnSwapRipple(oldR, oldC, UiTheme.Hex(0xFF335C), life: 0.30f, endScale: 1.44f);
                 OnThornTouched?.Invoke(tr, tc, WorldPos750Of(new BoardCell(tr, tc)));
             }
-            if (swap.IsDiagonal)
+            else if (swap.IsDiagonal)
             {
                 PlatformService.VibrateShort("light");
-                Vector2 fromW = WorldPos750Of(new BoardCell(oldR, oldC));
-                Vector2 toW = WorldPos750Of(new BoardCell(tr, tc));
-                SpawnTrailBead(_gridOffsetX750 + (oldC + 0.5f) * _cellSize750, _gridOffsetY750 + (oldR + 0.5f) * _cellSize750, _board.Get(tr, tc), 1.12f);
-                OnDiagonalCut?.Invoke(fromW, toW, _board.Get(tr, tc));
+                SpawnSwapRipple(oldR, oldC, UiTheme.Hex(0xB7FFEA), life: 0.14f, endScale: 1.04f);
             }
 
-            // 刷新两格贴图，并让被换到 (oldR, oldC) 的邻珠从 (tr, tc) 4 帧平滑滑位
+            // 折返时取消被重新抓取格尚未结束的滑动。
+            StopSlideTween(tr, tc);
             ApplyCellVisual(oldR, oldC);
             ApplyCellVisual(tr, tc);
             _orbRts[tr, tc].anchoredPosition = CellLocalPos(tr, tc);
             StartNeighborSlide(oldR, oldC, CellLocalPos(tr, tc), CellLocalPos(oldR, oldC));
-
-            // 换珠瞬间刷新实时消珠 & 战术形状高亮预判（<0.04ms）
-            RefreshLiveMatchPreview();
         }
 
         private void HandlePointerUp()
@@ -1420,6 +1398,7 @@ namespace PetTower.UI.Battle
             if (_ctwRunning)
             {
                 // 定格布阵中：放下当前灵珠但不结束回合，保持实时连击高亮并允许继续抓挪其他灵珠！
+                _dragPath.Finish();
                 _dragging = false;
                 _hasSwapped = false;
                 _pointerSurface?.ResetPointerState();
@@ -1438,6 +1417,7 @@ namespace PetTower.UI.Battle
         private void EndDrag()
         {
             if (!_dragging) return;
+            if (_dragPath.Finish()) AudioManager.PlaySwap();
             bool didMove = _hasSwapped;
             _dragging = false;
             _hasSwapped = false;
@@ -1776,10 +1756,9 @@ namespace PetTower.UI.Battle
         {
             float half = _cellSize750 * 0.5f;
             float cx = Mathf.Clamp(x750, _gridOffsetX750 + half, _gridOffsetX750 + _gridW750 - half);
-            float cy = Mathf.Clamp(y750, _gridOffsetY750 + half, _gridOffsetY750 + _gridH750 - half);
+            float cy = Mathf.Clamp(y750 - _cellSize750 * 0.35f, _gridOffsetY750 + half, _gridOffsetY750 + _gridH750 - half);
             var pos = new Vector2(_L.Px(cx), -_L.Px(cy));
             _dragFloatRt.anchoredPosition = pos;
-            if (_dragFloatHaloRt != null) _dragFloatHaloRt.anchoredPosition = pos;
         }
 
         private void StartNeighborSlide(int r, int c, Vector2 fromPos, Vector2 toPos)

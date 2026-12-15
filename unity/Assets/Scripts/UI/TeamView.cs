@@ -2667,6 +2667,7 @@ namespace PetTower.UI
             bool isDescent = _ctx.Mode == "descent";
             int stamCost = isDescent ? 0 : StaminaService.StageStaminaCost(stage, isTower, isRealm, db);
             string subLine = stamCost > 0 ? $"体力 {stamCost}" : (isDescent ? "魔神降临 · 零体力" : null);
+            if (_ctx.Mode == "mainline") subLine = MainlineEntry.CostLabel(stamCost);
 
             var startBtn = UiKit.CreateActionButton(
                 "StartBattleBtn",
@@ -2689,6 +2690,11 @@ namespace PetTower.UI
             ClosePetDecisionSheet();
             var pd = PlayerData.Instance;
             if (pd.Team.Count == 0) { UiKit.ShowToast("至少上阵 1 只灵宠"); return; }
+            if (_ctx.Mode == "mainline")
+            {
+                MainlineEntry.Open(_router, stage, editTeam: false);
+                return;
+            }
             if (isTower && pd.Raw.Tower.RunEnded)
             {
                 UiKit.ShowToast("本轮登塔已中断，请回通天塔重置后再挑战");

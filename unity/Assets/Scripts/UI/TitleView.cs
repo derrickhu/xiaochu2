@@ -169,6 +169,13 @@ namespace PetTower.UI
             return EndgameCtaKind.TowerClimb;
         }
 
+        private void PrepareMainline(StageDef stage)
+        {
+            _homeStartGuide?.Complete();
+            _dialogEliteMode = false;
+            MainlineEntry.Open(_router, stage, editTeam: true);
+        }
+
         private void BuildPrimaryStartCta(Transform parent)
         {
             var db = BalanceDatabase.Instance;
@@ -176,28 +183,17 @@ namespace PetTower.UI
             var stages = db.GetStagesOfChapter(_currentChapter);
             if (stages == null || stages.Count == 0) return;
 
-            StageDef nextUncleared = null;
-            for (int i = 0; i < stages.Count; i++)
-            {
-                if (pd.IsUnlocked(stages[i]) && pd.StarsOf(stages[i].Id) <= 0)
-                {
-                    nextUncleared = stages[i];
-                    break;
-                }
-            }
+            // 与地图光圈共用存档落点；普通地图节点仍可查看掉落、切精英和扫荡。
+            var nextUncleared = db.GetStage(pd.ResolveHomeDisplay(_currentChapter).StageId);
 
             bool hasNextChapter = _currentChapter < db.Chapters.Count && pd.IsChapterUnlocked(_currentChapter + 1);
             if (nextUncleared != null)
             {
                 int cost = StaminaService.StageStaminaCost(nextUncleared, false, false, db);
                 string sub = $"{nextUncleared.Chapter}-{nextUncleared.Index} {nextUncleared.Name}";
-                var target = nextUncleared;
-                ChromeWidgets.BuildHomeStartCta(parent, "开始挑战", sub, cost, isAdvanceChapter: false, onTap: () =>
-                {
-                    _homeStartGuide?.Complete();
-                    _dialogEliteMode = false;
-                    OpenStageDialog(target);
-                });
+                if (cost == 0) sub += $" · {MainlineEntry.CostLabel(cost)}";
+                ChromeWidgets.BuildHomeStartCta(parent, "出战编队", sub, cost, isAdvanceChapter: false,
+                    onTap: () => PrepareMainline(nextUncleared));
             }
             else if (hasNextChapter)
             {
@@ -272,12 +268,8 @@ namespace PetTower.UI
                 var boss = stages[stages.Count - 1];
                 int cost = StaminaService.StageStaminaCost(boss, false, false, db);
                 string sub = $"{boss.Chapter}-{boss.Index} {boss.Name}";
-                ChromeWidgets.BuildHomeStartCta(parent, "挑战首领", sub, cost, isAdvanceChapter: false, onTap: () =>
-                {
-                    _homeStartGuide?.Complete();
-                    _dialogEliteMode = false;
-                    OpenStageDialog(boss);
-                });
+                ChromeWidgets.BuildHomeStartCta(parent, "挑战首领", sub, cost, isAdvanceChapter: false,
+                    onTap: () => PrepareMainline(boss));
             }
         }
 
@@ -442,6 +434,11 @@ namespace PetTower.UI
                     btn.onClick.AddListener(() =>
                     {
                         AudioManager.PlaySfx("ui_click", 0.75f);
+                        if (isActive && !pd.IsTutorialDone("homeStart"))
+                        {
+                            PrepareMainline(stage);
+                            return;
+                        }
                         _homeStartGuide?.Complete();
                         _dialogEliteMode = false;
                         OpenStageDialog(stage);

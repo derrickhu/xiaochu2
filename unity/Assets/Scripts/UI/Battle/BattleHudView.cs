@@ -407,11 +407,11 @@ namespace PetTower.UI.Battle
             UiKit.AddOutline(_gateBarText, UiTheme.Hex(0x160C06), 1.6f);
             _gateBarWrapRt.gameObject.SetActive(false);
 
-            // AI 灵师天机指路摘要横幅（紧贴英雄血条上方、仅展示路径期间显隐，零常驻占位）
+            // 居中短幅，给右下多目标敌人的血量、攻击倒计时留出空间。
             var routePill = UiKit.CreatePill("RouteGuideBanner", parent,
-                UiTheme.Hex(0x092428, 0.94f), UiTheme.Hex(0xFFE07D, 0.96f), 2.2f);
+                UiTheme.Hex(0x092428, 0.94f), UiTheme.Hex(0xB2D3C1, 0.52f), 1.5f);
             _routeBannerRt = (RectTransform)routePill.transform;
-            _L.SetCenter(_routeBannerRt, BattleLayoutMetrics.LogicW * 0.5f, _L.ArenaBottom - 30f, BattleLayoutMetrics.LogicW - 60f, 46f);
+            _L.SetCenter(_routeBannerRt, BattleLayoutMetrics.LogicW * 0.5f, _L.ArenaBottom - 30f, 424f, 46f);
             _routeBannerText = UiKit.CreateText("RouteTxt", _routeBannerRt, "", _L.FontPx(21f),
                 UiTheme.Hex(0xFFF6D6), TextAnchor.MiddleCenter, bold: true);
             UiKit.Stretch((RectTransform)_routeBannerText.transform, _L.Px(16f), _L.Px(2f), _L.Px(16f), _L.Px(2f));
