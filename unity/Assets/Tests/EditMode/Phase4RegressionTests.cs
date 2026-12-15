@@ -94,7 +94,8 @@ namespace PetTower.Tests
             Assert.IsTrue(teamSrc.Contains("7×6大盘({who7x6})"), "编队顶部双队长指令牌必须点名触发 7×6 大盘的灵宠名称");
             Assert.IsTrue(detailSrc.Contains("Grand7x6Pill") && detailSrc.Contains("7×6大盘"), "灵宠详情页必须展示 7×6 大盘徽章与触发说明");
             Assert.IsTrue(battleSrc.Contains("天元大盘 7×6 生效"), "开战时若启用 7×6 盘面必须显式播报触发灵宠");
-            Assert.IsTrue(battleSrc.Contains("七连神威！") && battleSrc.Contains("十连破天！"), "战斗高连终结连携必须保留 7+/10+ 连神威爆发演出");
+            Assert.IsTrue(battleSrc.Contains("PlayZenithFinisherRoutine") && battleSrc.Contains("PlayComboAnnouncerVoice"),
+                "战斗高连终结连携必须保留 7+/10+ 连语音/金闪/天元破界爆发演出（不再以杂乱飘字遮挡主伤害）");
         }
     }
 }

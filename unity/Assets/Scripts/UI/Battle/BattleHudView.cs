@@ -493,61 +493,60 @@ namespace PetTower.UI.Battle
             float multCenterX = MasterMultCenterX750;
             float multCenterY = MasterMultCenterY750;
             _livePreviewRt = UiKit.CreateRect("MasterMultGroup", parent);
-            _L.SetCenter(_livePreviewRt, multCenterX, multCenterY, 240f, 134f);
+            _L.SetCenter(_livePreviewRt, multCenterX, multCenterY, 310f, 166f);
             _livePreviewCg = _livePreviewRt.gameObject.AddComponent<CanvasGroup>();
             _livePreviewCg.alpha = 1f;
             BattleSubCanvas.Attach(_livePreviewRt, interactive: false);
 
             // 1. 极轻羽化暗墨底雾（零硬边、零框线，仅在亮色地砖上柔和托起高对比字效）
-            _liveSoftMistImg = UiKit.CreateImage("MultSoftMist", _livePreviewRt, UiTheme.Hex(0x07131A, 0.36f));
+            _liveSoftMistImg = UiKit.CreateImage("MultSoftMist", _livePreviewRt, UiTheme.Hex(0x07131A, 0.44f));
             _liveSoftMistImg.sprite = UiSprites.SoftGoldHalo();
-            UiKit.AnchorCenter((RectTransform)_liveSoftMistImg.transform, 0f, _L.Px(2f), _L.Px(256f), _L.Px(118f));
+            UiKit.AnchorCenter((RectTransform)_liveSoftMistImg.transform, 0f, _L.Px(6f), _L.Px(316f), _L.Px(148f));
 
             // 2. 动态四档神威柔光（Additive，随倍率阶梯焕发淡翠/暖金/炽金/紫金光辉）
-            _livePreviewGlowImg = UiKit.CreateImage("MultTierAura", _livePreviewRt, UiTheme.Hex(0xFFD65E, 0.30f));
+            _livePreviewGlowImg = UiKit.CreateImage("MultTierAura", _livePreviewRt, UiTheme.Hex(0xFFD65E, 0.36f));
             _livePreviewGlowImg.sprite = UiSprites.SoftGoldHalo();
             if (BattleMaterials.Additive != null) _livePreviewGlowImg.material = BattleMaterials.Additive;
-            UiKit.AnchorCenter((RectTransform)_livePreviewGlowImg.transform, 0f, _L.Px(6f), _L.Px(236f), _L.Px(106f));
+            UiKit.AnchorCenter((RectTransform)_livePreviewGlowImg.transform, 0f, _L.Px(8f), _L.Px(296f), _L.Px(136f));
 
             // 2B. 爆倍瞬间扩散光环（仅连击跃迁/核爆拍瞬间一闪而散）
             _liveShockRingImg = UiKit.CreateImage("MultShockRing", _livePreviewRt, new Color(1f, 0.88f, 0.42f, 0f));
             _liveShockRingImg.sprite = BattleMaterials.ThinRingSprite();
             if (BattleMaterials.Additive != null) _liveShockRingImg.material = BattleMaterials.Additive;
-            _liveShockRingRt = UiKit.AnchorCenter((RectTransform)_liveShockRingImg.transform, 0f, _L.Px(6f), _L.Px(176f), _L.Px(86f));
+            _liveShockRingRt = UiKit.AnchorCenter((RectTransform)_liveShockRingImg.transform, 0f, _L.Px(6f), _L.Px(232f), _L.Px(112f));
             _liveShockRingImg.gameObject.SetActive(false);
 
             // 3. 顶部轻盈连击标（无框纯字，例「6 连击」）
-            _livePreviewSubText = UiKit.CreateText("ComboTag", _livePreviewRt, "", _L.FontPx(22f),
-                UiTheme.Hex(0xFFF7E2), TextAnchor.MiddleCenter, bold: true);
+            _livePreviewSubText = UiKit.CreateText("ComboTag", _livePreviewRt, "", _L.FontPx(30f),
+                UiTheme.Hex(0xFFF7E2), TextAnchor.MiddleCenter, useTitleFont: true, bold: true);
             _livePreviewSubText.horizontalOverflow = HorizontalWrapMode.Overflow;
-            UiKit.AnchorCenter((RectTransform)_livePreviewSubText.transform, 0f, _L.Px(43f), _L.Px(210f), _L.Px(32f));
-            UiKit.AddOutline(_livePreviewSubText, UiTheme.Hex(0x0B0E12), 2.2f);
-            UiKit.AddShadow(_livePreviewSubText, new Color(0f, 0f, 0f, 0.65f), 0f, -2.0f);
+            UiKit.AnchorCenter((RectTransform)_livePreviewSubText.transform, 0f, _L.Px(58f), _L.Px(240f), _L.Px(38f));
+            UiKit.AddOutline(_livePreviewSubText, UiTheme.Hex(0x0B0E12), 2.6f);
+            UiKit.AddShadow(_livePreviewSubText, new Color(0f, 0f, 0f, 0.72f), 0f, -2.4f);
 
-            // 4. 视觉绝对主角：无框雕金大倍率（例「×16.8」，粗黑墨描边 + 立体投影，干净锐利！）
-            _livePreviewText = UiKit.CreateText("HeroMult", _livePreviewRt, "", _L.FontPx(46f),
+            // 4. 视觉绝对主角：巨幅无框雕金大倍率（68px 粗黑墨描边 + 立体投影，手机屏一眼震撼！）
+            _livePreviewText = UiKit.CreateText("HeroMult", _livePreviewRt, "", _L.FontPx(68f),
                 UiTheme.Hex(0xFFEC72), TextAnchor.MiddleCenter, useTitleFont: true, bold: true);
             _livePreviewText.horizontalOverflow = HorizontalWrapMode.Overflow;
-            UiKit.AnchorCenter((RectTransform)_livePreviewText.transform, 0f, _L.Px(5f), _L.Px(228f), _L.Px(62f));
-            UiKit.AddOutline(_livePreviewText, UiTheme.Hex(0x180902), 3.4f);
-            UiKit.AddShadow(_livePreviewText, new Color(0f, 0f, 0f, 0.78f), 0f, -3.2f);
+            UiKit.AnchorCenter((RectTransform)_livePreviewText.transform, 0f, _L.Px(6f), _L.Px(300f), _L.Px(84f));
+            UiKit.AddOutline(_livePreviewText, UiTheme.Hex(0x180902), 4.2f);
+            UiKit.AddShadow(_livePreviewText, new Color(0f, 0f, 0f, 0.84f), 0f, -3.8f);
 
-            // 5. 极细流金分隔微光丝（无重框，仅 2px 渐隐金线轻托来源小字）
+            // 5. 极细流金分隔微光丝（无重框，仅 2px 渐隐金线轻托单行关键来源）
             _liveHairlineImg = UiKit.CreateImage("MultHairline", _livePreviewRt, UiTheme.Hex(0xFFE484, 0.56f));
             _liveHairlineImg.sprite = UiSprites.SoftGoldHalo();
             if (BattleMaterials.Additive != null) _liveHairlineImg.material = BattleMaterials.Additive;
-            UiKit.AnchorCenter((RectTransform)_liveHairlineImg.transform, 0f, -_L.Px(23f), _L.Px(162f), _L.Px(4f));
+            UiKit.AnchorCenter((RectTransform)_liveHairlineImg.transform, 0f, -_L.Px(32f), _L.Px(176f), _L.Px(4f));
 
-            // 6. 无框极简倍率来源（分色富文本纯字，自动收束在 204px 开阔走廊内，零胶囊堆砌、零遮宠！）
+            // 6. 极简单行核心来源（最多 2 个短标签，严控字数告别杂乱公式墙！）
             _liveBreakdownText = UiKit.CreateText("MultBreakdownTxt", _livePreviewRt, "", _L.FontPx(21f),
-                UiTheme.Hex(0xFFF6E0), TextAnchor.UpperCenter, bold: true);
+                UiTheme.Hex(0xFFF6E0), TextAnchor.MiddleCenter, bold: true);
             _liveBreakdownText.supportRichText = true;
             _liveBreakdownText.horizontalOverflow = HorizontalWrapMode.Overflow;
             _liveBreakdownText.verticalOverflow = VerticalWrapMode.Overflow;
-            _liveBreakdownText.lineSpacing = 0.96f;
-            _liveBreakdownRt = UiKit.AnchorCenter((RectTransform)_liveBreakdownText.transform, 0f, -_L.Px(46f), _L.Px(216f), _L.Px(46f));
-            UiKit.AddOutline(_liveBreakdownText, UiTheme.Hex(0x091118), 2.1f);
-            UiKit.AddShadow(_liveBreakdownText, new Color(0f, 0f, 0f, 0.68f), 0f, -1.8f);
+            _liveBreakdownRt = UiKit.AnchorCenter((RectTransform)_liveBreakdownText.transform, 0f, -_L.Px(52f), _L.Px(220f), _L.Px(32f));
+            UiKit.AddOutline(_liveBreakdownText, UiTheme.Hex(0x091118), 2.2f);
+            UiKit.AddShadow(_liveBreakdownText, new Color(0f, 0f, 0f, 0.72f), 0f, -1.8f);
 
             _livePreviewRt.gameObject.SetActive(false);
         }
@@ -796,11 +795,12 @@ namespace PetTower.UI.Battle
                 _heroHealBlockRt.localScale = Vector3.one * sc;
             }
 
+            float baseTierScale = _targetMultVal >= 18.0 ? 1.12f : (_targetMultVal >= 8.0 ? 1.06f : (_targetMultVal >= 3.0 ? 1.00f : 0.94f));
             if (_masterMultPunchT > 0f && _livePreviewRt != null)
             {
                 _masterMultPunchT = Mathf.Max(0f, _masterMultPunchT - dt);
-                float u = 1f - _masterMultPunchT / 0.24f;
-                float sc = Mathf.LerpUnclamped(_masterMultPeakScale, 1f, BattleEasings.OutBack(u));
+                float u = 1f - _masterMultPunchT / 0.28f;
+                float sc = Mathf.LerpUnclamped(_masterMultPeakScale, baseTierScale, BattleEasings.OutBack(u));
                 _livePreviewRt.localScale = Vector3.one * sc;
             }
 
@@ -844,7 +844,7 @@ namespace PetTower.UI.Battle
         }
 
         private float MasterMultCenterX750 => 410f;
-        private float MasterMultCenterY750 => _L.EnemyAreaTop + Mathf.Min(88f, Mathf.Max(76f, (_L.ArenaBottom - _L.EnemyAreaTop) * 0.22f));
+        private float MasterMultCenterY750 => _L.EnemyAreaTop + Mathf.Min(108f, Mathf.Max(92f, (_L.ArenaBottom - _L.EnemyAreaTop) * 0.28f));
 
         private static string FormatCrestMultiplier(double v) =>
             v >= 100.0 ? $"×{v:0}" : (v >= 10.0 ? $"×{v:0.#}" : $"×{v:0.##}");
@@ -879,7 +879,7 @@ namespace PetTower.UI.Battle
             if (_livePreviewSubText != null && combo > 0) _livePreviewSubText.text = $"{combo} 连击";
 
             _masterMultPunchT = 0.28f;
-            _masterMultPeakScale = finalMult >= 12.0 ? 1.28f : 1.18f;
+            _masterMultPeakScale = finalMult >= 18.0 ? 1.38f : (finalMult >= 8.0 ? 1.30f : 1.22f);
             _livePreviewRt.localScale = Vector3.one * _masterMultPeakScale;
 
             _masterMultShockCol = finalMult >= 18.0 ? UiTheme.Hex(0xEE98FF) : (finalMult >= 8.0 ? UiTheme.Hex(0xFFAE46) : UiTheme.Hex(0xFFE46A));
@@ -1110,8 +1110,8 @@ namespace PetTower.UI.Battle
             if (_liveHairlineImg != null) _liveHairlineImg.color = hairlineCol;
             if (_livePreviewCg != null) _livePreviewCg.alpha = isLiveDrag ? 0.88f : 1f;
 
-            // 构建无框极简分色来源行（最多 2 紧凑行，严格收束在 204px 开阔走廊内，零胶囊堆砌！）
-            string richSummary = BuildBorderlessBreakdownSummary(chips, breakdown, isLiveDrag, out int lineCount);
+            // 极简单行核心来源（最多 2 枚短标签，严控字数保持大倍率视觉主次分明！）
+            string richSummary = totalMult >= 2.0 ? BuildBorderlessBreakdownSummary(chips, breakdown, isLiveDrag, out _) : string.Empty;
             bool hasSummary = !string.IsNullOrEmpty(richSummary);
             if (_liveHairlineImg != null) _liveHairlineImg.gameObject.SetActive(hasSummary);
             if (_liveBreakdownText != null && _liveBreakdownRt != null)
@@ -1121,23 +1121,24 @@ namespace PetTower.UI.Battle
                 {
                     _liveBreakdownText.text = richSummary;
                     float prefW = _liveBreakdownText.preferredWidth;
-                    float maxSafePx = _L.Px(188f);
-                    float fit = prefW > maxSafePx && prefW > 1f ? Mathf.Clamp(maxSafePx / prefW, 0.74f, 0.88f) : 0.88f;
+                    float maxSafePx = _L.Px(212f);
+                    float fit = prefW > maxSafePx && prefW > 1f ? Mathf.Clamp(maxSafePx / prefW, 0.78f, 0.94f) : 0.94f;
                     _liveBreakdownRt.localScale = Vector3.one * fit;
-                    _liveBreakdownRt.anchoredPosition = new Vector2(0f, lineCount > 1 ? -_L.Px(46f) : -_L.Px(39f));
+                    _liveBreakdownRt.anchoredPosition = new Vector2(0f, -_L.Px(52f));
                 }
             }
 
+            float tierBaseSc = totalMult >= 18.0 ? 1.12f : (totalMult >= 8.0 ? 1.06f : (totalMult >= 3.0 ? 1.00f : 0.94f));
             _livePreviewRt.gameObject.SetActive(true);
             if (punch)
             {
-                _masterMultPunchT = 0.22f;
-                _masterMultPeakScale = totalMult >= 8.0 ? 1.16f : 1.11f;
+                _masterMultPunchT = 0.24f;
+                _masterMultPeakScale = tierBaseSc * (totalMult >= 8.0 ? 1.20f : 1.13f);
                 _livePreviewRt.localScale = Vector3.one * _masterMultPeakScale;
                 if (combo >= 3 || totalMult >= 3.0)
                 {
                     _masterMultShockCol = auraCol;
-                    _masterMultShockT = 0.28f;
+                    _masterMultShockT = 0.30f;
                     if (_liveShockRingImg != null)
                     {
                         _liveShockRingImg.gameObject.SetActive(true);
@@ -1147,17 +1148,17 @@ namespace PetTower.UI.Battle
             }
             else if (_masterMultPunchT <= 0f)
             {
-                _livePreviewRt.localScale = Vector3.one;
+                _livePreviewRt.localScale = Vector3.one * tierBaseSc;
             }
         }
 
         private static string BuildBorderlessBreakdownSummary(
             IReadOnlyList<MultiplierChip> chips, string breakdown, bool isLiveDrag, out int lineCount)
         {
-            var items = new List<string>(4);
+            var items = new List<string>(2);
             if (chips != null && chips.Count > 0)
             {
-                int cap = isLiveDrag ? Mathf.Min(chips.Count, 2) : Mathf.Min(chips.Count, 4);
+                int cap = isLiveDrag ? 1 : Mathf.Min(chips.Count, 2);
                 for (int i = 0; i < cap; i++)
                 {
                     string lbl = chips[i].Label;
@@ -1169,7 +1170,7 @@ namespace PetTower.UI.Battle
             else if (!string.IsNullOrEmpty(breakdown))
             {
                 string[] parts = breakdown.Split(new[] { " · " }, StringSplitOptions.RemoveEmptyEntries);
-                int cap = isLiveDrag ? Mathf.Min(parts.Length, 2) : Mathf.Min(parts.Length, 4);
+                int cap = isLiveDrag ? 1 : Mathf.Min(parts.Length, 2);
                 for (int i = 0; i < cap; i++)
                 {
                     string pt = parts[i];
@@ -1186,15 +1187,8 @@ namespace PetTower.UI.Battle
                 lineCount = 0;
                 return string.Empty;
             }
-            if (items.Count <= 2)
-            {
-                lineCount = 1;
-                return string.Join(" · ", items);
-            }
-            lineCount = 2;
-            string line1 = items[0] + " · " + items[1];
-            string line2 = items.Count == 3 ? items[2] : (items[2] + " · " + items[3]);
-            return line1 + "\n" + line2;
+            lineCount = 1;
+            return string.Join(" · ", items);
         }
 
         private static string BreakdownHexForKind(string kind)
@@ -2153,26 +2147,49 @@ namespace PetTower.UI.Battle
             if (_enemyFlashMat != null) _enemyFlashMat.SetFloat("_FlashAmount", 0.92f);
         }
 
-        public void PlayEnemyHit(BattleFxController fx, string element, int damage, bool forceStrong = false)
+        /// <summary>
+        /// 四阶受击层次演出（0=抵抗轻擦 / 1=普攻利落 / 2=克制或高连强击 / 3=暴击核爆）：
+        /// 明确拉开抵抗、普攻、克制、暴击的受击冲击环、星芒爆裂、顿帧、击退与震屏层级！
+        /// </summary>
+        public void PlayEnemyHit(BattleFxController fx, string element, int damage, bool forceStrong = false, int impactTier = -1)
         {
-            bool strong = forceStrong || damage >= _ctrl.Enemy.MaxHp * 0.15f;
+            int tier = impactTier >= 0
+                ? Mathf.Clamp(impactTier, 0, 3)
+                : ((forceStrong || damage >= _ctrl.Enemy.MaxHp * 0.15f) ? 2 : 1);
+            bool strong = tier >= 2;
             Vector2 hitPos = _arenaStage != null ? _arenaStage.GetEnemyImpactPos750() : new Vector2(_L.EnemyCenterX, _L.EnemyCenterY);
             if (_arenaStage != null)
             {
-                _arenaStage.TriggerEnemyHit(element, strong, fx);
+                _arenaStage.TriggerEnemyHit(element, strong, fx, impactTier: tier);
             }
             else
             {
-                FlashEnemyWhite(BattleLayoutMetrics.AnimEnemyWhiteFlash);
+                FlashEnemyWhite(tier >= 3 ? BattleLayoutMetrics.AnimEnemyWhiteFlash * 1.25f : BattleLayoutMetrics.AnimEnemyWhiteFlash);
                 _host.StartCoroutine(EnemyHitRecoilRoutine());
             }
+
+            Color elCol = UiTheme.ElementColor(element);
+            int sparkCount = tier == 0 ? 5 : (tier == 1 ? 10 : (tier == 2 ? 16 : 22));
+            float sparkSpeed = tier == 0 ? 280f : (tier == 1 ? 400f : (tier == 2 ? 490f : 560f));
+            float sparkSize = tier == 0 ? 12f : (tier == 1 ? 15f : (tier == 2 ? 17f : 19f));
             fx.Burst(
-                hitPos.x + UnityEngine.Random.Range(-18f, 18f),
-                hitPos.y + UnityEngine.Random.Range(-16f, 16f),
-                UiTheme.ElementColor(element), count: strong ? 14 : 10, speed: strong ? 480f : 400f, size: 15f, life: 0.40f);
-            if (strong)
+                hitPos.x + UnityEngine.Random.Range(-16f, 16f),
+                hitPos.y + UnityEngine.Random.Range(-14f, 14f),
+                tier == 0 ? Color.Lerp(elCol, UiTheme.Hex(0x90A8BC), 0.55f) : elCol,
+                count: sparkCount, speed: sparkSpeed, size: sparkSize, life: tier >= 2 ? 0.44f : 0.34f);
+
+            if (tier >= 2)
             {
+                fx.SpawnImpactHierarchyVfx(hitPos, element, tier);
+            }
+            if (tier >= 3)
+            {
+                fx.Flash(Color.Lerp(elCol, UiTheme.Hex(0xFFE480), 0.55f), 0.14f, 0.16f);
                 fx.ShakeMedium();
+            }
+            else if (tier == 2)
+            {
+                fx.ShakeLight();
             }
         }
 

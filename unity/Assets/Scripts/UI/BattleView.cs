@@ -1035,12 +1035,10 @@ namespace PetTower.UI
             if (res.TriggeredShapes != null) _cupSpecialShapes += res.TriggeredShapes.Count;
             if (res.BonusCombo > 0)
             {
-                string bonusMsg = (res.ActiveBonusCombo > 0 && res.LeaderBonusCombo > 0)
-                    ? $"技能 +{res.ActiveBonusCombo} · 队长 +{res.LeaderBonusCombo} 连击！"
-                    : (res.ActiveBonusCombo > 0
-                        ? $"技能加算 +{res.ActiveBonusCombo} 连击！"
-                        : $"队长加算 +{res.LeaderBonusCombo} 连击！");
-                _fx.SpawnStatusAnnounceFloat(bonusMsg, _L.StatusAnnounceX, _L.StatusAnnounceY, UiTheme.Hex(0xFFE466));
+                if (res.BonusCombo >= 2)
+                {
+                    _fx.SpawnStatusAnnounceFloat($"+{res.BonusCombo} 连击!", _L.StatusAnnounceX, _L.StatusAnnounceY, UiTheme.Hex(0xFFE466));
+                }
                 for (int c = res.BaseCombo + 1; c <= res.Combo; c++)
                 {
                     if (c > _maxCombo) _maxCombo = c;
@@ -1163,7 +1161,7 @@ namespace PetTower.UI
             if (res.HeartCrossTriggered)
             {
                 _hud.RefreshStatusIcons();
-                _fx.SpawnStatusAnnounceFloat($"十字铁壁！本回合减伤 {(int)Math.Round(Formulas.HeartCrossDamageReduction * 100.0)}%", _L.StatusAnnounceX, _L.StatusAnnounceY, UiTheme.Hex(0x6EE7B7));
+                _fx.SpawnFloat($"十字铁壁 -{(int)Math.Round(Formulas.HeartCrossDamageReduction * 100.0)}%", _L.HeroAnnounceX, _L.HeroAnnounceY, UiTheme.Hex(0x6EE7B7), 0.96f);
             }
             else if (res.LeaderVerdict != null && res.LeaderVerdict.ExtraDamageReduction > 0.0)
             {
@@ -1236,10 +1234,8 @@ namespace PetTower.UI
                 }
                 else
                 {
+                    // 保留高连语音 + 金闪 + 震屏层次，不再在怪物头顶叠加冗余大字干扰主伤害可读性！
                     AudioManager.PlayComboAnnouncerVoice(res.Combo);
-                    _fx.SpawnFloat("七连神威！",
-                        BattleLayoutMetrics.LogicW * 0.5f, _L.EnemyCenterY - 96f,
-                        UiTheme.Hex(0xFFE870), 1.28f);
                     _fx.Flash(UiTheme.Hex(0xFFD452), 0.18f, 0.22f);
                     _fx.ShakeMedium();
                     PlatformService.VibrateShort("medium");
@@ -1265,7 +1261,6 @@ namespace PetTower.UI
                 if (atk.IsMassAttack && _ctrl.IsMultiEnemyWave && !showedMassAttackFloat)
                 {
                     showedMassAttackFloat = true;
-                    _fx.SpawnFloat("群体齐射!", BattleLayoutMetrics.LogicW * 0.5f, _L.EnemyCenterY - 76f, UiTheme.Hex(0xFFE066), 1.24f);
                 }
 
                 // 本拍出手聚光灯：立刻点亮当前灵宠卡槽，将「卡槽数字 → 战场灵宠出招 → 怪物受击飘字」锁成一条因果直线！
@@ -1380,6 +1375,7 @@ namespace PetTower.UI
                 waitGuard += Time.deltaTime;
                 yield return null;
             }
+            _petBar.ClearAttackSpotlight();
 
             // ── 五行追打流固定真伤追击（在常规出招后降下鎏金追雷，直接终结 1 血不灭根性残血；多目标自动全体扫射！） ──
             if (!enemyDied && res.AutoFollowUpTrueDamage > 0 && !_ctrl.AllEnemiesDead)
@@ -1511,7 +1507,9 @@ namespace PetTower.UI
                     PlatformService.VibrateShort(atk.IsCrit && !atk.Voided ? "medium" : "light");
 
                     Vector2 hitPt = _arenaStage.GetEnemyImpactPos750();
-                    _hud.PlayEnemyHit(_fx, atk.Element, atk.Damage, atk.IsCrit && !atk.Voided);
+                    int impactTier = (atk.Voided || atk.Counter < 0) ? 0
+                        : (atk.IsCrit ? 3 : ((atk.Counter > 0 || combo >= 6) ? 2 : 1));
+                    _hud.PlayEnemyHit(_fx, atk.Element, atk.Damage, atk.IsCrit && !atk.Voided, impactTier: impactTier);
                     _hud.RefreshEnemyHp();
                     _fx.SpawnEnemyHitDamage(
                         hitPt.x, hitPt.y, atk.Element, atk.Damage, atk.IsCrit, atk.Counter, orderIdx, hitCount,

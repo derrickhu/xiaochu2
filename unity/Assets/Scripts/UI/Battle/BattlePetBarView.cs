@@ -116,6 +116,7 @@ namespace PetTower.UI.Battle
             public Text RollingMultTxt;
             public Text DetonationMultTagTxt;
             public float RollingPunchT;
+            public float RollRestScale = 1f;
             public int RollFromValue;
             public int RollCurrentValue;
             public int RollTargetValue;
@@ -451,28 +452,27 @@ namespace PetTower.UI.Battle
                 var arrowRt = UiKit.AnchorCenter((RectTransform)arrowImg.transform, 0f, _L.Px(petSize * 0.5f - petSize * 0.14f), arrowSzPx, arrowSzPx);
                 readyGo.SetActive(false);
 
-                // PAD 级无框纯字滚涨攻击力：彻底摒弃遮挡宠物脸部的实体边框盒，改用羽化极轻暗雾 + 粗描边锐利数字落位卡槽下沿，
-                // 滚数期自动暂隐 Lv 胶囊与副属小珠，保证所有灵宠面部 100% 清晰无遮挡！
-                float rollY = -_L.Px(petSize * 0.5f - ChargeBarH750 - 17f);
-                var rollBg = UiKit.CreateImage("RollingMultPill", slotRoot, UiTheme.Hex(0x061016, 0.54f));
+                // PAD 级无框放大版滚涨攻击力：30px 粗描边锐利数字 + 轻羽暗雾，五槽统一等高不挤扁，手机端一眼看清每只灵宠的伤害暴涨！
+                float rollY = -_L.Px(petSize * 0.5f - ChargeBarH750 - 20f);
+                var rollBg = UiKit.CreateImage("RollingMultPill", slotRoot, UiTheme.Hex(0x061016, 0.72f));
                 rollBg.sprite = UiSprites.SoftGoldHalo();
                 var rollRt = UiKit.AnchorCenter((RectTransform)rollBg.transform,
-                    0f, rollY, _L.Px(petSize + 8f), _L.Px(38f));
-                var rollTxt = UiKit.CreateText("Val", rollRt, "", _L.FontPx(25f),
+                    0f, rollY, _L.Px(petSize + 14f), _L.Px(46f));
+                var rollTxt = UiKit.CreateText("Val", rollRt, "", _L.FontPx(30f),
                     UiTheme.Hex(0xFFF3B8), TextAnchor.MiddleCenter, useTitleFont: true, bold: true);
                 rollTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
                 UiKit.Stretch((RectTransform)rollTxt.transform, _L.Px(2f), 0, _L.Px(2f), 0);
-                UiKit.AddOutline(rollTxt, UiTheme.Hex(0x0B0806), 2.8f);
-                UiKit.AddShadow(rollTxt, new Color(0f, 0f, 0f, 0.80f), 0f, -2.6f);
+                UiKit.AddOutline(rollTxt, UiTheme.Hex(0x0B0806), 3.2f);
+                UiKit.AddShadow(rollTxt, new Color(0f, 0f, 0f, 0.85f), 0f, -2.8f);
                 rollBg.gameObject.SetActive(false);
 
-                // PAD 级「队长核爆瞬间」卡槽顶沿悬浮无框倍率（例「×16.8」，对齐 PAD 实机顶沿爆倍，出手命中后即隐不挡头像！）
-                var detMultTxt = UiKit.CreateText("DetonationMultTag", slotRoot, "", _L.FontPx(21f),
+                // PAD 级「队长核爆瞬间」卡槽顶沿悬浮无框倍率 / MVP 标（25px 粗描边，出手命中后即隐不挡头像！）
+                var detMultTxt = UiKit.CreateText("DetonationMultTag", slotRoot, "", _L.FontPx(25f),
                     UiTheme.Hex(0xFFE978), TextAnchor.MiddleCenter, useTitleFont: true, bold: true);
                 detMultTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
-                UiKit.AddOutline(detMultTxt, UiTheme.Hex(0x180902), 2.4f);
-                UiKit.AddShadow(detMultTxt, new Color(0f, 0f, 0f, 0.78f), 0f, -2.0f);
-                UiKit.AnchorCenter((RectTransform)detMultTxt.transform, 0f, _L.Px(petSize * 0.44f), _L.Px(petSize), _L.Px(26f));
+                UiKit.AddOutline(detMultTxt, UiTheme.Hex(0x180902), 2.8f);
+                UiKit.AddShadow(detMultTxt, new Color(0f, 0f, 0f, 0.82f), 0f, -2.2f);
+                UiKit.AnchorCenter((RectTransform)detMultTxt.transform, 0f, _L.Px(petSize * 0.44f), _L.Px(petSize), _L.Px(30f));
                 detMultTxt.gameObject.SetActive(false);
 
                 _slots.Add(new SlotView
@@ -596,25 +596,28 @@ namespace PetTower.UI.Battle
                 : (blazing ? UiTheme.Hex(0xFFE870)
                 : (radiant ? Color.Lerp(elBright, UiTheme.Hex(0xFFF4B0), 0.55f) : elBright));
 
-            ApplyPetPlaqueVisual(sv, UiTheme.Hex(0x061016, 0.68f), txtCol, txtCol, estAtk,
-                blazing ? 1.20f : 1.14f, 0.22f, rollDurSec: 0.18f);
+            float restSc = mythic ? 1.14f : (blazing ? 1.09f : (radiant ? 1.04f : 1.00f));
+            ApplyPetPlaqueVisual(sv, UiTheme.Hex(0x061016, 0.72f), txtCol, txtCol, estAtk,
+                restSc * 1.18f, 0.22f, rollDurSec: 0.18f, restScale: restSc);
         }
 
         private void ApplyPetPlaqueVisual(
             SlotView sv, Color mistCol, Color rimCol, Color txtCol,
-            int targetValue, float peakScale, float punchSec, float rollDurSec = 0f, bool snapImmediate = false)
+            int targetValue, float peakScale, float punchSec, float rollDurSec = 0f, bool snapImmediate = false, float restScale = 1f)
         {
             if (sv.LvPillGo != null && sv.LvPillGo.activeSelf) sv.LvPillGo.SetActive(false);
             if (sv.SubElementGemRt != null && sv.SubElementGemRt.gameObject.activeSelf) sv.SubElementGemRt.gameObject.SetActive(false);
+            if (sv.CounterBadgeGo != null && sv.CounterBadgeGo.activeSelf) sv.CounterBadgeGo.SetActive(false);
             if (sv.RollingMultBg != null)
             {
                 sv.RollingMultBg.color = new Color(
-                    Mathf.Lerp(0.03f, rimCol.r * 0.14f, 0.35f),
-                    Mathf.Lerp(0.06f, rimCol.g * 0.14f, 0.35f),
-                    Mathf.Lerp(0.09f, rimCol.b * 0.14f, 0.35f),
-                    0.68f);
+                    Mathf.Lerp(0.03f, rimCol.r * 0.16f, 0.38f),
+                    Mathf.Lerp(0.06f, rimCol.g * 0.16f, 0.38f),
+                    Mathf.Lerp(0.09f, rimCol.b * 0.16f, 0.38f),
+                    0.74f);
             }
             sv.RollingMultTxt.color = txtCol;
+            sv.RollRestScale = Mathf.Clamp(restScale, 0.96f, 1.18f);
 
             int safeTarget = Math.Max(1, targetValue);
             bool wasActive = sv.RollingMultGo.activeSelf && sv.RollCurrentValue > 0;
@@ -648,7 +651,7 @@ namespace PetTower.UI.Battle
             }
 
             ApplyRollingTextFit(sv, LeaderArchetypeEngine.FormatPadAttackPower(sv.RollCurrentValue));
-            sv.RollingMultRt.sizeDelta = new Vector2(_L.Px(_L.PetSize + 8f), _L.Px(38f));
+            sv.RollingMultRt.sizeDelta = new Vector2(_L.Px(_L.PetSize + 14f), _L.Px(48f));
             sv.RollingMultGo.SetActive(true);
             sv.RollingPunchT = punchSec;
             sv.RollingMultRt.localScale = Vector3.one * peakScale;
@@ -658,9 +661,10 @@ namespace PetTower.UI.Battle
         {
             if (sv.RollingMultTxt == null) return;
             sv.RollingMultTxt.text = labelText;
-            float maxTextPx = _L.Px(_L.PetSize - 4f);
+            float maxTextPx = _L.Px(_L.PetSize + 8f);
             float prefW = sv.RollingMultTxt.preferredWidth;
-            float fitScale = prefW > maxTextPx && prefW > 1f ? Mathf.Clamp(maxTextPx / prefW, 0.72f, 1f) : 1f;
+            // 统一离散两档缩放（1.0 / 0.82），保证五宠卡槽字号完全整齐划一，绝不因字符宽差导致参差不齐！
+            float fitScale = (prefW > maxTextPx && prefW > 1f) ? Mathf.Min(0.82f, Mathf.Max(0.74f, maxTextPx / prefW)) : 1f;
             sv.RollingMultTxt.rectTransform.localScale = Vector3.one * fitScale;
         }
 
@@ -725,23 +729,40 @@ namespace PetTower.UI.Battle
                 txtCol = UiTheme.Hex(0xF5FBFF);
             }
 
-            ApplyPetPlaqueVisual(sv, fillCol, rimCol, txtCol, damage, 1.15f, 0.20f, rollDurSec: rollDurSec);
+            float restSc = (isCrit && !voided) ? 1.14f : (counter > 0 && !voided ? 1.09f : 1.02f);
+            ApplyPetPlaqueVisual(sv, fillCol, rimCol, txtCol, damage, restSc * 1.18f, 0.22f, rollDurSec: rollDurSec, restScale: restSc);
         }
 
-        /// <summary>该灵宠轮到本拍出手瞬间点亮卡槽聚光灯（同色电光闪爆 + 徽章脉冲），将卡槽与战场出手宠一一锁连。</summary>
+        /// <summary>该灵宠轮到本拍出手瞬间点亮卡槽聚光灯（其余卡槽柔暗衬托 + 出手宠前推高亮），将卡槽与战场出手宠锁成唯一视觉焦点！</summary>
         public void PulseActiveAttackerSlot(int petIndex, string element, bool isCrit)
         {
             if (petIndex < 0 || petIndex >= _slots.Count) return;
+            for (int i = 0; i < _slots.Count; i++)
+            {
+                if (_slots[i].CanvasGroup != null)
+                {
+                    _slots[i].CanvasGroup.alpha = (i == petIndex) ? 1f : 0.68f;
+                }
+            }
             var sv = _slots[petIndex];
-            sv.PowerSurgePunchT = 0.26f;
-            sv.ReadyFlashT = Mathf.Max(sv.ReadyFlashT, isCrit ? 0.34f : 0.26f);
+            sv.PowerSurgePunchT = 0.28f;
+            sv.ReadyFlashT = Mathf.Max(sv.ReadyFlashT, isCrit ? 0.36f : 0.28f);
             sv.FlashOverrideCol = isCrit ? UiTheme.Hex(0xFFE066) : BattleLayoutMetrics.FxElementColor(element);
             sv.UseFlashOverride = true;
             if (sv.RootRt != null) sv.RootRt.SetAsLastSibling();
             if (sv.RollingMultGo != null && sv.RollingMultGo.activeSelf && sv.RollingMultRt != null)
             {
-                sv.RollingPunchT = 0.24f;
-                sv.RollingMultRt.localScale = Vector3.one * (isCrit ? 1.28f : 1.20f);
+                sv.RollingPunchT = 0.26f;
+                sv.RollingMultRt.localScale = Vector3.one * (sv.RollRestScale * (isCrit ? 1.24f : 1.16f));
+            }
+        }
+
+        /// <summary>恢复五张灵宠卡槽全亮度（全员出手完毕或进入 MVP / 敌方回合时调用）。</summary>
+        public void ClearAttackSpotlight()
+        {
+            for (int i = 0; i < _slots.Count; i++)
+            {
+                if (_slots[i].CanvasGroup != null) _slots[i].CanvasGroup.alpha = 1f;
             }
         }
 
@@ -782,13 +803,15 @@ namespace PetTower.UI.Battle
 
             if (sv.DetonationMultTagTxt != null) sv.DetonationMultTagTxt.gameObject.SetActive(false);
             bool grew = sv.RollingMultGo.activeSelf && cumulativeDamage > sv.RollCurrentValue;
-            ApplyPetPlaqueVisual(sv, fillCol, rimCol, txtCol, cumulativeDamage, anyCrit ? 1.26f : 1.18f, 0.24f,
-                rollDurSec: grew ? 0.16f : 0f, snapImmediate: !grew);
+            float restSc = (anyCrit && !voided) ? 1.15f : (counter > 0 && !voided ? 1.10f : 1.03f);
+            ApplyPetPlaqueVisual(sv, fillCol, rimCol, txtCol, cumulativeDamage, restSc * (anyCrit ? 1.22f : 1.15f), 0.24f,
+                rollDurSec: grew ? 0.16f : 0f, snapImmediate: !grew, restScale: restSc);
         }
 
-        /// <summary>回合总伤展示期：为本回合最高输出的 MVP 灵宠卡槽点亮轻量鎏金微标与金芒脉冲（无缝延续卡槽实伤，零闪删重画）。</summary>
+        /// <summary>回合总伤展示期：恢复全员亮度并为本回合最高输出的 MVP 灵宠卡槽点亮轻量鎏金微标与金芒脉冲。</summary>
         public void HighlightTurnMvpSlot(int petIndex)
         {
+            ClearAttackSpotlight();
             if (petIndex < 0 || petIndex >= _slots.Count) return;
             var sv = _slots[petIndex];
             if (sv.RollingMultGo == null || !sv.RollingMultGo.activeSelf) return;
@@ -911,12 +934,15 @@ namespace PetTower.UI.Battle
                 if (sv.LvPillGo != null && !sv.LvPillGo.activeSelf) sv.LvPillGo.SetActive(true);
                 if (sv.SubElementGemRt != null && !sv.SubElementGemRt.gameObject.activeSelf) sv.SubElementGemRt.gameObject.SetActive(true);
                 sv.RollingPunchT = 0f;
+                sv.RollRestScale = 1f;
                 sv.RollFromValue = 0;
                 sv.RollCurrentValue = 0;
                 sv.RollTargetValue = 0;
                 sv.RollAnimT = 0f;
                 sv.RollAnimDur = 0f;
+                if (sv.CanvasGroup != null) sv.CanvasGroup.alpha = 1f;
             }
+            RefreshEnemyCounterIndicators();
         }
 
         public void RefreshSkills()
@@ -983,8 +1009,8 @@ namespace PetTower.UI.Battle
                 if (sv.RollingPunchT > 0f && sv.RollingMultRt != null)
                 {
                     sv.RollingPunchT = Mathf.Max(0f, sv.RollingPunchT - dt);
-                    float u = 1f - sv.RollingPunchT / 0.22f;
-                    float sc = Mathf.LerpUnclamped(1.28f, 1f, BattleEasings.OutBack(u));
+                    float u = 1f - sv.RollingPunchT / 0.24f;
+                    float sc = Mathf.LerpUnclamped(sv.RollRestScale * 1.24f, sv.RollRestScale, BattleEasings.OutBack(u));
                     sv.RollingMultRt.localScale = Vector3.one * sc;
                 }
                 if (sv.LeaderCrownPunchT > 0f && sv.LeaderCrownRt != null)

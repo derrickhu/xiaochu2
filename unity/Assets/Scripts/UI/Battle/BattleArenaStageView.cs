@@ -906,12 +906,18 @@ namespace PetTower.UI.Battle
             _statusStage?.PlayTeamCleanseBurst(fx);
         }
 
-        public void TriggerEnemyHit(string element, bool strong, BattleFxController fx = null)
+        public void TriggerEnemyHit(string element, bool strong, BattleFxController fx = null, int impactTier = -1)
         {
             if (_enemyRig == null) return;
-            Color flashCol = Color.Lerp(BattleLayoutMetrics.FxElementColor(element), Color.white, 0.32f);
-            _enemyRig.TriggerHitRecoil(flashCol, strong ? 0.34f : 0.26f, intensity: strong ? 1.28f : 1.0f, hitStopSec: strong ? 0.042f : 0.022f);
-            if (fx != null) _fxUber?.PlayOnBodyHitFeedback(GetEnemyImpactPos750(), element, strong, fx);
+            int tier = impactTier >= 0 ? Mathf.Clamp(impactTier, 0, 3) : (strong ? 2 : 1);
+            Color flashCol = tier == 0
+                ? UiTheme.Hex(0x98B4CC)
+                : Color.Lerp(BattleLayoutMetrics.FxElementColor(element), Color.white, tier >= 3 ? 0.55f : 0.34f);
+            float dur = tier == 0 ? 0.18f : (tier == 1 ? 0.25f : (tier == 2 ? 0.34f : 0.40f));
+            float intensity = tier == 0 ? 0.65f : (tier == 1 ? 1.00f : (tier == 2 ? 1.28f : 1.48f));
+            float hitStop = tier == 0 ? 0.0f : (tier == 1 ? 0.020f : (tier == 2 ? 0.036f : 0.052f));
+            _enemyRig.TriggerHitRecoil(flashCol, dur, intensity: intensity, hitStopSec: hitStop);
+            if (fx != null) _fxUber?.PlayOnBodyHitFeedback(GetEnemyImpactPos750(), element, tier >= 2, fx);
         }
 
         public void TriggerEnemyMiniHit(string element, Vector2 hitPos750, bool heavyPulse, BattleFxController fx = null)

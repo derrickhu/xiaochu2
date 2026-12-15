@@ -2289,7 +2289,9 @@ namespace PetTower.UI.Battle
                         size: 14f, life: 0.40f, gravity: 40f, additive: true);
                     if (showCrestBannerFloat && totalBonusPct > 0)
                     {
-                        SpawnFloat($"灵耀增伤 +{totalBonusPct}%!", BattleLayoutMetrics.LogicW * 0.5f, crestTarget750.y - 68f, elFloatCol, 1.24f);
+                        // 保留纯光学星芒爆裂与翼冠脉动，不再在中央倍率正上方叠飘长串文字遮挡主倍率！
+                        Burst(crestTarget750.x, crestTarget750.y, elFloatCol, count: 10, speed: 240f,
+                            size: 13f, life: 0.34f, gravity: 20f, additive: true);
                     }
                 }));
         }
@@ -2584,13 +2586,59 @@ namespace PetTower.UI.Battle
         }
 
         /// <summary>
-        /// 单敌阶梯瀑布调度（Tier-0 3 阶清晰上浮队列）：
-        /// 新一击命中怪物正中 C 位时，把此前各拍（数字+配套徽章同 pairId 联动）整体上移一阶并轻度退后，
-        /// 超过 3 阶的最旧拍即刻柔和淡出，无论 1 击还是 10 击全屏连发都数学级保证 0 叠字、0 越界压我方灵宠！
+        /// 四阶受击层次专属光学爆裂（2=克制/高连元素冲击环 + 星闪，3=暴击双层炽金冲击环 + 旋转放射星芒），
+        /// 让普通命中、克制强击、暴击核爆的视觉重量感一目了然！
+        /// </summary>
+        public void SpawnImpactHierarchyVfx(Vector2 pos750, string element, int tier)
+        {
+            if (_fxLayerRt == null || tier < 2) return;
+            var addMat = BattleMaterials.Additive;
+            Color elCol = BattleLayoutMetrics.FxElementColor(element);
+            bool mega = tier >= 3;
+
+            var ring = RentFxImage("HitTierRing", new Color(elCol.r, elCol.g, elCol.b, mega ? 0.94f : 0.78f),
+                BattleMaterials.ThinRingSprite(), addMat, preserveAspect: false);
+            var rrt = (RectTransform)ring.transform;
+            float ringSz = mega ? 218f : 156f;
+            _L.SetCenter(rrt, pos750.x, pos750.y, ringSz, ringSz);
+            _tweens.PlayFadeExpand(ring, _fxPool, 0.24f, mega ? 1.72f : 1.38f, mega ? 0.32f : 0.24f);
+
+            if (mega)
+            {
+                var coreRing = RentFxImage("HitTierCoreRing", new Color(1f, 0.94f, 0.62f, 0.96f),
+                    BattleMaterials.ThinRingSprite(), addMat, preserveAspect: false);
+                var crt = (RectTransform)coreRing.transform;
+                _L.SetCenter(crt, pos750.x, pos750.y, 152f, 152f);
+                _tweens.PlayFadeExpand(coreRing, _fxPool, 0.18f, 1.48f, 0.26f);
+
+                if (_raysSp != null)
+                {
+                    var rays = RentFxImage("HitTierRays", new Color(1f, 0.88f, 0.44f, 0.68f), _raysSp, addMat, preserveAspect: false);
+                    var rayRt = (RectTransform)rays.transform;
+                    _L.SetCenter(rayRt, pos750.x, pos750.y, 260f, 260f);
+                    _tweens.PlayFadeExpand(rays, _fxPool, 0.32f, 1.42f, 0.34f, 52f);
+                }
+            }
+
+            if (_starFlareSp != null)
+            {
+                Color flareCol = mega ? new Color(1f, 0.96f, 0.72f, 0.96f) : Color.Lerp(elCol, Color.white, 0.45f);
+                var flare = RentFxImage("HitTierFlare", flareCol, _starFlareSp, addMat, preserveAspect: false);
+                var frt = (RectTransform)flare.transform;
+                float fsz = mega ? 248f : 168f;
+                _L.SetCenter(frt, pos750.x, pos750.y, fsz, fsz);
+                frt.localEulerAngles = new Vector3(0f, 0f, UnityEngine.Random.Range(0f, 45f));
+                _tweens.PlayFadeExpand(flare, _fxPool, 0.30f, mega ? 1.50f : 1.24f, mega ? 0.30f : 0.22f, 42f);
+            }
+        }
+
+        /// <summary>
+        /// 单敌阶梯瀑布调度（Tier-0 2 阶宽呼吸上浮队列）：
+        /// 新一击以大字稳居怪物正中 C 位，仅保留上一拍上浮 +112px 轻度退后（为大号暴击与顶冠徽章留足 >=24px 纯净呼吸空隙），
+        /// 更早拍柔和淡出，杜绝任何徽章压字或杂乱堆叠！
         /// </summary>
         private void NudgePreviousSingleEnemyHitsUpward()
         {
-            // 按 pairId（或无 pairId 独立条目）统计当前仍在活跃区的单敌受击拍数（从新到旧）
             var seenPairs = new List<int>(8);
             var itemRank = new Dictionary<DmgFloatItem, int>(16);
             for (int i = _floats.Count - 1; i >= 0; i--)
@@ -2620,28 +2668,21 @@ namespace PetTower.UI.Battle
             foreach (var kv in itemRank)
             {
                 var f = kv.Key;
-                int rank = kv.Value; // 0 = 刚才上一拍 → 推至第 1 阶；1 = 上上拍 → 推至第 2 阶；>=2 = 第 3 阶以外，温和加速淡出
+                int rank = kv.Value; // 0 = 刚才上一拍 → 上浮 112px 留足净空；>=1 = 更旧拍，温和淡出保持画面极度清爽！
                 bool sameFrameBurst = f.T < 2f;
-                if (rank >= 2)
+                if (rank >= 1)
                 {
-                    float fadeLen = Mathf.Max(1f, f.Motion.LifeFrames - f.Motion.FadeStart);
                     float targetFadeT = sameFrameBurst ? (f.Motion.LifeFrames - 1f) : f.Motion.FadeStart;
                     if (f.T < targetFadeT) f.T = targetFadeT;
-                    f.LadderTargetLiftY750 = Mathf.Min(196f, f.LadderTargetLiftY750 + 76f);
+                    f.LadderTargetLiftY750 = Mathf.Min(210f, f.LadderTargetLiftY750 + 108f);
                     f.LadderScaleMul = Mathf.Min(f.LadderScaleMul, 0.72f);
-                    f.LadderAlphaMul = sameFrameBurst ? 0f : Mathf.Min(f.LadderAlphaMul, 0.45f);
-                }
-                else if (rank == 1)
-                {
-                    f.LadderTargetLiftY750 = Mathf.Max(f.LadderTargetLiftY750, 148f);
-                    f.LadderScaleMul = Mathf.Min(f.LadderScaleMul, 0.76f);
-                    f.LadderAlphaMul = Mathf.Min(f.LadderAlphaMul, 0.68f);
+                    f.LadderAlphaMul = sameFrameBurst ? 0f : Mathf.Min(f.LadderAlphaMul, 0.42f);
                 }
                 else
                 {
-                    f.LadderTargetLiftY750 = Mathf.Max(f.LadderTargetLiftY750, 76f);
-                    f.LadderScaleMul = Mathf.Min(f.LadderScaleMul, 0.86f);
-                    f.LadderAlphaMul = Mathf.Min(f.LadderAlphaMul, 0.86f);
+                    f.LadderTargetLiftY750 = Mathf.Max(f.LadderTargetLiftY750, 112f);
+                    f.LadderScaleMul = Mathf.Min(f.LadderScaleMul, 0.80f);
+                    f.LadderAlphaMul = Mathf.Min(f.LadderAlphaMul, 0.82f);
                 }
                 if (sameFrameBurst)
                 {
@@ -2670,19 +2711,20 @@ namespace PetTower.UI.Battle
                 out float desiredX, out float desiredY, out float arcDx750);
             if (!isMultiEnemy && !minor)
             {
-                // 单敌统一在怪物胸腹正中黄金落点起跳，旧拍经 3 阶阶梯平滑上浮，彻底杜绝乱飞与互相盖字！
-                desiredX = Mathf.Clamp(enemyX750 - 36f + ((orderIdx % 2 == 0) ? -14f : 14f), 476f, 576f);
-                desiredY = Mathf.Clamp(enemyY750 + 20f, _L.EnemyAreaTop + 178f, _L.HeroBarY - 108f);
-                arcDx750 = (orderIdx % 2 == 0) ? -6f : 6f;
+                // 单敌统一在怪物胸腹正中黄金落点起跳，旧拍上浮 +112px，保证大号数字与顶冠徽章 100% 零碰触！
+                desiredX = Mathf.Clamp(enemyX750 - 38f + ((orderIdx % 2 == 0) ? -12f : 12f), 472f, 572f);
+                desiredY = Mathf.Clamp(enemyY750 + 34f, _L.EnemyAreaTop + 196f, _L.HeroBarY - 96f);
+                arcDx750 = (orderIdx % 2 == 0) ? -5f : 5f;
             }
 
             var (elFill, elStroke) = BattleLayoutMetrics.DamageFloatColorForElement(element);
             bool bigCrit = isCrit && !minor && !voided;
             bool isResist = counter < 0 && !voided;
-            float comboSurge = minor ? 1f : Mathf.Lerp(1f, 1.07f, Mathf.Clamp01((combo - 3) / 8f));
+            float comboSurge = minor ? 1f : Mathf.Lerp(1f, 1.08f, Mathf.Clamp01((combo - 3) / 8f));
+            // 四阶清晰字号层次（抵抗 0.90 / 普攻 1.00 / 克制 1.12 / 暴击 1.18），杜绝灵宠伤害数字显得渺小！
             float semanticScale = voided
-                ? 0.84f
-                : (isResist ? 0.86f : (isSubElement ? 0.88f : (counter > 0 ? 1.08f : 1.0f)));
+                ? 0.88f
+                : (isResist ? 0.90f : (isSubElement ? 0.92f : (bigCrit ? 1.10f : (counter > 0 ? 1.08f : 1.02f))));
             Color fill = voided
                 ? UiTheme.Hex(0xC6D8E8)
                 : (isResist ? Color.Lerp(elFill, UiTheme.Hex(0x9BB4CC), 0.55f) : elFill);
@@ -2691,23 +2733,26 @@ namespace PetTower.UI.Battle
                 ? UiTheme.Hex(0xBFD2E4)
                 : (isResist ? UiTheme.Hex(0xAEC4DA) : (Color?)null);
 
-            float font750 = (minor ? (skill ? 23f : 21f) : (bigCrit ? 32f : 26f)) * comboSurge * semanticScale;
+            float font750 = (minor ? (skill ? 25f : 23f) : (bigCrit ? 36f : (counter > 0 ? 32f : 29f))) * comboSurge * semanticScale;
             float baseScale = (skill ? (minor ? 0.96f : 1.04f) : 1.00f) * comboSurge * semanticScale;
             var motion = (minor || voided) ? MotionMinor : (bigCrit || combo >= 6 ? MotionEnemyHitCrit : MotionEnemyHitMain);
             // 0ms 精准受击同步：弹道命中 → 受击微顿帧 + 爆闪 + 扣血 + 飘字同帧爆发，绝不人为延迟脱节！
             float delayFrames = 0f;
 
             string numStr = damage.ToString("N0");
-            // 顶级清晰铁律：即使暴击也保留原属性雕刻色 + 左侧属性灵珠图标 + 外圈金芒与金色「!」，绝不把五系全染成同一橘黄！
+            // 顶级清晰铁律：即使暴击也保留原属性雕刻色 + 左侧属性灵珠图标 + 外圈金芒与金色「!」，四阶字高（44 / 52 / 58 / 64）层次分明！
             string style = ElementDmgStyle(element);
             if (bigCrit) numStr += "!";
-            float digitH750 = (minor ? (skill ? 34f : 29f) : (bigCrit ? 48f : 40f)) * Mathf.Lerp(1f, 1.04f, Mathf.Clamp01((combo - 3) / 7f));
+            float rawDigitH = minor
+                ? (skill ? 36f : 32f)
+                : (bigCrit ? 62f : (counter > 0 ? 56f : (isResist || voided ? 44f : 50f)));
+            float digitH750 = rawDigitH * Mathf.Lerp(1f, 1.05f, Mathf.Clamp01((combo - 3) / 7f));
 
             bool useSculptedBadge = !minor && !voided && !pierced && (counter == 1 || bigCrit);
             bool usePillBadge = !minor && (voided || pierced || isResist || (isSubElement && !useSculptedBadge));
             bool hasBadge = useSculptedBadge || usePillBadge;
-            float badgeH = usePillBadge ? 30f : (bigCrit ? 24f : 22f);
-            float topReserve = hasBadge ? (badgeH * baseScale * 1.15f + 10f) : 0f;
+            float badgeH = usePillBadge ? 30f : (bigCrit ? 26f : 24f);
+            float topReserve = hasBadge ? (badgeH * baseScale * 1.18f + 12f) : 0f;
             int pairId = hasBadge ? _nextPairId++ : 0;
 
             float rowW750 = PushSculptedNumber(
@@ -2797,7 +2842,7 @@ namespace PetTower.UI.Battle
             Color[] strokes = { UiTheme.Hex(0x4A2606), UiTheme.Hex(0x521F06), UiTheme.Hex(0x4D0A10), UiTheme.Hex(0x8C1036) };
 
             float baseScale = tierPops[tier];
-            float numH750 = 64f * sizeMuls[tier];
+            float numH750 = 70f * sizeMuls[tier];
 
             if (tier == 3) ShakeHeavy();
             else if (tier == 2) ShakeMedium();
@@ -2837,21 +2882,20 @@ namespace PetTower.UI.Battle
                     isTurnTotal: true, lane: FloatLane.TurnTotal, withBackingRibbon: false, pairId: totalPairId);
             }
 
-            // 无框轻盈因果副标（摒弃重黑边框胶囊，纯描边鎏金字 + 羽化暗雾，干净清爽不压灵宠且 0 截断！）
-            string gradePrefix = combo >= 10 ? "天元 · "
-                : (combo >= 7 ? "神技 · " : (combo >= 5 ? "妙手 · " : ""));
-            string effectiveBreakdown = !string.IsNullOrEmpty(causalBreakdown)
-                ? (string.IsNullOrEmpty(gradePrefix) ? causalBreakdown : gradePrefix + causalBreakdown)
-                : (combo >= 5 ? $"{gradePrefix.TrimEnd(' ', '·')}（{combo}连击）" : null);
-            if (!string.IsNullOrEmpty(effectiveBreakdown))
+            // 极简短标（严格控在 10 字以内稳居中央开阔走廊，彻底删除 38 字横穿全屏压灵宠的长公式串！）
+            string gradeTag = combo >= 10 ? "天元破界"
+                : (combo >= 7 ? "神技连破" : (combo >= 5 ? "妙手连击" : ""));
+            string shortSub = !string.IsNullOrEmpty(gradeTag)
+                ? $"{combo}连 · {gradeTag}"
+                : (combo >= 2 ? $"{combo}连击" : null);
+            if (!string.IsNullOrEmpty(shortSub))
             {
-                float subY = Mathf.Min(_L.HeroBarY - 68f, placedTotalPos.y + numH750 * placedTotalScale * 0.50f + 20f);
-                string concise = effectiveBreakdown.Length > 44 ? effectiveBreakdown.Substring(0, 43) + "…" : effectiveBreakdown;
+                float subY = Mathf.Min(_L.HeroBarY - 66f, placedTotalPos.y + numH750 * placedTotalScale * 0.50f + 22f);
                 PushFloat(
-                    concise, placedTotalPos.x, subY, 20f,
+                    shortSub, placedTotalPos.x, subY, 24f,
                     tier >= 2 ? UiTheme.Hex(0xFFF2B2) : UiTheme.Hex(0xE8FFF6),
-                    UiTheme.Hex(0x091118), 2.3f,
-                    baseScale: 0.94f,
+                    UiTheme.Hex(0x091118), 2.5f,
+                    baseScale: 0.98f,
                     motion: MotionTurnTotal,
                     delayFrames: 0f,
                     isCrit: false,
