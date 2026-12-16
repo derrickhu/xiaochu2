@@ -1612,14 +1612,14 @@ namespace PetTower.UI
         public static Button CreateBackButton(Transform parent, Action onClick, float? headerCenterY = null)
         {
             float cy = headerCenterY ?? (PortraitViewport.TopSafeInsetDesign + 68f);
-            const float w = 104f;
-            const float h = 173f;
-            float topY = Mathf.Max(PortraitViewport.TopSafeInsetDesign + 4f, cy - h * 0.396f);
+            const float sz = 112f;
+            float topY = Mathf.Max(PortraitViewport.TopSafeInsetDesign + 4f, cy - sz * 0.5f);
 
             var hit = CreateImage("BackBtn", parent, new Color(0, 0, 0, 0), raycast: true);
-            var rt = AnchorTopLeft((RectTransform)hit.transform, 14f, topY, w, h);
+            var rt = AnchorTopLeft((RectTransform)hit.transform, 18f, topY, sz, sz);
 
-            var icon = CreateSpriteImage("Icon", rt, "images/ui/icon/btn_back.png", preserveAspect: true);
+            var icon = CreateSpriteImage("Icon", rt, T0BtnBackJadePath, preserveAspect: true, raycast: false, fadeInSec: 0f, priority: AssetLoadPriority.Immediate);
+            AddShadow(icon, new Color(0.02f, 0.08f, 0.09f, 0.52f), 0f, -5f);
             Stretch((RectTransform)icon.transform);
 
             var btn = hit.gameObject.AddComponent<Button>();
@@ -2729,6 +2729,7 @@ namespace PetTower.UI
         public const string T0StatBarHpPath = "images/ui/t0/t0_stat_bar_hp.png";
         public const string T0StatBarAtkPath = "images/ui/t0/t0_stat_bar_atk.png";
         public const string T0StatBarRcvPath = "images/ui/t0/t0_stat_bar_rcv.png";
+        public const string T0BtnBackJadePath = "images/ui/t0/t0_btn_back_jade.png";
 
         public static string T0RarityCardFramePath(int rarity)
         {

@@ -392,9 +392,9 @@ namespace PetTower.UI
 
             float contentCenterFromBot = botSafe + TabBarBaseH * 0.5f;
 
-            // 左下青玉鎏金返回钮（108×108 舒适大热区）
-            var backImg = UiKit.CreateSpriteImage("RankBackBtn", _ctx.TabBarSlot, "images/ui/rank/rank_back_btn.png", preserveAspect: true);
-            backImg.raycastTarget = true;
+            // 左下青玉鎏金返回钮（全游统一 108×108 T0 雕金大圆返钮）
+            var backImg = UiKit.CreateSpriteImage("RankBackBtn", _ctx.TabBarSlot, UiKit.T0BtnBackJadePath, preserveAspect: true, raycast: true, fadeInSec: 0f, priority: AssetLoadPriority.Immediate);
+            UiKit.AddShadow(backImg, new Color(0.02f, 0.08f, 0.09f, 0.50f), 0f, -4f);
             var backRt = UiKit.AnchorBottomLeft((RectTransform)backImg.transform, 24f, botSafe + 20f, 108f, 108f);
             var backBtn = backImg.gameObject.AddComponent<Button>();
             backBtn.targetGraphic = backImg;

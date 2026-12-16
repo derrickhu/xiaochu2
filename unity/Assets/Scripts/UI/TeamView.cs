@@ -567,35 +567,50 @@ namespace PetTower.UI
             // 1. 全屏等比 T0 翠竹仙庭莲台背景（1:1 复刻概念图）
             UiKit.CreateCoverBackground("Bg", _rootRt, "subpackages/pkg-scene/images/bg/scene_pet_pool.jpg");
 
-            // 2. 轻盈顶栏：柔淡顶幕 + 青玉返回钮 + 「出战编队」名匾 + 右上雕金「一键配队」
-            float headerCenterY = topSafe + 62f;
+            // 2. 轻盈 T0 顶栏：大号 112px 雕金翠玉圆返回钮 + 居中祥云翠玉拱匾「出战编队」（1:1 对齐灵宠详情顶栏！）+ 右上雕金「一键配队」微钮
+            float headerCenterY = topSafe + 66f;
             var topScrim = UiKit.CreateImage("HeaderScrim", _rootRt, UiTheme.Hex(0x0A1B23, 0.28f));
             topScrim.sprite = UiSprites.TopDownFadeGradient();
-            UiKit.AnchorTop((RectTransform)topScrim.transform, 0f, PortraitViewport.DesignW, headerCenterY + 96f);
+            UiKit.AnchorTop((RectTransform)topScrim.transform, 0f, PortraitViewport.DesignW, headerCenterY + 100f);
 
             UiKit.CreateBackButton(_rootRt, GoBack, headerCenterY);
 
-            var plaque = UiKit.CreateNamePlaque("HeaderPlaque", _rootRt, "出战编队", plate: "scene", width: 460f, height: 94f, fontSize: 40);
-            UiKit.AnchorTop(plaque, headerCenterY - 47f, 460f, 94f);
+            var headerPlaque = UiKit.CreateSpriteImage("HeaderPlaque", _rootRt, UiKit.T0HeaderPlaqueJadePath, preserveAspect: true, raycast: false, fadeInSec: 0f, priority: AssetLoadPriority.Immediate);
+            UiKit.AddShadow(headerPlaque, new Color(0.02f, 0.08f, 0.09f, 0.50f), 0f, -6f);
+            var hprt = UiKit.AnchorTop((RectTransform)headerPlaque.transform, headerCenterY - 66f, 520f, 132f);
+            var hpTxt = UiKit.CreateText("Title", hprt, "出战编队", 42, UiTheme.Hex(0xFFF9E6), TextAnchor.MiddleCenter, useTitleFont: true, bold: false);
+            UiKit.AnchorCenter((RectTransform)hpTxt.transform, 0f, 4f, 340f, 56f);
+            UiKit.AddOutline(hpTxt, UiTheme.Hex(0x09241E, 0.96f), 2.4f);
+            UiKit.AddShadow(hpTxt, new Color(0.02f, 0.08f, 0.07f, 0.56f), 0f, -2.5f);
 
-            var autoTeamBtn = UiKit.CreateT0SculptedButton(
+            var autoTeamImg = UiKit.CreateT0Panel(
                 "AutoTeamPresetBtn",
                 _rootRt,
-                "一键配队",
-                null,
-                isGold: true,
-                OpenTeamPresetSheet,
-                targetW: 196f,
-                targetH: 68f,
-                withSheen: false);
-            UiKit.AnchorTopRight((RectTransform)autoTeamBtn.transform, 20f, headerCenterY - 34f, 196f, 68f);
+                UiKit.T0MiniBtnGoldPath,
+                raycast: true,
+                targetW: 192f,
+                targetH: 64f);
+            UiKit.AddShadow(autoTeamImg, new Color(0.02f, 0.08f, 0.09f, 0.48f), 0f, -4f);
+            var atRt = UiKit.AnchorTopRight((RectTransform)autoTeamImg.transform, 18f, headerCenterY - 32f, 192f, 64f);
+            var atTxt = UiKit.CreateText("L", atRt, "一键配队", 30, UiTheme.Hex(0xFFFDF2), TextAnchor.MiddleCenter, false, true);
+            UiKit.Stretch((RectTransform)atTxt.transform, 8, 0, 8, 0);
+            UiKit.AddOutline(atTxt, UiTheme.Hex(0x4A2606, 0.96f), 2.0f);
+            var autoTeamBtn = autoTeamImg.gameObject.AddComponent<Button>();
+            autoTeamBtn.targetGraphic = autoTeamImg;
+            autoTeamBtn.transition = Selectable.Transition.None;
+            autoTeamImg.gameObject.AddComponent<PressScaleFeedback>();
+            autoTeamBtn.onClick.AddListener(() =>
+            {
+                AudioManager.PlaySfx("ui_click", 0.76f);
+                OpenTeamPresetSheet();
+            });
 
             // 3. 极简通透 1:1 空间划分：
-            //    - 顶中悬浮单枚青玉半透「波次敌属性珠胶囊」（点击展开完整敌情/5队切换/双队长协同/总属性战术卷轴！）
-            //    - 上半 49% 全开阔翠竹白玉莲台（5 只巨幅灵宠直接踏莲成阵 + 队长悬空金冠，彻底消除 4 层厚重黑字墙！）
-            //    - 下半 49% 青绿宣纸雕花灵宠托盘（4 列手绘品质卡框 + 底部压边翠玉「确认出战」主钮）
-            float intelTop = headerCenterY + 54f;
-            const float intelH = 74f;
+            //    - 顶中悬浮真美术雕花翠玉「波次敌属性珠横条」（点击展开完整敌情/5队切换/双队长协同/总属性战术卷轴！）
+            //    - 上半紧凑翠竹白玉莲台（5 只巨幅灵宠稳立莲台上方并各带清晰五行属性微牌 + 队长悬空金冠！）
+            //    - 下半青绿宣纸雕花灵宠托盘（4 列手绘品质卡框 + 底部压边翠玉「确认出战」主钮）
+            float intelTop = headerCenterY + 62f;
+            const float intelH = 72f;
             _intelHost = UiKit.CreateRect("IntelHost", _rootRt);
             UiKit.AnchorTop(_intelHost, intelTop, 1080f, intelH);
 
@@ -779,11 +794,12 @@ namespace PetTower.UI
 
             int showWaves = Math.Min(waveEls.Count, 3);
             int showRecs = Math.Min(recEls.Count, 2);
-            float pillW = Mathf.Clamp(280f + showWaves * 42f + showRecs * 42f, 480f, 640f);
-            const float pillH = 70f;
+            float pillW = Mathf.Clamp(316f + showWaves * 42f + showRecs * 42f, 528f, 692f);
+            const float pillH = 66f;
 
-            var pill = UiKit.CreatePill("EnemyIntelOrbPill", _intelHost, UiTheme.Hex(0x163E3A, 0.86f), UiTheme.Hex(0x9ED8C6, 0.90f), 2.6f, raycast: true);
-            UiKit.AddShadow(pill, new Color(0.02f, 0.10f, 0.10f, 0.36f), 0f, -4f);
+            // 100% 真实美术雕花翠玉条（彻底取代程序 CreatePill！）
+            var pill = UiKit.CreateT0Panel("EnemyIntelOrbPill", _intelHost, UiKit.T0MiniBtnJadePath, raycast: true, targetW: pillW, targetH: pillH);
+            UiKit.AddShadow(pill, new Color(0.02f, 0.10f, 0.10f, 0.42f), 0f, -4f);
             var prt = UiKit.AnchorTop((RectTransform)pill.transform, 2f, pillW, pillH);
 
             var btn = pill.gameObject.AddComponent<Button>();
@@ -796,17 +812,18 @@ namespace PetTower.UI
                 ShowBattleTacticsModal(stage);
             });
 
-            // 左：简洁关卡编号
-            float cursorX = 24f;
+            // 左：简洁关卡编号（避开左右雕花钻石端头）
+            float cursorX = 34f;
             var stTxt = UiKit.CreateText("StageShort", prt, shortStage, 30, UiTheme.PlaqueGoldText, TextAnchor.MiddleLeft, false, true);
-            UiKit.AnchorTopLeft((RectTransform)stTxt.transform, cursorX, 14f, 82f, 42f);
-            cursorX += 86f;
+            UiKit.AnchorTopLeft((RectTransform)stTxt.transform, cursorX, 12f, 82f, 42f);
+            UiKit.AddOutline(stTxt, UiTheme.Hex(0x07201A, 0.94f), 1.8f);
+            cursorX += 84f;
 
-            // 中左：波次敌方属性珠圆排（1:1 复刻概念图青玉胶囊内排布属性珠！）
+            // 中左：波次敌方属性珠圆排
             for (int i = 0; i < showWaves; i++)
             {
                 var orb = UiKit.CreateSpriteImage($"WOrb_{i}", prt, AssetLoader.OrbImagePath(waveEls[i]), preserveAspect: true);
-                UiKit.AnchorTopLeft((RectTransform)orb.transform, cursorX, 16f, 38f, 38f);
+                UiKit.AnchorTopLeft((RectTransform)orb.transform, cursorX, 14f, 38f, 38f);
                 cursorX += 42f;
             }
 
@@ -814,23 +831,25 @@ namespace PetTower.UI
             if (showRecs > 0)
             {
                 cursorX += 4f;
-                var arrowTxt = UiKit.CreateText("CtrArrow", prt, "克", 30, UiTheme.Hex(0x88FAD6), TextAnchor.MiddleCenter, false, true);
-                UiKit.AnchorTopLeft((RectTransform)arrowTxt.transform, cursorX, 14f, 36f, 42f);
+                var arrowTxt = UiKit.CreateText("CtrArrow", prt, "克", 30, UiTheme.Hex(0x98FFE0), TextAnchor.MiddleCenter, false, true);
+                UiKit.AnchorTopLeft((RectTransform)arrowTxt.transform, cursorX, 12f, 36f, 42f);
+                UiKit.AddOutline(arrowTxt, UiTheme.Hex(0x07201A, 0.94f), 1.8f);
                 cursorX += 38f;
                 for (int i = 0; i < showRecs; i++)
                 {
-                    var glow = UiKit.CreateImage($"RecGlow_{i}", prt, new Color(0.38f, 0.96f, 0.74f, 0.45f));
+                    var glow = UiKit.CreateImage($"RecGlow_{i}", prt, new Color(0.38f, 0.96f, 0.74f, 0.48f));
                     glow.sprite = UiSprites.SoftRadialAura();
-                    UiKit.AnchorTopLeft((RectTransform)glow.transform, cursorX - 6f, 10f, 50f, 50f);
+                    UiKit.AnchorTopLeft((RectTransform)glow.transform, cursorX - 6f, 8f, 50f, 50f);
                     var rOrb = UiKit.CreateSpriteImage($"RecOrb_{i}", prt, AssetLoader.OrbImagePath(recEls[i]), preserveAspect: true);
-                    UiKit.AnchorTopLeft((RectTransform)rOrb.transform, cursorX, 16f, 38f, 38f);
+                    UiKit.AnchorTopLeft((RectTransform)rOrb.transform, cursorX, 14f, 38f, 38f);
                     cursorX += 42f;
                 }
             }
 
             // 右：战术详情入口提示
-            var moreTxt = UiKit.CreateText("TacticsCue", prt, "战术 ›", 30, UiTheme.Hex(0xE8FFF6), TextAnchor.MiddleRight, false, true);
-            UiKit.AnchorTopRight((RectTransform)moreTxt.transform, 22f, 14f, 102f, 42f);
+            var moreTxt = UiKit.CreateText("TacticsCue", prt, "战术 ›", 30, UiTheme.Hex(0xF0FFF8), TextAnchor.MiddleRight, false, true);
+            UiKit.AnchorTopRight((RectTransform)moreTxt.transform, 32f, 12f, 102f, 42f);
+            UiKit.AddOutline(moreTxt, UiTheme.Hex(0x07201A, 0.94f), 1.8f);
         }
 
         /// <summary>编队完整战术卷轴弹窗（点击顶中敌属性珠胶囊展开：全波次敌情 + 5 套自建编队切换 + 双队长流派乘算 + 队伍总属性，主屏零杂乱、战术零缺失！）。</summary>
@@ -1084,20 +1103,21 @@ namespace PetTower.UI
             var team = pd.Team;
             float stageH = _stageHost.sizeDelta.y > 100f ? _stageHost.sizeDelta.y : 720f;
 
-            // 1:1 复刻概念图：5 只巨幅灵宠按远近纵深紧凑半月阵稳立于白玉金环莲台之上，并按 LivingRigCatalog 实测不透明跨度等高归一化！
+            // 1:1 复刻概念图：5 只巨幅灵宠上移稳立于白玉金环莲台中心半月阵，每只脚前清晰佩戴雕花五行属性徽章（克制时金翠流光！）
             // 绘制顺序：后排左/右 [1, 2] -> 前侧翼左/右 [3, 4] -> 中路前锋主队长 [0]
-            float backY = Mathf.Round(stageH * 0.275f);
-            float flankY = Mathf.Round(stageH * 0.145f);
-            float leaderY = Mathf.Round(stageH * 0.064f);
+            float backY = Mathf.Round(stageH * 0.365f);
+            float flankY = Mathf.Round(stageH * 0.215f);
+            float leaderY = Mathf.Round(stageH * 0.128f);
 
             var slotDefs = new (int teamIdx, float x, float yFromBottom, float targetVisualH, float hitW, bool isLeader)[]
             {
-                (1, -170f, backY,   248f, 152f, false),
-                (2,  170f, backY,   248f, 152f, false),
-                (3, -344f, flankY,  262f, 152f, false),
-                (4,  344f, flankY,  262f, 152f, false),
-                (0,    0f, leaderY, 292f, 172f, true),
+                (1, -184f, backY,   240f, 152f, false),
+                (2,  184f, backY,   240f, 152f, false),
+                (3, -348f, flankY,  254f, 152f, false),
+                (4,  348f, flankY,  254f, 152f, false),
+                (0,    0f, leaderY, 280f, 172f, true),
             };
+            string curWaveEnemyEl = ResolveCurrentWaveEnemy()?.Element;
 
             int coLeaderSlotIdx = pd.ActiveFriendAssist == null && team.Count >= 2 ? team.Count - 1 : -1;
             var mainCrownSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/badge_crown_main.png");
@@ -1142,10 +1162,45 @@ namespace PetTower.UI
                     float footOffset = Mathf.Clamp(vMin, 0f, 0.32f) * artSz;
                     float bodyY = 10f - footOffset;
 
-                    // 柔和莲台接地影（脚底稳踏白玉莲花台，彻底杜绝飘空感！）
+                    // 柔和莲台接地影 + 五行光晕（脚底稳踏白玉莲花台，克制时泛出灵光！）
+                    var stageVerdict = TeamDecisionHelper.EvaluateCounter(pet.Element, curWaveEnemyEl, db);
+                    Color elGlowCol = UiTheme.ElementColor(pet.Element);
+                    var elFootAura = UiKit.CreateImage("ElemFootAura", slot, new Color(elGlowCol.r, elGlowCol.g, elGlowCol.b, stageVerdict.IsCounter ? 0.42f : 0.24f), raycast: false);
+                    elFootAura.sprite = UiSprites.SoftRadialAura();
+                    UiKit.AnchorBottom((RectTransform)elFootAura.transform, -14f, sd.targetVisualH * 0.78f, 52f);
+
                     var pedShadow = UiKit.CreateImage("PedShadow", slot, new Color(0.03f, 0.11f, 0.11f, 0.44f), raycast: false);
                     pedShadow.sprite = UiSprites.GroundShadowOval();
                     UiKit.AnchorBottom((RectTransform)pedShadow.transform, 2f, sd.targetVisualH * 0.62f, 28f);
+
+                    // 脚前雕花五行属性徽章（先建于立绘透明留边之下，坐落于 y=-32 脚底正前方，零压身、单行零换行、全真美术贴图！）
+                    string elCn = BalanceDatabase.ElementName(pet.Element);
+                    string elemBadgeLabel = stageVerdict.IsCounter ? $"{elCn}·克" : elCn;
+                    float ebW = stageVerdict.IsCounter ? 156f : 114f;
+                    const float ebH = 44f;
+                    var ebBg = UiKit.CreateT0Panel(
+                        "StageElemBadge",
+                        slot,
+                        stageVerdict.IsCounter ? UiKit.T0MiniBtnGoldPath : UiKit.T0MiniBtnJadePath,
+                        raycast: false,
+                        targetW: ebW,
+                        targetH: ebH);
+                    UiKit.AddShadow(ebBg, new Color(0.02f, 0.08f, 0.09f, 0.48f), 0f, -3f);
+                    var ebrt = UiKit.AnchorBottom((RectTransform)ebBg.transform, -32f, ebW, ebH);
+
+                    var ebOrb = UiKit.CreateSpriteImage("Orb", ebrt, AssetLoader.OrbImagePath(pet.Element), preserveAspect: true, raycast: false);
+                    UiKit.AnchorTopLeft((RectTransform)ebOrb.transform, 14f, 6f, 32f, 32f);
+                    var ebTxt = UiKit.CreateText(
+                        "El",
+                        ebrt,
+                        elemBadgeLabel,
+                        30,
+                        stageVerdict.IsCounter ? UiTheme.Hex(0xFFFDF2) : UiTheme.Hex(0xEEFFF8),
+                        TextAnchor.MiddleLeft,
+                        false,
+                        true);
+                    UiKit.AnchorTopLeft((RectTransform)ebTxt.transform, 48f, 2f, ebW - 54f, 40f);
+                    UiKit.AddOutline(ebTxt, stageVerdict.IsCounter ? UiTheme.Hex(0x4A2606, 0.96f) : UiTheme.Hex(0x06201A, 0.96f), 1.8f);
 
                     // 精确无重叠触摸区（宽 hitW，高 targetVisualH*0.86），立绘 Body 按视觉等高归一化居中放大无裁切展示！
                     var hit = UiKit.CreateImage("PetHit", slot, new Color(0, 0, 0, 0), raycast: true);
@@ -1198,25 +1253,27 @@ namespace PetTower.UI
                         }
                         if (slot7x6)
                         {
-                            var pill76 = UiKit.CreatePill("LeaderRibbon", slot, UiTheme.Hex(0x0B4464, 0.94f), UiTheme.Hex(0x88EEFF), 2.0f);
-                            var rrt = UiKit.AnchorBottom((RectTransform)pill76.transform, visualHeadY + 62f, 184f, 38f);
+                            var pill76 = UiKit.CreateT0Panel("LeaderRibbon", slot, UiKit.T0MiniBtnJadePath, raycast: false, tint: new Color(0.72f, 0.94f, 1f, 1f), targetW: 196f, targetH: 44f);
+                            var rrt = UiKit.AnchorBottom((RectTransform)pill76.transform, visualHeadY + 62f, 196f, 44f);
                             var rTxt = UiKit.CreateText("L", rrt, "主队长·7×6", 30, UiTheme.Hex(0xEAFBFF), TextAnchor.MiddleCenter, false, true);
-                            UiKit.Stretch((RectTransform)rTxt.transform, 4, 0, 4, 0);
+                            UiKit.Stretch((RectTransform)rTxt.transform, 10, 0, 10, 0);
+                            UiKit.AddOutline(rTxt, UiTheme.Hex(0x062030, 0.95f), 1.8f);
                         }
                     }
                     else if (sd.teamIdx == coLeaderSlotIdx && slot7x6)
                     {
-                        var coPill = UiKit.CreatePill("CoLeaderRibbon", slot, UiTheme.Hex(0x145E82, 0.94f), UiTheme.Hex(0x86E8FF), 2.0f);
-                        var rrt = UiKit.AnchorBottom((RectTransform)coPill.transform, visualHeadY + 6f, 184f, 38f);
+                        var coPill = UiKit.CreateT0Panel("CoLeaderRibbon", slot, UiKit.T0MiniBtnJadePath, raycast: false, tint: new Color(0.72f, 0.94f, 1f, 1f), targetW: 198f, targetH: 44f);
+                        var rrt = UiKit.AnchorBottom((RectTransform)coPill.transform, visualHeadY + 6f, 198f, 44f);
                         if (coCrownSp != null)
                         {
                             var crIc = UiKit.CreateImage("CrownIc", rrt, Color.white);
                             crIc.sprite = coCrownSp;
                             crIc.preserveAspect = true;
-                            UiKit.AnchorTopLeft((RectTransform)crIc.transform, 8f, 4f, 28f, 28f);
+                            UiKit.AnchorTopLeft((RectTransform)crIc.transform, 12f, 8f, 28f, 28f);
                         }
                         var rTxt = UiKit.CreateText("L", rrt, "副队长·7×6", 30, UiTheme.Hex(0xEAFBFF), TextAnchor.MiddleCenter, false, true);
-                        UiKit.Stretch((RectTransform)rTxt.transform, coCrownSp != null ? 32f : 4f, 0, 4, 0);
+                        UiKit.Stretch((RectTransform)rTxt.transform, coCrownSp != null ? 36f : 10f, 0, 10, 0);
+                        UiKit.AddOutline(rTxt, UiTheme.Hex(0x062030, 0.95f), 1.8f);
                     }
                 }
                 else
@@ -2494,13 +2551,17 @@ namespace PetTower.UI
                 string key = filters[i].key;
                 bool active = _filterElement == key;
                 bool isCounterFilter = !string.IsNullOrEmpty(counterEl) && key == counterEl;
-                Color fill = active
-                    ? UiTheme.Hex(0x1E7862, 0.98f)
-                    : (isCounterFilter ? UiTheme.Hex(0x14463C, 0.96f) : UiTheme.Hex(0x173633, 0.92f));
-                Color rim = active
-                    ? UiTheme.Hex(0xF6DC88)
-                    : (isCounterFilter ? UiTheme.Hex(0x64F2C6) : UiTheme.Hex(0x9C885C, 0.72f));
-                var pill = UiKit.CreatePill($"F_{key}", _poolHost, fill, rim, active || isCounterFilter ? 2.4f : 1.6f, raycast: true);
+                Color tint = active
+                    ? Color.white
+                    : (isCounterFilter ? new Color(0.92f, 1.00f, 0.96f, 1f) : new Color(0.76f, 0.84f, 0.82f, 0.96f));
+                var pill = UiKit.CreateT0Panel(
+                    $"F_{key}",
+                    _poolHost,
+                    active ? UiKit.T0MiniBtnGoldPath : UiKit.T0MiniBtnJadePath,
+                    raycast: true,
+                    tint: tint,
+                    targetW: chipW,
+                    targetH: chipH);
                 var prt = UiKit.AnchorTopLeft((RectTransform)pill.transform, startX + i * (chipW + chipGap), filterTopY, chipW, chipH);
                 var btn = pill.gameObject.AddComponent<Button>();
                 btn.targetGraphic = pill;
@@ -2516,9 +2577,10 @@ namespace PetTower.UI
                 string chipLabel = isCounterFilter ? $"{filters[i].label}·克" : filters[i].label;
                 Color txtCol = active
                     ? UiTheme.Hex(0xFFFDF6)
-                    : (isCounterFilter ? UiTheme.Hex(0xC2FFE8) : UiTheme.Hex(0xE8F4F0));
+                    : (isCounterFilter ? UiTheme.Hex(0xC6FFEE) : UiTheme.Hex(0xEAF6F2));
                 var t = UiKit.CreateText("L", prt, chipLabel, 30, txtCol, TextAnchor.MiddleCenter, false, true);
-                UiKit.Stretch((RectTransform)t.transform);
+                UiKit.Stretch((RectTransform)t.transform, 6, 0, 6, 0);
+                UiKit.AddOutline(t, active ? UiTheme.Hex(0x4A2606, 0.96f) : UiTheme.Hex(0x07201A, 0.94f), 1.8f);
             }
 
             // 4 列精简手绘方卡（224×236，1:1 复刻概念图 4×4 画廊比例，同时保留职业/星级/等级/稀有度/五行珠！）
@@ -2705,16 +2767,16 @@ namespace PetTower.UI
             var rb = UiKit.CreateRarityBadge(crt, p.Rarity, 36f);
             UiKit.AnchorTopLeft(rb, 12f, 12f, rb.sizeDelta.x, rb.sizeDelta.y);
 
-            // 右上：7×6 天元大盘宠合二为一「7×6职业」碧金尊享徽章（单行清爽零换行，彻底消灭挂在灵宠头上的第二个突兀气泡！）；普通宠显示清晰职业徽章
+            // 右上：7×6 天元大盘宠合二为一「7×6职业」真美术雕花碧金微牌（零程序胶囊，零换行，零遮脸！）；普通宠显示清晰职业徽章
             var candArch = LeaderArchetypeEngine.ResolveProfile(p);
             if (candArch != null && candArch.Enables7x6Board)
             {
                 string roleShort = db.GetRole(p.Role)?.Name ?? "输出";
-                var b76 = UiKit.CreatePill("Grand7x6Tag", crt, UiTheme.Hex(0x0B4464, 0.96f), UiTheme.Hex(0x7AE8FF), 2.0f, raycast: false);
-                var b76Rt = UiKit.AnchorTopRight((RectTransform)b76.transform, 10f, 12f, 156f, 36f);
+                var b76 = UiKit.CreateT0Panel("Grand7x6Tag", crt, UiKit.T0MiniBtnJadePath, raycast: false, tint: new Color(0.68f, 0.92f, 1.00f, 1f), targetW: 160f, targetH: 38f);
+                var b76Rt = UiKit.AnchorTopRight((RectTransform)b76.transform, 8f, 10f, 160f, 38f);
                 var b76Txt = UiKit.CreateText("T", b76Rt, $"7×6{roleShort}", 30, UiTheme.Hex(0xECFCFF), TextAnchor.MiddleCenter, false, true);
-                UiKit.Stretch((RectTransform)b76Txt.transform, 4, 0, 4, 0);
-                UiKit.AddOutline(b76Txt, UiTheme.Hex(0x062030, 0.92f), 1.6f);
+                UiKit.Stretch((RectTransform)b76Txt.transform, 8, 0, 8, 0);
+                UiKit.AddOutline(b76Txt, UiTheme.Hex(0x062030, 0.96f), 1.8f);
             }
             else
             {

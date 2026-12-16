@@ -121,6 +121,7 @@ namespace PetTower.Tests
                 "images/fx/t0_board_ink_mist.png",
                 "images/fx/t0_board_chain_lock.png",
                 "images/ui/t0/t0_header_plaque_jade.png",
+                "images/ui/t0/t0_btn_back_jade.png",
                 "images/ui/t0/t0_rarity_crest_ur.png",
                 "images/ui/t0/t0_rarity_crest_ssr.png",
                 "images/ui/t0/t0_rarity_crest_sr.png",

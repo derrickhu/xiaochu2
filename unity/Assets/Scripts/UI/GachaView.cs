@@ -1850,8 +1850,8 @@ namespace PetTower.UI
             if (o.Rarity >= 2)
             {
                 var cardBeam = CreateAdditiveFxImage("CardBeam", pcRt, FxPillarPath,
-                    new Color(tc.r, tc.g, tc.b, o.Rarity >= 4 ? 0.42f : (o.Rarity == 3 ? 0.30f : 0.18f)), preserveAspect: false);
-                UiKit.AnchorCenter((RectTransform)cardBeam.transform, 0f, 36f, cardW * 0.78f, cardH * 0.96f);
+                    new Color(tc.r, tc.g, tc.b, o.Rarity >= 4 ? 0.42f : (o.Rarity == 3 ? 0.30f : 0.18f)), preserveAspect: true);
+                UiKit.AnchorCenter((RectTransform)cardBeam.transform, 0f, 36f, cardW * 0.78f, cardH * 1.15f);
             }
 
             int star = o.Duplicate ? pd.PetStar(pet.Id) : 1;
@@ -2066,8 +2066,8 @@ namespace PetTower.UI
             if (o.Rarity >= 3)
             {
                 var cardBeam = CreateAdditiveFxImage("CardBeam", pcRt, FxPillarPath,
-                    new Color(tc.r, tc.g, tc.b, o.Rarity >= 4 ? 0.40f : 0.28f), preserveAspect: false);
-                UiKit.AnchorCenter((RectTransform)cardBeam.transform, 0f, 20f, cw * 0.80f, ch * 0.96f);
+                    new Color(tc.r, tc.g, tc.b, o.Rarity >= 4 ? 0.40f : 0.28f), preserveAspect: true);
+                UiKit.AnchorCenter((RectTransform)cardBeam.transform, 0f, 20f, cw * 0.80f, ch * 1.15f);
             }
 
             int star = o.Duplicate ? pd.PetStar(pet.Id) : 1;

@@ -213,19 +213,17 @@ namespace PetTower.UI
             var topLine = UiKit.CreateImage("DockGoldTrim", drt, UiTheme.Hex(0xD8AE5A, 0.85f));
             UiKit.AnchorTop((RectTransform)topLine.transform, 0f, PortraitViewport.DesignW, 2.6f);
 
-            // 左下独立返回钮（与 RankHallView 100% 同款手感）
-            var backBg = UiKit.CreateRoundedPanel("BackBtn", drt, UiTheme.Hex(0x132E36, 0.96f), UiTheme.Hex(0xD8AE5A, 0.88f), 22, 2.2f);
-            backBg.raycastTarget = true;
-            var brt = UiKit.AnchorTopLeft((RectTransform)backBg.transform, 24f, 18f, 92f, 92f);
-            var backArrow = UiKit.CreateText("Arrow", brt, "←", 42, UiTheme.PlaqueGoldText, TextAnchor.MiddleCenter, false, true);
-            UiKit.Stretch((RectTransform)backArrow.transform, 0f, 0f, 0f, 4f);
+            // 左下独立 T0 雕金翠玉大圆返回钮（全游统一大热区与顶级工艺！）
+            var backBg = UiKit.CreateSpriteImage("BackBtn", drt, UiKit.T0BtnBackJadePath, preserveAspect: true, raycast: true, fadeInSec: 0f, priority: AssetLoadPriority.Immediate);
+            UiKit.AddShadow(backBg, new Color(0.02f, 0.08f, 0.09f, 0.50f), 0f, -4f);
+            UiKit.AnchorTopLeft((RectTransform)backBg.transform, 22f, 14f, 100f, 100f);
             var backBtn = backBg.gameObject.AddComponent<Button>();
             backBtn.targetGraphic = backBg;
             backBtn.transition = Selectable.Transition.None;
             backBg.gameObject.AddComponent<PressScaleFeedback>();
             backBtn.onClick.AddListener(() =>
             {
-                AudioManager.PlaySfx("ui_click", 0.72f);
+                AudioManager.PlaySfx("ui_back", 0.75f);
                 if (_onBack != null) _onBack();
                 else _router.OpenHome();
             });

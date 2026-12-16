@@ -507,9 +507,9 @@ namespace PetTower.UI
                 AudioManager.PlaySfx("ui_back", 0.75f);
                 ExitBattle();
             });
-            _L.SetCenter((RectTransform)backBtn.transform, 46f, _L.HeaderY, 62f, 62f);
-            var backIc = UiKit.CreateSpriteImage("Icon", backBtn.transform, "images/ui/icon/nav_arrow_left.png", preserveAspect: true);
-            UiKit.Stretch((RectTransform)backIc.transform, 2, 2, 2, 2);
+            _L.SetCenter((RectTransform)backBtn.transform, 46f, _L.HeaderY, 66f, 66f);
+            var backIc = UiKit.CreateSpriteImage("Icon", backBtn.transform, UiKit.T0BtnBackJadePath, preserveAspect: true, raycast: false, fadeInSec: 0f, priority: AssetLoadPriority.Immediate);
+            UiKit.Stretch((RectTransform)backIc.transform, 1, 1, 1, 1);
 
             // 抖音/快手局内轻量化录屏状态胶囊（位于顶栏右侧与返回键对称，不遮挡关卡匾与胶囊按钮）
             bool hasRecorder = PlatformService.IsRecorderSupported();
