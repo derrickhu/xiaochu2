@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace PetTower.Gameplay
 {
-    /// <summary>主城庭院单只灵宠三层透视站位数据（纯 C# 零引擎依赖，支持 Headless & EditMode 回归守护）。</summary>
+    /// <summary>主城庭院单只灵宠五层非对称景深站位数据（纯 C# 零引擎依赖，支持 Headless & EditMode 回归守护）。</summary>
     public readonly struct CourtyardPetSlot
     {
         public readonly int TeamIndex;
@@ -14,8 +14,9 @@ namespace PetTower.Gameplay
         public readonly bool IsHero;
         public readonly float ShadowAlpha;
         public readonly float Phase;
+        public readonly float HoverAmp;
 
-        public CourtyardPetSlot(int teamIndex, float x, float feetY, float visH, bool flipX, bool isHero, float shadowAlpha, float phase)
+        public CourtyardPetSlot(int teamIndex, float x, float feetY, float visH, bool flipX, bool isHero, float shadowAlpha, float phase, float hoverAmp = 0f)
         {
             TeamIndex = teamIndex;
             X = x;
@@ -25,18 +26,26 @@ namespace PetTower.Gameplay
             IsHero = isHero;
             ShadowAlpha = shadowAlpha;
             Phase = phase;
+            HoverAmp = hoverAmp;
         }
 
-        /// <summary>保守视觉半宽（覆盖火狐尾焰/剑鱼长吻/金鹤展翅等宽体立绘）。</summary>
+        /// <summary>保守视觉半宽（用于校验全员不侵入左右侧坞与新作入口）。</summary>
         public float VisualHalfWidth => VisH * 0.46f;
+
+        /// <summary>角色躯干/面部核心半宽（用于确保任意两宠主体面容零遮挡，允许外缘羽翼/披风自然景深呼应）。</summary>
+        public float CoreHalfWidth => VisH * 0.36f;
 
         /// <summary>保守视觉顶缘 Y 坐标（脚底至头冠/头焰顶端）。</summary>
         public float VisualTopY => FeetY + VisH * 0.95f;
+
+        /// <summary>核心躯干顶缘 Y 坐标。</summary>
+        public float CoreTopY => FeetY + VisH * 0.92f;
     }
 
     /// <summary>
-    /// 首页主城 1-2-2 莲台三层透视检阅阵求解器 + 已通前章主行动钮策略：
-    /// - 全机型（9:16 ~ 21:9）数学保证任意两宠保守视觉包围盒零重叠，且全员收束在左右侧坞（±382px）安全净空内；
+    /// 首页主城「青绿仙庭 · 非对称五层斜弧检阅阵」求解器 + 已通前章主行动钮策略：
+    /// - 彻底告别刻板对称 1-2-2 排排坐：5 只灵宠各占独立纵深平面与错落身高阶梯（前景正中大画幅主队长居 2.5D 青绿鎏金法阵 + 左前先锋贴近压阵 + 右翼策应纵深错落 + 后左玉阶守卫 + 后右凌空轻浮守望），中轴敞开石桥山水远景视窗；
+    /// - 全机型（9:16 ~ 21:9）数学保证任意两宠核心躯干零遮挡、全员收束在左右侧坞（±382px）安全净空内；
     /// - 浏览已全通前置章节时始终保持主行动钮可直战当前关，彻底消除「前章不让打、强制跳新章」体验断裂。
     /// </summary>
     public static class HomeCourtyardLayout
@@ -54,52 +63,55 @@ namespace PetTower.Gameplay
             if (n <= 0) return list;
 
             float t = Clamp01((actualH - 1920f) / 420f);
-            float heroVisH = Lerp(286f, 336f, t);
-            float midVisH = Lerp(224f, 256f, t);
-            float backVisH = Lerp(192f, 222f, t);
+            float heroVisH = Lerp(348f, 384f, t);
+            float midLeftVisH = Lerp(262f, 280f, t);
+            float midRightVisH = Lerp(248f, 266f, t);
+            float backLeftVisH = Lerp(222f, 242f, t);
+            float backRightVisH = Lerp(210f, 230f, t);
 
-            float midX = Lerp(224f, 226f, t);
-            float backX = Lerp(144f, 148f, t);
+            float heroFeetY = switcherTopY + Lerp(28f, 136f, t);
+            float midLeftFeetY = heroFeetY + Lerp(104f, 132f, t);
+            float midRightFeetY = heroFeetY + Lerp(172f, 212f, t);
+            float backLeftFeetY = heroFeetY + Lerp(352f, 408f, t);
+            float backRightFeetY = heroFeetY + Lerp(416f, 484f, t);
 
-            float heroFeetY = switcherTopY + Lerp(32f, 88f, t);
-            float midFeetY = heroFeetY + heroVisH * 0.96f;
-            float backFeetY = midFeetY + midVisH * Lerp(1.04f, 1.12f, t);
+            float midLeftX = Lerp(-248f, -242f, t);
+            float midRightX = Lerp(+254f, +246f, t);
+            float backLeftX = Lerp(-174f, -170f, t);
+            float backRightX = Lerp(+180f, +176f, t);
 
             if (n == 1)
             {
-                list.Add(new CourtyardPetSlot(0, 0f, heroFeetY + 40f, heroVisH * 1.04f, false, true, 0.58f, 0.0f));
+                list.Add(new CourtyardPetSlot(0, 0f, heroFeetY + 34f, heroVisH * 1.04f, false, true, 0.58f, 0.0f));
                 return list;
             }
             if (n == 2)
             {
-                list.Add(new CourtyardPetSlot(1, +168f, midFeetY - 24f, midVisH * 1.06f, false, false, 0.46f, 0.95f));
-                list.Add(new CourtyardPetSlot(0, -118f, heroFeetY + 24f, heroVisH * 0.96f, false, true, 0.58f, 0.0f));
+                list.Add(new CourtyardPetSlot(1, +192f, heroFeetY + Lerp(152f, 184f, t), midLeftVisH * 1.02f, false, false, 0.46f, 0.95f));
+                list.Add(new CourtyardPetSlot(0, -104f, heroFeetY + 18f, heroVisH * 0.98f, false, true, 0.58f, 0.0f));
                 return list;
             }
             if (n == 3)
             {
-                float triMidY = midFeetY + 18f;
-                float triMidH = midVisH * 1.04f;
-                list.Add(new CourtyardPetSlot(1, -midX, triMidY, triMidH, true, false, 0.46f, 0.80f));
-                list.Add(new CourtyardPetSlot(2, +midX, triMidY, triMidH, false, false, 0.46f, 2.55f));
-                list.Add(new CourtyardPetSlot(0, 0f, heroFeetY + 12f, heroVisH, false, true, 0.58f, 0.0f));
+                list.Add(new CourtyardPetSlot(2, midRightX, midRightFeetY + 18f, midRightVisH, false, false, 0.44f, 2.55f));
+                list.Add(new CourtyardPetSlot(1, midLeftX, midLeftFeetY + 14f, midLeftVisH, true, false, 0.48f, 0.80f));
+                list.Add(new CourtyardPetSlot(0, 0f, heroFeetY + 8f, heroVisH, false, true, 0.58f, 0.0f));
                 return list;
             }
             if (n == 4)
             {
-                // 1-2-1 对称菱形聚阵
-                list.Add(new CourtyardPetSlot(3, 0f, backFeetY, backVisH * 1.04f, false, false, 0.36f, 1.85f));
-                list.Add(new CourtyardPetSlot(1, -midX, midFeetY, midVisH, true, false, 0.46f, 0.80f));
-                list.Add(new CourtyardPetSlot(2, +midX, midFeetY, midVisH, false, false, 0.46f, 2.55f));
+                list.Add(new CourtyardPetSlot(3, +36f, backLeftFeetY + 24f, backLeftVisH * 1.04f, false, false, 0.34f, 1.85f, hoverAmp: 8f));
+                list.Add(new CourtyardPetSlot(2, midRightX, midRightFeetY, midRightVisH, false, false, 0.44f, 2.55f));
+                list.Add(new CourtyardPetSlot(1, midLeftX, midLeftFeetY, midLeftVisH, true, false, 0.48f, 0.80f));
                 list.Add(new CourtyardPetSlot(0, 0f, heroFeetY, heroVisH, false, true, 0.58f, 0.0f));
                 return list;
             }
 
-            // n == 5：旗舰 1-2-2 莲台三层检阅阵（严格远 → 中 → 近画家顺序，零遮挡、零越界）
-            list.Add(new CourtyardPetSlot(3, -backX, backFeetY, backVisH, false, false, 0.36f, 1.85f));
-            list.Add(new CourtyardPetSlot(4, +backX, backFeetY, backVisH, false, false, 0.36f, 3.35f));
-            list.Add(new CourtyardPetSlot(1, -midX, midFeetY, midVisH, true, false, 0.46f, 0.80f));
-            list.Add(new CourtyardPetSlot(2, +midX, midFeetY, midVisH, false, false, 0.46f, 2.55f));
+            // n == 5：旗舰五层非对称斜弧检阅阵（严格远 → 近画家顺序，5 宠纵深与体量层层递进，后右轻盈凌空）
+            list.Add(new CourtyardPetSlot(4, backRightX, backRightFeetY, backRightVisH, false, false, 0.30f, 3.35f, hoverAmp: 9f));
+            list.Add(new CourtyardPetSlot(3, backLeftX, backLeftFeetY, backLeftVisH, true, false, 0.36f, 1.85f));
+            list.Add(new CourtyardPetSlot(2, midRightX, midRightFeetY, midRightVisH, false, false, 0.44f, 2.55f));
+            list.Add(new CourtyardPetSlot(1, midLeftX, midLeftFeetY, midLeftVisH, true, false, 0.48f, 0.80f));
             list.Add(new CourtyardPetSlot(0, 0f, heroFeetY, heroVisH, false, true, 0.58f, 0.0f));
             return list;
         }

@@ -20,11 +20,17 @@ namespace PetTower.Tests
         }
 
         [Test]
-        public void AllFiveElementCourtyardBackgrounds_ExistOnDisk_AndWoodIsBundledForFrame0()
+        public void AllFiveElementCourtyardBackgrounds_AndSpiritSeal_ExistOnDisk()
         {
             string assets = ResolveAssetsDir();
             string resWood = Path.Combine(assets, "Resources", "Art", "images", "bg", "home_courtyard_wood.jpg");
             Assert.IsTrue(File.Exists(resWood), $"首页首屏 0ms 青绿庭院底图缺失: {resWood}");
+
+            string sealPng = Path.Combine(assets, "Resources", "Art", "images", "fx", "fx_courtyard_seal.png");
+            Assert.IsTrue(File.Exists(sealPng), $"首页主队长 2.5D 青绿鎏金仙阵贴图缺失: {sealPng}");
+
+            string petalPng = Path.Combine(assets, "Resources", "Art", "images", "fx", "fx_mote_heart.png");
+            Assert.IsTrue(File.Exists(petalPng), $"首页庭院飘樱花瓣贴图缺失: {petalPng}");
 
             string[] elements = { "wood", "water", "fire", "metal", "earth" };
             foreach (string el in elements)
@@ -72,14 +78,19 @@ namespace PetTower.Tests
             Assert.IsTrue(src.Contains("BuildHomeDualStartCta"), "缺少双联开战/编队主行动钮");
             Assert.IsTrue(src.Contains("PrewarmForStageEntry"), "打开关卡详情必须保留编队前瞻预热");
             Assert.IsTrue(src.Contains("QuickNextChapterBtn"), "已通前章必须保留顶部一键前往最新章入口");
+            Assert.IsTrue(src.Contains("StageStar_"), "八玉阶进度细线必须显示每关已通关三星冠");
+            Assert.IsTrue(src.Contains("RowStar_") && src.Contains("StageStarSummary"), "关名切换行必须显示当前关星级与本章总星级");
+            Assert.IsTrue(src.Contains("images/fx/fx_courtyard_seal.png"), "主队长脚下必须挂载 2.5D 手绘青绿鎏金仙阵");
         }
 
         [Test]
-        public void ComputeCourtyardPlacements_ZeroOverlapAndWithinWingSafeCorridor_AllCountsAndAspectRatios()
+        public void ComputeCourtyardPlacements_ZeroCoreOverlapAsymmetricDepthAndWithinWingSafeCorridor_AllCountsAndAspectRatios()
         {
             var profiles = new[]
             {
-                (name: "std_9x16", actualH: 1920f, switcherTopY: -508f),
+                (name: "std_9x16_real", actualH: 1920f, switcherTopY: -378f),
+                (name: "std_9x16_test", actualH: 1920f, switcherTopY: -508f),
+                (name: "tall_195_real", actualH: 2340f, switcherTopY: -556f),
                 (name: "tall_195_safe", actualH: 2340f, switcherTopY: -684f),
                 (name: "tall_195_nobot", actualH: 2340f, switcherTopY: -716f),
             };
@@ -115,33 +126,38 @@ namespace PetTower.Tests
                         Assert.Greater(s.FeetY, p.switcherTopY + 20f, $"[{p.name} n={n}] slot[{i}] 脚底过于贴近关名切换行");
                     }
 
-                    // 3. 任意两只灵宠保守视觉包围盒严格零重叠
+                    // 3. 任意两只灵宠核心躯干包围盒严格零重叠（允许外缘披风/尾翼自然纵深呼应）
                     for (int i = 0; i < slots.Count; i++)
                     {
                         for (int j = i + 1; j < slots.Count; j++)
                         {
                             var a = slots[i];
                             var b = slots[j];
-                            bool xOverlap = (a.X - a.VisualHalfWidth) < (b.X + b.VisualHalfWidth)
-                                && (b.X - b.VisualHalfWidth) < (a.X + a.VisualHalfWidth);
-                            bool yOverlap = a.FeetY < b.VisualTopY && b.FeetY < a.VisualTopY;
+                            bool xOverlap = (a.X - a.CoreHalfWidth) < (b.X + b.CoreHalfWidth)
+                                && (b.X - b.CoreHalfWidth) < (a.X + a.CoreHalfWidth);
+                            bool yOverlap = a.FeetY < b.CoreTopY && b.FeetY < a.CoreTopY;
                             Assert.IsFalse(
                                 xOverlap && yOverlap,
-                                $"[{p.name} n={n}] 灵宠重叠! slot[{i}](x={a.X:F1},y={a.FeetY:F1}..{a.VisualTopY:F1},hw={a.VisualHalfWidth:F1}) vs slot[{j}](x={b.X:F1},y={b.FeetY:F1}..{b.VisualTopY:F1},hw={b.VisualHalfWidth:F1})");
+                                $"[{p.name} n={n}] 灵宠核心区重叠! slot[{i}](x={a.X:F1},y={a.FeetY:F1}..{a.CoreTopY:F1},chw={a.CoreHalfWidth:F1}) vs slot[{j}](x={b.X:F1},y={b.FeetY:F1}..{b.CoreTopY:F1},chw={b.CoreHalfWidth:F1})");
                         }
                     }
 
-                    // 4. 满编 5 宠检查三层透视阶梯与后排中轴视窗
+                    // 4. 满编 5 宠检查五层非对称景深阶梯、后右凌空守望与后排中轴石桥视窗
                     if (n == 5)
                     {
-                        var backL = slots[0];
-                        var backR = slots[1];
-                        var midL = slots[2];
+                        var backR = slots[0];
+                        var backL = slots[1];
+                        var midR = slots[2];
+                        var midL = slots[3];
                         var hero = slots[4];
-                        Assert.Greater(hero.VisH, midL.VisH, $"[{p.name}] 主队长必须大于中排");
-                        Assert.Greater(midL.VisH, backL.VisH, $"[{p.name}] 中排必须大于后排");
+                        Assert.Greater(hero.VisH, midL.VisH, $"[{p.name}] 主队长必须大于左前先锋");
+                        Assert.Greater(midL.VisH, midR.VisH, $"[{p.name}] 左前先锋必须略大于纵深右翼形成错落层次");
+                        Assert.Greater(midR.VisH, backL.VisH, $"[{p.name}] 中排必须大于后排");
+                        Assert.Greater(backR.FeetY, backL.FeetY + 40f, $"[{p.name}] 后排两宠必须形成非对称纵深错落");
+                        Assert.Greater(midR.FeetY, midL.FeetY + 40f, $"[{p.name}] 中排两宠必须形成非对称纵深错落");
+                        Assert.Greater(backR.HoverAmp, 0f, $"[{p.name}] 后右守望宠应具备凌空轻浮动态差异");
                         float centerWindow = (backR.X - backR.VisualHalfWidth) - (backL.X + backL.VisualHalfWidth);
-                        Assert.GreaterOrEqual(centerWindow, 80f, $"[{p.name}] 后排中轴远景视窗过窄: {centerWindow:F1}px");
+                        Assert.GreaterOrEqual(centerWindow, 100f, $"[{p.name}] 后排中轴远景石桥视窗过窄: {centerWindow:F1}px");
                     }
                 }
             }

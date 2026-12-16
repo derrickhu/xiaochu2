@@ -530,7 +530,7 @@ namespace PetTower.UI
             int count = stages.Count;
             const float firstX = -332f;
             const float stepX = 68f; // 8 nodes -> -332 .. +144 (span 476px)
-            const float lineY = 16f;
+            const float lineY = 6f;
             float spanW = Math.Max(1f, (count - 1) * stepX);
             float trackCenterX = firstX + spanW * 0.5f;
 
@@ -561,7 +561,7 @@ namespace PetTower.UI
                 UiKit.AnchorCenter((RectTransform)fillLine.transform, firstX + fillW * 0.5f, lineY, fillW, 6.5f);
             }
 
-            // 8 枚抗锯齿玉石菱晶节点（保持 Stage_{id} 命名以 100% 兼容自动化测试点击）
+            // 8 枚抗锯齿玉石菱晶节点 + 已通关迷你三星拱冠（保持 Stage_{id} 命名以 100% 兼容自动化测试点击）
             for (int i = 0; i < count; i++)
             {
                 var stage = stages[i];
@@ -571,7 +571,7 @@ namespace PetTower.UI
                 float nx = firstX + i * stepX;
 
                 var nodeHit = UiKit.CreateImage($"Stage_{stage.Id}", band, new Color(0, 0, 0, 0), raycast: unlocked);
-                var nrt = UiKit.AnchorCenter((RectTransform)nodeHit.transform, nx, lineY - 6f, 62f, 76f);
+                var nrt = UiKit.AnchorCenter((RectTransform)nodeHit.transform, nx, 0f, 62f, 92f);
 
                 if (unlocked)
                 {
@@ -600,38 +600,55 @@ namespace PetTower.UI
                 {
                     var activeHalo = UiKit.CreateImage("JewelGlow", nrt, new Color(1.00f, 0.84f, 0.34f, 0.84f));
                     activeHalo.sprite = UiSprites.SoftRadialAura();
-                    UiKit.AnchorCenter((RectTransform)activeHalo.transform, 0f, 6f, 80f, 80f);
+                    UiKit.AnchorCenter((RectTransform)activeHalo.transform, 0f, lineY, 78f, 78f);
 
                     var dm = UiKit.CreateImage("Jewel", nrt, Color.white);
                     dm.sprite = UiSprites.DiamondJewel(UiTheme.Hex(0xFFDC60), UiTheme.Hex(0xFFFDF0), 2.8f, 64);
                     dm.preserveAspect = true;
-                    UiKit.AnchorCenter((RectTransform)dm.transform, 0f, 6f, 44f, 44f);
+                    UiKit.AnchorCenter((RectTransform)dm.transform, 0f, lineY, 44f, 44f);
 
                     var tag = UiKit.CreateText("StageTag", nrt, $"{stage.Chapter}-{stage.Index}", 30, UiTheme.Hex(0xFFF0A8), TextAnchor.MiddleCenter, false, true);
                     tag.horizontalOverflow = HorizontalWrapMode.Overflow;
-                    UiKit.AnchorCenter((RectTransform)tag.transform, 0f, -32f, 92f, 38f);
+                    UiKit.AnchorCenter((RectTransform)tag.transform, 0f, -29f, 92f, 34f);
                     UiKit.AddOutline(tag, UiTheme.Hex(0x061618, 0.98f), 2.6f);
                 }
                 else if (stars > 0)
                 {
+                    // 满三星呈翡翠鎏金玉晶，1~2 星呈青蓝玉晶，一眼辨明尚可补星关卡
+                    Color fillCol = stars >= 3 ? UiTheme.Hex(0x46E8A8) : UiTheme.Hex(0x52BFE0);
+                    Color rimCol = stars >= 3 ? UiTheme.Hex(0xFFE886) : UiTheme.Hex(0xDCF6F0);
                     var dm = UiKit.CreateImage("Jewel", nrt, Color.white);
-                    dm.sprite = UiSprites.DiamondJewel(UiTheme.Hex(0x56E8B2), UiTheme.Hex(0xFFF4CA), 2.5f, 64);
+                    dm.sprite = UiSprites.DiamondJewel(fillCol, rimCol, 2.5f, 64);
                     dm.preserveAspect = true;
-                    UiKit.AnchorCenter((RectTransform)dm.transform, 0f, 6f, 36f, 36f);
+                    UiKit.AnchorCenter((RectTransform)dm.transform, 0f, lineY, 36f, 36f);
                 }
                 else if (stage.IsBoss || i == count - 1)
                 {
                     var dm = UiKit.CreateImage("Jewel", nrt, Color.white);
                     dm.sprite = UiSprites.DiamondJewel(UiTheme.Hex(0xD8483A), UiTheme.Hex(0xFFDE86), 2.6f, 64);
                     dm.preserveAspect = true;
-                    UiKit.AnchorCenter((RectTransform)dm.transform, 0f, 6f, 38f, 38f);
+                    UiKit.AnchorCenter((RectTransform)dm.transform, 0f, lineY, 38f, 38f);
                 }
                 else
                 {
                     var dm = UiKit.CreateImage("Jewel", nrt, Color.white);
                     dm.sprite = UiSprites.DiamondJewel(UiTheme.Hex(0x2C4E52, 0.94f), UiTheme.Hex(0xA8D0C4, 0.86f), 2.2f, 48);
                     dm.preserveAspect = true;
-                    UiKit.AnchorCenter((RectTransform)dm.transform, 0f, 6f, 24f, 24f);
+                    UiKit.AnchorCenter((RectTransform)dm.transform, 0f, lineY, 24f, 24f);
+                }
+
+                // 已通关关卡上方嵌 3 枚精雕迷你星冠（拱形排布，满星闪金、欠星留暗槽，绝不遮挡节点）
+                if (stars > 0)
+                {
+                    float starBaseY = isSelected ? lineY + 30f : lineY + 26f;
+                    for (int s = 0; s < 3; s++)
+                    {
+                        float sx = (s - 1) * 16f;
+                        float sy = starBaseY + (s == 1 ? 3f : 0f);
+                        string starPath = s < stars ? "images/ui/modal/ui_star_lit.png" : "images/ui/modal/ui_star_dim.png";
+                        var st = UiKit.CreateSpriteImage($"StageStar_{s}", nrt, starPath, preserveAspect: true, raycast: false, fadeInSec: 0f, priority: AssetLoadPriority.Immediate);
+                        UiKit.AnchorCenter((RectTransform)st.transform, sx, sy, 18f, 18f);
+                    }
                 }
             }
 
@@ -743,10 +760,10 @@ namespace PetTower.UI
         }
 
         /// <summary>
-        /// 庭院活体 5 宠三层透视舞台（真全立绘 + 接地柔影 + 队长阳光玉台光环 + 独立呼吸微动 + 点击欢跳交互）：
-        /// - 后排 2 宠稳立玉阶栏杆前两侧（居中敞开远桥山岚视窗）
-        /// - 中排 2 宠舒展立于中庭青玉地砖左右翼（与队长及左右侧坞保持严格净空零重叠）
-        /// - 前排 1 宠（主队长）居前坪正中最大画幅阳光玉台焦点！
+        /// 庭院活体 5 宠五层非对称仙庭舞台（2.5D 青绿鎏金法阵 + 五行地灵辉晕 + 斜阳灵光 + 飘樱光萤 + 活体呼吸轻摆/凌空/自主嬉跳/点击浮牌）：
+        /// - 后右凌空轻浮守望 + 后左玉阶守卫（中轴敞开石桥山水远景）
+        /// - 右翼纵深策应 + 左前贴身先锋（非对称斜弧韵律，告别机械排排坐）
+        /// - 前排正中大画幅主队长稳立 2.5D 青绿鎏金仙阵焦点！
         /// </summary>
         private void BuildLivingCourtyardStage()
         {
@@ -759,10 +776,23 @@ namespace PetTower.UI
                 : PortraitViewport.DesignH;
             bool isTall = actualH > 2050f;
 
-            // 1. 轻盈飘浮灵韵光萤（复用 SoftRadialAura 零额外贴图开销）
+            // 1. 呼应青绿背景左上天光的柔和斜阳灵束（置于灵宠背后，温暖提亮庭院空间层次）
+            var sunBeam = UiKit.CreateImage("CourtyardSunbeam", _stageRoot, new Color(1.00f, 0.96f, 0.78f, 0.22f));
+            sunBeam.sprite = UiSprites.SoftRadialAura();
+            var sbRt = UiKit.AnchorCenter((RectTransform)sunBeam.transform, -110f, isTall ? 120f : 90f, 740f, 1180f);
+            sbRt.localEulerAngles = new Vector3(0f, 0f, -26f);
+            var sbPulse = sunBeam.gameObject.AddComponent<HomeCourtyardSealAnim>();
+            sbPulse.Target = sbRt;
+            sbPulse.Graphic = sunBeam;
+            sbPulse.BaseAlpha = 0.22f;
+            sbPulse.AlphaAmp = 0.05f;
+            sbPulse.ScaleAmp = 0.015f;
+            sbPulse.Speed = 0.65f;
+
+            // 2. 轻盈飘樱落瓣 + 上升金翠光萤（置于灵宠背后层，穿梭于石桥云天与青玉庭院间，绝不挡住灵宠面容胸甲！）
             MountCourtyardMotes(_stageRoot, isTall);
 
-            // 收集有效出战灵宠列表（最多 5 只）
+            // 3. 收集有效出战灵宠列表（最多 5 只）
             var teamIds = new List<string>(5);
             if (pd.Team != null)
             {
@@ -777,7 +807,7 @@ namespace PetTower.UI
 
             float ctaBottom = ChromeWidgets.EffectiveBottomNavReserve + 18f;
             float switcherBottom = ctaBottom + 126f + 16f;
-            float switcherTopY = -actualH * 0.5f + switcherBottom + 104f;
+            float switcherTopY = -actualH * 0.5f + switcherBottom + 140f;
 
             var slots = HomeCourtyardLayout.ComputePlacements(teamIds.Count, actualH, switcherTopY);
             for (int i = 0; i < slots.Count; i++)
@@ -785,43 +815,67 @@ namespace PetTower.UI
                 var s = slots[i];
                 MountLivingCourtyardPet(
                     _stageRoot, i, teamIds[s.TeamIndex],
-                    s.X, s.FeetY, s.VisH, s.FlipX, s.IsHero, s.ShadowAlpha, s.Phase);
+                    s.X, s.FeetY, s.VisH, s.FlipX, s.IsHero, s.ShadowAlpha, s.Phase, s.HoverAmp);
             }
         }
 
         private void MountLivingCourtyardPet(
             RectTransform stageRoot, int orderIdx, string petId,
-            float x, float feetY, float visH, bool flipX, bool isHero, float shadowAlpha, float phase)
+            float x, float feetY, float visH, bool flipX, bool isHero, float shadowAlpha, float phase, float hoverAmp)
         {
             var pd = PlayerData.Instance;
+            var petDef = BalanceDatabase.Instance?.GetPet(petId);
             int star = pd.PetStar(petId);
+            int level = pd.PetLevel(petId);
             string skinId = pd.EffectiveSkinOf(petId);
             bool isSkin = !string.IsNullOrEmpty(skinId);
             string path = AssetLoader.PetShowcasePath(petId, star, skinId);
+            Color elCol = UiTheme.ElementColor(petDef?.Element);
 
-            // 1. 队长专属暖金阳光聚光晕 + 精雕鎏金玉台椭圆脚环（一眼锚定 C 位焦点，零贴图开销）
+            // 1. 地面灵韵阵台：主队长独享 2.5D 手绘青绿鎏金仙阵 + 柔墨青地底托衬 + 暖阳辉池；队友配柔和五行属性地灵微晕
             if (isHero)
             {
-                var sunAura = UiKit.CreateImage("HeroSunAura", stageRoot, new Color(1.00f, 0.88f, 0.46f, 0.48f));
-                sunAura.sprite = UiSprites.SoftRadialAura();
-                UiKit.AnchorCenter((RectTransform)sunAura.transform, x, feetY + 10f, visH * 1.12f, visH * 0.34f);
+                float sealW = visH * 1.14f;
+                float sealH = sealW * (200f / 512f);
 
-                var heroRing = UiKit.CreateImage("HeroPedestalRing", stageRoot, Color.white);
-                heroRing.sprite = UiSprites.Circle(
-                    new Color(1.00f, 0.94f, 0.72f, 0.14f),
-                    new Color(1.00f, 0.85f, 0.42f, 0.62f),
-                    2.6f, 128);
-                UiKit.AnchorCenter((RectTransform)heroRing.transform, x, feetY + 6f, visH * 0.76f, visH * 0.21f);
+                var sealGround = UiKit.CreateImage("HeroSealGround", stageRoot, UiTheme.Hex(0x0B2420, 0.24f));
+                sealGround.sprite = UiSprites.SoftRadialAura();
+                UiKit.AnchorCenter((RectTransform)sealGround.transform, x, feetY + 18f, sealW * 0.96f, sealH * 1.08f);
+
+                var sunAura = UiKit.CreateImage("HeroSunAura", stageRoot, new Color(1.00f, 0.90f, 0.50f, 0.42f));
+                sunAura.sprite = UiSprites.SoftRadialAura();
+                UiKit.AnchorCenter((RectTransform)sunAura.transform, x, feetY + 18f, visH * 1.24f, visH * 0.36f);
+
+                var seal = UiKit.CreateSpriteImage("HeroSpiritSeal", stageRoot, "images/fx/fx_courtyard_seal.png", preserveAspect: true, raycast: false, fadeInSec: 0f, priority: AssetLoadPriority.Immediate);
+                seal.color = new Color(1.00f, 0.98f, 0.88f, 0.96f);
+                var sealRt = UiKit.AnchorCenter((RectTransform)seal.transform, x, feetY + 20f, sealW, sealH);
+                var sealAnim = seal.gameObject.AddComponent<HomeCourtyardSealAnim>();
+                sealAnim.Target = sealRt;
+                sealAnim.Graphic = seal;
+                sealAnim.BaseAlpha = 0.93f;
+                sealAnim.AlphaAmp = 0.07f;
+                sealAnim.ScaleAmp = 0.022f;
+                sealAnim.Speed = 1.35f;
+
+                var elCore = UiKit.CreateImage("HeroElCore", stageRoot, new Color(elCol.r, elCol.g, elCol.b, 0.28f));
+                elCore.sprite = UiSprites.SoftRadialAura();
+                UiKit.AnchorCenter((RectTransform)elCore.transform, x, feetY + 12f, visH * 0.68f, visH * 0.20f);
+            }
+            else
+            {
+                var elAura = UiKit.CreateImage($"PetElAura_{orderIdx}", stageRoot, new Color(elCol.r, elCol.g, elCol.b, 0.30f));
+                elAura.sprite = UiSprites.SoftRadialAura();
+                UiKit.AnchorCenter((RectTransform)elAura.transform, x, feetY + 6f, visH * 0.86f, visH * 0.24f);
             }
 
-            // 2. 紧贴地砖/栏杆的接地接触阴影（彻底告别悬浮塑料感）
+            // 2. 紧贴地砖的接地接触阴影（凌空宠略微柔和收小，随悬浮/欢跳实时缩放）
             var shadow = UiKit.CreateImage($"PetShadow_{orderIdx}", stageRoot, new Color(0.03f, 0.09f, 0.08f, shadowAlpha));
             shadow.sprite = UiSprites.GroundShadowOval();
-            float shW = visH * (isHero ? 0.62f : 0.68f);
+            float shW = visH * (isHero ? 0.60f : (hoverAmp > 0.5f ? 0.54f : 0.66f));
             float shH = Mathf.Max(22f, shW * 0.24f);
             var shRt = UiKit.AnchorCenter((RectTransform)shadow.transform, x, feetY + 4f, shW, shH);
 
-            // 3. 脚底居中轴心的活体灵宠宿主（呼吸拉伸永远以脚底为锚点，零浮空滑步！）
+            // 3. 脚底居中轴心的活体灵宠宿主（呼吸拉伸 + 自然微摆 + 凌空轻浮 + 自主偶尔欢跳！）
             float containerH = isSkin ? visH * 1.02f : visH * 1.22f;
             float containerW = containerH * 0.88f;
             float footSink = isSkin ? 0f : -containerH * 0.07f;
@@ -840,26 +894,58 @@ namespace PetTower.UI
             var anim = holder.AddComponent<HomeCourtyardPetAnim>();
             anim.Target = hrt;
             anim.Shadow = shRt;
+            anim.FxParent = stageRoot;
+            anim.SparkPos = new Vector2(x, feetY + visH * 0.52f);
+            anim.SparkColor = Color.Lerp(elCol, UiTheme.Hex(0xFFE886), 0.45f);
             anim.BaseAnchoredPos = hrt.anchoredPosition;
             anim.BaseShadowScale = Vector3.one;
             anim.FlipSign = flipX ? -1f : 1f;
             anim.Phase = phase;
-            anim.BreathAmp = isHero ? 0.022f : 0.020f;
+            anim.BreathAmp = isHero ? 0.024f : 0.020f;
+            anim.SwayDeg = isHero ? 1.25f : (hoverAmp > 0.5f ? 2.1f : 1.65f);
+            anim.HoverAmp = hoverAmp;
+            anim.AutoHopInterval = 5.6f + orderIdx * 1.35f;
+            anim.AutoHopTimer = 2.8f + orderIdx * 1.45f;
             hrt.localScale = new Vector3(anim.FlipSign, 1f, 1f);
 
-            // 4. 紧凑躯干交互热区（点击灵宠欢快弹跳 + 金星微光，带按压缩放反馈且彼此严格零重叠）
+            // 4. 紧凑躯干交互热区（点击欢快大跳 + 五行金星迸发 + 1.65s 轻盈浮现灵宠名牌，常态零文字遮挡）
             var tapHit = UiKit.CreateImage($"PetTap_{orderIdx}", stageRoot, new Color(0, 0, 0, 0), raycast: true);
             UiKit.AnchorCenter((RectTransform)tapHit.transform, x, feetY + visH * 0.46f, visH * 0.50f, visH * 0.66f);
             var tapBtn = tapHit.gameObject.AddComponent<Button>();
             tapBtn.targetGraphic = tapHit;
             tapBtn.transition = Selectable.Transition.None;
             tapHit.gameObject.AddComponent<PressScaleFeedback>().PressedScale = 0.94f;
+            string petName = petDef?.Name ?? "灵宠";
             tapBtn.onClick.AddListener(() =>
             {
                 AudioManager.PlaySfx("ui_click", 0.72f);
-                anim.PlayHop();
-                SceneFx.SpawnSparkBurst(stageRoot, new Vector2(x, feetY + visH * 0.52f), UiTheme.Hex(0xFFE684), 6);
+                anim.PlayHop(big: true);
+                SceneFx.SpawnSparkBurst(stageRoot, new Vector2(x, feetY + visH * 0.52f), Color.Lerp(elCol, UiTheme.Hex(0xFFE684), 0.45f), 7);
+                SpawnPetTapNameplate(stageRoot, new Vector2(x, feetY + visH * 0.96f), $"{petName} · ★{star} Lv.{level}", elCol);
             });
+        }
+
+        private static void SpawnPetTapNameplate(RectTransform stageRoot, Vector2 pos, string text, Color accent)
+        {
+            if (stageRoot == null) return;
+            var old = stageRoot.Find("PetTapNameplate");
+            if (old != null) UnityEngine.Object.Destroy(old.gameObject);
+
+            var pill = UiKit.CreateRoundedPanel("PetTapNameplate", stageRoot, UiTheme.Hex(0x0B2226, 0.92f), Color.Lerp(accent, UiTheme.Hex(0xFFE688), 0.55f), 22, 2.2f);
+            pill.raycastTarget = false;
+            var prt = UiKit.AnchorCenter((RectTransform)pill.transform, Mathf.Clamp(pos.x, -220f, 220f), pos.y, 332f, 50f);
+            var cg = pill.gameObject.AddComponent<CanvasGroup>();
+            cg.blocksRaycasts = false;
+
+            var lbl = UiKit.CreateText("NameTxt", prt, text, 30, UiTheme.Hex(0xFFF9E4), TextAnchor.MiddleCenter, false, true);
+            lbl.horizontalOverflow = HorizontalWrapMode.Overflow;
+            UiKit.Stretch((RectTransform)lbl.transform, 14, 2, 14, 2);
+            UiKit.AddOutline(lbl, UiTheme.Hex(0x061618, 0.98f), 2.0f);
+
+            var fx = pill.gameObject.AddComponent<HomePetNameplateFx>();
+            fx.Rt = prt;
+            fx.Group = cg;
+            fx.StartPos = prt.anchoredPosition;
         }
 
         private static void MountCourtyardMotes(RectTransform stageRoot, bool isTall)
@@ -867,18 +953,20 @@ namespace PetTower.UI
             var motesHost = UiKit.CreateRect("CourtyardMotes", stageRoot);
             UiKit.Stretch(motesHost);
             var comp = motesHost.gameObject.AddComponent<HomeCourtyardMotes>();
-            comp.Init(motesHost, isTall ? 14 : 10);
+            comp.Init(motesHost, fireflyCount: isTall ? 11 : 8, petalCount: isTall ? 9 : 7);
         }
 
         /// <summary>
-        /// 底部双联大焦钮上方「空中无框关卡切换行 + 敌军/克制灵珠单行预览」：
-        /// - 彻底去掉厚重深色矩形框，只用柔和墨青羽化微雾衬托 44px 书法关名；
-        /// - 左右 ‹ › 自由切换本章已解锁关卡；点击关名直开完整关卡详情（普通/精英切换 + 三星一键扫荡）。
+        /// 底部双联大焦钮上方「通关星级冠 + 空中无框关卡切换行 + 敌军/克制灵珠单行预览」：
+        /// - Row 1：当前选中关 3 枚实景通关星 + 本章累计星级（如 已满星 · 本章 24/24 / 本章星级 6/24），切关即时联动；
+        /// - Row 2：紧致居中 ‹ 3-3 · 云心祭坛 ›（点击直开详情/精英/三星扫荡）；
+        /// - Row 3：单行敌军灵珠与推荐克制倍率。
         /// </summary>
         private void BuildStageSwitcherHeader(Transform parent)
         {
             var db = BalanceDatabase.Instance;
-            var stage = ResolveSelectedStage(out _, out var unlocked, out _);
+            var pd = PlayerData.Instance;
+            var stage = ResolveSelectedStage(out var chapterStages, out var unlocked, out _);
             if (stage == null) return;
 
             int curIdx = -1;
@@ -889,23 +977,73 @@ namespace PetTower.UI
             bool canPrev = curIdx > 0;
             bool canNext = curIdx >= 0 && curIdx < unlocked.Count - 1;
 
+            int selStars = pd.StarsOf(stage.Id);
+            int chapterStars = 0;
+            int maxChapterStars = (chapterStages != null ? chapterStages.Count : 0) * 3;
+            if (chapterStages != null)
+            {
+                for (int i = 0; i < chapterStages.Count; i++)
+                    chapterStars += pd.StarsOf(chapterStages[i].Id);
+            }
+
             float ctaBottom = ChromeWidgets.EffectiveBottomNavReserve + 18f;
             float blockBottom = ctaBottom + 126f + 16f;
 
             var host = UiKit.CreateRect("HomeStageSwitcher", parent);
-            UiKit.AnchorBottom(host, blockBottom, 720f, 104f);
+            UiKit.AnchorBottom(host, blockBottom, 740f, 140f);
 
-            // 柔和羽化墨青雾霭底托（零方框，确保亮石板上 >10:1 高清对比）
-            var haze = UiKit.CreateImage("StageHaze", host, UiTheme.Hex(0x06161A, 0.68f));
+            // 柔和羽化墨青雾霭底托（零方框，确保三行图文在亮石板上稳定 >10:1 高清对比）
+            var haze = UiKit.CreateImage("StageHaze", host, UiTheme.Hex(0x06161A, 0.72f));
             haze.sprite = UiSprites.SoftRadialAura();
-            UiKit.AnchorCenter((RectTransform)haze.transform, 0f, -2f, 800f, 138f);
+            UiKit.AnchorCenter((RectTransform)haze.transform, 0f, -2f, 840f, 182f);
 
-            // Row 1：紧致居中 ‹  3-3 · 云心祭坛  ›（左右切换钮收拢至 ±246，与关名浑然一体，两侧大幅留白）
-            MountStageChevron(host, "StagePrevBtn", "images/ui/icon/nav_arrow_left.png", -246f, 24f, canPrev, () => StepSelectedStage(-1));
-            MountStageChevron(host, "StageNextBtn", "images/ui/icon/nav_arrow_right.png", +246f, 24f, canNext, () => StepSelectedStage(+1));
+            // Row 1（y = +50）：当前关 3 枚精雕通关星 + 本章星级汇总（切关实时联动，一眼看清每关星级与本章收集！）
+            const float starRowY = 50f;
+            const float starSz = 30f;
+            const float starGap = 4f;
+            float starsBlockW = starSz * 3f + starGap * 2f;
+            string starSummary = selStars >= 3
+                ? $"已满星 · 本章 {chapterStars}/{maxChapterStars}"
+                : (selStars > 0
+                    ? $"{selStars}/3星 · 本章 {chapterStars}/{maxChapterStars}"
+                    : $"本章星级 {chapterStars}/{maxChapterStars}");
+            Color starTxtCol = selStars >= 3
+                ? UiTheme.Hex(0xFFE988)
+                : (selStars > 0 ? UiTheme.Hex(0xFFF2BE) : UiTheme.Hex(0xD8F2EA));
+            float estTxtW = 0f;
+            for (int i = 0; i < starSummary.Length; i++)
+                estTxtW += starSummary[i] > 127 ? 30f : 17.5f;
+            float totalStarRowW = starsBlockW + 18f + estTxtW;
+            float sxCur = -totalStarRowW * 0.5f;
+
+            for (int s = 0; s < 3; s++)
+            {
+                bool lit = s < selStars;
+                float cx = sxCur + starSz * 0.5f;
+                float cy = starRowY + (s == 1 ? 2f : 0f);
+                if (lit)
+                {
+                    var sg = UiKit.CreateImage($"RowStarGlow_{s}", host, new Color(1.00f, 0.85f, 0.34f, 0.52f));
+                    sg.sprite = UiSprites.SoftRadialAura();
+                    UiKit.AnchorCenter((RectTransform)sg.transform, cx, cy, 46f, 46f);
+                }
+                var st = UiKit.CreateSpriteImage($"RowStar_{s}", host, lit ? "images/ui/modal/ui_star_lit.png" : "images/ui/modal/ui_star_dim.png", preserveAspect: true, raycast: false, fadeInSec: 0f, priority: AssetLoadPriority.Immediate);
+                UiKit.AnchorCenter((RectTransform)st.transform, cx, cy, starSz, starSz);
+                sxCur += starSz + (s < 2 ? starGap : 0f);
+            }
+            sxCur += 18f;
+
+            var starSummaryTxt = UiKit.CreateText("StageStarSummary", host, starSummary, 30, starTxtCol, TextAnchor.MiddleLeft, false, true);
+            starSummaryTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
+            UiKit.AnchorCenter((RectTransform)starSummaryTxt.transform, sxCur + estTxtW * 0.5f, starRowY, estTxtW + 16f, 38f);
+            UiKit.AddOutline(starSummaryTxt, UiTheme.Hex(0x061618, 0.98f), 2.3f);
+
+            // Row 2（y = +4）：紧致居中 ‹  3-3 · 云心祭坛  ›（左右切换钮收拢至 ±246，热区高度 58px 达标无障碍触控）
+            MountStageChevron(host, "StagePrevBtn", "images/ui/icon/nav_arrow_left.png", -246f, 4f, canPrev, () => StepSelectedStage(-1));
+            MountStageChevron(host, "StageNextBtn", "images/ui/icon/nav_arrow_right.png", +246f, 4f, canNext, () => StepSelectedStage(+1));
 
             var titleHit = UiKit.CreateImage("StageTitleBtn", host, new Color(0, 0, 0, 0), raycast: true);
-            var trt = UiKit.AnchorCenter((RectTransform)titleHit.transform, 0f, 24f, 404f, 58f);
+            var trt = UiKit.AnchorCenter((RectTransform)titleHit.transform, 0f, 4f, 404f, 58f);
             var titleBtn = titleHit.gameObject.AddComponent<Button>();
             titleBtn.targetGraphic = titleHit;
             titleBtn.transition = Selectable.Transition.None;
@@ -926,7 +1064,7 @@ namespace PetTower.UI
             UiKit.AddOutline(headlineTxt, UiTheme.Hex(0x061618, 0.98f), 2.8f);
             UiKit.AddShadow(headlineTxt, new Color(0f, 0f, 0f, 0.55f), 0f, -3f);
 
-            // Row 2：无框单行「敌军 [灵珠] · 推克制 [灵珠] ×1.75」（确定性像素居中，首帧零跳动！）
+            // Row 3（y = -44）：无框单行「敌军 [灵珠] · 推克制 [灵珠] ×1.75」（确定性像素居中，首帧零跳动！）
             var enemyEls = new List<string>(2);
             if (!string.IsNullOrEmpty(stage.Element)) enemyEls.Add(stage.Element);
             if (stage.Waves != null)
@@ -955,7 +1093,7 @@ namespace PetTower.UI
             float ctrOrbsW = counterEls.Count * orbSz + Math.Max(0, counterEls.Count - 1) * orbGap;
             float totalRowW = enemyLblW + 6f + enemyOrbsW + 8f + dotW + 8f + ctrLblW + 6f + ctrOrbsW + 8f + multW;
             float curX = -totalRowW * 0.5f;
-            const float rowY = -26f;
+            const float rowY = -46f;
 
             var enemyLbl = UiKit.CreateText("EnemyLbl", host, "敌军", 30, UiTheme.Hex(0xC8EAE0), TextAnchor.MiddleCenter, false, true);
             enemyLbl.horizontalOverflow = HorizontalWrapMode.Overflow;
@@ -1023,23 +1161,88 @@ namespace PetTower.UI
             }
         }
 
+        private sealed class HomeCourtyardSealAnim : MonoBehaviour
+        {
+            public RectTransform Target;
+            public Graphic Graphic;
+            public float BaseAlpha = 0.90f;
+            public float AlphaAmp = 0.08f;
+            public float ScaleAmp = 0.02f;
+            public float Speed = 1.3f;
+            private float _t;
+
+            private void Update()
+            {
+                _t += Time.unscaledDeltaTime * Speed;
+                float wave = Mathf.Sin(_t);
+                if (Target != null && ScaleAmp > 0.0001f)
+                {
+                    float s = 1f + wave * ScaleAmp;
+                    Target.localScale = new Vector3(s, s, 1f);
+                }
+                if (Graphic != null)
+                {
+                    var c = Graphic.color;
+                    c.a = Mathf.Clamp01(BaseAlpha + wave * AlphaAmp);
+                    Graphic.color = c;
+                }
+            }
+        }
+
+        private sealed class HomePetNameplateFx : MonoBehaviour
+        {
+            public RectTransform Rt;
+            public CanvasGroup Group;
+            public Vector2 StartPos;
+            private float _elapsed;
+            private const float TotalDuration = 1.65f;
+
+            private void Update()
+            {
+                _elapsed += Time.unscaledDeltaTime;
+                if (_elapsed >= TotalDuration)
+                {
+                    Destroy(gameObject);
+                    return;
+                }
+                float u = _elapsed / TotalDuration;
+                float rise = Mathf.SmoothStep(0f, 26f, Mathf.Min(1f, u * 1.4f));
+                if (Rt != null) Rt.anchoredPosition = new Vector2(StartPos.x, StartPos.y + rise);
+                if (Group != null)
+                {
+                    float alpha = u < 0.14f ? (u / 0.14f) : (u > 0.72f ? 1f - (u - 0.72f) / 0.28f : 1f);
+                    Group.alpha = Mathf.Clamp01(alpha);
+                }
+            }
+        }
+
         private sealed class HomeCourtyardPetAnim : MonoBehaviour
         {
             public RectTransform Target;
             public RectTransform Shadow;
+            public RectTransform FxParent;
+            public Vector2 SparkPos;
+            public Color SparkColor = new Color(1f, 0.90f, 0.52f, 1f);
             public Vector2 BaseAnchoredPos;
             public Vector3 BaseShadowScale = Vector3.one;
             public float FlipSign = 1f;
             public float Phase;
             public float BreathAmp = 0.022f;
+            public float SwayDeg = 1.5f;
+            public float HoverAmp;
+            public float AutoHopInterval = 6.8f;
+            public float AutoHopTimer = 4.5f;
 
             private float _t;
             private float _hopT = -1f;
-            private const float HopDuration = 0.38f;
+            private float _hopHeight = 34f;
+            private const float HopDuration = 0.40f;
 
-            public void PlayHop()
+            public void PlayHop(bool big = true)
             {
                 _hopT = 0f;
+                _hopHeight = big ? 38f : 18f;
+                AutoHopTimer = AutoHopInterval;
             }
 
             private void Update()
@@ -1047,11 +1250,26 @@ namespace PetTower.UI
                 if (Target == null) return;
                 float dt = Time.unscaledDeltaTime;
                 _t += dt * 2.15f;
+
+                // 自主错峰轻盈小跳（每只宠每隔数秒偶发嬉戏轻跃，整座仙庭充满生机）
+                if (_hopT < 0f && AutoHopInterval > 1f)
+                {
+                    AutoHopTimer -= dt;
+                    if (AutoHopTimer <= 0f)
+                    {
+                        PlayHop(big: false);
+                        if (FxParent != null)
+                            SceneFx.SpawnSparkBurst(FxParent, SparkPos, SparkColor, 3);
+                    }
+                }
+
                 float breath = Mathf.Sin(_t + Phase);
                 float sx = 1f - breath * (BreathAmp * 0.52f);
                 float sy = 1f + breath * BreathAmp;
+                float hoverY = HoverAmp > 0.01f ? (HoverAmp + Mathf.Sin(_t * 0.85f + Phase) * HoverAmp) : 0f;
+                float swayZ = Mathf.Sin(_t * 0.62f + Phase * 1.3f) * SwayDeg;
                 float hopY = 0f;
-                float shadowShrink = 1f;
+                float shadowShrink = HoverAmp > 0.01f ? (1f - (hoverY / (HoverAmp * 2f + 1f)) * 0.14f) : 1f;
 
                 if (_hopT >= 0f)
                 {
@@ -1064,17 +1282,18 @@ namespace PetTower.UI
                     {
                         float u = _hopT / HopDuration;
                         float arc = Mathf.Sin(u * Mathf.PI);
-                        hopY = arc * 34f;
-                        // 起跳微伸展，落地轻回弹
+                        hopY = arc * _hopHeight;
                         float squash = u < 0.25f ? (1f + u * 0.28f) : (u > 0.78f ? (1f - (1f - u) * 0.28f) : 1f + arc * 0.05f);
                         sy *= squash;
                         sx *= (2f - squash);
-                        shadowShrink = 1f - arc * 0.24f;
+                        shadowShrink *= (1f - arc * 0.24f);
+                        swayZ *= 0.35f;
                     }
                 }
 
-                Target.anchoredPosition = new Vector2(BaseAnchoredPos.x, BaseAnchoredPos.y + hopY);
+                Target.anchoredPosition = new Vector2(BaseAnchoredPos.x, BaseAnchoredPos.y + hoverY + hopY);
                 Target.localScale = new Vector3(FlipSign * sx, sy, 1f);
+                Target.localEulerAngles = new Vector3(0f, 0f, swayZ);
                 if (Shadow != null)
                 {
                     Shadow.localScale = BaseShadowScale * shadowShrink;
@@ -1095,26 +1314,40 @@ namespace PetTower.UI
                 public Color BaseColor;
             }
 
+            private struct Petal
+            {
+                public RectTransform Rt;
+                public Image Img;
+                public float X;
+                public float Y;
+                public float FallSpeed;
+                public float WindSpeed;
+                public float SpinSpeed;
+                public float Phase;
+                public float MaxAlpha;
+            }
+
             private Mote[] _motes;
+            private Petal[] _petals;
             private float _t;
 
-            public void Init(RectTransform parent, int count)
+            public void Init(RectTransform parent, int fireflyCount, int petalCount)
             {
-                _motes = new Mote[count];
+                _motes = new Mote[fireflyCount];
                 Color[] palette =
                 {
-                    new Color(1.00f, 0.95f, 0.68f, 0.72f),
+                    new Color(1.00f, 0.95f, 0.68f, 0.74f),
                     new Color(0.68f, 1.00f, 0.88f, 0.64f),
-                    new Color(1.00f, 0.88f, 0.52f, 0.66f),
+                    new Color(1.00f, 0.88f, 0.52f, 0.68f),
                 };
-                for (int i = 0; i < count; i++)
+                for (int i = 0; i < fireflyCount; i++)
                 {
                     // 确定性黄金比例散点，首屏与巡检帧零随机抖动
                     float fx = Mathf.Repeat(i * 0.6180339f + 0.13f, 1f);
                     float fy = Mathf.Repeat(i * 0.3819660f + 0.21f, 1f);
-                    float bx = Mathf.Lerp(-360f, 360f, fx);
-                    float by = Mathf.Lerp(-380f, 440f, fy);
-                    float sz = Mathf.Lerp(18f, 44f, (i % 4) / 3f);
+                    float bx = Mathf.Lerp(-350f, 350f, fx);
+                    float by = Mathf.Lerp(-360f, 420f, fy);
+                    float sz = Mathf.Lerp(18f, 40f, (i % 4) / 3f);
 
                     var img = UiKit.CreateImage($"Mote_{i}", parent, palette[i % palette.Length]);
                     img.sprite = UiSprites.SoftRadialAura();
@@ -1130,24 +1363,79 @@ namespace PetTower.UI
                         BaseColor = palette[i % palette.Length],
                     };
                 }
+
+                // 轻盈飘樱落瓣（复用手绘透明花瓣贴图 fx_mote_heart.png，呼应石板落英）
+                _petals = new Petal[petalCount];
+                for (int i = 0; i < petalCount; i++)
+                {
+                    float fx = Mathf.Repeat(i * 0.7548776f + 0.09f, 1f);
+                    float fy = Mathf.Repeat(i * 0.5698402f + 0.17f, 1f);
+                    float px = Mathf.Lerp(-360f, 360f, fx);
+                    float py = Mathf.Lerp(-340f, 440f, fy);
+                    float sz = Mathf.Lerp(22f, 34f, (i % 3) / 2f);
+                    float alpha = Mathf.Lerp(0.68f, 0.90f, (i % 3) / 2f);
+
+                    var img = UiKit.CreateSpriteImage($"Petal_{i}", parent, "images/fx/fx_mote_heart.png", preserveAspect: true, raycast: false, fadeInSec: 0f, priority: AssetLoadPriority.Immediate);
+                    img.color = new Color(1.00f, 0.90f, 0.94f, alpha);
+                    var rt = UiKit.AnchorCenter((RectTransform)img.transform, px, py, sz, sz);
+                    rt.localEulerAngles = new Vector3(0f, 0f, (i * 47f) % 360f);
+                    _petals[i] = new Petal
+                    {
+                        Rt = rt,
+                        Img = img,
+                        X = px,
+                        Y = py,
+                        FallSpeed = 24f + (i % 4) * 7f,
+                        WindSpeed = 16f + (i % 3) * 6f,
+                        SpinSpeed = (i % 2 == 0 ? 1f : -1f) * (28f + (i % 3) * 14f),
+                        Phase = i * 1.37f,
+                        MaxAlpha = alpha,
+                    };
+                }
             }
 
             private void Update()
             {
-                if (_motes == null) return;
-                _t += Time.unscaledDeltaTime;
-                for (int i = 0; i < _motes.Length; i++)
+                float dt = Time.unscaledDeltaTime;
+                _t += dt;
+                if (_motes != null)
                 {
-                    var m = _motes[i];
-                    if (m.Rt == null || m.Img == null) continue;
-                    float cyc = _t * m.Speed + m.Phase;
-                    float dx = Mathf.Sin(cyc) * m.DriftX;
-                    float dy = Mathf.Cos(cyc * 0.72f) * 26f;
-                    m.Rt.anchoredPosition = new Vector2(m.BasePos.x + dx, m.BasePos.y + dy);
-                    float pulse = 0.58f + 0.42f * Mathf.Sin(cyc * 1.4f);
-                    var c = m.BaseColor;
-                    c.a = m.BaseColor.a * pulse;
-                    m.Img.color = c;
+                    for (int i = 0; i < _motes.Length; i++)
+                    {
+                        var m = _motes[i];
+                        if (m.Rt == null || m.Img == null) continue;
+                        float cyc = _t * m.Speed + m.Phase;
+                        float dx = Mathf.Sin(cyc) * m.DriftX;
+                        float dy = Mathf.Cos(cyc * 0.72f) * 26f;
+                        m.Rt.anchoredPosition = new Vector2(m.BasePos.x + dx, m.BasePos.y + dy);
+                        float pulse = 0.58f + 0.42f * Mathf.Sin(cyc * 1.4f);
+                        var c = m.BaseColor;
+                        c.a = m.BaseColor.a * pulse;
+                        m.Img.color = c;
+                    }
+                }
+                if (_petals != null)
+                {
+                    for (int i = 0; i < _petals.Length; i++)
+                    {
+                        var p = _petals[i];
+                        if (p.Rt == null || p.Img == null) continue;
+                        p.Y -= p.FallSpeed * dt;
+                        p.X += (p.WindSpeed + Mathf.Sin(_t * 1.4f + p.Phase) * 14f) * dt;
+                        if (p.Y < -380f)
+                        {
+                            p.Y = 460f;
+                            p.X = Mathf.Lerp(-360f, 220f, Mathf.Repeat(p.Phase * 0.37f + _t * 0.07f, 1f));
+                        }
+                        if (p.X > 390f) p.X = -380f;
+                        p.Rt.anchoredPosition = new Vector2(p.X, p.Y);
+                        p.Rt.localEulerAngles = new Vector3(0f, 0f, p.Phase * 45f + _t * p.SpinSpeed);
+                        float fadeEdge = Mathf.Clamp01((p.Y + 380f) / 90f) * Mathf.Clamp01((460f - p.Y) / 90f);
+                        var c = p.Img.color;
+                        c.a = p.MaxAlpha * fadeEdge;
+                        p.Img.color = c;
+                        _petals[i] = p;
+                    }
                 }
             }
         }
