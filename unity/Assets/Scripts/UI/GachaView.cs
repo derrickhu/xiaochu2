@@ -416,10 +416,17 @@ namespace PetTower.UI
             int maxRarity = 1;
             for (int i = 0; i < outcomes.Count; i++)
             {
-                if (outcomes[i].Rarity >= 3) highCount++;
-                if (outcomes[i].Rarity > maxRarity) maxRarity = outcomes[i].Rarity;
-                // 开演首帧即并行预热所有中奖宠物的 512×640 全身高清立绘，翻牌与结算零白屏瞬显！
-                AssetLoader.LoadSpriteAsync(AssetLoader.PetShowcasePath(outcomes[i].PetId, 1, null), null);
+                var o = outcomes[i];
+                if (o.Rarity >= 3) highCount++;
+                if (o.Rarity > maxRarity) maxRarity = o.Rarity;
+                // 开演首帧即并行预热实际展示的 512×640 全身高清立绘（含已拥有灵宠的觉醒/皮肤形态与 1★ 基础全身立绘），翻牌零半身头像闪变！
+                int showStar = o.Duplicate ? pd.PetStar(o.PetId) : 1;
+                string showSkin = o.Duplicate ? pd.EquippedSkinOf(o.PetId) : null;
+                AssetLoader.LoadSpriteAsync(AssetLoader.PetShowcasePath(o.PetId, showStar, showSkin), null);
+                if (showStar != 1 || !string.IsNullOrEmpty(showSkin))
+                {
+                    AssetLoader.LoadSpriteAsync(AssetLoader.PetShowcasePath(o.PetId, 1, null), null);
+                }
             }
             int spent = free ? 0 : cost.LingyuUsed;
             Backend.AnalyticsService.Instance.TrackFountainDraw(count == 10 ? "ten" : "single", spent, "all", highCount);
@@ -1830,20 +1837,28 @@ namespace PetTower.UI
             Color tc = TierPrimaryColor(o.Rarity);
             Color sc = TierSecondaryColor(o.Rarity);
 
-            // 1. 底层：手绘四阶意境画底（翠玉竹月R / 沧溟星海SR / 紫微星涡SSR / 鸿蒙金阙UR）
+            // 1. 底层：满幅无厚框手绘四阶意境画底 + 内置体积光柱（翠玉竹月R / 沧溟星海SR / 紫微星涡SSR / 鸿蒙金阙UR）
             var bgImg = UiKit.CreateSpriteImage("CardBg", cardRoot, TierCardBgPath(o.Rarity), preserveAspect: false);
             UiKit.Stretch((RectTransform)bgImg.transform);
 
-            // 2. 中层：巨幅 512×640 高清全身立绘（精准内嵌于浮雕内窗）
+            // 2. 中层：满幅居中 512×640 高清全身立绘（去重厚老气相框，立绘占满 93% 宽 × 72% 高居中展示！）
             var petClip = new GameObject("PetClip", typeof(RectTransform), typeof(RectMask2D));
             petClip.transform.SetParent(cardRoot, false);
-            var pcRt = UiKit.Stretch((RectTransform)petClip.transform, 24, 24, 24, 24);
+            var pcRt = UiKit.Stretch((RectTransform)petClip.transform, 4, 4, 4, 4);
+
+            if (o.Rarity >= 2)
+            {
+                var cardBeam = CreateAdditiveFxImage("CardBeam", pcRt, FxPillarPath,
+                    new Color(tc.r, tc.g, tc.b, o.Rarity >= 4 ? 0.42f : (o.Rarity == 3 ? 0.30f : 0.18f)), preserveAspect: false);
+                UiKit.AnchorCenter((RectTransform)cardBeam.transform, 0f, 36f, cardW * 0.78f, cardH * 0.96f);
+            }
+
             int star = o.Duplicate ? pd.PetStar(pet.Id) : 1;
             string skin = o.Duplicate ? pd.EquippedSkinOf(pet.Id) : null;
             var av = CreateLargePetShowcaseImage("Av", pcRt, pet.Id, star, skin);
-            UiKit.AnchorTop((RectTransform)av.transform, 42f, cardW - 92f, cardH * 0.58f);
+            UiKit.AnchorTop((RectTransform)av.transform, 22f, cardW - 28f, cardH * 0.72f);
 
-            // 3. 上层：四阶精工 3D 浮雕金属宝石框
+            // 3. 上层：极简无框 4× 超采流光琉璃细边（>98% 通透视野，彻底摒弃老气厚重雕花框！）
             var frame = UiKit.CreateSpriteImage("RarityFrame", cardRoot, TierCardFramePath(o.Rarity), preserveAspect: false);
             UiKit.Stretch((RectTransform)frame.transform);
 
@@ -1852,8 +1867,8 @@ namespace PetTower.UI
             {
                 var maskObj = new GameObject("SheenClip", typeof(RectTransform), typeof(RectMask2D));
                 maskObj.transform.SetParent(cardRoot, false);
-                var mRt = UiKit.Stretch((RectTransform)maskObj.transform, 22, 22, 22, 22);
-                var sheen = UiKit.CreateImage("Sheen", mRt, new Color(sc.r, sc.g, sc.b, o.Rarity >= 4 ? 0.36f : 0.26f));
+                var mRt = UiKit.Stretch((RectTransform)maskObj.transform, 4, 4, 4, 4);
+                var sheen = UiKit.CreateImage("Sheen", mRt, new Color(sc.r, sc.g, sc.b, o.Rarity >= 4 ? 0.34f : 0.24f));
                 sheen.sprite = UiKit.WhiteSprite;
                 if (BattleMaterials.Additive != null) sheen.material = BattleMaterials.Additive;
                 var sRt = UiKit.AnchorCenter((RectTransform)sheen.transform, -cardW, 0f, 64f, cardH * 1.45f);
@@ -1861,23 +1876,23 @@ namespace PetTower.UI
                 sheenTicker.Sheens.Add((sRt, o.Rarity >= 4 ? 1.05f : 0.82f, cardW * 1.24f));
             }
 
-            // 5. 左上品质角标 + 右上五行属性珠
-            var rb = UiKit.CreateRarityBadge(cardRoot, pet.Rarity, 78f);
-            UiKit.AnchorTopLeft(rb, 22f, 22f, rb.sizeDelta.x, rb.sizeDelta.y);
+            // 5. 左上 T0 浮雕品质纹章 + 右上五行属性珠
+            var rb = UiKit.CreateRarityBadge(cardRoot, pet.Rarity, 84f);
+            UiKit.AnchorTopLeft(rb, 16f, 16f, rb.sizeDelta.x, rb.sizeDelta.y);
 
             var elOrb = UiKit.CreateSpriteImage("ElOrb", cardRoot, AssetLoader.OrbImagePath(pet.Element), preserveAspect: true);
-            UiKit.AnchorTopRight((RectTransform)elOrb.transform, 24f, 24f, 58f, 58f);
+            UiKit.AnchorTopRight((RectTransform)elOrb.transform, 18f, 18f, 58f, 58f);
 
-            // 6. 底栏名牌 + NEW / 碎片转化高辨识状态标（内嵌于浮雕内窗底部暗幕区，不压底边宝石浮雕）
+            // 6. 底栏暗幕渐隐名牌 + NEW / 碎片转化高辨识状态标
             Color nameCol = o.Rarity >= 4 ? UiTheme.Hex(0xFFF3B8) : (o.Rarity == 3 ? UiTheme.Hex(0xF6DCFF) : UiTheme.Hex(0xFFFDF5));
-            var nmTxt = UiKit.CreateText("Nm", cardRoot, pet.Name, 40, nameCol, TextAnchor.MiddleCenter, useTitleFont: true, bold: false);
-            UiKit.AnchorBottom((RectTransform)nmTxt.transform, 118f, cardW - 104f, 52f);
+            var nmTxt = UiKit.CreateText("Nm", cardRoot, pet.Name, 42, nameCol, TextAnchor.MiddleCenter, useTitleFont: true, bold: false);
+            UiKit.AnchorBottom((RectTransform)nmTxt.transform, 94f, cardW - 36f, 54f);
             UiKit.AddOutline(nmTxt, UiTheme.Hex(0x0A1216), 2.8f);
 
             if (!o.Duplicate)
             {
                 var newSeal = UiKit.CreateSpriteImage("NewBadge", cardRoot, "subpackages/pkg-scene/images/ui/badge/gacha_result_new.png", preserveAspect: true);
-                var nsrt = UiKit.AnchorBottom((RectTransform)newSeal.transform, 64f, 168f, 50f);
+                var nsrt = UiKit.AnchorBottom((RectTransform)newSeal.transform, 28f, 168f, 50f);
                 var nst = UiKit.CreateText("NewTxt", nsrt, "NEW", 30, Color.white, TextAnchor.MiddleCenter, false, true);
                 UiKit.Stretch((RectTransform)nst.transform);
                 UiKit.AddOutline(nst, UiTheme.Hex(0x203D18), 2f);
@@ -1885,7 +1900,7 @@ namespace PetTower.UI
             else
             {
                 var shPill = UiKit.CreatePill("SingleShardPill", cardRoot, UiTheme.Hex(0x0B2D22, 0.96f), new Color(tc.r, tc.g, tc.b, 0.92f), 2.4f);
-                var shrt = UiKit.AnchorBottom((RectTransform)shPill.transform, 62f, 286f, 50f);
+                var shrt = UiKit.AnchorBottom((RectTransform)shPill.transform, 28f, 306f, 50f);
                 string shText = o.Universal > 0 ? $"+{o.Shards}碎片 · 通用+{o.Universal}" : $"已结缘 · +{o.Shards}碎片";
                 var sh = UiKit.CreateText("Sh", shrt, shText, 30, UiTheme.Hex(0xB8FFE2), TextAnchor.MiddleCenter, false, true);
                 UiKit.Stretch((RectTransform)sh.transform, 10, 2, 10, 2);
@@ -1989,7 +2004,7 @@ namespace PetTower.UI
             BuildResultFooter(isTen: true, wasFree: false, botSafe: botSafe);
         }
 
-        /// <summary>创建高精全身立绘（立即可用缩略图兜底零白闪，加载完瞬间无感替换为 512×640 高清全身立绘）。</summary>
+        /// <summary>创建高精全身立绘（严禁拿半身裁切头像凑数：若高星/皮肤立绘仍在异步加载，优先用基础全身立绘兜底，加载完瞬切高清全身立绘）。</summary>
         private static Image CreateLargePetShowcaseImage(string name, Transform parent, string petId, int star, string skinId)
         {
             string showcasePath = AssetLoader.PetShowcasePath(petId, star, skinId);
@@ -2002,9 +2017,12 @@ namespace PetTower.UI
                 return img;
             }
 
-            var fallbackSp = AssetLoader.LoadSpriteSync(AssetLoader.PetAvatarPath(petId, star, skinId));
-            var imgAsync = UiKit.CreateImage(name, parent, fallbackSp != null ? Color.white : new Color(1f, 1f, 1f, 0.04f));
-            imgAsync.sprite = fallbackSp;
+            // 优先回退到同灵宠 1★ 基础全身立绘（绝不展示半身裁切头像！）
+            var baseFullBody = (star != 1 || !string.IsNullOrEmpty(skinId))
+                ? AssetLoader.LoadSpriteSync(AssetLoader.PetShowcasePath(petId, 1, null))
+                : null;
+            var imgAsync = UiKit.CreateImage(name, parent, baseFullBody != null ? Color.white : new Color(1f, 1f, 1f, 0f));
+            imgAsync.sprite = baseFullBody;
             imgAsync.preserveAspect = true;
             AssetLoader.LoadSpriteAsync(showcasePath, loaded =>
             {
@@ -2034,21 +2052,28 @@ namespace PetTower.UI
             Color tc = TierPrimaryColor(o.Rarity);
             Color sc = TierSecondaryColor(o.Rarity);
 
-            // 1. 底层：手绘四阶意境画底（翠玉竹月R / 沧溟星海SR / 紫微星涡SSR / 鸿蒙金阙UR）
+            // 1. 底层：满幅无厚框手绘四阶意境画底 + 内置体积光柱（翠玉竹月R / 沧溟星海SR / 紫微星涡SSR / 鸿蒙金阙UR）
             var cardBg = UiKit.CreateSpriteImage("TierBg", host, TierCardBgPath(o.Rarity), preserveAspect: false);
             UiKit.Stretch((RectTransform)cardBg.transform);
 
-            // 2. 中层：超大 512×640 高清全身立绘（精准内嵌于浮雕内窗）
+            // 2. 中层：满幅居中 512×640 高清全身立绘（94% 宽 × 72% 高居中大方呈现，彻底告别半身裁切与厚框挤压！）
             var petClip = new GameObject("PetClip", typeof(RectTransform), typeof(RectMask2D));
             petClip.transform.SetParent(host, false);
-            var pcRt = UiKit.Stretch((RectTransform)petClip.transform, 14, 14, 14, 14);
+            var pcRt = UiKit.Stretch((RectTransform)petClip.transform, 4, 4, 4, 4);
+
+            if (o.Rarity >= 3)
+            {
+                var cardBeam = CreateAdditiveFxImage("CardBeam", pcRt, FxPillarPath,
+                    new Color(tc.r, tc.g, tc.b, o.Rarity >= 4 ? 0.40f : 0.28f), preserveAspect: false);
+                UiKit.AnchorCenter((RectTransform)cardBeam.transform, 0f, 20f, cw * 0.80f, ch * 0.96f);
+            }
 
             int star = o.Duplicate ? pd.PetStar(pet.Id) : 1;
             string skin = o.Duplicate ? pd.EquippedSkinOf(pet.Id) : null;
             var petImg = CreateLargePetShowcaseImage("PetArt", pcRt, pet.Id, star, skin);
-            UiKit.AnchorTop((RectTransform)petImg.transform, 16f, cw - 36f, ch * 0.58f);
+            UiKit.AnchorTop((RectTransform)petImg.transform, 10f, cw - 12f, ch * 0.72f);
 
-            // 3. 上层：四阶精工 3D 浮雕金属宝石框
+            // 3. 上层：极简无框 4× 超采流光琉璃细边（>98% 通透视野，星铁/鸣潮级轻奢无重框质感！）
             var frame = UiKit.CreateSpriteImage("TierFrame", host, TierCardFramePath(o.Rarity), preserveAspect: false);
             UiKit.Stretch((RectTransform)frame.transform);
 
@@ -2057,8 +2082,8 @@ namespace PetTower.UI
             {
                 var maskObj = new GameObject("SheenClip", typeof(RectTransform), typeof(RectMask2D));
                 maskObj.transform.SetParent(host, false);
-                var mRt = UiKit.Stretch((RectTransform)maskObj.transform, 12, 12, 12, 12);
-                var sheen = UiKit.CreateImage("Sheen", mRt, new Color(sc.r, sc.g, sc.b, o.Rarity >= 4 ? 0.36f : 0.26f));
+                var mRt = UiKit.Stretch((RectTransform)maskObj.transform, 4, 4, 4, 4);
+                var sheen = UiKit.CreateImage("Sheen", mRt, new Color(sc.r, sc.g, sc.b, o.Rarity >= 4 ? 0.34f : 0.24f));
                 sheen.sprite = UiKit.WhiteSprite;
                 if (BattleMaterials.Additive != null) sheen.material = BattleMaterials.Additive;
                 var sRt = UiKit.AnchorCenter((RectTransform)sheen.transform, -cw, 0f, 40f, ch * 1.45f);
@@ -2066,20 +2091,20 @@ namespace PetTower.UI
                 sheenTicker.Sheens.Add((sRt, o.Rarity >= 4 ? 1.05f : 0.82f, cw * 1.24f));
             }
 
-            // 5. 左上品质角标（48px 醒目尺寸，与卡框/光晕严格同色！）
-            var rb = UiKit.CreateRarityBadge(host, pet.Rarity, 48f);
-            UiKit.AnchorTopLeft(rb, 10f, 10f, rb.sizeDelta.x, rb.sizeDelta.y);
+            // 5. 左上 T0 浮雕品质纹章（50px 醒目尺寸）
+            var rb = UiKit.CreateRarityBadge(host, pet.Rarity, 50f);
+            UiKit.AnchorTopLeft(rb, 8f, 8f, rb.sizeDelta.x, rb.sizeDelta.y);
 
-            // 6. 底栏名牌区（位于暗幕区清晰呈现，不遮挡中上部全身立绘）
+            // 6. 底栏渐隐暗幕名牌区（高对比暖白/浅金字 + 深墨描边，完美位于全身立绘脚底之下）
             Color nameCol = o.Rarity >= 4 ? UiTheme.Hex(0xFFF3B8) : (o.Rarity == 3 ? UiTheme.Hex(0xF6DCFF) : UiTheme.Hex(0xFFFDF5));
             var nm = UiKit.CreateText("Nm", host, pet.Name, 30, nameCol, TextAnchor.MiddleCenter, false, true);
-            UiKit.AnchorBottom((RectTransform)nm.transform, 64f, cw - 20f, 38f);
+            UiKit.AnchorBottom((RectTransform)nm.transform, 52f, cw - 14f, 38f);
             UiKit.AddOutline(nm, UiTheme.Hex(0x071014), 2.2f);
 
             if (!o.Duplicate)
             {
                 var nw = UiKit.CreateSpriteImage("NewBg", host, "subpackages/pkg-scene/images/ui/badge/gacha_result_new.png", preserveAspect: true);
-                var nwrt = UiKit.AnchorBottom((RectTransform)nw.transform, 18f, 116f, 38f);
+                var nwrt = UiKit.AnchorBottom((RectTransform)nw.transform, 10f, 114f, 36f);
                 var nt = UiKit.CreateText("T", nwrt, "NEW", 30, Color.white, TextAnchor.MiddleCenter, false, true);
                 UiKit.Stretch((RectTransform)nt.transform);
                 UiKit.AddOutline(nt, UiTheme.Hex(0x1E3C16), 1.6f);
@@ -2087,7 +2112,7 @@ namespace PetTower.UI
             else
             {
                 var shPill = UiKit.CreatePill("ShardPill", host, UiTheme.Hex(0x0B2D22, 0.94f), new Color(tc.r, tc.g, tc.b, 0.88f), 1.8f);
-                var shrt = UiKit.AnchorBottom((RectTransform)shPill.transform, 18f, 152f, 38f);
+                var shrt = UiKit.AnchorBottom((RectTransform)shPill.transform, 10f, 152f, 36f);
                 var sh = UiKit.CreateText("Sh", shrt, $"+{o.Shards}碎片", 30, UiTheme.Hex(0xB4FFE0), TextAnchor.MiddleCenter, false, true);
                 UiKit.Stretch((RectTransform)sh.transform, 6, 2, 6, 2);
                 UiKit.AddOutline(sh, UiTheme.Hex(0x071F16), 1.6f);

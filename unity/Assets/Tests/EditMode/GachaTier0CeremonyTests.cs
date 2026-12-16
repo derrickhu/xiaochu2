@@ -110,6 +110,10 @@ namespace PetTower.Tests
                 && _gachaSrc.Contains("ShowAuditSingleResultPreview")
                 && _gachaSrc.Contains("\"SkipBtn\""),
                 "必须保留自动化视觉巡检入口与 SkipBtn 跳过按钮");
+            Assert.IsFalse(_gachaSrc.Contains("AssetLoader.PetAvatarPath("),
+                "抽卡卡片严禁回退显示半身裁切头像 PetAvatarPath，必须始终呈现 512×640 居中全身立绘 PetShowcasePath");
+            Assert.IsTrue(_gachaSrc.Contains("\"CardBeam\"") && _gachaSrc.Contains("ch * 0.72f"),
+                "无厚框抽卡卡必须叠加垂直体积光柱 CardBeam 并以 72% 高居中大方呈现全身立绘");
         }
     }
 }
