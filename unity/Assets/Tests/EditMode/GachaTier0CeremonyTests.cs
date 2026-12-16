@@ -114,6 +114,10 @@ namespace PetTower.Tests
                 "抽卡卡片严禁回退显示半身裁切头像 PetAvatarPath，必须始终呈现 512×640 居中全身立绘 PetShowcasePath");
             Assert.IsTrue(_gachaSrc.Contains("\"CardBeam\"") && _gachaSrc.Contains("ch * 0.72f"),
                 "无厚框抽卡卡必须叠加垂直体积光柱 CardBeam 并以 72% 高居中大方呈现全身立绘");
+            Assert.IsFalse(_gachaSrc.Contains("gacha_result_compare_panel.png"),
+                "十连/单抽底部精选面板严禁退回旧版米黄纸板框 gacha_result_compare_panel.png，必须使用暗玉毛玻璃流光横舱");
+            Assert.IsTrue(_gachaSrc.Contains("\"QuickStarUp\"") && _gachaSrc.Contains("\"TopGlint\""),
+                "十连底部精选暗玉横舱必须包含顶部高光线 TopGlint 与碎片满额时的「立即升星」直达入口 QuickStarUp");
         }
     }
 }

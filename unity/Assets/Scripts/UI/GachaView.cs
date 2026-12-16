@@ -1814,7 +1814,8 @@ namespace PetTower.UI
             float cardBottom = topSafe + 236f + cardH;
             float footerTop = PortraitViewport.DesignH - (64f + botSafe + 122f);
             float availH = footerTop - cardBottom;
-            float compareY = availH > 372f ? cardBottom + (availH - 356f) * 0.46f : cardBottom + 16f;
+            float panelH = o.Duplicate ? 228f : 304f;
+            float compareY = availH > panelH + 24f ? cardBottom + (availH - panelH) * 0.48f : cardBottom + 16f;
             BuildCompareCard(_resultLayer, o, compareY);
 
             BuildResultFooter(isTen: false, wasFree: wasFree, botSafe: botSafe);
@@ -1997,7 +1998,8 @@ namespace PetTower.UI
                 float gridBottom = startY + 2 * ch + gapY;
                 float footerTop = PortraitViewport.DesignH - (64f + botSafe + 122f);
                 float availH = footerTop - gridBottom;
-                float compareY = availH > 350f ? gridBottom + (availH - 336f) * 0.48f : gridBottom + 18f;
+                float panelH = featured.Duplicate ? 228f : 304f;
+                float compareY = availH > panelH + 24f ? gridBottom + (availH - panelH) * 0.46f : gridBottom + 18f;
                 BuildCompareCard(_resultLayer, featured, compareY);
             }
 
@@ -2173,36 +2175,106 @@ namespace PetTower.UI
             var pet = db.GetPet(o.PetId);
             if (pet == null) return;
 
-            var panel = UiKit.CreateSpriteImage("ComparePanel", parent, "subpackages/pkg-scene/images/ui/frame/gacha_result_compare_panel.png", preserveAspect: false, sliced: true);
-            var prt = UiKit.AnchorTop((RectTransform)panel.transform, topY, 960f, 356f);
+            Color tc = TierPrimaryColor(o.Rarity);
+            Color sc = TierSecondaryColor(o.Rarity);
+            const float panelW = 972f;
+            float panelH = o.Duplicate ? 228f : 304f;
+
+            // 2026 Tier-0 暗玉毛玻璃流光横舱（彻底摒弃旧版刺眼米黄纸板框，与深邃星夜云台和无重框琉璃卡 100% 融为一体！）
+            var panel = UiKit.CreateRoundedPanel(
+                "ComparePanel",
+                parent,
+                UiTheme.Hex(0x07151E, 0.86f),
+                new Color(tc.r, tc.g, tc.b, 0.68f),
+                22,
+                2.0f);
+            var prt = UiKit.AnchorTop((RectTransform)panel.transform, topY, panelW, panelH);
+
+            // 顶部极细光学高光线（玻璃切面反光质感）
+            var topGlint = UiKit.CreateImage("TopGlint", prt, new Color(sc.r, sc.g, sc.b, 0.42f));
+            topGlint.sprite = UiKit.WhiteSprite;
+            if (BattleMaterials.Additive != null) topGlint.material = BattleMaterials.Additive;
+            UiKit.AnchorTop((RectTransform)topGlint.transform, 1f, panelW - 88f, 2f);
 
             if (o.Duplicate)
             {
-                var hdr = UiKit.CreateText("Hdr", prt, $"已拥有 · {pet.Name}   获得 +{o.Shards} 碎片", 36, UiTheme.TextMain, TextAnchor.MiddleCenter, false, true);
-                UiKit.AnchorTop((RectTransform)hdr.transform, 48f, 860f, 46f);
-
                 int ownShards = pd.PetShards(pet.Id);
+                int curStar = pd.PetStar(pet.Id);
                 var needOpt = pd.StarUpCost(pet.Id);
                 int need = needOpt ?? Math.Max(1, ownShards);
+                bool canStarUp = needOpt.HasValue && ownShards >= need;
                 float ratio = needOpt.HasValue ? Mathf.Clamp01((float)ownShards / Math.Max(1, need)) : 1f;
-                var bar = UiKit.CreateFramedProgressBar("ShardBar", prt, 700f, 54f, ratio, UiTheme.Hex(0x5CBF4A), out _);
-                UiKit.AnchorTop(bar, 134f, 700f, 54f);
 
-                string sub = needOpt.HasValue
-                    ? $"当前碎片 {ownShards} / {need}（距升星还差 {Math.Max(0, need - ownShards)}）"
-                    : $"当前碎片 {ownShards} · 已满星";
-                var lbl = UiKit.CreateText("ProgLbl", prt, sub, 30, UiTheme.TextSub, TextAnchor.MiddleCenter, false, true);
-                UiKit.AnchorTop((RectTransform)lbl.transform, 214f, 860f, 42f);
+                // 左侧精选灵宠全身微缩展台 + 光学品质光晕 + T0 浮雕纹章
+                var thumbGlow = CreateAdditiveAuraImage("ThumbGlow", prt, new Color(tc.r, tc.g, tc.b, o.Rarity >= 3 ? 0.56f : 0.34f));
+                UiKit.AnchorTopLeft((RectTransform)thumbGlow.transform, 12f, 16f, 168f, 196f);
+
+                string skin = pd.EquippedSkinOf(pet.Id);
+                var thumbArt = CreateLargePetShowcaseImage("ThumbPet", prt, pet.Id, curStar, skin);
+                UiKit.AnchorTopLeft((RectTransform)thumbArt.transform, 24f, 24f, 144f, 176f);
+
+                var thumbCrest = UiKit.CreateRarityBadge(prt, pet.Rarity, 42f);
+                UiKit.AnchorTopLeft(thumbCrest, 16f, 16f, thumbCrest.sizeDelta.x, thumbCrest.sizeDelta.y);
+
+                // 中段文字与星穹进度条（可升星时右侧空出「立即升星」金钮位）
+                float midX = 186f;
+                float midW = canStarUp ? 512f : 748f;
+
+                Color nameCol = o.Rarity >= 4 ? UiTheme.Hex(0xFFF2B6) : (o.Rarity == 3 ? UiTheme.Hex(0xF6DCFF) : UiTheme.Hex(0xFFFDF5));
+                var hdr = UiKit.CreateText("Hdr", prt, $"{pet.Name}  ·  {curStar}星", 36, nameCol, TextAnchor.MiddleLeft, useTitleFont: true, bold: false);
+                UiKit.AnchorTopLeft((RectTransform)hdr.transform, midX, 24f, midW - 188f, 48f);
+                UiKit.AddOutline(hdr, UiTheme.Hex(0x050E14), 2.2f);
+
+                var gainPill = UiKit.CreatePill("GainPill", prt,
+                    canStarUp ? UiTheme.Hex(0x3D290A, 0.94f) : UiTheme.Hex(0x0C3428, 0.94f),
+                    canStarUp ? UiTheme.Hex(0xFFD66B, 0.92f) : new Color(tc.r, tc.g, tc.b, 0.85f), 1.8f);
+                var gprt = UiKit.AnchorTopLeft((RectTransform)gainPill.transform, midX + midW - 182f, 26f, 182f, 44f);
+                var gpt = UiKit.CreateText("T", gprt, $"+{o.Shards} 碎片", 30,
+                    canStarUp ? UiTheme.Hex(0xFFE99A) : UiTheme.Hex(0xB8FFE2), TextAnchor.MiddleCenter, false, true);
+                UiKit.Stretch((RectTransform)gpt.transform, 8, 2, 8, 2);
+
+                // 晶玉暗槽发光进度条（满额时跃升炽金！）
+                Color barFill = canStarUp ? UiTheme.Hex(0xFFC845) : UiTheme.Hex(0x49DF90);
+                var bar = UiKit.CreateFramedProgressBar("ShardBar", prt, midW, 44f, ratio, barFill, out _);
+                UiKit.AnchorTopLeft(bar, midX, 90f, midW, 44f);
+
+                string sub = canStarUp
+                    ? $"◆ 碎片已齐（{ownShards} / {need}）· 可立即升星突破！"
+                    : (needOpt.HasValue
+                        ? $"当前碎片 {ownShards} / {need}  ·  再集 {need - ownShards} 升至 {curStar + 1} 星"
+                        : $"已达满星巅峰  ·  当前余 {ownShards} 碎片");
+                Color subCol = canStarUp ? UiTheme.Hex(0xFFE38C) : UiTheme.Hex(0xBCE0DA);
+                var lbl = UiKit.CreateText("ProgLbl", prt, sub, 30, subCol, TextAnchor.MiddleLeft, false, true);
+                UiKit.AnchorTopLeft((RectTransform)lbl.transform, midX, 152f, midW + (canStarUp ? 8f : 0f), 44f);
+                UiKit.AddOutline(lbl, UiTheme.Hex(0x040B10), 1.6f);
+
+                if (canStarUp)
+                {
+                    var starBtn = UiKit.CreateWarmGoldCtaButton("QuickStarUp", prt, "立即升星", 224f, 84f, () =>
+                    {
+                        AudioManager.PlayUiClick(0.85f);
+                        _resultLayer.gameObject.SetActive(false);
+                        _router?.OpenPetDetail(pet.Id, () => _router?.OpenGacha());
+                    }, fontSize: 34);
+                    UiKit.AnchorTopRight((RectTransform)starBtn.transform, 24f, 72f, 224f, 84f);
+                }
                 return;
             }
 
+            // ── 新结缘灵宠：暗玉流光属性对比舱 ──
             var roleDef = db.GetRole(pet.Role);
-            var hTxt = UiKit.CreateText("Hdr", prt, $"[{UiTheme.RarityCode(pet.Rarity)}]  {pet.Name}", 38, UiTheme.TextMain, TextAnchor.MiddleLeft, false, true);
-            UiKit.AnchorTopLeft((RectTransform)hTxt.transform, 44f, 30f, 360f, 44f);
+            var rb = UiKit.CreateRarityBadge(prt, pet.Rarity, 54f);
+            UiKit.AnchorTopLeft(rb, 28f, 18f, rb.sizeDelta.x, rb.sizeDelta.y);
 
-            var rPill = UiKit.CreatePill("Role", prt, UiTheme.Hex(0x2F7842), UiTheme.Hex(0x1E542B), 2f);
-            var rprt = UiKit.AnchorTopLeft((RectTransform)rPill.transform, 396f, 32f, 122f, 40f);
-            var rt = UiKit.CreateText("T", rprt, roleDef?.Name ?? pet.Role, 30, Color.white, TextAnchor.MiddleCenter, false, true);
+            float nameX = 28f + rb.sizeDelta.x + 14f;
+            Color newNameCol = o.Rarity >= 4 ? UiTheme.Hex(0xFFF2B6) : (o.Rarity == 3 ? UiTheme.Hex(0xF6DCFF) : UiTheme.Hex(0xFFFDF5));
+            var hTxt = UiKit.CreateText("Hdr", prt, pet.Name, 38, newNameCol, TextAnchor.MiddleLeft, useTitleFont: true, bold: false);
+            UiKit.AnchorTopLeft((RectTransform)hTxt.transform, nameX, 20f, 300f, 48f);
+            UiKit.AddOutline(hTxt, UiTheme.Hex(0x050E14), 2.2f);
+
+            var rPill = UiKit.CreatePill("Role", prt, UiTheme.Hex(0x13473A, 0.94f), UiTheme.Hex(0x5BE2B4, 0.72f), 1.6f);
+            var rprt = UiKit.AnchorTopLeft((RectTransform)rPill.transform, nameX + 260f, 24f, 126f, 40f);
+            var rt = UiKit.CreateText("T", rprt, roleDef?.Name ?? pet.Role, 30, UiTheme.Hex(0xD8FFF2), TextAnchor.MiddleCenter, false, true);
             UiKit.Stretch((RectTransform)rt.transform);
 
             int newAtk = Formulas.PetAtk(pet, 1, 1, db);
@@ -2221,29 +2293,29 @@ namespace PetTower.UI
                 cmpRcv = Formulas.PetRcv(cmpTarget, clv, cst, db);
                 cmpPow = Formulas.PetPowerRating(cmpAtk, cmpHp, cmpRcv);
 
-                var cmpLbl = UiKit.CreateText("Cmp", prt, $"对比上阵 · {cmpTarget.Name}", 30, UiTheme.TextSub, TextAnchor.MiddleRight, false, true);
-                UiKit.AnchorTopRight((RectTransform)cmpLbl.transform, 44f, 32f, 384f, 40f);
+                var cmpLbl = UiKit.CreateText("Cmp", prt, $"对比 · {cmpTarget.Name}", 30, UiTheme.Hex(0xA6CBC6), TextAnchor.MiddleRight, false, true);
+                UiKit.AnchorTopRight((RectTransform)cmpLbl.transform, 28f, 24f, 340f, 40f);
             }
 
             var statDefs = new (string name, int val, int delta, float x)[]
             {
-                ("攻", newAtk, cmpTarget != null ? newAtk - cmpAtk : 0, 44f),
+                ("攻", newAtk, cmpTarget != null ? newAtk - cmpAtk : 0, 28f),
                 ("生命", newHp, cmpTarget != null ? newHp - cmpHp : 0, 340f),
-                ("回复", newRcv, cmpTarget != null ? newRcv - cmpRcv : 0, 636f),
+                ("回复", newRcv, cmpTarget != null ? newRcv - cmpRcv : 0, 652f),
             };
             for (int i = 0; i < statDefs.Length; i++)
             {
                 var sd = statDefs[i];
-                var chip = UiKit.CreateRoundedPanel($"SC_{i}", prt, UiTheme.Hex(0xFFF6E6), UiTheme.PanelBorderSoft, 14, 2f);
-                var crt = UiKit.AnchorTopLeft((RectTransform)chip.transform, sd.x, 86f, 280f, 56f);
+                var chip = UiKit.CreateRoundedPanel($"SC_{i}", prt, UiTheme.Hex(0x0C202B, 0.92f), new Color(tc.r, tc.g, tc.b, 0.36f), 14, 1.6f);
+                var crt = UiKit.AnchorTopLeft((RectTransform)chip.transform, sd.x, 82f, 292f, 52f);
                 string dStr = "";
                 if (cmpTarget != null && sd.delta != 0)
                 {
-                    string dCol = sd.delta > 0 ? "#3D7A2B" : "#C9822A";
+                    string dCol = sd.delta > 0 ? "#6FF5A8" : "#FFB86C";
                     string sign = sd.delta > 0 ? "+" : "";
                     dStr = $" <color={dCol}>({sign}{sd.delta})</color>";
                 }
-                var t = UiKit.CreateText("T", crt, $"{sd.name} {sd.val}{dStr}", 30, UiTheme.TextMain, TextAnchor.MiddleCenter, false, true);
+                var t = UiKit.CreateText("T", crt, $"{sd.name} {sd.val}{dStr}", 30, UiTheme.Hex(0xF4FBF8), TextAnchor.MiddleCenter, false, true);
                 t.supportRichText = true;
                 UiKit.Stretch((RectTransform)t.transform, 8, 2, 8, 2);
             }
@@ -2251,28 +2323,28 @@ namespace PetTower.UI
             var sk = SkillEngine.SkillForPet(pet, 1, 1, db);
             if (sk != null)
             {
-                var skIc = UiKit.CreateSkillCircleIcon(prt, AssetLoader.SkillIconPath(sk.Id), 62f, false, UiTheme.GoldDeep, sk.Name);
-                UiKit.AnchorTopLeft(skIc, 44f, 156f, 62f, 62f);
+                var skIc = UiKit.CreateSkillCircleIcon(prt, AssetLoader.SkillIconPath(sk.Id), 56f, false, tc, sk.Name);
+                UiKit.AnchorTopLeft(skIc, 28f, 146f, 56f, 56f);
 
                 int dPow = cmpTarget != null ? newPow - cmpPow : 0;
                 string powDelta = cmpTarget != null && dPow != 0 ? $"（{(dPow > 0 ? "+" : "")}{dPow}）" : "";
-                var skTxt = UiKit.CreateText("Sk", prt, $"技能 {sk.Name}  ·  战力 {newPow}{powDelta}", 30, UiTheme.TextMain, TextAnchor.MiddleLeft, false, true);
-                UiKit.AnchorTopLeft((RectTransform)skTxt.transform, 118f, 162f, 800f, 48f);
+                var skTxt = UiKit.CreateText("Sk", prt, $"绝技 · {sk.Name}   战力 {newPow}{powDelta}", 30, UiTheme.Hex(0xE6F5F0), TextAnchor.MiddleLeft, false, true);
+                UiKit.AnchorTopLeft((RectTransform)skTxt.transform, 98f, 150f, 840f, 46f);
             }
 
             bool hasSpace = pd.Team.Count < db.Root.Defaults.TeamSize;
             if (!pd.IsInTeam(pet.Id))
             {
                 string btnLbl = hasSpace ? "一键上阵" : $"一键替换 · {cmpTarget?.Name ?? "队友"}";
-                var eqBtn = UiKit.CreateActionButton("QuickTeam", prt, btnLbl, null, 440f, 88f, "success", () =>
+                var eqBtn = UiKit.CreateActionButton("QuickTeam", prt, btnLbl, null, 440f, 76f, "success", () =>
                 {
                     if (!hasSpace && cmpTarget != null) pd.RemoveFromTeam(cmpTarget.Id);
                     pd.AddToTeam(pet.Id);
                     AudioManager.PlayTeamEquip();
                     UiKit.ShowToast($"{pet.Name} 已加入出战编队！");
                     if (panel != null) panel.gameObject.SetActive(false);
-                }, fontSize: 36, playDefaultClick: false);
-                UiKit.AnchorBottom((RectTransform)eqBtn.transform, 26f, 440f, 88f);
+                }, fontSize: 34, playDefaultClick: false);
+                UiKit.AnchorBottom((RectTransform)eqBtn.transform, 18f, 440f, 76f);
             }
         }
 
