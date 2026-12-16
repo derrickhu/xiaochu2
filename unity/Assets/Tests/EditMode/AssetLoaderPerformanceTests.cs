@@ -157,10 +157,15 @@ namespace PetTower.Tests
                 petUrl);
             Assert.IsFalse(petUrl.Contains("2.24.0"), "URL 绝不得拼接易变的 Application.version 导致每次更新穿透缓存");
 
-            string sceneUrl = AssetLoadScheduler.BuildCdnUrl(baseUrl, prefix, "subpackages/pkg-scene/images/bg/scene_pet_pool.jpg", "290");
+            string sceneUrl = AssetLoadScheduler.BuildCdnUrl(baseUrl, prefix, "subpackages/pkg-scene/images/bg/scene_codex_cloud.jpg", "290");
             Assert.AreEqual(
-                "https://726f-rosa-env-d7grf78r5dbd37323-1414200063.tcb.qcloud.la/petTower/assets_cdn/subpackages/pkg-scene/images/bg/scene_pet_pool.jpg",
+                "https://726f-rosa-env-d7grf78r5dbd37323-1414200063.tcb.qcloud.la/petTower/assets_cdn/subpackages/pkg-scene/images/bg/scene_codex_cloud.jpg",
                 sceneUrl);
+
+            string upgradedPoolUrl = AssetLoadScheduler.BuildCdnUrl(baseUrl, prefix, "subpackages/pkg-scene/images/bg/scene_pet_pool.jpg", "302");
+            Assert.AreEqual(
+                "https://726f-rosa-env-d7grf78r5dbd37323-1414200063.tcb.qcloud.la/petTower/assets_cdn/subpackages/pkg-scene/images/bg/scene_pet_pool.jpg?v=302",
+                upgradedPoolUrl);
 
             string absUrl = AssetLoadScheduler.BuildCdnUrl(baseUrl, prefix, "https://example.com/a.png", "290");
             Assert.AreEqual("https://example.com/a.png", absUrl);

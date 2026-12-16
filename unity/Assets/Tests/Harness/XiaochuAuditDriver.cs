@@ -94,6 +94,17 @@ namespace PetTower.TestHarness
         {
             if (!DualResAuditRunner.HasCliAuditFlag(out _, out _, out bool simCapsule)) return;
             PlatformService.Host = new AuditMockPlatformHost(simCapsule);
+            string[] cliArgs = Environment.GetCommandLineArgs();
+            for (int i = 0; i < cliArgs.Length - 1; i++)
+            {
+                if (cliArgs[i] == "-audit-artcdn-parent" && !string.IsNullOrWhiteSpace(cliArgs[i + 1]))
+                {
+                    string parentPath = cliArgs[i + 1].TrimEnd('/');
+                    AssetLoader.ConfigureCdn("file://" + parentPath, "ArtCdn");
+                    Debug.Log($"[XiaochuAudit] BeforeSceneLoad: 已重定向 ArtCdn 至本地离线目录: file://{parentPath}/ArtCdn");
+                    break;
+                }
+            }
             Debug.Log($"[XiaochuAudit] BeforeSceneLoad: 已注入离线纯内存宿主桩 (simulateWeChat={simCapsule})");
         }
 

@@ -128,8 +128,8 @@ namespace PetTower.Core
 
         private static string _cdnBaseUrl = "https://726f-rosa-env-d7grf78r5dbd37323-1414200063.tcb.qcloud.la";
         private static string _cdnPrefix = "petTower/assets_cdn";
-        // 60fps Live2D 级解剖学蒙皮动画 + 封灵妖蟾/赤炎蝠王 1024px 朝左重绘（v2.31.0）：升级内容版本号立即穿透老端强缓存
-        private const string PetArtCdnRev = "301";
+        // T0 仙山玉台灵宠详情 + 翠竹莲台编队新背景（v2.40.24）：升级内容版本号立即穿透老端强缓存
+        private const string PetArtCdnRev = "302";
 
         public static Font WxFallbackFont => _wxFallbackFont;
 
@@ -204,6 +204,14 @@ namespace PetTower.Core
 
         public static void ConfigureCdn(string baseUrl, string prefix)
         {
+            // 若已由离线巡检驱动重定向至本地 file:// ArtCdn，阻止 GameBootstrap 启动期用远端 https 覆写导致旧 CDN 串入
+            if (!string.IsNullOrEmpty(_cdnBaseUrl)
+                && _cdnBaseUrl.StartsWith("file://", StringComparison.OrdinalIgnoreCase)
+                && !string.IsNullOrEmpty(baseUrl)
+                && !baseUrl.StartsWith("file://", StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
             if (!string.IsNullOrEmpty(baseUrl)) _cdnBaseUrl = baseUrl.TrimEnd('/');
             if (!string.IsNullOrEmpty(prefix)) _cdnPrefix = prefix.Trim('/');
         }

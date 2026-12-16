@@ -113,7 +113,9 @@ namespace PetTower.Core
             if (!string.IsNullOrEmpty(petArtRev)
                 && (norm.StartsWith("subpackages/pkg-enemy", StringComparison.Ordinal)
                     || norm.StartsWith("subpackages/pkg-pet/", StringComparison.Ordinal)
-                    || norm.StartsWith("subpackages/pkg-anim/", StringComparison.Ordinal)))
+                    || norm.StartsWith("subpackages/pkg-anim/", StringComparison.Ordinal)
+                    || norm.EndsWith("/scene_pet_detail.jpg", StringComparison.Ordinal)
+                    || norm.EndsWith("/scene_pet_pool.jpg", StringComparison.Ordinal)))
             {
                 url += $"?v={petArtRev}";
             }
