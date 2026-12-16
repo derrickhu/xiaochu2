@@ -124,6 +124,13 @@ namespace PetTower.Editor
             if (path.EndsWith("/images/ui/t0/t0_roster_tray_9s.png")) return new Vector4(68, 62, 68, 62);
             if (path.EndsWith("/images/ui/t0/t0_btn_gold_sculpted.png")
                 || path.EndsWith("/images/ui/t0/t0_btn_jade_sculpted.png")) return new Vector4(128, 43, 128, 43);
+            if (path.EndsWith("/images/ui/t0/t0_hero_name_plaque.png")) return new Vector4(148, 28, 148, 28);
+            if (path.EndsWith("/images/ui/t0/t0_mini_btn_gold.png")
+                || path.EndsWith("/images/ui/t0/t0_mini_btn_jade.png")) return new Vector4(82, 24, 82, 24);
+            if (path.EndsWith("/images/ui/t0/t0_stat_bar_trough.png")) return new Vector4(44, 14, 44, 14);
+            if (path.EndsWith("/images/ui/t0/t0_stat_bar_hp.png")
+                || path.EndsWith("/images/ui/t0/t0_stat_bar_atk.png")
+                || path.EndsWith("/images/ui/t0/t0_stat_bar_rcv.png")) return new Vector4(40, 0, 40, 0);
             return Vector4.zero;
         }
 

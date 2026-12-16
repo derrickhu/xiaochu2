@@ -108,11 +108,19 @@ namespace PetTower.Tests
                 "images/ui/t0/t0_roster_tray_9s.png",
                 "images/ui/t0/t0_btn_gold_sculpted.png",
                 "images/ui/t0/t0_btn_jade_sculpted.png",
+                "images/ui/t0/t0_hero_name_plaque.png",
+                "images/ui/t0/t0_mini_btn_gold.png",
+                "images/ui/t0/t0_mini_btn_jade.png",
+                "images/ui/t0/t0_stat_bar_trough.png",
+                "images/ui/t0/t0_stat_bar_hp.png",
+                "images/ui/t0/t0_stat_bar_atk.png",
+                "images/ui/t0/t0_stat_bar_rcv.png",
             };
             string[] fxSprites =
             {
                 "images/fx/t0_board_ink_mist.png",
                 "images/fx/t0_board_chain_lock.png",
+                "images/ui/t0/t0_header_plaque_jade.png",
                 "images/ui/t0/t0_rarity_crest_ur.png",
                 "images/ui/t0/t0_rarity_crest_ssr.png",
                 "images/ui/t0/t0_rarity_crest_sr.png",
