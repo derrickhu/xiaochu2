@@ -294,6 +294,14 @@ namespace PetTower.UI
             return false;
         }
 
+        public static bool ShouldPrimaryCtaFightSelectedStage(
+            bool userPickedStage,
+            bool hasNextUncleared,
+            bool hasNextChapter,
+            bool isFinalChapter) =>
+            HomeCourtyardLayout.ShouldPrimaryCtaFightSelectedStage(
+                userPickedStage, hasNextUncleared, hasNextChapter, isFinalChapter);
+
         private void BuildPrimaryStartCta(Transform parent)
         {
             var db = BalanceDatabase.Instance;
@@ -307,15 +315,26 @@ namespace PetTower.UI
             Action openTeamAction = () => PrepareMainline(teamStageTarget);
 
             bool hasNextChapter = _currentChapter < db.Chapters.Count && pd.IsChapterUnlocked(_currentChapter + 1);
-            // 若玩家手动切选了本章任意已解锁关卡（或仍有未通关前沿关），主按钮直接开战该关！
-            if (_userPickedStage || nextUncleared != null)
+            bool isFinalChapter = _currentChapter >= db.Chapters.Count;
+            // 任何前章已解锁关卡（含已全通前章的 Boss 关或任意补星关）一律允许主按钮直接开战；前往最新章走顶部专属青玉直达钮
+            if (ShouldPrimaryCtaFightSelectedStage(_userPickedStage, nextUncleared != null, hasNextChapter, isFinalChapter))
             {
-                var target = _userPickedStage ? selected : nextUncleared;
+                var target = (_userPickedStage || nextUncleared == null) ? selected : nextUncleared;
                 int cost = StaminaService.StageStaminaCost(target, false, false, db);
                 int curStars = pd.StarsOf(target.Id);
-                string sub = curStars >= 3
-                    ? "点关名可扫荡 · 满星直战"
-                    : (cost == 0 ? "一键开战 · 本章免体力" : "一键开战 · 满星可扫荡");
+                string sub;
+                if (curStars >= 3)
+                {
+                    sub = "点关名可扫荡 · 满星直战";
+                }
+                else if (nextUncleared == null && curStars > 0)
+                {
+                    sub = cost == 0 ? $"冲刺三星 · 本章免体力" : $"冲刺三星 · 当前 {curStars}/3 星";
+                }
+                else
+                {
+                    sub = cost == 0 ? "一键开战 · 本章免体力" : "一键开战 · 满星可扫荡";
+                }
                 var capTarget = target;
                 _homeStartTargetRt = ChromeWidgets.BuildHomeDualStartCta(
                     parent,
@@ -329,22 +348,7 @@ namespace PetTower.UI
                     showTeamBadge: teamDot,
                     onTeamTap: openTeamAction);
             }
-            else if (hasNextChapter)
-            {
-                string nextChName = db.GetChapterName(_currentChapter + 1);
-                _homeStartTargetRt = ChromeWidgets.BuildHomeDualStartCta(
-                    parent,
-                    mainLabel: $"前往第 {_currentChapter + 1} 章 ›",
-                    subLabel: nextChName,
-                    staminaCost: 0,
-                    showFreeBadge: false,
-                    isAdvanceChapter: true,
-                    onStartTap: () => ChangeChapter(+1),
-                    teamPowerText: teamPowerStr,
-                    showTeamBadge: teamDot,
-                    onTeamTap: openTeamAction);
-            }
-            else if (_currentChapter >= db.Chapters.Count)
+            else if (isFinalChapter)
             {
                 // 主线全章通关终局智能分流：未破精英关 → 魔神天元首通 → 五行试炼塔 → 每周公平杯 → 通天塔冲百层
                 var kind = ResolveEndgameCtaKind(pd, out var nextElite);
@@ -485,10 +489,11 @@ namespace PetTower.UI
             }
         }
 
-        private void ChangeChapter(int delta)
+        private void ChangeChapter(int delta) => JumpToChapter(_currentChapter + delta);
+
+        private void JumpToChapter(int next)
         {
-            int next = _currentChapter + delta;
-            if (next < 1 || next > BalanceDatabase.Instance.Chapters.Count) return;
+            if (next < 1 || next > BalanceDatabase.Instance.Chapters.Count || next == _currentChapter) return;
             if (!PlayerData.Instance.IsChapterUnlocked(next))
             {
                 UiKit.ShowToast($"请先通关第 {next - 1} 章首领解锁第 {next} 章");
@@ -694,13 +699,54 @@ namespace PetTower.UI
                 UiKit.AnchorCenter((RectTransform)medLbl.transform, 0f, -30f, 188f, 38f);
                 UiKit.AddOutline(medLbl, UiTheme.Hex(0x061618, 0.98f), 2.5f);
             }
+
+            // 浏览已全通的前置章节且已解锁后续新章时：在上方云天留白带提供一键「前往第 N 章 ›」翡翠直达钮
+            // 主按钮继续完整保留「开始挑战」，确保重打/补星与跳新章双向丝滑零阻塞！
+            bool chapterAllCleared = count > 0 && clearedCount >= count;
+            bool hasNewerChapter = _currentChapter < db.Chapters.Count && pd.IsChapterUnlocked(_currentChapter + 1);
+            if (chapterAllCleared && hasNewerChapter)
+            {
+                int targetCh = Math.Min(db.Chapters.Count, Math.Max(_currentChapter + 1, pd.LatestUnlockedChapter));
+                string jumpLabel = targetCh > _currentChapter + 1
+                    ? $"前往最新第 {targetCh} 章 ›"
+                    : $"前往第 {targetCh} 章 ›";
+                const float jumpW = 344f;
+                const float jumpH = 64f;
+
+                var jumpHost = UiKit.CreateRect("QuickNextChapterHost", parent);
+                var jrt = UiKit.AnchorTop(jumpHost, topY + 110f, jumpW, jumpH);
+
+                var jumpGlow = UiKit.CreateImage("JumpGlow", jrt, new Color(0.32f, 0.94f, 0.72f, 0.40f));
+                jumpGlow.sprite = UiSprites.SoftRadialAura();
+                UiKit.AnchorCenter((RectTransform)jumpGlow.transform, 0f, -2f, jumpW + 52f, jumpH + 30f);
+
+                var jumpPlate = UiKit.CreateSpriteImage("QuickNextChapterBtn", jrt, "images/ui/shop/shop_btn_jade.png", preserveAspect: false, raycast: true, sliced: true);
+                var jprt = UiKit.Stretch((RectTransform)jumpPlate.transform);
+                UiKit.ApplySmartNineSlice(jumpPlate, jumpH, jumpW);
+                UiKit.AddShadow(jumpPlate, new Color(0.02f, 0.08f, 0.08f, 0.48f), 0f, -4f);
+
+                var jumpTxt = UiKit.CreateText("Label", jprt, jumpLabel, 30, UiTheme.Hex(0xFFFBF0), TextAnchor.MiddleCenter, false, true);
+                UiKit.Stretch((RectTransform)jumpTxt.transform, 16, 4, 16, 4);
+                UiKit.AddOutline(jumpTxt, UiTheme.Hex(0x06201A, 0.96f), 2.2f);
+
+                var jumpBtn = jumpPlate.gameObject.AddComponent<Button>();
+                jumpBtn.targetGraphic = jumpPlate;
+                jumpBtn.transition = Selectable.Transition.None;
+                jumpPlate.gameObject.AddComponent<PressScaleFeedback>().PressedScale = 0.94f;
+                int capturedTargetCh = targetCh;
+                jumpBtn.onClick.AddListener(() =>
+                {
+                    AudioManager.PlaySfx("ui_click", 0.80f);
+                    JumpToChapter(capturedTargetCh);
+                });
+            }
         }
 
         /// <summary>
-        /// 庭院活体 5 宠三层透视舞台（真全立绘 + 接地柔影 + 队长阳光聚光灯 + 独立呼吸微动 + 点击欢跳交互）：
-        /// - 后排 2 宠稳立雕玉栏杆两侧（居中敞开远桥山岚视窗）
-        /// - 中排 2 宠分列青玉地砖左右两侧（朝向居中构成稳定三角景深）
-        /// - 前排 1 宠（主队长）居正中最大画幅阳光聚光灯！
+        /// 庭院活体 5 宠三层透视舞台（真全立绘 + 接地柔影 + 队长阳光玉台光环 + 独立呼吸微动 + 点击欢跳交互）：
+        /// - 后排 2 宠稳立玉阶栏杆前两侧（居中敞开远桥山岚视窗）
+        /// - 中排 2 宠舒展立于中庭青玉地砖左右翼（与队长及左右侧坞保持严格净空零重叠）
+        /// - 前排 1 宠（主队长）居前坪正中最大画幅阳光玉台焦点！
         /// </summary>
         private void BuildLivingCourtyardStage()
         {
@@ -713,7 +759,7 @@ namespace PetTower.UI
                 : PortraitViewport.DesignH;
             bool isTall = actualH > 2050f;
 
-            // 1. 轻盈飘浮灵韵光萤（12 枚，复用 SoftRadialAura 零额外贴图开销）
+            // 1. 轻盈飘浮灵韵光萤（复用 SoftRadialAura 零额外贴图开销）
             MountCourtyardMotes(_stageRoot, isTall);
 
             // 收集有效出战灵宠列表（最多 5 只）
@@ -733,45 +779,13 @@ namespace PetTower.UI
             float switcherBottom = ctaBottom + 126f + 16f;
             float switcherTopY = -actualH * 0.5f + switcherBottom + 104f;
 
-            // 紧凑凝聚的五宠三层透视方阵：后排 2 宠前移至玉阶前坪与前排 3 宠紧密呼应，消除中庭割裂感，拱桥在后方自然托景
-            float backFeetY = isTall ? 44f : 42f;
-            float heroFeetY = switcherTopY + (isTall ? 158f : 72f);
-            float midFeetY = heroFeetY + (isTall ? 160f : 138f);
-            float midX = isTall ? 246f : 238f;
-            float backX = isTall ? 180f : 174f;
-
-            float heroVisH = isTall ? 424f : 370f;
-            float midVisH = isTall ? 296f : 260f;
-            float backVisH = isTall ? 242f : 214f;
-
-            // 按远 -> 中 -> 近严格画家顺序摆放（杜绝任何错误前后遮挡）
-            var placements = new List<(string petId, float x, float feetY, float visH, bool flipX, bool isHero, float shadowAlpha, float phase)>(5);
-            int n = teamIds.Count;
-            if (n >= 4)
+            var slots = HomeCourtyardLayout.ComputePlacements(teamIds.Count, actualH, switcherTopY);
+            for (int i = 0; i < slots.Count; i++)
             {
-                placements.Add((teamIds[3], -backX, backFeetY, backVisH, false, false, 0.40f, 1.85f));
-            }
-            if (n >= 5)
-            {
-                placements.Add((teamIds[4], +backX, backFeetY, backVisH * 1.04f, false, false, 0.40f, 3.35f));
-            }
-            if (n >= 2)
-            {
-                float xLeft = n == 2 ? +230f : -midX;
-                bool flipLeft = n != 2;
-                placements.Add((teamIds[1], xLeft, midFeetY, midVisH, flipLeft, false, 0.48f, 0.80f));
-            }
-            if (n >= 3)
-            {
-                placements.Add((teamIds[2], +midX, midFeetY, midVisH * 0.96f, false, false, 0.46f, 2.55f));
-            }
-            // 主队长永远居前排正中聚光灯！
-            placements.Add((teamIds[0], n == 2 ? -32f : 0f, heroFeetY, heroVisH, false, true, 0.56f, 0.0f));
-
-            for (int i = 0; i < placements.Count; i++)
-            {
-                var p = placements[i];
-                MountLivingCourtyardPet(_stageRoot, i, p.petId, p.x, p.feetY, p.visH, p.flipX, p.isHero, p.shadowAlpha, p.phase);
+                var s = slots[i];
+                MountLivingCourtyardPet(
+                    _stageRoot, i, teamIds[s.TeamIndex],
+                    s.X, s.FeetY, s.VisH, s.FlipX, s.IsHero, s.ShadowAlpha, s.Phase);
             }
         }
 
@@ -785,12 +799,19 @@ namespace PetTower.UI
             bool isSkin = !string.IsNullOrEmpty(skinId);
             string path = AssetLoader.PetShowcasePath(petId, star, skinId);
 
-            // 1. 队长专属暖金阳光地面聚光光晕
+            // 1. 队长专属暖金阳光聚光晕 + 精雕鎏金玉台椭圆脚环（一眼锚定 C 位焦点，零贴图开销）
             if (isHero)
             {
-                var sunAura = UiKit.CreateImage("HeroSunAura", stageRoot, new Color(1.00f, 0.88f, 0.46f, 0.50f));
+                var sunAura = UiKit.CreateImage("HeroSunAura", stageRoot, new Color(1.00f, 0.88f, 0.46f, 0.48f));
                 sunAura.sprite = UiSprites.SoftRadialAura();
-                UiKit.AnchorCenter((RectTransform)sunAura.transform, x, feetY + 12f, 420f, 128f);
+                UiKit.AnchorCenter((RectTransform)sunAura.transform, x, feetY + 10f, visH * 1.12f, visH * 0.34f);
+
+                var heroRing = UiKit.CreateImage("HeroPedestalRing", stageRoot, Color.white);
+                heroRing.sprite = UiSprites.Circle(
+                    new Color(1.00f, 0.94f, 0.72f, 0.14f),
+                    new Color(1.00f, 0.85f, 0.42f, 0.62f),
+                    2.6f, 128);
+                UiKit.AnchorCenter((RectTransform)heroRing.transform, x, feetY + 6f, visH * 0.76f, visH * 0.21f);
             }
 
             // 2. 紧贴地砖/栏杆的接地接触阴影（彻底告别悬浮塑料感）

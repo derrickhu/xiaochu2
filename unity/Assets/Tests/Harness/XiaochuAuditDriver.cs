@@ -195,11 +195,25 @@ namespace PetTower.TestHarness
                 new AuditScenario
                 {
                     Id = "home_midgame",
-                    Label = "首页（第 3 章全功能态）",
+                    Label = "首页（第 3 章全功能态 · 5宠莲台阵）",
                     EnterRoutine = () =>
                     {
                         SeedMidgameState();
                         _boot.OpenHome(3);
+                        return Empty();
+                    },
+                    SettleFrames = 12,
+                    ExtraWaitSec = 0.25f,
+                },
+                // 2b. 首页回看已全通前章态（验证主按钮仍可直战前章 + 顶部前往最新章直达钮零重叠）
+                new AuditScenario
+                {
+                    Id = "home_cleared_chapter",
+                    Label = "首页（已通前章第 2 章重打与跳新章态）",
+                    EnterRoutine = () =>
+                    {
+                        SeedMidgameState();
+                        _boot.OpenHome(2);
                         return Empty();
                     },
                     SettleFrames = 12,
