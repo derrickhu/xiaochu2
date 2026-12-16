@@ -2003,10 +2003,10 @@ namespace PetTower.UI
                     sbrt,
                     AssetLoader.PetShowcasePath(pet.Id, 1, pd.EquippedSkinOf(pet.Id)),
                     preserveAspect: true);
-                UiKit.Stretch((RectTransform)fullBody.transform, 10, 12, 10, 10);
+                UiKit.Stretch((RectTransform)fullBody.transform, 16, 10, 16, 28);
 
-                var rb = UiKit.CreateRarityBadge(sbrt, pet.Rarity, 58f);
-                UiKit.AnchorTopLeft(rb, 8f, 8f, rb.sizeDelta.x, rb.sizeDelta.y);
+                var rb = UiKit.CreateRarityBadge(sbrt, pet.Rarity, 46f);
+                UiKit.AnchorTopLeft(rb, 6f, 6f, rb.sizeDelta.x, rb.sizeDelta.y);
 
                 var elOrb = UiKit.CreateSpriteImage("ElOrb", sbrt, AssetLoader.OrbImagePath(pet.Element), preserveAspect: true);
                 UiKit.AnchorTopRight((RectTransform)elOrb.transform, 10f, 10f, 48f, 48f);

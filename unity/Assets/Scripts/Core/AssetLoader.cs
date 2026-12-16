@@ -1179,10 +1179,10 @@ namespace PetTower.Core
         {
             switch (rarity)
             {
-                case 2: return "subpackages/pkg-scene/images/ui/badge/rarity_sr.png";
-                case 3: return "subpackages/pkg-scene/images/ui/badge/rarity_ssr.png";
-                case 4: return "subpackages/pkg-scene/images/ui/badge/rarity_ur.png";
-                default: return "subpackages/pkg-scene/images/ui/badge/rarity_r.png";
+                case 2: return "images/ui/t0/t0_rarity_crest_sr.png";
+                case 3: return "images/ui/t0/t0_rarity_crest_ssr.png";
+                case 4: return "images/ui/t0/t0_rarity_crest_ur.png";
+                default: return "images/ui/t0/t0_rarity_crest_r.png";
             }
         }
 

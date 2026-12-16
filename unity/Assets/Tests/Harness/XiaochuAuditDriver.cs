@@ -800,6 +800,17 @@ namespace PetTower.TestHarness
                         return Empty();
                     },
                 },
+                // 9b2. 灵宠详情全景验证（锋芒剑姬 pet_002 烈焰UR大徽章+三圆皮肤/3D外观预留位复检）
+                new AuditScenario
+                {
+                    Id = "pet_detail_jianji",
+                    Label = "灵宠详情全景（锋芒剑姬UR烈焰大徽章+三圆外观列）",
+                    EnterRoutine = () =>
+                    {
+                        _boot.OpenPetDetail("pet_002", () => _boot.OpenHome(3), preview: false);
+                        return Empty();
+                    },
+                },
                 // 9c. 灵宠详情全景验证（雷纹玉蝉 pet_013 零裁切完整全身立绘）
                 new AuditScenario
                 {

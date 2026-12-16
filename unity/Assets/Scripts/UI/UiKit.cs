@@ -2713,6 +2713,14 @@ namespace PetTower.UI
         public const string T0CardFrameSsrPath = "images/ui/t0/t0_card_frame_ssr.png";
         public const string T0CardFrameSrPath = "images/ui/t0/t0_card_frame_sr.png";
         public const string T0CardFrameRPath = "images/ui/t0/t0_card_frame_r.png";
+        public const string T0RarityCrestUrPath = "images/ui/t0/t0_rarity_crest_ur.png";
+        public const string T0RarityCrestSsrPath = "images/ui/t0/t0_rarity_crest_ssr.png";
+        public const string T0RarityCrestSrPath = "images/ui/t0/t0_rarity_crest_sr.png";
+        public const string T0RarityCrestRPath = "images/ui/t0/t0_rarity_crest_r.png";
+        public const string T0SkinRingActivePath = "images/ui/t0/t0_skin_ring_active.png";
+        public const string T0SkinRingIdlePath = "images/ui/t0/t0_skin_ring_idle.png";
+        public const string T0SkinSlot2dFuturePath = "images/ui/t0/t0_skin_slot_2d_future.png";
+        public const string T0SkinSlot3dFuturePath = "images/ui/t0/t0_skin_slot_3d_future.png";
 
         public static string T0RarityCardFramePath(int rarity)
         {

@@ -458,7 +458,6 @@ namespace PetTower.UI
             var ownedList = pd.OwnedPetIds;
             bool canBrowse = !readOnly && ownedList.Count > 1 && ownedList.Contains(pet.Id);
             var skins = db.GetSkinsOfPet(pet.Id);
-            bool showSkins = !readOnly && skins.Count > 0;
 
             float stageH = Mathf.Max(640f, scrollTop - topY);
             var stageArea = UiKit.CreateRect("OpenShowcaseStage", root);
@@ -527,19 +526,20 @@ namespace PetTower.UI
             _lvTxt = metaTxt;
             _powTxt = null;
 
-            // 巨幅视觉等高归一化全身灵宠立绘（按 LivingRigCatalog 实测不透明跨度 vMax-vMin 自动补偿画布留白，让玄冰龙皇等全部百宠统一达到概念图 500~560px 顶级主角占比！）
+            // 巨幅视觉等高归一化全身灵宠立绘（按 LivingRigCatalog 实测不透明跨度 vMax-vMin 自动补偿画布留白，4:5 立绘宽按 0.84 紧收避开右侧品级徽章与三圆外观栏，让锋芒剑姬/玄冰龙皇等全百宠统一达到概念稿主角气场！）
             string bodyPath = AssetLoader.PetShowcasePath(pet.Id, star, equippedSkin?.Id);
             LivingRigCatalog.ResolveShowcaseVerticalBounds(pet.Id, equippedSkin?.Id, bodyPath, out float vMin, out float vMax);
             float visibleSpan = Mathf.Clamp(vMax - vMin, 0.46f, 0.96f);
-            float targetVisualH = Mathf.Clamp(stageH * 0.62f, 476f, 560f);
-            float artSz = Mathf.Clamp(targetVisualH / visibleSpan, 536f, 760f);
+            float targetVisualH = Mathf.Clamp(stageH * 0.60f, 500f, 628f);
+            float artSz = Mathf.Clamp(targetVisualH / visibleSpan, 560f, 800f);
+            float artW = Mathf.Round(artSz * 0.84f);
             float footOffset = Mathf.Clamp(vMin, 0f, 0.32f) * artSz;
             float artBottomY = petFootBaseY - footOffset;
             var bodyImg = UiKit.CreateSpriteImage("ShowcaseArt", stageArea, bodyPath, preserveAspect: true);
             var bodyRt = (RectTransform)bodyImg.transform;
             bodyRt.anchorMin = bodyRt.anchorMax = new Vector2(0.5f, 0f);
             bodyRt.pivot = new Vector2(0.5f, 0f);
-            bodyRt.sizeDelta = new Vector2(artSz, artSz);
+            bodyRt.sizeDelta = new Vector2(artW, artSz);
             bodyRt.anchoredPosition = new Vector2(0f, artBottomY);
             _showcaseArtImg = bodyImg;
             _showcaseBob = bodyImg.gameObject.AddComponent<PetShowcaseBob>();
@@ -571,36 +571,23 @@ namespace PetTower.UI
                 UiKit.Stretch((RectTransform)g76Txt.transform, 6, 2, 6, 2);
             }
 
-            // ── 右侧浮空品质印（UR/SSR/SR/R）+ 纯净圆框发光外观/属性徽章列（1:1 复刻概念图右侧三圆徽！） ──
-            var rarGlow = UiKit.CreateImage("RarCrestGlow", stageArea, new Color(UiTheme.RarityColor(pet.Rarity).r, UiTheme.RarityColor(pet.Rarity).g, UiTheme.RarityColor(pet.Rarity).b, 0.46f));
+            // ── 右侧巨幅浮雕鎏金品级大徽章（1:1 复刻概念稿显眼 UR/SSR/SR/R 烈焰翼纹徽章）+ 恒定三圆雕花外观列（原貌 + 2D典藏皮肤 + 3D至尊形态预留位！） ──
+            float crestAlpha = pet.Rarity >= 3 ? 0.58f : 0.42f;
+            var rarGlow = UiKit.CreateImage("RarCrestGlow", stageArea, new Color(UiTheme.RarityColor(pet.Rarity).r, UiTheme.RarityColor(pet.Rarity).g, UiTheme.RarityColor(pet.Rarity).b, crestAlpha));
             rarGlow.sprite = UiSprites.SoftRadialAura();
-            UiKit.AnchorTopRight((RectTransform)rarGlow.transform, 6f, 10f, 168f, 124f);
+            UiKit.AnchorTopRight((RectTransform)rarGlow.transform, -14f, -8f, 232f, 208f);
 
-            var rarCrest = UiKit.CreateRarityBadge(stageArea, pet.Rarity, 62f);
-            UiKit.AnchorTopRight(rarCrest, 26f, 34f, Mathf.Max(118f, rarCrest.sizeDelta.x + 18f), 62f);
+            const float crestH = 162f;
+            var rarCrest = UiKit.CreateRarityBadge(stageArea, pet.Rarity, crestH);
+            float crestW = Mathf.Clamp(rarCrest.sizeDelta.x, 152f, 184f);
+            UiKit.AnchorTopRight(rarCrest, 12f, 12f, crestW, crestH);
+            UiKit.AddShadow(rarCrest.GetComponent<Image>(), new Color(0.06f, 0.03f, 0.01f, 0.48f), 0f, -6f);
 
-            if (showSkins)
-            {
-                BuildRightSkinColumn(stageArea, pet, star, skins, pd, 122f);
-            }
-            else
-            {
-                var elMed = UiKit.CreateImage("ElMedallion", stageArea, Color.white);
-                elMed.sprite = UiSprites.Circle(UiTheme.Hex(0x0D2428, 0.90f), UiTheme.ChampagneGold, 3.4f, 112);
-                var elRt = UiKit.AnchorTopRight((RectTransform)elMed.transform, 32f, 122f, 92f, 92f);
-                var orbIc = UiKit.CreateSpriteImage("ElOrb", elRt, AssetLoader.OrbImagePath(pet.Element), preserveAspect: true);
-                UiKit.Stretch((RectTransform)orbIc.transform, 12, 12, 12, 12);
+            // 垂直居中正对大徽章轴线排布 3 枚雕花圆框外观徽章（全 100 宠统一展示：已有皮肤直切，暂未推出则展示「典藏外观」「3D至尊」尊享筹备槽！）
+            float crestCenterRight = 12f + crestW * 0.5f;
+            BuildRightSkinColumn(stageArea, pet, star, skins, readOnly, pd, 192f, crestCenterRight);
 
-                if (skinOn)
-                {
-                    var limTag = UiKit.CreatePill("LimTag", stageArea, UiTheme.Hex(0xA83226, 0.94f), UiTheme.ChampagneGold, 2.0f);
-                    var ltrt = UiKit.AnchorTopRight((RectTransform)limTag.transform, 24f, 228f, 210f, 46f);
-                    var ltt = UiKit.CreateText("LT", ltrt, $"限定 · {equippedSkin.Name}", 30, UiTheme.Hex(0xFFF9EA), TextAnchor.MiddleCenter, false, true);
-                    UiKit.Stretch((RectTransform)ltt.transform, 8, 2, 8, 2);
-                }
-            }
-
-            // 左右轻巧切宠箭头（居于莲台两侧偏下，绝不遮挡立绘、古松或右侧圆框！）
+            // 左右轻巧切宠箭头（居于莲台两侧偏下，绝不遮挡立绘、古松或右侧三圆外观列！）
             if (canBrowse)
             {
                 float arrowBottomY = 176f;
@@ -609,33 +596,46 @@ namespace PetTower.UI
             }
         }
 
-        private void BuildRightSkinColumn(RectTransform stageArea, PetDef pet, int star, List<PetSkinDef> skins, PlayerData pd, float topY)
+        private void BuildRightSkinColumn(
+            RectTransform stageArea,
+            PetDef pet,
+            int star,
+            List<PetSkinDef> skins,
+            bool readOnly,
+            PlayerData pd,
+            float topY,
+            float columnCenterRight)
         {
-            string equippedId = pd.EquippedSkinOf(pet.Id);
-            const float sz = 92f;
-            const float step = 110f;
+            string equippedId = readOnly ? null : pd.EquippedSkinOf(pet.Id);
+            const float sz = 108f;
+            const float step = 126f;
+            float rightMargin = Mathf.Max(20f, columnCenterRight - sz * 0.5f);
 
-            // 1:1 复刻概念图右侧纯净发光圆形头像列（原貌 + 最多 2 个外观，无杂乱底部文字！）
-            BuildCircularSkinMedallion(stageArea, 30f, topY, sz, "Origin", AssetLoader.PetBaseAvatarPath(pet.Id, star),
+            // 第 1 枚：原貌外观（手绘雕金圆框 + 选中时暖金仙晕）
+            BuildCircularSkinMedallion(stageArea, rightMargin, topY, sz, "Origin", AssetLoader.PetBaseAvatarPath(pet.Id, star),
                 selected: string.IsNullOrEmpty(equippedId), owned: true, isSkin: false, () =>
                 {
-                    if (string.IsNullOrEmpty(equippedId)) return;
+                    AudioManager.PlaySfx("ui_click", 0.75f);
+                    if (readOnly || string.IsNullOrEmpty(equippedId))
+                    {
+                        AudioManager.PlayPetVoice(pet.Id, pet.Name, pet.Element, PetVoiceContext.DetailInspect, volScale: 0.80f);
+                        return;
+                    }
                     string prevSkin = equippedId;
                     pd.EquipSkin(pet.Id, null);
                     Backend.AnalyticsService.Instance.TrackSkinEquip(prevSkin, pet.Id, false);
-                    AudioManager.PlaySfx("ui_click", 0.75f);
                     UiKit.ShowToast("已换回原貌");
                     BuildScene();
                 });
 
-            int maxShow = Math.Min(skins.Count, 2);
-            for (int i = 0; i < maxShow; i++)
+            // 第 2 枚：已上线第 1 款限定皮肤，或「2D 典藏外观 · 筹备中」手绘青绿仙裳圆徽
+            if (skins != null && skins.Count >= 1)
             {
-                var sk = skins[i];
-                bool skOwned = pd.IsSkinOwned(sk.Id);
-                bool skSelected = equippedId == sk.Id;
+                var sk = skins[0];
+                bool skOwned = !readOnly && pd.IsSkinOwned(sk.Id);
+                bool skSelected = !readOnly && equippedId == sk.Id;
                 var capSk = sk;
-                BuildCircularSkinMedallion(stageArea, 30f, topY + (i + 1) * step, sz, sk.Id, AssetLoader.PetAvatarPath(pet.Id, 1, sk.Id),
+                BuildCircularSkinMedallion(stageArea, rightMargin, topY + step, sz, sk.Id, AssetLoader.PetAvatarPath(pet.Id, 1, sk.Id),
                     selected: skSelected, owned: skOwned, isSkin: true, () =>
                     {
                         if (!skOwned)
@@ -650,6 +650,42 @@ namespace PetTower.UI
                         UiKit.ShowToast($"已穿上 · {capSk.Name}");
                         BuildScene();
                     });
+            }
+            else
+            {
+                BuildFutureSkinMedallion(stageArea, rightMargin, topY + step, sz, "Future2D", UiKit.T0SkinSlot2dFuturePath,
+                    auraColor: new Color(0.96f, 0.84f, 0.46f, 0.34f), showPadlock: true,
+                    () => ShowUpcomingAppearanceModal(pet, is3D: false, readOnly: readOnly));
+            }
+
+            // 第 3 枚：已上线第 2 款限定皮肤，或「3D 至尊外观 · 敬请期待」星仪晶莲圆徽
+            if (skins != null && skins.Count >= 2)
+            {
+                var sk = skins[1];
+                bool skOwned = !readOnly && pd.IsSkinOwned(sk.Id);
+                bool skSelected = !readOnly && equippedId == sk.Id;
+                var capSk = sk;
+                BuildCircularSkinMedallion(stageArea, rightMargin, topY + step * 2f, sz, sk.Id, AssetLoader.PetAvatarPath(pet.Id, 1, sk.Id),
+                    selected: skSelected, owned: skOwned, isSkin: true, () =>
+                    {
+                        if (!skOwned)
+                        {
+                            ShowSkinFullscreen(capSk, pet);
+                            return;
+                        }
+                        if (skSelected) return;
+                        pd.EquipSkin(pet.Id, capSk.Id);
+                        Backend.AnalyticsService.Instance.TrackSkinEquip(capSk.Id, pet.Id, true);
+                        AudioManager.PlaySfx("ui_click", 0.8f);
+                        UiKit.ShowToast($"已穿上 · {capSk.Name}");
+                        BuildScene();
+                    });
+            }
+            else
+            {
+                BuildFutureSkinMedallion(stageArea, rightMargin, topY + step * 2f, sz, "Future3D", UiKit.T0SkinSlot3dFuturePath,
+                    auraColor: new Color(0.50f, 0.88f, 1.00f, 0.42f), showPadlock: false,
+                    () => ShowUpcomingAppearanceModal(pet, is3D: true, readOnly: readOnly));
             }
         }
 
@@ -670,18 +706,18 @@ namespace PetTower.UI
 
             if (selected)
             {
-                var halo = UiKit.CreateImage("Halo", hrt, new Color(1f, 0.88f, 0.45f, 0.76f), raycast: false);
+                var halo = UiKit.CreateImage("Halo", hrt, new Color(1f, 0.88f, 0.45f, 0.82f), raycast: false);
                 halo.sprite = UiSprites.SoftRadialAura();
-                UiKit.AnchorCenter((RectTransform)halo.transform, 0f, 0f, size + 44f, size + 44f);
+                UiKit.AnchorCenter((RectTransform)halo.transform, 0f, 0f, size + 52f, size + 52f);
             }
 
-            var ring = UiKit.CreateImage("Ring", hrt, Color.white, raycast: true);
-            ring.sprite = UiSprites.Circle(
-                isSkin ? UiTheme.Hex(0x16223C, 0.94f) : UiTheme.Hex(0x10282C, 0.94f),
-                selected ? UiTheme.Hex(0xFFE996) : UiTheme.ChampagneGold,
-                selected ? 4.2f : 2.8f,
-                112);
-            UiKit.Stretch((RectTransform)ring.transform);
+            var bgDisc = UiKit.CreateImage("BgDisc", hrt, Color.white, raycast: true);
+            bgDisc.sprite = UiSprites.Circle(
+                isSkin ? UiTheme.Hex(0x142238, 0.96f) : UiTheme.Hex(0x0E282C, 0.96f),
+                Color.clear,
+                0f,
+                96);
+            UiKit.Stretch((RectTransform)bgDisc.transform, 7, 7, 7, 7);
 
             var maskGo = new GameObject("Mask", typeof(RectTransform), typeof(Image), typeof(Mask));
             maskGo.transform.SetParent(hrt, false);
@@ -689,25 +725,150 @@ namespace PetTower.UI
             maskImg.sprite = UiSprites.Circle(Color.white, Color.clear, 0f, 96);
             maskImg.raycastTarget = false;
             maskGo.GetComponent<Mask>().showMaskGraphic = false;
-            UiKit.Stretch((RectTransform)maskGo.transform, 6, 6, 6, 6);
+            UiKit.Stretch((RectTransform)maskGo.transform, 10, 10, 10, 10);
 
             var av = UiKit.CreateSpriteImage("Av", maskGo.transform, avatarPath, preserveAspect: true);
             UiKit.Stretch((RectTransform)av.transform);
 
             if (isSkin && !owned)
             {
-                var dim = UiKit.CreateImage("Dim", maskGo.transform, UiTheme.Hex(0x081022, 0.52f));
+                var dim = UiKit.CreateImage("Dim", maskGo.transform, UiTheme.Hex(0x081022, 0.46f));
                 UiKit.Stretch((RectTransform)dim.transform);
+            }
+
+            // 手绘 T0 雕花鎏金/青玉圆环压边（1:1 复刻概念稿圆框精工珠宝质感！）
+            var ringFrame = UiKit.CreateSpriteImage(
+                "RingFrame",
+                hrt,
+                selected ? UiKit.T0SkinRingActivePath : UiKit.T0SkinRingIdlePath,
+                preserveAspect: true,
+                raycast: false,
+                fadeInSec: 0f,
+                priority: AssetLoadPriority.Immediate);
+            UiKit.Stretch((RectTransform)ringFrame.transform, -3, -3, -3, -3);
+
+            if (isSkin && !owned)
+            {
                 var lk = UiKit.CreateImage("Lock", hrt, Color.white);
                 lk.sprite = UiSprites.PadlockIcon();
                 UiKit.AnchorBottomRight((RectTransform)lk.transform, 2f, 2f, 30f, 30f);
             }
 
-            var btn = ring.gameObject.AddComponent<Button>();
-            btn.targetGraphic = ring;
+            var btn = bgDisc.gameObject.AddComponent<Button>();
+            btn.targetGraphic = bgDisc;
             btn.transition = Selectable.Transition.None;
             hrt.gameObject.AddComponent<PressScaleFeedback>();
             btn.onClick.AddListener(() => onClick?.Invoke());
+        }
+
+        private static void BuildFutureSkinMedallion(
+            RectTransform stageArea,
+            float rightMargin,
+            float topY,
+            float size,
+            string key,
+            string spritePath,
+            Color auraColor,
+            bool showPadlock,
+            Action onClick)
+        {
+            var holder = UiKit.CreateRect($"SkinRing_{key}", stageArea);
+            var hrt = UiKit.AnchorTopRight(holder, rightMargin, topY, size, size);
+
+            var halo = UiKit.CreateImage("Halo", hrt, auraColor, raycast: false);
+            halo.sprite = UiSprites.SoftRadialAura();
+            UiKit.AnchorCenter((RectTransform)halo.transform, 0f, 0f, size + 36f, size + 36f);
+
+            var med = UiKit.CreateSpriteImage("Medallion", hrt, spritePath, preserveAspect: true, raycast: true, fadeInSec: 0f, priority: AssetLoadPriority.Immediate);
+            UiKit.Stretch((RectTransform)med.transform, -2, -2, -2, -2);
+
+            if (showPadlock)
+            {
+                var lk = UiKit.CreateImage("Lock", hrt, new Color(1f, 0.96f, 0.84f, 0.92f), raycast: false);
+                lk.sprite = UiSprites.PadlockIcon();
+                UiKit.AnchorBottomRight((RectTransform)lk.transform, 2f, 2f, 28f, 28f);
+            }
+
+            var btn = med.gameObject.AddComponent<Button>();
+            btn.targetGraphic = med;
+            btn.transition = Selectable.Transition.None;
+            hrt.gameObject.AddComponent<PressScaleFeedback>();
+            btn.onClick.AddListener(() =>
+            {
+                AudioManager.PlaySfx("ui_click", 0.72f);
+                onClick?.Invoke();
+            });
+        }
+
+        private void ShowUpcomingAppearanceModal(PetDef pet, bool is3D, bool readOnly)
+        {
+            if (_fullscreenRoot == null || pet == null) return;
+            UiKit.ClearChildren(_fullscreenRoot);
+            _fullscreenRoot.gameObject.SetActive(true);
+
+            void CloseModal()
+            {
+                UiKit.ClearChildren(_fullscreenRoot);
+                _fullscreenRoot.gameObject.SetActive(false);
+            }
+
+            var mask = UiKit.CreateImage("UpcomingSkinMask", _fullscreenRoot, UiTheme.Hex(0x051014, 0.84f), raycast: true);
+            UiKit.Stretch((RectTransform)mask.transform);
+            var maskBtn = mask.gameObject.AddComponent<Button>();
+            maskBtn.targetGraphic = mask;
+            maskBtn.transition = Selectable.Transition.None;
+            maskBtn.onClick.AddListener(CloseModal);
+
+            const float modalW = 880f;
+            const float modalH = 720f;
+            var box = UiKit.CreateT0Panel("UpcomingSkinScroll", _fullscreenRoot, UiKit.T0ScrollJadePath, raycast: true, targetW: modalW, targetH: modalH);
+            UiKit.AddShadow(box, new Color(0f, 0.05f, 0.06f, 0.56f), 0f, -12f);
+            var brt = UiKit.AnchorCenter((RectTransform)box.transform, 0f, 0f, modalW, modalH);
+
+            var plaque = UiKit.CreateNamePlaque("UpcomingPlaque", brt, is3D ? "3D 至尊外观" : "典藏外观筹备", plate: "modal", width: 520f, height: 112f, fontSize: 40);
+            UiKit.AnchorTop(plaque, -40f, 520f, 112f);
+
+            var closeB = UiKit.CreateCloseButton(brt, CloseModal);
+            UiKit.AnchorTopRight((RectTransform)closeB.transform, 14f, 6f, 84f, 84f);
+
+            var aura = UiKit.CreateImage("MedAura", brt, is3D ? new Color(0.48f, 0.86f, 1f, 0.44f) : new Color(0.98f, 0.84f, 0.42f, 0.40f));
+            aura.sprite = UiSprites.SoftRadialAura();
+            UiKit.AnchorTop((RectTransform)aura.transform, 90f, 260f, 260f);
+
+            var med = UiKit.CreateSpriteImage("MedArt", brt, is3D ? UiKit.T0SkinSlot3dFuturePath : UiKit.T0SkinSlot2dFuturePath, preserveAspect: true, fadeInSec: 0f, priority: AssetLoadPriority.Immediate);
+            UiKit.AnchorTop((RectTransform)med.transform, 122f, 196f, 196f);
+
+            var card = UiKit.CreateT0Panel("DescCard", brt, UiKit.T0InlayJadePath, raycast: false, targetW: modalW - 116f, targetH: 184f);
+            var crt = UiKit.AnchorTop((RectTransform)card.transform, 344f, modalW - 116f, 184f);
+
+            string titleLine = is3D
+                ? $"「{pet.Name}」次世代 3D 至尊形态即将开启"
+                : $"「{pet.Name}」限定典藏皮肤正在精工绘制";
+            string subLine = is3D
+                ? "全 3D 精模灵动待机 · 全景鉴赏 · 顶级奥义演出"
+                : "上线后解锁全新立绘、专属粒子特效与语音演艺";
+            var titleTxt = UiKit.CreateText("T", crt, titleLine, 34, UiTheme.PlaqueGoldText, TextAnchor.MiddleCenter, false, true);
+            UiKit.AnchorTop((RectTransform)titleTxt.transform, 32f, modalW - 160f, 48f);
+            var subTxt = UiKit.CreateText("S", crt, subLine, 30, UiTheme.Hex(0xE2F4EE), TextAnchor.MiddleCenter, false, false);
+            UiKit.AnchorBottom((RectTransform)subTxt.transform, 34f, modalW - 160f, 48f);
+
+            if (!readOnly && _router != null)
+            {
+                var shopBtn = UiKit.CreateT0SculptedButton("GoSkinShopBtn", brt, "逛逛霓裳华阁", null, isGold: true, () =>
+                {
+                    CloseModal();
+                    _router.OpenShop("skin", () => _router.OpenPetDetail(pet.Id, _onBack, _preview));
+                }, targetW: 340f, targetH: 88f, withSheen: true);
+                UiKit.AnchorBottomLeft((RectTransform)shopBtn.transform, 78f, 54f, 340f, 88f);
+
+                var okBtn = UiKit.CreateT0SculptedButton("OkUpcomingBtn", brt, "知道了", null, isGold: false, CloseModal, targetW: 320f, targetH: 88f, withSheen: false);
+                UiKit.AnchorBottomRight((RectTransform)okBtn.transform, 78f, 54f, 320f, 88f);
+            }
+            else
+            {
+                var okBtn = UiKit.CreateT0SculptedButton("OkUpcomingBtn", brt, "知道了", null, isGold: false, CloseModal, targetW: 340f, targetH: 88f, withSheen: false);
+                UiKit.AnchorBottom((RectTransform)okBtn.transform, 54f, 340f, 88f);
+            }
         }
 
         private static void CreateStageArrow(RectTransform parent, string name, string iconPath, bool isLeft, float topY, float edgeInset, Action onClick)

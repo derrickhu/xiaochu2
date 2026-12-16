@@ -113,6 +113,14 @@ namespace PetTower.Tests
             {
                 "images/fx/t0_board_ink_mist.png",
                 "images/fx/t0_board_chain_lock.png",
+                "images/ui/t0/t0_rarity_crest_ur.png",
+                "images/ui/t0/t0_rarity_crest_ssr.png",
+                "images/ui/t0/t0_rarity_crest_sr.png",
+                "images/ui/t0/t0_rarity_crest_r.png",
+                "images/ui/t0/t0_skin_ring_active.png",
+                "images/ui/t0/t0_skin_ring_idle.png",
+                "images/ui/t0/t0_skin_slot_2d_future.png",
+                "images/ui/t0/t0_skin_slot_3d_future.png",
             };
 
             string importerSrc = File.ReadAllText(Path.Combine(root, "unity/Assets/Scripts/Editor/ArtImporter.cs"));
