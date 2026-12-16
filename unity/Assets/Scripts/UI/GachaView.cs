@@ -1919,6 +1919,7 @@ namespace PetTower.UI
                 btn.onClick.AddListener(() =>
                 {
                     AudioManager.PlayUiClick(0.75f);
+                    AudioManager.PlayPetVoice(pet.Id, pet.Name, pet.Element, PetVoiceContext.GachaReveal);
                     RectTransform spot = null;
                     spot = BuildSovereignSpotlightOverlay(o, pet, includeSkipBtn: false, onTapContinue: () =>
                     {
@@ -2131,6 +2132,7 @@ namespace PetTower.UI
                 btn.onClick.AddListener(() =>
                 {
                     AudioManager.PlayUiClick(0.75f);
+                    AudioManager.PlayPetVoice(pet.Id, pet.Name, pet.Element, PetVoiceContext.GachaReveal);
                     RectTransform spot = null;
                     spot = BuildSovereignSpotlightOverlay(o, pet, includeSkipBtn: false, onTapContinue: () =>
                     {

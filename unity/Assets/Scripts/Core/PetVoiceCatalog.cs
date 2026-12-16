@@ -23,17 +23,20 @@ namespace PetTower.Core
     {
         public const string MascotWelcomeClip = "vo_pet_xiaoling";
 
-        /// <summary>全部物理落盘的 20 条顶级配音与灵兽原声短文件名（供启动校验与 NUnit 100% 物理存在守护）。</summary>
+        /// <summary>全部物理落盘的 23 条顶级配音与灵兽原声短文件名（1 引路灵狐 + 全 10 只 UR 独立配音 + 12 灵兽原声家族，供启动校验与 NUnit 100% 物理存在守护）。</summary>
         public static readonly string[] AllVoiceAndCryClips =
         {
             "vo_pet_xiaoling",
             "vo_pet_jianji",
             "vo_pet_binglong",
             "vo_pet_fentian",
+            "vo_pet_yuchan",
             "vo_pet_guhu",
-            "vo_pet_houtu",
             "vo_pet_xuanjing",
+            "vo_pet_tianmo",
+            "vo_pet_jiachong",
             "vo_pet_shenluan",
+            "vo_pet_houtu",
             "cry_pet_rhino",
             "cry_pet_deer",
             "cry_pet_crane",
@@ -48,14 +51,17 @@ namespace PetTower.Core
             "cry_pet_fairy",
         };
 
+        /// <summary>全 10 只 UR 灵宠一对一独立专属声优配音映射（严禁缺漏或复用）。</summary>
         private static readonly Dictionary<string, string> SignatureUrVoices = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             ["pet_002"] = "vo_pet_jianji",    // 锋芒剑姬 UR
             ["pet_006"] = "vo_pet_binglong",  // 玄冰龙皇 UR
             ["pet_008"] = "vo_pet_fentian",   // 焚天魔将 UR
+            ["pet_013"] = "vo_pet_yuchan",    // 雷纹玉蝉 UR
             ["pet_018"] = "vo_pet_guhu",      // 混沌骨狐 UR
             ["pet_022"] = "vo_pet_xuanjing",  // 归墟玄鲸 UR
-            ["pet_026"] = "vo_pet_fentian",   // 天外魔君 UR
+            ["pet_026"] = "vo_pet_tianmo",    // 天外魔君 UR
+            ["pet_030"] = "vo_pet_jiachong",  // 裂隙甲虫 UR
             ["pet_058"] = "vo_pet_shenluan",  // 建木神鸾 UR
             ["pet_100"] = "vo_pet_houtu",     // 后土神麒 UR
         };
@@ -98,6 +104,7 @@ namespace PetTower.Core
             string sigClip = null;
             bool hasSignature = !string.IsNullOrEmpty(cleanId) && SignatureUrVoices.TryGetValue(cleanId, out sigClip);
             if (hasSignature && (context == PetVoiceContext.BattleUltimate
+                || context == PetVoiceContext.BattleSkill
                 || context == PetVoiceContext.GachaReveal
                 || context == PetVoiceContext.DetailInspect
                 || context == PetVoiceContext.HomeTap))

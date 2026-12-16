@@ -9,8 +9,8 @@ namespace PetTower.Tests
 {
     /// <summary>
     /// T0 终极声画品质跃迁回归守卫：
-    /// 1. 验证全部 20 条顶级配音（8 条双层声优演艺 vo_pet_* + 12 大纯正灵兽原声 cry_pet_*）物理存在且体积合法；
-    /// 2. 验证 balance.json 全图鉴 100 只灵宠在 7 大上下文下均解析到有效已落盘音频，音高严守 [0.92, 1.08]；
+    /// 1. 验证全部 23 条顶级配音（1 引路灵狐 + 全 10 只 UR 独立双层声优演艺 vo_pet_* + 12 大纯正灵兽原声 cry_pet_*）物理存在且体积合法；
+    /// 2. 验证 balance.json 全图鉴 100 只灵宠在 7 大上下文下均解析到有效已落盘音频，且每一只 UR 灵宠均拥有唯一不重复的专属 vo_pet_* 配音；
     /// 3. 验证 10 张 T0 9-Slice 青绿雕花 UI 套件 + 2 张棋盘特效（青墨灵雾 / 古金锁链）物理存在且在 ArtImporter 注册了防归零切边。
     /// </summary>
     public sealed class T0AudioAndCraftTests
@@ -31,11 +31,11 @@ namespace PetTower.Tests
         }
 
         [Test]
-        public void All20PetVoiceAndBeastCryFiles_ExistOnDisk_AndNonTrivialSize()
+        public void All23PetVoiceAndBeastCryFiles_ExistOnDisk_AndNonTrivialSize()
         {
             string root = FindRepoRoot();
             string audioDir = Path.Combine(root, "unity/Assets/Resources/Art/subpackages/pkg-audio/audio");
-            Assert.IsTrue(PetVoiceCatalog.AllVoiceAndCryClips.Length == 20, "应登记全部 20 条 T0 配音与灵兽原声");
+            Assert.IsTrue(PetVoiceCatalog.AllVoiceAndCryClips.Length == 23, "应登记全部 23 条 T0 配音与灵兽原声（1 小灵 + 10 UR + 12 兽鸣）");
 
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             for (int i = 0; i < PetVoiceCatalog.AllVoiceAndCryClips.Length; i++)
@@ -44,9 +44,64 @@ namespace PetTower.Tests
                 Assert.IsTrue(seen.Add(clip), $"配音清单存在重复项: {clip}");
                 string mp3 = Path.Combine(audioDir, clip + ".mp3");
                 Assert.IsTrue(File.Exists(mp3), $"缺失 T0 音频文件: {mp3}");
+                Assert.IsTrue(File.Exists(mp3 + ".meta"), $"缺失 T0 音频 .meta 文件: {mp3}.meta");
                 long bytes = new FileInfo(mp3).Length;
                 Assert.IsTrue(bytes >= 4096, $"T0 音频文件过小疑似空文件: {clip}.mp3 ({bytes} bytes)");
             }
+        }
+
+        [Test]
+        public void EveryUrPetInBalance_HasUniqueSignatureVoiceLine_AcrossShowcaseAndBattle()
+        {
+            string root = FindRepoRoot();
+            string audioDir = Path.Combine(root, "unity/Assets/Resources/Art/subpackages/pkg-audio/audio");
+            var bal = JObject.Parse(File.ReadAllText(Path.Combine(root, "unity/Assets/Resources/Data/balance.json")));
+            var pets = (JArray)bal["pets"];
+
+            var urContexts = new[]
+            {
+                PetVoiceContext.GachaReveal,
+                PetVoiceContext.BattleUltimate,
+                PetVoiceContext.BattleSkill,
+                PetVoiceContext.DetailInspect,
+                PetVoiceContext.HomeTap,
+            };
+
+            int urCount = 0;
+            var urClips = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < pets.Count; i++)
+            {
+                var p = (JObject)pets[i];
+                int rarity = p["rarity"]?.Value<int>() ?? 0;
+                if (rarity < 4) continue;
+                urCount++;
+
+                string id = p["id"]?.ToString();
+                string name = p["name"]?.ToString();
+                string el = p["element"]?.ToString();
+
+                string primaryClip = PetVoiceCatalog.ResolveClip(id, name, el, PetVoiceContext.GachaReveal, out float pitch, out bool isVo);
+                Assert.IsTrue(isVo, $"UR 灵宠 {id}({name}) 缺失专属语音，不得退化为兽鸣！");
+                Assert.IsTrue(primaryClip != null && primaryClip.StartsWith("vo_pet_", StringComparison.Ordinal),
+                    $"UR 灵宠 {id}({name}) 应使用 vo_pet_* 专属配音，实际为: {primaryClip}");
+                Assert.IsTrue(urClips.Add(primaryClip),
+                    $"UR 灵宠 {id}({name}) 复用了其他 UR 的配音 {primaryClip}，每只 UR 必须拥有独立语音！");
+                Assert.IsTrue(pitch >= 0.99f && pitch <= 1.01f, $"UR 专属语音音高应恒为 1.0: {id} -> {pitch}");
+
+                string mp3 = Path.Combine(audioDir, primaryClip + ".mp3");
+                Assert.IsTrue(File.Exists(mp3), $"UR 专属配音未落盘: {mp3}");
+                Assert.IsTrue(new FileInfo(mp3).Length >= 15000, $"UR 专属配音文件体积异常偏小: {primaryClip}.mp3");
+
+                for (int c = 0; c < urContexts.Length; c++)
+                {
+                    string ctxClip = PetVoiceCatalog.ResolveClip(id, name, el, urContexts[c], out _, out bool ctxIsVo);
+                    Assert.IsTrue(ctxIsVo, $"UR 灵宠 {id}({name}) 在 {urContexts[c]} 场景下未触发专属语音");
+                    Assert.AreEqual(primaryClip, ctxClip, $"UR 灵宠 {id}({name}) 在 {urContexts[c]} 场景配音不一致");
+                }
+            }
+
+            Assert.GreaterOrEqual(urCount, 10, "balance.json 应至少包含 10 只 UR 灵宠");
+            Assert.AreEqual(urCount, urClips.Count, "所有 UR 灵宠必须 100% 一对一拥有不重复的专属语音");
         }
 
         [Test]
