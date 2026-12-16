@@ -4,17 +4,21 @@ using System.Collections.Generic;
 using PetTower.Core;
 using PetTower.Data;
 using PetTower.Gameplay;
+using PetTower.UI.Battle;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace PetTower.UI
 {
-    /// <summary>花瓣、法阵与流光扫光持续动画（用于抽卡主台、仪式演出与结算层）。</summary>
+    /// <summary>花瓣、法阵、悬浮灵符与流光扫光持续动画（用于抽卡主台、五幕仪式与结算层）。</summary>
     public sealed class GachaFxTicker : MonoBehaviour
     {
         public RectTransform Rays;
         public RectTransform SecondaryRing;
+        public RectTransform FloorSeal;
         public RectTransform AuraPulse;
+        public readonly List<(RectTransform rt, float baseY, float amp, float phase)> FloatCards =
+            new List<(RectTransform, float, float, float)>();
         public readonly List<(RectTransform rt, float vy, float vx, float rotSpeed, float minY, float maxY)> Petals =
             new List<(RectTransform, float, float, float, float, float)>();
         public readonly List<(RectTransform rt, float speed, float halfSpan)> Sheens =
@@ -24,12 +28,21 @@ namespace PetTower.UI
         {
             float dt = Time.unscaledDeltaTime;
             float now = Time.unscaledTime;
-            if (Rays != null) Rays.Rotate(0f, 0f, -dt * 14f);
-            if (SecondaryRing != null) SecondaryRing.Rotate(0f, 0f, dt * 22f);
+            if (Rays != null) Rays.Rotate(0f, 0f, -dt * 12f);
+            if (SecondaryRing != null) SecondaryRing.Rotate(0f, 0f, dt * 18f);
+            if (FloorSeal != null) FloorSeal.Rotate(0f, 0f, dt * 26f);
             if (AuraPulse != null)
             {
-                float s = 1f + Mathf.Sin(now * 2.4f) * 0.055f;
+                float s = 1f + Mathf.Sin(now * 2.4f) * 0.06f;
                 AuraPulse.localScale = new Vector3(s, s, 1f);
+            }
+            for (int i = 0; i < FloatCards.Count; i++)
+            {
+                var fc = FloatCards[i];
+                if (fc.rt == null || !fc.rt.gameObject.activeInHierarchy) continue;
+                var pos = fc.rt.anchoredPosition;
+                pos.y = fc.baseY + Mathf.Sin(now * 2.6f + fc.phase) * fc.amp;
+                fc.rt.anchoredPosition = pos;
             }
             for (int i = 0; i < Petals.Count; i++)
             {
@@ -55,34 +68,64 @@ namespace PetTower.UI
             {
                 var sh = Sheens[i];
                 if (sh.rt == null) continue;
-                float cycle = Mathf.Repeat(now * sh.speed + i * 0.37f, 2.2f);
-                float x = cycle < 1f ? Mathf.Lerp(-sh.halfSpan, sh.halfSpan, cycle) : -sh.halfSpan * 2f;
+                float cycle = Mathf.Repeat(now * sh.speed + i * 0.37f, 2.4f);
+                float x = cycle < 1f ? Mathf.Lerp(-sh.halfSpan, sh.halfSpan, cycle) : -sh.halfSpan * 2.2f;
                 sh.rt.anchoredPosition = new Vector2(x, 0f);
             }
         }
     }
 
     /// <summary>
-    /// 灵宠召唤页（v2.5.0 业界顶尖国风仙侠五幕召唤仪式 · 青玉鎏金体系）：
-    /// - 活态灵台主界：云海金蛋背景叠加慢旋鎏金八卦法阵 + 呼吸灵晕 + 14 枚上浮星尘灵瓣
-    /// - Act I  蓄力共鸣（0.00–0.70s）：镜头微推进 + 双层反向加速旋转八卦/星环法阵 + 24 枚向心聚灵星粒 + 蓄力玉磬渐强
-    /// - Act II 裂纹预告与稀有逆袭变彩（0.70–1.45s）：金玉裂纹脉冲 + 品质光色预告；SSR/UR 概率触发「假低阶 → 0.07s 顿帧 → 碎晶逆袭天雷变金/彩」
-    /// - Act III 天柱喷涌与十星陨落部署（1.45–2.20s）：九霄光柱 + 八芒星爆全屏闪耀；十连由 10 道品质色彗星划弧飞入 2×5 灵符阵位
-    /// - Act IV 灵符翻面与 SSR/UR 绝世全屏特写：支持自动连翻、手动提前点翻、随时右上角「跳过」；高品新宠独立展开全屏青莲法阵全身立绘大特写
-    /// - Act V  高品格庆典结算：品质分层光环 + SSR/UR 鎏金扫光 + 收获统计胶囊 + 点击任意卡重温立绘 + 对比上阵卡 + 底部双操作坞
+    /// 灵宠召唤页（Tier-0 电影级国风仙侠五幕召唤仪式 · 光学 Additive 流光 + 活态青玉灵蛋碎裂 + 精工浮雕卡系）：
+    /// - 活态灵台主界：云海金蛋背景叠加 Additive 纤毫星仪法阵 + 呼吸光晕 + 钻石星尘微粒
+    /// - Act I  星穹启阵与灵蛋觉醒（0.00–0.66s）：切入深邃星夜云台，独立青玉鎏金灵蛋浮空呼吸蓄能 + 透视地阵 + 丝绸星漩 + 28 枚钻石星尘向心汇聚
+    /// - Act II 灵蛋实体震裂与逆袭天雷（0.66–1.54s）：灵蛋本体受压微震/弹性伸缩 + 贴合蛋廓的白热光裂 + 变形宽银幕光晕；SSR/UR 触发「0.07s 寂静顿帧 → 九霄天雷劈落 + 双环冲击波 → 变彩升华」
+    /// - Act III 灵蛋爆裂与碎壳飞溅（1.54–2.10s）：灵蛋实体碎裂为 16 片带重力旋转的真实青玉金边蛋壳碎片 + 无黑边九霄光柱 + 变形星爆闪耀
+    /// - Act IV 十星陨落、浮雕灵符翻面与绝世剪影揭晓：双层白热核 Additive 彗星划弧落阵触发冲击波环 → 精工浮雕暗玉鎏金灵符卡背悬空轻浮 → 3D 扫光翻面 → SSR/UR 剪影瞬闪接全身高清立绘大特写
+    /// - Act V  庆典汇总屏：四阶精工浮雕金属卡框（青玉R / 银蓝宝石SR / 紫微玫瑰金SSR / 御龙鎏金UR）+ 手绘四阶意境画底 + Additive 晶钻扫光
     /// </summary>
     public sealed class GachaView : MonoBehaviour
     {
+        private const string CeremonyBgPath = "images/fx/gacha/gacha_ceremony_bg.jpg";
+        private const string EggHeroPath = "images/fx/gacha/gacha_egg_hero.png";
         private const string FxMandalaPath = "images/fx/gacha/fx_gacha_mandala.png";
         private const string FxBurstPath = "images/fx/gacha/fx_gacha_burst.png";
         private const string FxMeteorPath = "images/fx/gacha/fx_gacha_meteor.png";
         private const string FxCrackPath = "images/fx/gacha/fx_gacha_crack.png";
+        private const string FxVortexPath = "images/fx/gacha/fx_gacha_vortex.png";
+        private const string FxPillarPath = "images/fx/gacha/fx_gacha_pillar.png";
+        private const string FxSkyBoltPath = "images/fx/gacha/fx_gacha_skybolt.png";
+        private const string FxShockRingPath = "images/fx/gacha/fx_gacha_shockring.png";
+        private const string FxMotePath = "images/fx/gacha/fx_gacha_mote.png";
         private const string CardBackPath = "images/fx/gacha/gacha_card_back.png";
-        private const string FxMetalRingPath = "images/fx/fx_aaa_metal_ring.png";
-        private const string FxSkyBoltPath = "images/fx/fx_aaa_metal_bolt.png";
-        private const string FxVortexPath = "images/fx/fx_aaa_fire_vortex.png";
         private const string FxLotusPath = "images/fx/fx_aaa_wood_lotus.png";
-        private const string FxPetalMotePath = "images/fx/fx_petal_mote.png";
+        private static readonly string[] FxShardPaths =
+        {
+            "images/fx/gacha/fx_gacha_shard_0.png",
+            "images/fx/gacha/fx_gacha_shard_1.png",
+            "images/fx/gacha/fx_gacha_shard_2.png",
+            "images/fx/gacha/fx_gacha_shard_3.png",
+        };
+
+        /// <summary>创建光学 Additive 叠加光效精灵（纯白光学 Alpha 贴图 × 品质色，零黑框零浊紫）。</summary>
+        private static Image CreateAdditiveFxImage(string name, Transform parent, string spritePath, Color color, bool preserveAspect = true)
+        {
+            var img = UiKit.CreateSpriteImage(name, parent, spritePath, preserveAspect: preserveAspect);
+            img.color = color;
+            var addMat = BattleMaterials.Additive;
+            if (addMat != null) img.material = addMat;
+            return img;
+        }
+
+        /// <summary>创建光学 Additive 径向灵韵光晕。</summary>
+        private static Image CreateAdditiveAuraImage(string name, Transform parent, Color color)
+        {
+            var img = UiKit.CreateImage(name, parent, color);
+            img.sprite = UiSprites.SoftRadialAura();
+            var addMat = BattleMaterials.Additive;
+            if (addMat != null) img.material = addMat;
+            return img;
+        }
 
         private IAppRouter _router;
         private RectTransform _resultLayer;
@@ -309,33 +352,30 @@ namespace PetTower.UI
             var ambient = UiKit.CreateRect("IdleAltarAmbientFx", root);
             UiKit.Stretch(ambient);
 
-            // 呼吸青金光晕
-            var aura = UiKit.CreateImage("AltarAura", ambient, new Color(0.95f, 0.82f, 0.45f, 0.24f));
-            aura.sprite = UiSprites.SoftRadialAura();
-            var auraRt = UiKit.AnchorCenter((RectTransform)aura.transform, 0f, -20f, 660f, 660f);
+            // 光学 Additive 呼吸暖金灵晕（轻盈通透，不遮挡云海金蛋）
+            var aura = CreateAdditiveAuraImage("AltarAura", ambient, new Color(1.00f, 0.88f, 0.54f, 0.24f));
+            var auraRt = UiKit.AnchorCenter((RectTransform)aura.transform, 0f, -14f, 680f, 680f);
 
-            // 慢旋八卦天阵
-            var mandala = UiKit.CreateSpriteImage("AltarMandala", ambient, FxMandalaPath, preserveAspect: true);
-            mandala.color = new Color(1f, 0.94f, 0.78f, 0.30f);
-            var mandalaRt = UiKit.AnchorCenter((RectTransform)mandala.transform, 0f, -16f, 640f, 640f);
+            // 纤毫通透星仪莲台光环（中空环体，零浊色遮挡）
+            var mandala = CreateAdditiveFxImage("AltarMandala", ambient, FxMandalaPath, new Color(1.00f, 0.94f, 0.74f, 0.34f));
+            var mandalaRt = UiKit.AnchorCenter((RectTransform)mandala.transform, 0f, -14f, 680f, 680f);
 
             var fx = ambient.gameObject.AddComponent<GachaFxTicker>();
             fx.Rays = mandalaRt;
             fx.AuraPulse = auraRt;
 
-            // 12 枚自莲台缓缓上升的星尘灵瓣
-            for (int i = 0; i < 12; i++)
+            // 16 枚自云台缓缓升腾的璀璨钻石星尘
+            for (int i = 0; i < 16; i++)
             {
-                var mote = UiKit.CreateSpriteImage($"Mote_{i}", ambient, FxPetalMotePath, preserveAspect: true);
-                mote.color = i % 2 == 0
-                    ? new Color(1f, 0.90f, 0.62f, 0.46f + (i % 3) * 0.12f)
-                    : new Color(0.56f, 0.96f, 0.84f, 0.42f + (i % 3) * 0.12f);
-                float sz = 18f + (i % 4) * 7f;
-                float px = ((i * 179) % 860) - 430f;
-                float py = ((i * 151) % 900) - 420f;
+                Color mc = i % 2 == 0
+                    ? new Color(1.00f, 0.93f, 0.68f, 0.58f + (i % 3) * 0.14f)
+                    : new Color(0.62f, 0.98f, 0.88f, 0.50f + (i % 3) * 0.14f);
+                var mote = CreateAdditiveFxImage($"Mote_{i}", ambient, FxMotePath, mc);
+                float sz = 16f + (i % 4) * 7f;
+                float px = ((i * 179) % 880) - 440f;
+                float py = ((i * 151) % 920) - 430f;
                 var mrt = UiKit.AnchorCenter((RectTransform)mote.transform, px, py, sz, sz);
-                // 负 vy = 向上飘升
-                fx.Petals.Add((mrt, -(42f + (i % 4) * 18f), 18f + (i % 3) * 10f, ((i % 2 == 0) ? 1f : -1f) * 32f, -440f, 520f));
+                fx.Petals.Add((mrt, -(38f + (i % 4) * 18f), 16f + (i % 3) * 9f, ((i % 2 == 0) ? 1f : -1f) * 28f, -460f, 540f));
             }
         }
 
@@ -388,7 +428,7 @@ namespace PetTower.UI
             _revealCo = StartCoroutine(PlayFiveActCeremony(outcomes, free, maxRarity));
         }
 
-        // ═══════════ 五幕国风仙侠召唤仪式（Act I -> Act V） ═══════════
+        // ═══════════ 五幕电影级国风仙侠召唤仪式（Act I -> Act V） ═══════════
 
         private IEnumerator PlayFiveActCeremony(List<GachaPullOutcome> outcomes, bool free, int maxRarity)
         {
@@ -396,17 +436,18 @@ namespace PetTower.UI
             UiKit.ClearChildren(_resultLayer);
             _resultLayer.gameObject.SetActive(true);
 
-            // 仪式总容器（支持整屏微震与镜头微推）
+            // 仪式总容器（支持整屏受击微震与镜头推拉）
             var stageRoot = UiKit.CreateRect("CeremonyStage", _resultLayer);
             UiKit.Stretch(stageRoot);
 
-            var bgImg = UiKit.CreateCoverBackground("CeremonyBg", stageRoot, "subpackages/pkg-scene/images/bg/scene_gacha_egg.jpg");
+            // 1. 深邃星夜无蛋云台背景（让独立灵蛋能真正悬空呼吸、震裂并碎裂消失！）
+            var bgImg = UiKit.CreateCoverBackground("CeremonyBg", stageRoot, CeremonyBgPath);
             var bgRt = (RectTransform)bgImg.transform;
 
-            var scrim = UiKit.CreateImage("CeremonyScrim", stageRoot, new Color(0.02f, 0.07f, 0.09f, 0.36f), raycast: true);
+            var scrim = UiKit.CreateImage("CeremonyScrim", stageRoot, new Color(0.01f, 0.04f, 0.07f, 0.16f), raycast: true);
             UiKit.Stretch((RectTransform)scrim.transform);
 
-            // 判断是否触发「逆袭升阶」惊喜：UR 先显 SSR 紫光再逆袭橙金，SSR 先显 SR 蓝光再逆袭紫光！
+            // 判断是否触发「逆袭升阶」惊喜：UR 先显 SSR 紫微光再逆袭烈阳金，SSR 先显 SR 星海蓝再逆袭紫微光！
             _ceremonyCounter++;
             bool willFakeout = maxRarity >= 4 || (maxRarity == 3 && (_ceremonyCounter % 2 == 1));
             int telegraphRarity = willFakeout ? (maxRarity >= 4 ? 3 : 2) : maxRarity;
@@ -415,54 +456,94 @@ namespace PetTower.UI
             Color trueCol = TierPrimaryColor(maxRarity);
             Color trueSub = TierSecondaryColor(maxRarity);
 
-            // ── 光效层级 ──
-            var vortex = UiKit.CreateSpriteImage("Vortex", stageRoot, FxVortexPath, preserveAspect: true);
-            vortex.color = new Color(curCol.r, curCol.g, curCol.b, 0f);
-            var vortexRt = UiKit.AnchorCenter((RectTransform)vortex.transform, 0f, 10f, 680f, 680f);
+            const float eggCenterBaseY = 74f;
+            const float pedestalSurfaceY = -206f;
 
-            var mandala = UiKit.CreateSpriteImage("Mandala", stageRoot, FxMandalaPath, preserveAspect: true);
-            mandala.color = new Color(curCol.r, curCol.g, curCol.b, 0.15f);
-            var mandalaRt = UiKit.AnchorCenter((RectTransform)mandala.transform, 0f, 10f, 760f, 760f);
+            // ── 光学 Additive 背景层（纯白光学贴图 × 品质色，零暗紫糊圈！） ──
+            var skyAura = CreateAdditiveAuraImage("SkyAura", stageRoot, new Color(curCol.r, curCol.g, curCol.b, 0.14f));
+            var skyAuraRt = UiKit.AnchorCenter((RectTransform)skyAura.transform, 0f, eggCenterBaseY + 20f, 1020f, 1020f);
 
-            var innerRing = UiKit.CreateSpriteImage("InnerRing", stageRoot, FxMetalRingPath, preserveAspect: true);
-            innerRing.color = new Color(curSub.r, curSub.g, curSub.b, 0f);
-            var innerRt = UiKit.AnchorCenter((RectTransform)innerRing.transform, 0f, 10f, 440f, 440f);
+            // 2.5D 透视莲台地阵（精准贴合玉台顶面旋转！）
+            var floorPivot = UiKit.CreateRect("AltarFloorPivot", stageRoot);
+            UiKit.AnchorCenter(floorPivot, 0f, pedestalSurfaceY, 640f, 640f);
+            floorPivot.localScale = new Vector3(1.16f, 0.34f, 1f);
+            var floorSeal = CreateAdditiveFxImage("AltarFloorSeal", floorPivot, FxMandalaPath, new Color(curSub.r, curSub.g, curSub.b, 0.25f));
+            var floorSealRt = UiKit.AnchorCenter((RectTransform)floorSeal.transform, 0f, 0f, 620f, 620f);
 
-            var crack = UiKit.CreateSpriteImage("Crack", stageRoot, FxCrackPath, preserveAspect: true);
-            crack.color = new Color(curCol.r, curCol.g, curCol.b, 0f);
-            var crackRt = UiKit.AnchorCenter((RectTransform)crack.transform, 0f, 10f, 520f, 520f);
+            // 纤毫通透丝绸星漩 + 中空星仪莲环（位于灵蛋后方，绝不糊脸！）
+            var vortex = CreateAdditiveFxImage("Vortex", stageRoot, FxVortexPath, new Color(curCol.r, curCol.g, curCol.b, 0f));
+            var vortexRt = UiKit.AnchorCenter((RectTransform)vortex.transform, 0f, eggCenterBaseY + 14f, 760f, 760f);
 
-            var skyBolt = UiKit.CreateSpriteImage("SkyBolt", stageRoot, FxSkyBoltPath, preserveAspect: true);
-            skyBolt.color = new Color(trueCol.r, trueCol.g, trueCol.b, 0f);
-            var boltRt = UiKit.AnchorCenter((RectTransform)skyBolt.transform, 0f, 340f, 540f, 886f);
+            var mandala = CreateAdditiveFxImage("Mandala", stageRoot, FxMandalaPath, new Color(curCol.r, curCol.g, curCol.b, 0.14f));
+            var mandalaRt = UiKit.AnchorCenter((RectTransform)mandala.transform, 0f, eggCenterBaseY + 14f, 840f, 840f);
 
-            var pillar = UiKit.CreateSpriteImage("Pillar", stageRoot, "subpackages/pkg-fx/images/ui/fx/fx_light_pillar.png", preserveAspect: false);
-            pillar.color = new Color(trueCol.r, trueCol.g, trueCol.b, 0f);
-            var pilRt = UiKit.AnchorCenter((RectTransform)pillar.transform, 0f, 80f, 460f, 1860f);
+            // ── 独立活态青玉鎏金灵蛋实体容器（支持浮空、蓄能膨大、实体震颤、裂纹透光与碎裂消失） ──
+            var eggHost = UiKit.CreateRect("EggHost", stageRoot);
+            UiKit.AnchorCenter(eggHost, 0f, eggCenterBaseY, 440f, 540f);
 
-            var burst = UiKit.CreateSpriteImage("Starburst", stageRoot, FxBurstPath, preserveAspect: true);
-            burst.color = new Color(trueCol.r, trueCol.g, trueCol.b, 0f);
-            var burstRt = UiKit.AnchorCenter((RectTransform)burst.transform, 0f, 10f, 680f, 680f);
+            var eggBackBloom = CreateAdditiveAuraImage("EggBackBloom", eggHost, new Color(curCol.r, curCol.g, curCol.b, 0.24f));
+            var eggBackBloomRt = UiKit.AnchorCenter((RectTransform)eggBackBloom.transform, 0f, 0f, 560f, 620f);
 
-            // 22 枚向心汇聚灵粒
-            const int moteCount = 22;
+            var eggHero = UiKit.CreateSpriteImage("EggHero", eggHost, EggHeroPath, preserveAspect: true);
+            UiKit.AnchorCenter((RectTransform)eggHero.transform, 0f, 0f, 378f, 484f);
+
+            var eggInnerGlow = CreateAdditiveAuraImage("EggInnerGlow", eggHost, new Color(1f, 0.96f, 0.84f, 0f));
+            UiKit.AnchorCenter((RectTransform)eggInnerGlow.transform, 0f, -10f, 360f, 440f);
+
+            // 双层白热核灵蛋裂纹（完美贴合蛋廓！）
+            var crack = CreateAdditiveFxImage("Crack", eggHost, FxCrackPath, new Color(curCol.r, curCol.g, curCol.b, 0f));
+            var crackRt = UiKit.AnchorCenter((RectTransform)crack.transform, 0f, -2f, 412f, 496f);
+            var crackCore = CreateAdditiveFxImage("CrackCore", eggHost, FxCrackPath, new Color(1f, 0.98f, 0.94f, 0f));
+            var crackCoreRt = UiKit.AnchorCenter((RectTransform)crackCore.transform, 0f, -2f, 396f, 478f);
+
+            // 裂纹透出的变形宽银幕横向光带（电影级 Anamorphic Lens Flare！）
+            var anamorphic = CreateAdditiveFxImage("AnamorphicFlare", eggHost, FxBurstPath, new Color(curSub.r, curSub.g, curSub.b, 0f));
+            var anaRt = UiKit.AnchorCenter((RectTransform)anamorphic.transform, 0f, 0f, 440f, 440f);
+            anaRt.localScale = new Vector3(2.15f, 0.34f, 1f);
+
+            // ── 前景高潮光效（双层白热核 Additive：天雷 / 冲击波环 / 九霄光柱 / 星爆） ──
+            var shockRing = CreateAdditiveFxImage("ShockRing", stageRoot, FxShockRingPath, new Color(curSub.r, curSub.g, curSub.b, 0f));
+            var shockRt = UiKit.AnchorCenter((RectTransform)shockRing.transform, 0f, eggCenterBaseY + 14f, 520f, 520f);
+
+            var shockRing2 = CreateAdditiveFxImage("ShockRing2", stageRoot, FxShockRingPath, new Color(1f, 0.97f, 0.90f, 0f));
+            var shockRt2 = UiKit.AnchorCenter((RectTransform)shockRing2.transform, 0f, eggCenterBaseY + 14f, 520f, 520f);
+
+            var skyBolt = CreateAdditiveFxImage("SkyBolt", stageRoot, FxSkyBoltPath, new Color(trueCol.r, trueCol.g, trueCol.b, 0f));
+            UiKit.AnchorCenter((RectTransform)skyBolt.transform, 0f, 410f, 520f, 1080f);
+            var skyBoltCore = CreateAdditiveFxImage("SkyBoltCore", stageRoot, FxSkyBoltPath, new Color(1f, 0.99f, 0.95f, 0f));
+            UiKit.AnchorCenter((RectTransform)skyBoltCore.transform, 0f, 410f, 340f, 1060f);
+
+            var pillar = CreateAdditiveFxImage("Pillar", stageRoot, FxPillarPath, new Color(trueCol.r, trueCol.g, trueCol.b, 0f), preserveAspect: false);
+            var pilRt = UiKit.AnchorCenter((RectTransform)pillar.transform, 0f, 120f, 560f, 2040f);
+            var pillarCore = CreateAdditiveFxImage("PillarCore", stageRoot, FxPillarPath, new Color(1f, 0.98f, 0.92f, 0f), preserveAspect: false);
+            var pilCoreRt = UiKit.AnchorCenter((RectTransform)pillarCore.transform, 0f, 120f, 260f, 2040f);
+
+            var burst = CreateAdditiveFxImage("Starburst", stageRoot, FxBurstPath, new Color(trueCol.r, trueCol.g, trueCol.b, 0f));
+            var burstRt = UiKit.AnchorCenter((RectTransform)burst.transform, 0f, eggCenterBaseY + 18f, 760f, 760f);
+            var burstCore = CreateAdditiveFxImage("StarburstCore", stageRoot, FxBurstPath, new Color(1f, 0.99f, 0.94f, 0f));
+            var burstCoreRt = UiKit.AnchorCenter((RectTransform)burstCore.transform, 0f, eggCenterBaseY + 18f, 560f, 560f);
+
+            // 28 枚向心汇聚璀璨钻石星尘
+            const int moteCount = 28;
             var motes = new RectTransform[moteCount];
             var moteImgs = new Image[moteCount];
             var moteAngles = new float[moteCount];
             var moteRadii = new float[moteCount];
             for (int i = 0; i < moteCount; i++)
             {
-                var m = UiKit.CreateSpriteImage($"InMote_{i}", stageRoot, FxPetalMotePath, preserveAspect: true);
-                m.color = new Color(curCol.r, curCol.g, curCol.b, 0.85f);
-                float sz = 20f + (i % 4) * 8f;
+                Color mc = i % 3 == 0 ? new Color(1f, 0.98f, 0.92f, 0.90f) : new Color(curCol.r, curCol.g, curCol.b, 0.92f);
+                var m = CreateAdditiveFxImage($"InMote_{i}", stageRoot, FxMotePath, mc);
+                float sz = 18f + (i % 4) * 9f;
                 moteAngles[i] = (i / (float)moteCount) * Mathf.PI * 2f;
-                moteRadii[i] = 340f + (i % 5) * 68f;
-                motes[i] = UiKit.AnchorCenter((RectTransform)m.transform, Mathf.Cos(moteAngles[i]) * moteRadii[i], Mathf.Sin(moteAngles[i]) * moteRadii[i] + 10f, sz, sz);
+                moteRadii[i] = 360f + (i % 5) * 76f;
+                motes[i] = UiKit.AnchorCenter((RectTransform)m.transform,
+                    Mathf.Cos(moteAngles[i]) * moteRadii[i],
+                    Mathf.Sin(moteAngles[i]) * moteRadii[i] + eggCenterBaseY + 14f, sz, sz);
                 moteImgs[i] = m;
             }
 
-            // 逆袭变彩金匾条（仅逆袭瞬间弹出）
-            var fakeoutBanner = UiKit.CreatePill("FakeoutBanner", stageRoot, UiTheme.Hex(0x160C04, 0.92f), UiTheme.Hex(0xFFE078), 3f);
+            // 逆袭变彩御匾条（仅逆袭破壳瞬间弹出）
+            var fakeoutBanner = UiKit.CreatePill("FakeoutBanner", stageRoot, UiTheme.Hex(0x140A04, 0.92f), UiTheme.Hex(0xFFE078), 3f);
             var fbrt = UiKit.AnchorTop((RectTransform)fakeoutBanner.transform, PortraitViewport.TopSafeInsetDesign + 178f, 680f, 76f);
             var fbTxt = UiKit.CreateText("T", fbrt, maxRarity >= 4 ? "◆  鸿蒙升华 · 绝世降临  ◆" : "◆  灵脉逆袭 · 仙品降世  ◆",
                 40, UiTheme.Hex(0xFFF4BE), TextAnchor.MiddleCenter, useTitleFont: true, bold: false);
@@ -471,148 +552,228 @@ namespace PetTower.UI
             fakeoutBanner.gameObject.SetActive(false);
 
             // 全屏爆闪白幕
-            var flash = UiKit.CreateImage("Flash", _resultLayer, new Color(1f, 0.97f, 0.88f, 0f));
+            var flash = UiKit.CreateImage("Flash", _resultLayer, new Color(1f, 0.98f, 0.90f, 0f));
             UiKit.Stretch((RectTransform)flash.transform);
 
             // 持久右上角「跳过 ▶」胶囊钮（>= 58px 触控底线，与自动化巡检 SkipBtn 名字严格对齐）
             CreateCeremonySkipButton(_resultLayer);
 
-            // ─── ACT I: 灵台蓄力与法阵共鸣 (0.00s - 0.68s) ───
+            // ─── ACT I: 星穹启阵与灵蛋浮空觉醒 (0.00s - 0.66s) ───
             AudioManager.PlayGachaCharge();
             PlatformService.VibrateShort("light");
             float t = 0f;
-            const float act1Dur = 0.68f;
+            const float act1Dur = 0.66f;
             while (t < act1Dur && !_skipRequested)
             {
                 float dt = Time.unscaledDeltaTime;
                 t += dt;
                 float u = Mathf.Clamp01(t / act1Dur);
                 float ease = u * u;
+                float easeOut = 1f - (1f - u) * (1f - u);
 
-                bgRt.localScale = Vector3.one * Mathf.Lerp(1.0f, 1.11f, u);
-                scrim.color = new Color(0.02f, 0.07f, 0.09f, Mathf.Lerp(0.36f, 0.78f, u));
+                bgRt.localScale = Vector3.one * Mathf.Lerp(1.0f, 1.12f, easeOut);
+                scrim.color = new Color(0.01f, 0.04f, 0.07f, Mathf.Lerp(0.16f, 0.56f, u));
 
-                mandalaRt.Rotate(0f, 0f, -dt * Mathf.Lerp(45f, 195f, ease));
-                mandalaRt.localScale = Vector3.one * Mathf.Lerp(0.62f, 1.06f, 1f - (1f - u) * (1f - u));
-                mandala.color = new Color(curCol.r, curCol.g, curCol.b, Mathf.Lerp(0.18f, 0.92f, u));
+                // 灵蛋自莲台缓缓升空 + 呼吸膨大 + 内部炽光汇聚
+                eggHost.anchoredPosition = new Vector2(0f, Mathf.Lerp(eggCenterBaseY - 12f, eggCenterBaseY + 30f, easeOut));
+                float eggScale = Mathf.Lerp(0.94f, 1.07f, easeOut);
+                eggHost.localScale = new Vector3(eggScale, eggScale, 1f);
+                eggBackBloom.color = new Color(curCol.r, curCol.g, curCol.b, Mathf.Lerp(0.22f, 0.78f, u));
+                eggBackBloomRt.localScale = Vector3.one * Mathf.Lerp(0.86f, 1.18f, u);
+                eggInnerGlow.color = new Color(1f, 0.96f, 0.85f, Mathf.Lerp(0.04f, 0.52f, ease));
+                skyAura.color = new Color(curCol.r, curCol.g, curCol.b, Mathf.Lerp(0.14f, 0.42f, u));
 
-                innerRt.Rotate(0f, 0f, dt * Mathf.Lerp(65f, 260f, ease));
-                innerRt.localScale = Vector3.one * Mathf.Lerp(0.45f, 1.02f, u);
-                innerRing.color = new Color(curSub.r, curSub.g, curSub.b, Mathf.Lerp(0f, 0.86f, u));
+                // 透视莲台地阵 & 纤毫星仪环反向加速
+                floorSealRt.Rotate(0f, 0f, dt * Mathf.Lerp(50f, 220f, ease));
+                floorSeal.color = new Color(curSub.r, curSub.g, curSub.b, Mathf.Lerp(0.28f, 0.86f, u));
 
-                vortexRt.Rotate(0f, 0f, dt * 130f);
-                vortexRt.localScale = Vector3.one * Mathf.Lerp(0.55f, 1.15f, u);
-                vortex.color = new Color(curCol.r, curCol.g, curCol.b, Mathf.Lerp(0f, 0.56f, u));
+                mandalaRt.Rotate(0f, 0f, -dt * Mathf.Lerp(32f, 165f, ease));
+                mandalaRt.localScale = Vector3.one * Mathf.Lerp(0.74f, 1.04f, easeOut);
+                mandala.color = new Color(curCol.r, curCol.g, curCol.b, Mathf.Lerp(0.16f, 0.72f, u));
 
-                // 向心聚灵星粒螺旋收拢
+                vortexRt.Rotate(0f, 0f, dt * Mathf.Lerp(80f, 240f, ease));
+                vortexRt.localScale = Vector3.one * Mathf.Lerp(0.65f, 1.10f, easeOut);
+                vortex.color = new Color(curCol.r, curCol.g, curCol.b, Mathf.Lerp(0f, 0.48f, u));
+
+                // 28 枚钻石星尘向灵蛋螺旋汇聚
+                float targetY = eggHost.anchoredPosition.y;
                 for (int i = 0; i < moteCount; i++)
                 {
-                    float ang = moteAngles[i] + u * 2.4f;
-                    float rad = Mathf.Lerp(moteRadii[i], 28f, ease);
-                    motes[i].anchoredPosition = new Vector2(Mathf.Cos(ang) * rad, Mathf.Sin(ang) * rad + 10f);
-                    motes[i].localScale = Vector3.one * Mathf.Lerp(1.1f, 0.45f, u);
+                    float ang = moteAngles[i] + u * 2.8f;
+                    float rad = Mathf.Lerp(moteRadii[i], 36f, ease);
+                    motes[i].anchoredPosition = new Vector2(Mathf.Cos(ang) * rad, Mathf.Sin(ang) * rad + targetY);
+                    motes[i].localScale = Vector3.one * Mathf.Lerp(1.15f, 0.42f, u);
                 }
                 yield return null;
             }
 
-            // ─── ACT II: 灵蛋裂纹预告 + 逆袭变彩 (0.68s - 1.44s) ───
+            // ─── ACT II: 灵蛋实体震裂 + 变形宽银幕光带 + 逆袭天雷升阶 (0.66s - 1.54s) ───
             if (!_skipRequested)
             {
                 AudioManager.PlayGachaCrack(1.0f);
                 PlatformService.VibrateShort("medium");
                 bool secondCrackPlayed = false;
                 bool fakeoutTriggered = false;
-                float act2Dur = willFakeout ? 0.92f : 0.56f;
+                float crackBeatT = 0f;
+                float shockBeatT = 0f;
+                float act2Dur = willFakeout ? 0.94f : 0.56f;
                 t = 0f;
                 while (t < act2Dur && !_skipRequested)
                 {
                     float dt = Time.unscaledDeltaTime;
                     t += dt;
+                    crackBeatT += dt;
+                    shockBeatT += dt;
                     float u = Mathf.Clamp01(t / act2Dur);
 
                     if (!secondCrackPlayed && t >= 0.24f)
                     {
                         secondCrackPlayed = true;
+                        crackBeatT = 0f;
+                        shockBeatT = 0f;
                         AudioManager.PlayGachaCrack(1.18f);
+                        PlatformService.VibrateShort("medium");
                     }
 
-                    // 逆袭变彩核心高潮点！
+                    // 逆袭变彩核心高潮点！0.07s 寂静暗屏顿帧 → 天雷劈落 → 品质升华
                     if (willFakeout && !fakeoutTriggered && t >= 0.40f)
                     {
                         fakeoutTriggered = true;
-                        // 0.065s 戏剧顿帧（万物凝固一瞬）
-                        scrim.color = new Color(0.01f, 0.02f, 0.04f, 0.90f);
-                        yield return new WaitForSecondsRealtime(0.065f);
+                        scrim.color = new Color(0.01f, 0.01f, 0.03f, 0.86f);
+                        eggHost.localScale = new Vector3(0.91f, 0.91f, 1f);
+                        yield return new WaitForSecondsRealtime(0.07f);
                         if (_skipRequested) break;
 
                         AudioManager.PlayGachaFakeoutBreak();
                         PlatformService.VibrateShort("heavy");
                         curCol = trueCol;
                         curSub = trueSub;
+                        crackBeatT = 0f;
+                        shockBeatT = 0f;
                         fakeoutBanner.gameObject.SetActive(true);
-                        fbrt.localScale = Vector3.one * 1.45f;
-                        // 天雷劈落
-                        skyBolt.color = new Color(trueCol.r, trueCol.g, trueCol.b, 0.96f);
-                        flash.color = new Color(1f, 0.95f, 0.72f, 0.78f);
+                        fbrt.localScale = Vector3.one * 1.42f;
+                        skyBolt.color = new Color(trueCol.r, trueCol.g, trueCol.b, 0.98f);
+                        skyBoltCore.color = new Color(1f, 0.99f, 0.94f, 0.92f);
+                        flash.color = new Color(1f, 0.96f, 0.78f, 0.78f);
                     }
 
-                    // 色彩推进（UR 开启传说橙金烈阳脉动）
+                    // 色彩推进（UR 烈阳橙金高频脉动）
                     Color liveCol = curCol;
                     if (maxRarity >= 4 && (!willFakeout || fakeoutTriggered))
                     {
-                        liveCol = Color.Lerp(UiTheme.Hex(0xFF8C1A), UiTheme.Hex(0xFFE466), 0.5f + 0.5f * Mathf.Sin(t * 14f));
+                        liveCol = Color.Lerp(UiTheme.Hex(0xFF8C1A), UiTheme.Hex(0xFFE466), 0.5f + 0.5f * Mathf.Sin(t * 15f));
                     }
 
-                    float shakeAmp = fakeoutTriggered ? Mathf.Lerp(26f, 4f, Mathf.Clamp01((t - 0.40f) / 0.45f)) : Mathf.Lerp(14f, 3f, u);
-                    stageRoot.anchoredPosition = new Vector2(Mathf.Sin(t * 78f) * shakeAmp, Mathf.Cos(t * 64f) * shakeAmp * 0.6f);
+                    // 灵蛋实体受击挤压弹振 + 高频微颤
+                    float beatPunch = Mathf.Exp(-crackBeatT * 11f);
+                    float baseScale = fakeoutTriggered ? 1.15f : 1.07f;
+                    float sx = baseScale * (1f + beatPunch * 0.11f);
+                    float sy = baseScale * (1f - beatPunch * 0.08f);
+                    eggHost.localScale = new Vector3(sx, sy, 1f);
+                    float eggJit = fakeoutTriggered ? 11f * (1f - Mathf.Clamp01((t - 0.40f) / 0.50f)) + 3f : 5.5f;
+                    eggHost.anchoredPosition = new Vector2(
+                        Mathf.Sin(t * 96f) * eggJit,
+                        eggCenterBaseY + 30f + Mathf.Cos(t * 82f) * eggJit * 0.55f);
 
-                    mandalaRt.Rotate(0f, 0f, -dt * (fakeoutTriggered ? 320f : 210f));
-                    mandala.color = new Color(liveCol.r, liveCol.g, liveCol.b, 0.96f);
-                    innerRt.Rotate(0f, 0f, dt * (fakeoutTriggered ? 420f : 270f));
-                    innerRing.color = new Color(curSub.r, curSub.g, curSub.b, 0.95f);
-                    vortexRt.Rotate(0f, 0f, dt * 220f);
-                    vortex.color = new Color(liveCol.r, liveCol.g, liveCol.b, fakeoutTriggered ? 0.85f : 0.62f);
+                    float shakeAmp = fakeoutTriggered
+                        ? Mathf.Lerp(24f, 3.5f, Mathf.Clamp01((t - 0.40f) / 0.46f))
+                        : Mathf.Lerp(11f, 2.5f, u);
+                    stageRoot.anchoredPosition = new Vector2(Mathf.Sin(t * 78f) * shakeAmp, Mathf.Cos(t * 64f) * shakeAmp * 0.55f);
 
-                    // 裂纹脉冲扩张
-                    float crackScale = Mathf.Lerp(0.75f, fakeoutTriggered ? 1.42f : 1.18f, u);
-                    crackRt.localScale = Vector3.one * crackScale;
-                    crack.color = new Color(liveCol.r, liveCol.g, liveCol.b, Mathf.Clamp01(0.65f + Mathf.Sin(t * 28f) * 0.35f));
+                    scrim.color = new Color(0.01f, 0.03f, 0.06f, fakeoutTriggered ? 0.64f : 0.56f);
+                    skyAura.color = new Color(liveCol.r, liveCol.g, liveCol.b, fakeoutTriggered ? 0.62f : 0.44f);
+                    eggBackBloom.color = new Color(liveCol.r, liveCol.g, liveCol.b, fakeoutTriggered ? 0.95f : 0.78f);
+                    eggInnerGlow.color = new Color(1f, 0.98f, 0.90f, Mathf.Clamp01(0.18f + u * 0.20f + beatPunch * 0.14f));
+
+                    floorSealRt.Rotate(0f, 0f, dt * (fakeoutTriggered ? 360f : 250f));
+                    floorSeal.color = new Color(curSub.r, curSub.g, curSub.b, 0.92f);
+                    mandalaRt.Rotate(0f, 0f, -dt * (fakeoutTriggered ? 280f : 185f));
+                    mandala.color = new Color(liveCol.r, liveCol.g, liveCol.b, fakeoutTriggered ? 0.88f : 0.74f);
+                    vortexRt.Rotate(0f, 0f, dt * (fakeoutTriggered ? 320f : 220f));
+                    vortex.color = new Color(liveCol.r, liveCol.g, liveCol.b, fakeoutTriggered ? 0.66f : 0.48f);
+
+                    // 灵蛋光裂脉动 + 变形光带从裂缝飙射而出（控曝保玉壳金云雕纹清晰不糊白！）
+                    float crackAlpha = Mathf.Clamp01(0.54f + u * 0.24f + Mathf.Sin(t * 28f) * 0.12f);
+                    crack.color = new Color(liveCol.r, liveCol.g, liveCol.b, crackAlpha);
+                    crackCore.color = new Color(1f, 0.99f, 0.94f, crackAlpha * (fakeoutTriggered ? 0.34f : 0.22f));
+                    crackRt.localScale = Vector3.one * (1f + beatPunch * 0.06f);
+                    crackCoreRt.localScale = crackRt.localScale;
+
+                    float anaAlpha = Mathf.Clamp01(u * 0.56f + beatPunch * 0.22f);
+                    anamorphic.color = new Color(curSub.r, curSub.g, curSub.b, anaAlpha * (fakeoutTriggered ? 0.62f : 0.42f));
+                    anaRt.localScale = new Vector3(Mathf.Lerp(1.35f, fakeoutTriggered ? 3.2f : 2.25f, u), Mathf.Lerp(0.20f, 0.44f, u), 1f);
+
+                    // 裂纹 / 天雷冲击波扩散环
+                    float su = Mathf.Clamp01(shockBeatT / 0.36f);
+                    float suEase = 1f - (1f - su) * (1f - su);
+                    shockRt.localScale = Vector3.one * Mathf.Lerp(0.45f, fakeoutTriggered ? 2.15f : 1.55f, suEase);
+                    shockRing.color = new Color(liveCol.r, liveCol.g, liveCol.b, (1f - su) * (fakeoutTriggered ? 0.92f : 0.62f));
 
                     if (fakeoutTriggered)
                     {
-                        float fu = Mathf.Clamp01((t - 0.40f) / 0.45f);
+                        float fu = Mathf.Clamp01((t - 0.40f) / 0.46f);
                         fbrt.localScale = Vector3.one * Mathf.Lerp(1.32f, 1.0f, Mathf.Min(1f, fu * 3.5f));
-                        skyBolt.color = new Color(liveCol.r, liveCol.g, liveCol.b, Mathf.Lerp(0.96f, 0f, fu));
-                        flash.color = new Color(1f, 0.96f, 0.82f, Mathf.Lerp(0.76f, 0f, Mathf.Min(1f, fu * 2.4f)));
+                        skyBolt.color = new Color(liveCol.r, liveCol.g, liveCol.b, Mathf.Lerp(0.98f, 0f, fu));
+                        skyBoltCore.color = new Color(1f, 0.99f, 0.94f, Mathf.Lerp(0.92f, 0f, Mathf.Min(1f, fu * 1.4f)));
+                        flash.color = new Color(1f, 0.97f, 0.84f, Mathf.Lerp(0.76f, 0f, Mathf.Min(1f, fu * 2.4f)));
+
+                        float su2 = Mathf.Clamp01((shockBeatT - 0.05f) / 0.36f);
+                        shockRt2.localScale = Vector3.one * Mathf.Lerp(0.35f, 1.85f, 1f - (1f - su2) * (1f - su2));
+                        shockRing2.color = new Color(1f, 0.98f, 0.90f, su2 > 0f ? (1f - su2) * 0.72f : 0f);
                     }
 
+                    float ey = eggHost.anchoredPosition.y;
                     for (int i = 0; i < moteCount; i++)
                     {
-                        moteImgs[i].color = new Color(liveCol.r, liveCol.g, liveCol.b, 0.9f);
-                        float ang = moteAngles[i] + t * 5.2f;
-                        float rad = 32f + Mathf.Sin(t * 16f + i) * 18f;
-                        motes[i].anchoredPosition = new Vector2(Mathf.Cos(ang) * rad, Mathf.Sin(ang) * rad + 10f);
+                        moteImgs[i].color = i % 3 == 0 ? new Color(1f, 0.99f, 0.94f, 0.92f) : new Color(liveCol.r, liveCol.g, liveCol.b, 0.92f);
+                        float ang = moteAngles[i] + t * 5.6f;
+                        float rad = 44f + Mathf.Sin(t * 16f + i) * 24f;
+                        motes[i].anchoredPosition = new Vector2(Mathf.Cos(ang) * rad, Mathf.Sin(ang) * rad + ey);
                     }
                     yield return null;
                 }
                 stageRoot.anchoredPosition = Vector2.zero;
             }
 
-            // ─── ACT III: 九霄光柱喷涌 & 星爆闪耀 (1.44s - 2.02s) ───
+            // ─── ACT III: 灵蛋物理碎裂（16 片青玉金边蛋壳飞溅）+ 九霄光柱喷涌 & 变形星爆 (1.54s - 2.12s) ───
             if (!_skipRequested)
             {
                 AudioManager.PlayGachaEruption(maxRarity);
                 PlatformService.VibrateShort(maxRarity >= 3 ? "heavy" : "medium");
 
-                // 32 枚爆散星粒
+                Vector2 shatterOrigin = eggHost.anchoredPosition;
+                // 灵蛋本体瞬间碎裂消失！空出纯星夜云台！
+                eggHost.gameObject.SetActive(false);
+
+                // 生成 16 片真实半透青玉鎏金蛋壳碎片（带放射初速 + 重力抛物线 + 独立高速自旋）
+                const int shardCount = 16;
+                var shardRts = new RectTransform[shardCount];
+                var shardImgs = new Image[shardCount];
+                var shardVel = new Vector2[shardCount];
+                var shardSpin = new float[shardCount];
+                for (int i = 0; i < shardCount; i++)
+                {
+                    var shImg = UiKit.CreateSpriteImage($"EggShard_{i}", stageRoot, FxShardPaths[i % FxShardPaths.Length], preserveAspect: true);
+                    float sz = 78f + (i % 4) * 26f;
+                    float ang = (i / (float)shardCount) * Mathf.PI * 2f + ((i % 2 == 0) ? 0.14f : -0.11f);
+                    float speed = 640f + (i % 5) * 195f;
+                    shardVel[i] = new Vector2(Mathf.Cos(ang) * speed, Mathf.Sin(ang) * speed + 240f);
+                    shardSpin[i] = ((i % 2 == 0) ? 1f : -1f) * (340f + (i % 4) * 135f);
+                    shardRts[i] = UiKit.AnchorCenter((RectTransform)shImg.transform,
+                        shatterOrigin.x + Mathf.Cos(ang) * 32f,
+                        shatterOrigin.y + Mathf.Sin(ang) * 38f, sz, sz);
+                    shardRts[i].localEulerAngles = new Vector3(0f, 0f, ang * Mathf.Rad2Deg);
+                    shardImgs[i] = shImg;
+                }
+
                 for (int i = 0; i < moteCount; i++)
                 {
                     moteAngles[i] = (i / (float)moteCount) * Mathf.PI * 2f + 0.15f;
-                    moteRadii[i] = 480f + (i % 4) * 140f;
+                    moteRadii[i] = 520f + (i % 4) * 150f;
                 }
 
                 t = 0f;
-                const float act3Dur = 0.56f;
+                const float act3Dur = 0.58f;
                 while (t < act3Dur && !_skipRequested)
                 {
                     float dt = Time.unscaledDeltaTime;
@@ -620,31 +781,58 @@ namespace PetTower.UI
                     float u = Mathf.Clamp01(t / act3Dur);
                     float easeOut = 1f - (1f - u) * (1f - u) * (1f - u);
 
-                    pillar.color = new Color(trueCol.r, trueCol.g, trueCol.b, u < 0.5f ? Mathf.Lerp(0f, 0.95f, u * 2f) : Mathf.Lerp(0.95f, 0.18f, (u - 0.5f) * 2f));
-                    pilRt.localScale = new Vector3(Mathf.Lerp(0.4f, 1.55f, easeOut), 1f, 1f);
+                    // 镜头微震衰减
+                    float boomShake = (1f - u) * (1f - u) * (maxRarity >= 3 ? 20f : 12f);
+                    stageRoot.anchoredPosition = new Vector2(Mathf.Sin(t * 92f) * boomShake, Mathf.Cos(t * 76f) * boomShake * 0.6f);
 
-                    burstRt.localScale = Vector3.one * Mathf.Lerp(0.32f, 2.55f, easeOut);
-                    burstRt.Rotate(0f, 0f, dt * 65f);
+                    // 双层无黑边九霄光柱冲天
+                    float pilA = u < 0.44f ? Mathf.Lerp(0f, 0.96f, u / 0.44f) : Mathf.Lerp(0.96f, 0.14f, (u - 0.44f) / 0.56f);
+                    pillar.color = new Color(trueCol.r, trueCol.g, trueCol.b, pilA);
+                    pillarCore.color = new Color(1f, 0.99f, 0.94f, pilA * 0.88f);
+                    pilRt.localScale = new Vector3(Mathf.Lerp(0.35f, 1.75f, easeOut), 1f, 1f);
+                    pilCoreRt.localScale = new Vector3(Mathf.Lerp(0.30f, 1.35f, easeOut), 1f, 1f);
+
+                    // 双层变形星爆与扩散冲击波环
+                    burstRt.localScale = Vector3.one * Mathf.Lerp(0.36f, 2.75f, easeOut);
+                    burstRt.Rotate(0f, 0f, dt * 52f);
                     burst.color = new Color(trueCol.r, trueCol.g, trueCol.b, Mathf.Sin(u * Mathf.PI) * 0.98f);
+                    burstCoreRt.localScale = Vector3.one * Mathf.Lerp(0.28f, 2.15f, easeOut);
+                    burstCore.color = new Color(1f, 0.99f, 0.94f, Mathf.Sin(u * Mathf.PI) * 0.92f);
 
-                    mandalaRt.localScale = Vector3.one * Mathf.Lerp(1.06f, 1.65f, easeOut);
-                    mandala.color = new Color(trueCol.r, trueCol.g, trueCol.b, Mathf.Lerp(0.95f, 0.12f, u));
-                    crack.color = new Color(trueCol.r, trueCol.g, trueCol.b, Mathf.Lerp(0.9f, 0f, u * 1.8f));
+                    shockRt.localScale = Vector3.one * Mathf.Lerp(0.42f, 2.85f, easeOut);
+                    shockRing.color = new Color(trueCol.r, trueCol.g, trueCol.b, (1f - u) * 0.95f);
+                    shockRt2.localScale = Vector3.one * Mathf.Lerp(0.28f, 2.25f, easeOut);
+                    shockRing2.color = new Color(1f, 0.99f, 0.92f, (1f - u) * 0.78f);
 
-                    flash.color = new Color(1f, 0.98f, 0.90f, u < 0.42f ? (u / 0.42f) * 0.90f : Mathf.Lerp(0.90f, 0f, (u - 0.42f) / 0.58f));
+                    mandalaRt.localScale = Vector3.one * Mathf.Lerp(1.04f, 1.72f, easeOut);
+                    mandala.color = new Color(trueCol.r, trueCol.g, trueCol.b, Mathf.Lerp(0.88f, 0.08f, u));
+                    floorSeal.color = new Color(trueSub.r, trueSub.g, trueSub.b, Mathf.Lerp(0.92f, 0.12f, u));
+
+                    flash.color = new Color(1f, 0.99f, 0.92f, u < 0.36f ? (u / 0.36f) * 0.88f : Mathf.Lerp(0.88f, 0f, (u - 0.36f) / 0.64f));
+
+                    // 16 片玉壳碎片带重力抛物线高速旋转飞散
+                    for (int i = 0; i < shardCount; i++)
+                    {
+                        shardVel[i].y -= 1420f * dt;
+                        shardRts[i].anchoredPosition += shardVel[i] * dt;
+                        shardRts[i].Rotate(0f, 0f, shardSpin[i] * dt);
+                        float shA = u < 0.62f ? 1f : Mathf.Lerp(1f, 0f, (u - 0.62f) / 0.38f);
+                        shardImgs[i].color = new Color(1f, 1f, 1f, shA);
+                    }
 
                     for (int i = 0; i < moteCount; i++)
                     {
-                        float rad = Mathf.Lerp(24f, moteRadii[i], easeOut);
-                        motes[i].anchoredPosition = new Vector2(Mathf.Cos(moteAngles[i]) * rad, Mathf.Sin(moteAngles[i]) * rad + 10f);
-                        motes[i].localScale = Vector3.one * Mathf.Lerp(1.3f, 0.35f, u);
-                        moteImgs[i].color = new Color(trueCol.r, trueCol.g, trueCol.b, 1f - u * 0.85f);
+                        float rad = Mathf.Lerp(32f, moteRadii[i], easeOut);
+                        motes[i].anchoredPosition = new Vector2(Mathf.Cos(moteAngles[i]) * rad, Mathf.Sin(moteAngles[i]) * rad + shatterOrigin.y);
+                        motes[i].localScale = Vector3.one * Mathf.Lerp(1.35f, 0.32f, u);
+                        moteImgs[i].color = i % 3 == 0 ? new Color(1f, 0.99f, 0.94f, 1f - u * 0.85f) : new Color(trueCol.r, trueCol.g, trueCol.b, 1f - u * 0.85f);
                     }
                     yield return null;
                 }
+                stageRoot.anchoredPosition = Vector2.zero;
             }
 
-            // ─── ACT IV: 灵符布阵翻面（单抽/十连统一走品质色卡片翻牌，一眼辨品质！）+ SSR/UR 绝世全屏特写 ───
+            // ─── ACT IV: 灵符布阵翻面（单抽/十连统一走精工品质卡翻牌）+ SSR/UR 绝世剪影特写 ───
             if (!_skipRequested)
             {
                 if (outcomes.Count == 1)
@@ -663,22 +851,25 @@ namespace PetTower.UI
             else ShowTenResult(outcomes);
         }
 
-        /// <summary>单抽专属 Act IV：居中展开大尺寸品质色灵符卡并 3D 翻面揭晓（与十连完全同源的绿/蓝/紫/橙金品质卡片视觉）。</summary>
+        /// <summary>单抽专属 Act IV：星夜云台居中降落精工鎏金灵符卡 + 3D 光学冲击波翻面揭晓。</summary>
         private IEnumerator PlaySingleCardRevealRoutine(GachaPullOutcome o)
         {
             UiKit.ClearChildren(_resultLayer);
             _resultLayer.gameObject.SetActive(true);
 
-            UiKit.CreateCoverBackground("SingleFlipBg", _resultLayer, "subpackages/pkg-scene/images/bg/scene_gacha_egg.jpg");
-            var scrim = UiKit.CreateImage("SingleFlipScrim", _resultLayer, UiTheme.Hex(0x07151C, 0.80f), raycast: true);
+            UiKit.CreateCoverBackground("SingleFlipBg", _resultLayer, CeremonyBgPath);
+            var scrim = UiKit.CreateImage("SingleFlipScrim", _resultLayer, UiTheme.Hex(0x051018, 0.62f), raycast: true);
             UiKit.Stretch((RectTransform)scrim.transform);
 
             Color tc = TierPrimaryColor(o.Rarity);
-            var bgMandala = UiKit.CreateSpriteImage("SingleFlipMandala", _resultLayer, FxMandalaPath, preserveAspect: true);
-            bgMandala.color = new Color(tc.r, tc.g, tc.b, o.Rarity >= 3 ? 0.42f : 0.24f);
-            var bmRt = UiKit.AnchorCenter((RectTransform)bgMandala.transform, 0f, 40f, 880f, 880f);
+            Color sc = TierSecondaryColor(o.Rarity);
+            var bgMandala = CreateAdditiveFxImage("SingleFlipMandala", _resultLayer, FxMandalaPath, new Color(tc.r, tc.g, tc.b, o.Rarity >= 3 ? 0.46f : 0.28f));
+            var bmRt = UiKit.AnchorCenter((RectTransform)bgMandala.transform, 0f, 60f, 920f, 920f);
             var fx = _resultLayer.gameObject.GetComponent<GachaFxTicker>() ?? _resultLayer.gameObject.AddComponent<GachaFxTicker>();
             fx.Rays = bmRt;
+            fx.SecondaryRing = null;
+            fx.FloorSeal = null;
+            fx.FloatCards.Clear();
             fx.Petals.Clear();
             fx.Sheens.Clear();
 
@@ -693,14 +884,12 @@ namespace PetTower.UI
             var cardRoot = UiKit.CreateRect("SingleFlipSlot", _resultLayer);
             UiKit.AnchorTop(cardRoot, cardY, cardW, cardH);
 
-            var rimGlow = UiKit.CreateImage("SingleRimGlow", cardRoot, new Color(tc.r, tc.g, tc.b, o.Rarity >= 3 ? 0.82f : (o.Rarity == 2 ? 0.56f : 0.32f)));
-            rimGlow.sprite = UiSprites.SoftRadialAura();
-            UiKit.AnchorCenter((RectTransform)rimGlow.transform, 0f, 0f, cardW + 170f, cardH + 150f);
+            // 光学 Additive 品质外晕（彻底移除旧版廉价向量紫框 BackTierRim！）
+            var rimGlow = CreateAdditiveAuraImage("SingleRimGlow", cardRoot, new Color(tc.r, tc.g, tc.b, o.Rarity >= 3 ? 0.86f : (o.Rarity == 2 ? 0.60f : 0.36f)));
+            UiKit.AnchorCenter((RectTransform)rimGlow.transform, 0f, 0f, cardW + 210f, cardH + 180f);
 
             var backImg = UiKit.CreateSpriteImage("CardBack", cardRoot, CardBackPath, preserveAspect: false, raycast: true);
             UiKit.Stretch((RectTransform)backImg.transform);
-            var backRim = UiKit.CreateRoundedPanel("BackTierRim", backImg.transform, Color.clear, new Color(tc.r, tc.g, tc.b, 0.92f), 26, 4.2f);
-            UiKit.Stretch((RectTransform)backRim.transform);
             var backBtn = backImg.gameObject.AddComponent<Button>();
             backBtn.targetGraphic = backImg;
             backBtn.transition = Selectable.Transition.None;
@@ -711,27 +900,32 @@ namespace PetTower.UI
             BuildSingleRarityCardVisual(frontRt, o, cardW, cardH, sheenTicker: fx);
             frontRt.gameObject.SetActive(false);
 
-            // 缩放弹入 (0.24s) + 短暂悬停（点卡可提前翻面）
+            // 弹性降落 + 冲击波环 (0.24s)
+            var landRing = CreateAdditiveFxImage("SingleLandRing", cardRoot, FxShockRingPath, new Color(tc.r, tc.g, tc.b, 0.85f));
+            var lrRt = UiKit.AnchorCenter((RectTransform)landRing.transform, 0f, 0f, 520f, 520f);
             float t = 0f;
             while (t < 0.24f && !_skipRequested)
             {
                 t += Time.unscaledDeltaTime;
                 float u = Mathf.Clamp01(t / 0.24f);
                 float ease = 1f - (1f - u) * (1f - u) * (1f - u);
-                cardRoot.localScale = Vector3.one * Mathf.Lerp(0.45f, 1.0f, ease);
+                cardRoot.localScale = Vector3.one * Mathf.Lerp(0.48f, 1.0f, ease);
+                lrRt.localScale = Vector3.one * Mathf.Lerp(0.45f, 1.55f, ease);
+                landRing.color = new Color(tc.r, tc.g, tc.b, (1f - u) * 0.85f);
                 yield return null;
             }
             cardRoot.localScale = Vector3.one;
+            if (landRing != null) Destroy(landRing.gameObject);
 
             float hold = 0f;
-            while (hold < 0.20f && !tapFlip && !_skipRequested)
+            while (hold < 0.22f && !tapFlip && !_skipRequested)
             {
                 hold += Time.unscaledDeltaTime;
                 yield return null;
             }
             if (_skipRequested) yield break;
 
-            // 3D 水平翻牌揭晓对应品质颜色卡片
+            // 3D 光学扫光翻牌揭晓
             AudioManager.PlayGachaCardFlip(0, o.Rarity, o.Rarity >= 3);
             if (o.Rarity >= 3) PlatformService.VibrateShort("medium");
 
@@ -740,29 +934,39 @@ namespace PetTower.UI
             while (ft < halfFlip && !_skipRequested)
             {
                 ft += Time.unscaledDeltaTime;
-                cardRoot.localScale = new Vector3(Mathf.Lerp(1f, 0.02f, Mathf.Clamp01(ft / halfFlip)), 1.04f, 1f);
+                cardRoot.localScale = new Vector3(Mathf.Lerp(1f, 0.02f, Mathf.Clamp01(ft / halfFlip)), 1.05f, 1f);
                 yield return null;
             }
             backImg.gameObject.SetActive(false);
             frontRt.gameObject.SetActive(true);
 
-            var flare = UiKit.CreateSpriteImage("SingleFlipFlare", cardRoot, FxBurstPath, preserveAspect: true);
-            flare.color = new Color(tc.r, tc.g, tc.b, 0.94f);
-            var flrt = UiKit.AnchorCenter((RectTransform)flare.transform, 0f, 0f, 560f, 560f);
+            var flare = CreateAdditiveFxImage("SingleFlipFlare", cardRoot, FxBurstPath, new Color(tc.r, tc.g, tc.b, 0.98f));
+            var flrt = UiKit.AnchorCenter((RectTransform)flare.transform, 0f, 0f, 620f, 620f);
+            var flareCore = CreateAdditiveFxImage("SingleFlipFlareCore", cardRoot, FxBurstPath, new Color(1f, 0.99f, 0.94f, 0.90f));
+            var flcRt = UiKit.AnchorCenter((RectTransform)flareCore.transform, 0f, 0f, 440f, 440f);
+            var flipRing = CreateAdditiveFxImage("SingleFlipRing", cardRoot, FxShockRingPath, new Color(sc.r, sc.g, sc.b, 0.88f));
+            var frRt = UiKit.AnchorCenter((RectTransform)flipRing.transform, 0f, 0f, 520f, 520f);
 
             ft = 0f;
-            const float backFlip = 0.15f;
+            const float backFlip = 0.18f;
             while (ft < backFlip && !_skipRequested)
             {
                 ft += Time.unscaledDeltaTime;
                 float u = Mathf.Clamp01(ft / backFlip);
-                cardRoot.localScale = new Vector3(Mathf.Lerp(0.02f, 1f, 1f - (1f - u) * (1f - u)), Mathf.Lerp(1.08f, 1f, u), 1f);
-                flrt.localScale = Vector3.one * Mathf.Lerp(0.55f, 1.55f, u);
-                flare.color = new Color(tc.r, tc.g, tc.b, (1f - u) * 0.94f);
+                float easeOut = 1f - (1f - u) * (1f - u);
+                cardRoot.localScale = new Vector3(Mathf.Lerp(0.02f, 1f, easeOut), Mathf.Lerp(1.09f, 1f, u), 1f);
+                flrt.localScale = Vector3.one * Mathf.Lerp(0.55f, 1.70f, easeOut);
+                flcRt.localScale = Vector3.one * Mathf.Lerp(0.45f, 1.35f, easeOut);
+                frRt.localScale = Vector3.one * Mathf.Lerp(0.50f, 1.85f, easeOut);
+                flare.color = new Color(tc.r, tc.g, tc.b, (1f - u) * 0.98f);
+                flareCore.color = new Color(1f, 0.99f, 0.94f, (1f - u) * 0.90f);
+                flipRing.color = new Color(sc.r, sc.g, sc.b, (1f - u) * 0.88f);
                 yield return null;
             }
             cardRoot.localScale = Vector3.one;
             if (flare != null) Destroy(flare.gameObject);
+            if (flareCore != null) Destroy(flareCore.gameObject);
+            if (flipRing != null) Destroy(flipRing.gameObject);
 
             if (!_skipRequested)
             {
@@ -792,23 +996,40 @@ namespace PetTower.UI
             });
         }
 
-        /// <summary>十连专属 Act IV：10 道品质色灵彗划弧飞入 2×5 灵符阵位 + 自动/点触 3D 翻牌 + 高稀全屏特写。</summary>
+        /// <summary>十连专属 Act IV：10 道双层白热核 Additive 品质星彗划弧落阵 + 冲击波环 + 悬浮浮雕灵符 3D 扫光翻面 + 高稀剪影特写。</summary>
         private IEnumerator PlayTenCardDeploymentAndFlipRoutine(List<GachaPullOutcome> outcomes, int maxRarity)
         {
             UiKit.ClearChildren(_resultLayer);
             _resultLayer.gameObject.SetActive(true);
 
-            UiKit.CreateCoverBackground("FlipBg", _resultLayer, "subpackages/pkg-scene/images/bg/scene_gacha_egg.jpg");
-            var scrim = UiKit.CreateImage("FlipScrim", _resultLayer, UiTheme.Hex(0x07151C, 0.80f), raycast: true);
+            UiKit.CreateCoverBackground("FlipBg", _resultLayer, CeremonyBgPath);
+            var scrim = UiKit.CreateImage("FlipScrim", _resultLayer, UiTheme.Hex(0x051018, 0.62f), raycast: true);
             UiKit.Stretch((RectTransform)scrim.transform);
 
-            var bgMandala = UiKit.CreateSpriteImage("FlipMandala", _resultLayer, FxMandalaPath, preserveAspect: true);
-            bgMandala.color = new Color(TierPrimaryColor(maxRarity).r, TierPrimaryColor(maxRarity).g, TierPrimaryColor(maxRarity).b, 0.24f);
-            var bmRt = UiKit.AnchorCenter((RectTransform)bgMandala.transform, 0f, 40f, 880f, 880f);
+            Color maxTc = TierPrimaryColor(maxRarity);
+            var bgMandala = CreateAdditiveFxImage("FlipMandala", _resultLayer, FxMandalaPath, new Color(maxTc.r, maxTc.g, maxTc.b, maxRarity >= 3 ? 0.36f : 0.22f));
+            var bmRt = UiKit.AnchorCenter((RectTransform)bgMandala.transform, 0f, 40f, 920f, 920f);
             var fx = _resultLayer.gameObject.GetComponent<GachaFxTicker>() ?? _resultLayer.gameObject.AddComponent<GachaFxTicker>();
             fx.Rays = bmRt;
+            fx.SecondaryRing = null;
+            fx.FloorSeal = null;
+            fx.FloatCards.Clear();
             fx.Petals.Clear();
             fx.Sheens.Clear();
+
+            // 16 枚环境钻石星尘
+            for (int i = 0; i < 16; i++)
+            {
+                Color ptCol = i % 2 == 0
+                    ? new Color(maxTc.r, maxTc.g, maxTc.b, 0.65f)
+                    : new Color(1f, 0.96f, 0.88f, 0.56f);
+                var pt = CreateAdditiveFxImage($"FlipMote_{i}", _resultLayer, FxMotePath, ptCol);
+                float sz = 16f + (i % 4) * 7f;
+                float px = ((i * 173) % 980) - 490f;
+                float py = ((i * 211) % 1600) - 800f;
+                var prt = UiKit.AnchorCenter((RectTransform)pt.transform, px, py, sz, sz);
+                fx.Petals.Add((prt, -(34f + (i % 4) * 16f), 16f + (i % 3) * 10f, ((i % 2 == 0) ? 1f : -1f) * 28f, -940f, 940f));
+            }
 
             float topSafe = PortraitViewport.TopSafeInsetDesign;
             var hdr = UiKit.CreateNamePlaque("FlipHdr", _resultLayer, "灵符启封", plate: "modal", width: 540f, height: 124f, fontSize: 48);
@@ -836,7 +1057,6 @@ namespace PetTower.UI
             var flipped = new bool[n];
             var manualQueue = new Queue<int>();
 
-            // 先计算 10 个 2×5 目标阵位中心点（以 _resultLayer 中心为参考坐标，便于彗星飞弧）
             float halfH = PortraitViewport.DesignH * 0.5f;
             for (int i = 0; i < n; i++)
             {
@@ -847,42 +1067,56 @@ namespace PetTower.UI
                 slotCenters[i] = new Vector2(cx, halfH - (cyTop + ch * 0.5f));
             }
 
-            // 1. 彗星流光划弧飞入阵位（0.46s 总长）
+            // 1. 双层白热核 Additive 许愿星彗星划弧落阵（0.54s 总长）
             var meteors = new RectTransform[n];
             var meteorImgs = new Image[n];
+            var meteorCoreImgs = new Image[n];
+            var landFxList = new List<(RectTransform rt, Image ring, Image burst, Color col, float t)>(n);
+
             for (int i = 0; i < n; i++)
             {
-                Color mc = TierPrimaryColor(outcomes[i].Rarity);
-                var m = UiKit.CreateSpriteImage($"Meteor_{i}", boardRoot, FxMeteorPath, preserveAspect: true);
-                m.color = new Color(mc.r, mc.g, mc.b, 0f);
-                meteors[i] = UiKit.AnchorCenter((RectTransform)m.transform, 0f, -60f, 190f, 76f);
+                int rar = outcomes[i].Rarity;
+                Color mc = TierPrimaryColor(rar);
+                float mw = rar >= 4 ? 260f : (rar == 3 ? 236f : 204f);
+                float mh = rar >= 4 ? 102f : (rar == 3 ? 92f : 80f);
+                var m = CreateAdditiveFxImage($"Meteor_{i}", boardRoot, FxMeteorPath, new Color(mc.r, mc.g, mc.b, 0f));
+                meteors[i] = UiKit.AnchorCenter((RectTransform)m.transform, 0f, -80f, mw, mh);
                 meteorImgs[i] = m;
+
+                var mCore = CreateAdditiveFxImage("Core", meteors[i], FxMeteorPath, new Color(1f, 0.99f, 0.94f, 0f));
+                UiKit.AnchorCenter((RectTransform)mCore.transform, mw * 0.04f, 0f, mw * 0.80f, mh * 0.72f);
+                meteorCoreImgs[i] = mCore;
             }
 
             float mt = 0f;
-            const float meteorTotal = 0.48f;
+            const float meteorTotal = 0.54f;
             var landed = new bool[n];
+            var landPopT = new float[n];
             while (mt < meteorTotal && !_skipRequested)
             {
-                mt += Time.unscaledDeltaTime;
+                float dt = Time.unscaledDeltaTime;
+                mt += dt;
                 for (int i = 0; i < n; i++)
                 {
-                    float startAt = i * 0.028f;
-                    float u = Mathf.Clamp01((mt - startAt) / 0.22f);
+                    float startAt = i * 0.030f;
+                    float u = Mathf.Clamp01((mt - startAt) / 0.23f);
                     if (u <= 0f) continue;
-                    Vector2 p0 = new Vector2(0f, -80f);
+                    Vector2 p0 = new Vector2(0f, -140f);
                     Vector2 p2 = slotCenters[i];
-                    Vector2 p1 = (p0 + p2) * 0.5f + new Vector2((i % 2 == 0 ? -1f : 1f) * 140f, 160f);
+                    Vector2 p1 = (p0 + p2) * 0.5f + new Vector2((i % 2 == 0 ? -1f : 1f) * 165f, 190f);
                     Vector2 pos = (1f - u) * (1f - u) * p0 + 2f * (1f - u) * u * p1 + u * u * p2;
                     Vector2 vel = 2f * (1f - u) * (p1 - p0) + 2f * u * (p2 - p1);
                     meteors[i].anchoredPosition = pos;
                     meteors[i].localEulerAngles = new Vector3(0f, 0f, Mathf.Atan2(vel.y, vel.x) * Mathf.Rad2Deg);
                     Color mc = TierPrimaryColor(outcomes[i].Rarity);
-                    meteorImgs[i].color = new Color(mc.r, mc.g, mc.b, u < 0.85f ? 0.95f : (1f - (u - 0.85f) / 0.15f) * 0.95f);
+                    float ma = u < 0.84f ? 0.98f : (1f - (u - 0.84f) / 0.16f) * 0.98f;
+                    meteorImgs[i].color = new Color(mc.r, mc.g, mc.b, ma);
+                    meteorCoreImgs[i].color = new Color(1f, 0.99f, 0.94f, ma * 0.86f);
 
                     if (u >= 0.98f && !landed[i])
                     {
                         landed[i] = true;
+                        landPopT[i] = 0.001f;
                         int row = i / 5;
                         int col = i % 5;
                         float cx = (col - 2) * (cw + gapX);
@@ -892,10 +1126,52 @@ namespace PetTower.UI
                             out cardBackGos[i], out cardFrontGos[i], () =>
                             {
                                 if (!flipped[capIdx]) manualQueue.Enqueue(capIdx);
-                            });
+                            }, fx);
+                        cardRoots[i].localScale = Vector3.one * 0.68f;
+
+                        // 落阵冲击波环 + 闪星爆发！
+                        var lfx = UiKit.CreateRect($"LandFx_{i}", boardRoot);
+                        UiKit.AnchorCenter(lfx, p2.x, p2.y, 260f, 260f);
+                        var lRing = CreateAdditiveFxImage("R", lfx, FxShockRingPath, new Color(mc.r, mc.g, mc.b, 0.92f));
+                        UiKit.Stretch((RectTransform)lRing.transform);
+                        var lBurst = CreateAdditiveFxImage("B", lfx, FxBurstPath, new Color(1f, 0.98f, 0.92f, 0.85f));
+                        UiKit.AnchorCenter((RectTransform)lBurst.transform, 0f, 0f, 220f, 220f);
+                        landFxList.Add((lfx, lRing, lBurst, mc, 0f));
+                    }
+
+                    if (landPopT[i] > 0f && cardRoots[i] != null)
+                    {
+                        landPopT[i] += dt;
+                        float pu = Mathf.Clamp01(landPopT[i] / 0.16f);
+                        float sc = pu < 0.6f ? Mathf.Lerp(0.68f, 1.06f, pu / 0.6f) : Mathf.Lerp(1.06f, 1.0f, (pu - 0.6f) / 0.4f);
+                        cardRoots[i].localScale = Vector3.one * sc;
+                    }
+                }
+
+                for (int k = landFxList.Count - 1; k >= 0; k--)
+                {
+                    var item = landFxList[k];
+                    item.t += dt;
+                    float lu = Mathf.Clamp01(item.t / 0.22f);
+                    float le = 1f - (1f - lu) * (1f - lu);
+                    if (item.rt != null) item.rt.localScale = Vector3.one * Mathf.Lerp(0.40f, 1.38f, le);
+                    if (item.ring != null) item.ring.color = new Color(item.col.r, item.col.g, item.col.b, (1f - lu) * 0.92f);
+                    if (item.burst != null) item.burst.color = new Color(1f, 0.98f, 0.92f, (1f - lu) * 0.85f);
+                    if (lu >= 1f)
+                    {
+                        if (item.rt != null) Destroy(item.rt.gameObject);
+                        landFxList.RemoveAt(k);
+                    }
+                    else
+                    {
+                        landFxList[k] = item;
                     }
                 }
                 yield return null;
+            }
+            for (int k = 0; k < landFxList.Count; k++)
+            {
+                if (landFxList[k].rt != null) Destroy(landFxList[k].rt.gameObject);
             }
             for (int i = 0; i < n; i++)
             {
@@ -911,13 +1187,14 @@ namespace PetTower.UI
                         out cardBackGos[i], out cardFrontGos[i], () =>
                         {
                             if (!flipped[capIdx]) manualQueue.Enqueue(capIdx);
-                        });
+                        }, fx);
                 }
+                if (cardRoots[i] != null) cardRoots[i].localScale = Vector3.one;
             }
 
             if (_skipRequested) yield break;
 
-            // 2. 逐张仪式翻牌（先优先响应玩家点翻，其余按序优雅连翻；SSR/UR 新宠或全场最高稀有度展开绝世全屏大特写！）
+            // 2. 逐张仪式翻牌（先优先响应玩家点翻，高稀翻面前加蓄势微停，SSR/UR 新宠或全场最高展开绝世大特写！）
             int spotlightShown = 0;
             int highestIdx = 0;
             for (int i = 1; i < n; i++)
@@ -950,43 +1227,69 @@ namespace PetTower.UI
                 AudioManager.PlayGachaCardFlip(target, o.Rarity, willSpotlight);
                 if (o.Rarity >= 3) PlatformService.VibrateShort("medium");
 
-                // 3D 水平透视翻面动画 (scaleX: 1 -> 0 -> 1.06 -> 1)
+                // 3D 光学扫光翻面动画
                 var rt = cardRoots[target];
                 if (rt != null)
                 {
+                    Color fc = TierPrimaryColor(o.Rarity);
+                    Color fsc = TierSecondaryColor(o.Rarity);
+
+                    // SSR/UR 翻面前 0.055s 悬停蓄势隆起（顶级抽卡悬念停顿！）
+                    if (o.Rarity >= 3)
+                    {
+                        float pt = 0f;
+                        while (pt < 0.055f && !_skipRequested)
+                        {
+                            pt += Time.unscaledDeltaTime;
+                            float pu = Mathf.Clamp01(pt / 0.055f);
+                            rt.localScale = Vector3.one * Mathf.Lerp(1f, 1.08f, pu);
+                            yield return null;
+                        }
+                    }
+
                     float ft = 0f;
                     const float halfFlip = 0.095f;
                     while (ft < halfFlip && !_skipRequested)
                     {
                         ft += Time.unscaledDeltaTime;
-                        float sx = Mathf.Lerp(1f, 0.02f, Mathf.Clamp01(ft / halfFlip));
-                        rt.localScale = new Vector3(sx, 1.03f, 1f);
+                        float sx = Mathf.Lerp(rt.localScale.x, 0.02f, Mathf.Clamp01(ft / halfFlip));
+                        rt.localScale = new Vector3(sx, 1.05f, 1f);
                         yield return null;
                     }
                     if (cardBackGos[target] != null) cardBackGos[target].SetActive(false);
                     if (cardFrontGos[target] != null) cardFrontGos[target].SetActive(true);
 
-                    // 翻面瞬间爆闪星花
-                    var flare = UiKit.CreateSpriteImage("FlipFlare", rt, FxBurstPath, preserveAspect: true);
-                    Color fc = TierPrimaryColor(o.Rarity);
-                    flare.color = new Color(fc.r, fc.g, fc.b, o.Rarity >= 3 ? 0.95f : 0.65f);
-                    var flrt = UiKit.AnchorCenter((RectTransform)flare.transform, 0f, 0f, o.Rarity >= 3 ? 280f : 200f, o.Rarity >= 3 ? 280f : 200f);
+                    // 翻面瞬间：双层白热核星爆 + 冲击波环！
+                    float flareSz = o.Rarity >= 4 ? 340f : (o.Rarity == 3 ? 300f : 220f);
+                    var flare = CreateAdditiveFxImage("FlipFlare", rt, FxBurstPath, new Color(fc.r, fc.g, fc.b, o.Rarity >= 3 ? 0.98f : 0.72f));
+                    var flrt = UiKit.AnchorCenter((RectTransform)flare.transform, 0f, 0f, flareSz, flareSz);
+                    var flareCore = CreateAdditiveFxImage("FlipFlareCore", rt, FxBurstPath, new Color(1f, 0.99f, 0.94f, o.Rarity >= 3 ? 0.90f : 0.55f));
+                    var flcRt = UiKit.AnchorCenter((RectTransform)flareCore.transform, 0f, 0f, flareSz * 0.70f, flareSz * 0.70f);
+                    var flipRing = CreateAdditiveFxImage("FlipRing", rt, FxShockRingPath, new Color(fsc.r, fsc.g, fsc.b, o.Rarity >= 3 ? 0.92f : 0.52f));
+                    var frRt = UiKit.AnchorCenter((RectTransform)flipRing.transform, 0f, 0f, flareSz * 0.85f, flareSz * 0.85f);
 
                     ft = 0f;
-                    const float backFlip = 0.12f;
+                    const float backFlip = 0.14f;
                     while (ft < backFlip && !_skipRequested)
                     {
                         ft += Time.unscaledDeltaTime;
                         float u = Mathf.Clamp01(ft / backFlip);
-                        float sx = Mathf.Lerp(0.02f, 1f, 1f - (1f - u) * (1f - u));
-                        float sy = Mathf.Lerp(1.08f, 1f, u);
+                        float easeOut = 1f - (1f - u) * (1f - u);
+                        float sx = Mathf.Lerp(0.02f, 1f, easeOut);
+                        float sy = Mathf.Lerp(1.09f, 1f, u);
                         rt.localScale = new Vector3(sx, sy, 1f);
-                        flrt.localScale = Vector3.one * Mathf.Lerp(0.55f, 1.45f, u);
-                        flare.color = new Color(fc.r, fc.g, fc.b, (1f - u) * (o.Rarity >= 3 ? 0.95f : 0.6f));
+                        flrt.localScale = Vector3.one * Mathf.Lerp(0.50f, 1.55f, easeOut);
+                        flcRt.localScale = Vector3.one * Mathf.Lerp(0.40f, 1.25f, easeOut);
+                        frRt.localScale = Vector3.one * Mathf.Lerp(0.45f, 1.65f, easeOut);
+                        flare.color = new Color(fc.r, fc.g, fc.b, (1f - u) * (o.Rarity >= 3 ? 0.98f : 0.68f));
+                        flareCore.color = new Color(1f, 0.99f, 0.94f, (1f - u) * (o.Rarity >= 3 ? 0.88f : 0.50f));
+                        flipRing.color = new Color(fsc.r, fsc.g, fsc.b, (1f - u) * (o.Rarity >= 3 ? 0.90f : 0.48f));
                         yield return null;
                     }
                     rt.localScale = Vector3.one;
                     if (flare != null) Destroy(flare.gameObject);
+                    if (flareCore != null) Destroy(flareCore.gameObject);
+                    if (flipRing != null) Destroy(flipRing.gameObject);
                 }
 
                 // 高稀全屏特写（新 SSR/UR 或十连最高 SSR/UR，单次十连最多展开 2 次，节奏畅快不拖沓！）
@@ -1017,41 +1320,50 @@ namespace PetTower.UI
             float ch,
             out GameObject backGo,
             out GameObject frontGo,
-            Action onTapFlip)
+            Action onTapFlip,
+            GachaFxTicker ticker = null)
         {
             var cardHost = UiKit.CreateRect($"FlipSlot_{idx}", parent);
             UiKit.AnchorTop(cardHost, cy, cw, ch, cx);
 
-            // 品质外光晕（翻面前即透出神秘品质灵韵！）
+            // 光学 Additive 品质外晕（彻底去除旧版廉价紫色边线框 BackTierRim！高品卡背自然透出神秘璀璨灵韵！）
             Color tc = TierPrimaryColor(o.Rarity);
-            var rimGlow = UiKit.CreateImage("RimGlow", cardHost, new Color(tc.r, tc.g, tc.b, o.Rarity >= 3 ? 0.72f : (o.Rarity == 2 ? 0.48f : 0.24f)));
-            rimGlow.sprite = UiSprites.SoftRadialAura();
-            UiKit.AnchorCenter((RectTransform)rimGlow.transform, 0f, 0f, cw + (o.Rarity >= 3 ? 64f : 34f), ch + (o.Rarity >= 3 ? 52f : 28f));
+            float glowA = o.Rarity >= 4 ? 0.90f : (o.Rarity == 3 ? 0.76f : (o.Rarity == 2 ? 0.48f : 0.24f));
+            var rimGlow = CreateAdditiveAuraImage("RimGlow", cardHost, new Color(tc.r, tc.g, tc.b, glowA));
+            UiKit.AnchorCenter((RectTransform)rimGlow.transform, 0f, 0f, cw + (o.Rarity >= 3 ? 84f : 44f), ch + (o.Rarity >= 3 ? 72f : 36f));
 
-            // 背面：精工青玉鎏金封印灵符
+            // 背面：精工浮雕暗玉鎏金莲台封印卡背（无任何手绘/代码向量外框）
             var backImg = UiKit.CreateSpriteImage("CardBack", cardHost, CardBackPath, preserveAspect: false, raycast: true);
             UiKit.Stretch((RectTransform)backImg.transform);
-            // 品质边线点缀
-            var backRim = UiKit.CreateRoundedPanel("BackTierRim", backImg.transform, Color.clear, new Color(tc.r, tc.g, tc.b, o.Rarity >= 3 ? 0.92f : 0.55f), 16, o.Rarity >= 3 ? 3.2f : 1.8f);
-            UiKit.Stretch((RectTransform)backRim.transform);
+            if (o.Rarity >= 3)
+            {
+                // SSR / UR 未翻封面上叠加一层通透 Additive 光晕柔闪，提前预告大奖！
+                var backAura = CreateAdditiveAuraImage("BackJackpotGlow", backImg.transform, new Color(tc.r, tc.g, tc.b, o.Rarity >= 4 ? 0.44f : 0.30f));
+                UiKit.AnchorCenter((RectTransform)backAura.transform, 0f, 0f, cw * 0.92f, cw * 0.92f);
+            }
             var btn = backImg.gameObject.AddComponent<Button>();
             btn.targetGraphic = backImg;
             btn.transition = Selectable.Transition.None;
             btn.onClick.AddListener(() => onTapFlip?.Invoke());
             backGo = backImg.gameObject;
 
-            // 正面：复用精工十连卡片（初始隐藏）
+            // 正面：复用精工浮雕十连卡片（初始隐藏）
             var frontRt = UiKit.CreateRect("CardFront", cardHost);
             UiKit.Stretch(frontRt);
-            BuildTenResultCardVisual(frontRt, o, idx, cw, ch, allowTapPreview: false);
+            BuildTenResultCardVisual(frontRt, o, idx, cw, ch, allowTapPreview: false, sheenTicker: ticker);
             frontRt.gameObject.SetActive(false);
             frontGo = frontRt.gameObject;
+
+            if (ticker != null)
+            {
+                ticker.FloatCards.Add((cardHost, cardHost.anchoredPosition.y, o.Rarity >= 3 ? 5.5f : 3.2f, idx * 0.65f));
+            }
 
             return cardHost;
         }
 
         /// <summary>
-        /// Act IV 核心大杀器：SSR / UR 绝世全屏大特写演出（全身高精立绘 + 青莲法阵底座 + 双层八卦光轮 + 品质金匾 + 技能亮点）。
+        /// Act IV 核心大杀器：SSR / UR 绝世全屏大特写演出（剪影瞬闪揭晓 + 五行手绘背景光阵 + Additive 纤毫星仪 + 变形星爆 + 灵宠语音）。
         /// </summary>
         private IEnumerator ShowSovereignSpotlightRoutine(GachaPullOutcome o, bool allowSkip)
         {
@@ -1065,31 +1377,60 @@ namespace PetTower.UI
             AudioManager.PlayPetVoice(pet.Id, pet.Name, pet.Element, PetVoiceContext.GachaReveal);
             PlatformService.VibrateShort(o.Rarity >= 3 ? "heavy" : "medium");
 
-            // 入场弹性缩放 + 光爆
             var heroTf = spotRoot.Find("HeroStage/HeroArt") as RectTransform;
+            var heroImg = heroTf != null ? heroTf.GetComponent<Image>() : null;
             var plaqueTf = spotRoot.Find("PlaqueBand") as RectTransform;
             var burstImg = spotRoot.Find("SpotBurst")?.GetComponent<Image>();
+            var burstCoreImg = spotRoot.Find("SpotBurstCore")?.GetComponent<Image>();
+            var ringImg = spotRoot.Find("SpotShockRing")?.GetComponent<Image>();
+            Color tc = TierPrimaryColor(o.Rarity);
+
+            // 1. 0.11s 电影级剪影瞬闪悬念（逆光剪影登场 → 骤然破光现真身！）
+            if (heroImg != null) heroImg.color = new Color(0.05f, 0.05f, 0.08f, 1f);
             float t = 0f;
+            const float silDur = 0.11f;
+            while (t < silDur && !_skipRequested)
+            {
+                t += Time.unscaledDeltaTime;
+                float su = Mathf.Clamp01(t / silDur);
+                if (heroTf != null) heroTf.localScale = Vector3.one * Mathf.Lerp(1.44f, 1.14f, su);
+                if (plaqueTf != null) plaqueTf.localScale = Vector3.one * Mathf.Lerp(0.72f, 0.86f, su);
+                yield return null;
+            }
+            if (heroImg != null) heroImg.color = Color.white;
+
+            // 2. 破光弹性缩放 + 双层白热核变形星爆 + 冲击波环扩散
+            t = 0f;
             const float introDur = 0.42f;
             while (t < introDur && !_skipRequested)
             {
                 t += Time.unscaledDeltaTime;
                 float u = Mathf.Clamp01(t / introDur);
                 float ease = 1f - (1f - u) * (1f - u) * (1f - u);
-                if (heroTf != null) heroTf.localScale = Vector3.one * Mathf.Lerp(1.36f, 1.0f, ease);
-                if (plaqueTf != null) plaqueTf.localScale = Vector3.one * Mathf.Lerp(0.76f, 1.0f, ease);
+                if (heroTf != null) heroTf.localScale = Vector3.one * Mathf.Lerp(1.16f, 1.0f, ease);
+                if (plaqueTf != null) plaqueTf.localScale = Vector3.one * Mathf.Lerp(0.86f, 1.0f, ease);
                 if (burstImg != null)
                 {
-                    var c = burstImg.color;
-                    c.a = Mathf.Lerp(0.92f, 0f, u);
-                    burstImg.color = c;
-                    burstImg.rectTransform.localScale = Vector3.one * Mathf.Lerp(0.5f, 1.85f, ease);
+                    burstImg.color = new Color(tc.r, tc.g, tc.b, Mathf.Lerp(0.98f, 0f, u));
+                    burstImg.rectTransform.localScale = Vector3.one * Mathf.Lerp(0.55f, 2.05f, ease);
+                }
+                if (burstCoreImg != null)
+                {
+                    burstCoreImg.color = new Color(1f, 0.99f, 0.94f, Mathf.Lerp(0.92f, 0f, u));
+                    burstCoreImg.rectTransform.localScale = Vector3.one * Mathf.Lerp(0.45f, 1.65f, ease);
+                }
+                if (ringImg != null)
+                {
+                    ringImg.color = new Color(tc.r, tc.g, tc.b, Mathf.Lerp(0.92f, 0f, u));
+                    ringImg.rectTransform.localScale = Vector3.one * Mathf.Lerp(0.45f, 2.20f, ease);
                 }
                 yield return null;
             }
             if (heroTf != null) heroTf.localScale = Vector3.one;
             if (plaqueTf != null) plaqueTf.localScale = Vector3.one;
             if (burstImg != null) burstImg.gameObject.SetActive(false);
+            if (burstCoreImg != null) burstCoreImg.gameObject.SetActive(false);
+            if (ringImg != null) ringImg.gameObject.SetActive(false);
 
             // 等待玩家轻触继续（或点跳过）
             while (!_spotlightTapContinue && !_skipRequested)
@@ -1111,10 +1452,10 @@ namespace PetTower.UI
             var spotRoot = UiKit.CreateRect("SovereignSpotlight", _resultLayer);
             UiKit.Stretch(spotRoot);
 
-            // 深邃星空墨玉底幕（任意轻触可继续）
-            var bg = UiKit.CreateCoverBackground("SpotBg", spotRoot, "subpackages/pkg-scene/images/bg/scene_gacha_egg.jpg");
-            bg.color = new Color(0.55f, 0.65f, 0.72f, 1f);
-            var scrim = UiKit.CreateImage("SpotScrim", spotRoot, UiTheme.Hex(0x06131A, 0.84f), raycast: true);
+            // 深邃星夜云台底幕（任意轻触可继续）
+            var bg = UiKit.CreateCoverBackground("SpotBg", spotRoot, CeremonyBgPath);
+            bg.color = new Color(0.72f, 0.78f, 0.84f, 1f);
+            var scrim = UiKit.CreateImage("SpotScrim", spotRoot, UiTheme.Hex(0x040E15, 0.68f), raycast: true);
             UiKit.Stretch((RectTransform)scrim.transform);
             var tapBtn = scrim.gameObject.AddComponent<Button>();
             tapBtn.targetGraphic = scrim;
@@ -1125,54 +1466,54 @@ namespace PetTower.UI
                 onTapContinue?.Invoke();
             });
 
-            // 双层旋转光阵：后层采用该灵宠五行专属手绘元素背景光阵，外层叠品质曼荼罗
+            // 双层旋转光学光阵：后层采用该灵宠五行专属手绘元素背景光阵，外层叠 Additive 纤毫星仪莲环
             string elBackPath = ElementalVfxCatalog.ShowcaseBackdropSpritePath(pet.Element);
             var elBackSp = AssetLoader.LoadSpriteSync(elBackPath);
-            var vortex = UiKit.CreateSpriteImage("SpotVortex", spotRoot, elBackSp != null ? elBackPath : FxVortexPath, preserveAspect: true);
-            vortex.color = elBackSp != null ? new Color(1f, 1f, 1f, 0.50f) : new Color(sc.r, sc.g, sc.b, 0.34f);
-            var vortexRt = UiKit.AnchorCenter((RectTransform)vortex.transform, 0f, 100f, 880f, 880f);
+            var vortex = elBackSp != null
+                ? UiKit.CreateSpriteImage("SpotVortex", spotRoot, elBackPath, preserveAspect: true)
+                : CreateAdditiveFxImage("SpotVortex", spotRoot, FxVortexPath, new Color(sc.r, sc.g, sc.b, 0.44f));
+            if (elBackSp != null) vortex.color = new Color(1f, 1f, 1f, 0.56f);
+            var vortexRt = UiKit.AnchorCenter((RectTransform)vortex.transform, 0f, 110f, 900f, 900f);
 
-            var mandala = UiKit.CreateSpriteImage("SpotMandala", spotRoot, FxMandalaPath, preserveAspect: true);
-            mandala.color = new Color(tc.r, tc.g, tc.b, 0.68f);
-            var mandalaRt = UiKit.AnchorCenter((RectTransform)mandala.transform, 0f, 100f, 800f, 800f);
+            var mandala = CreateAdditiveFxImage("SpotMandala", spotRoot, FxMandalaPath, new Color(tc.r, tc.g, tc.b, 0.72f));
+            var mandalaRt = UiKit.AnchorCenter((RectTransform)mandala.transform, 0f, 110f, 840f, 840f);
 
             var fx = spotRoot.gameObject.AddComponent<GachaFxTicker>();
             fx.Rays = mandalaRt;
             fx.SecondaryRing = vortexRt;
 
-            // 16 枚该灵宠五行专属手绘微粒（火烬升腾 / 雪片飘落 / 翠叶翻飞 / 雷星电闪 / 岩晶悬浮）
+            // 18 枚该灵宠五行专属手绘微粒（辅以钻石星尘）
             string elMotePath = ElementalVfxCatalog.MoteSpritePath(pet.Element);
             bool hasElMote = AssetLoader.LoadSpriteSync(elMotePath) != null;
             bool elFalling = string.Equals(pet.Element, "water", StringComparison.OrdinalIgnoreCase);
-            for (int i = 0; i < 16; i++)
+            for (int i = 0; i < 18; i++)
             {
-                var pt = UiKit.CreateSpriteImage($"SPetal_{i}", spotRoot, hasElMote ? elMotePath : FxPetalMotePath, preserveAspect: true);
-                pt.color = hasElMote
-                    ? new Color(1f, 1f, 1f, 0.86f)
-                    : (i % 2 == 0 ? new Color(tc.r, tc.g, tc.b, 0.78f) : new Color(sc.r, sc.g, sc.b, 0.72f));
-                float sz = (hasElMote ? 30f : 22f) + (i % 4) * 9f;
+                bool useEl = hasElMote && (i % 3 != 0);
+                var pt = useEl
+                    ? UiKit.CreateSpriteImage($"SPetal_{i}", spotRoot, elMotePath, preserveAspect: true)
+                    : CreateAdditiveFxImage($"SPetal_{i}", spotRoot, FxMotePath, i % 2 == 0 ? new Color(tc.r, tc.g, tc.b, 0.86f) : new Color(1f, 0.98f, 0.90f, 0.82f));
+                if (useEl) pt.color = new Color(1f, 1f, 1f, 0.88f);
+                float sz = (useEl ? 30f : 22f) + (i % 4) * 9f;
                 float px = ((i * 193) % 960) - 480f;
                 float py = ((i * 227) % 1560) - 780f;
                 var prt = UiKit.AnchorCenter((RectTransform)pt.transform, px, py, sz, sz);
-                // GachaFxTicker.Update 用 pos.y -= vy * dt：水/冰为正(落雪)，火/木/金/土为负(升腾)
-                float vy = (elFalling ? 1f : -1f) * (52f + (i % 5) * 20f);
-                fx.Petals.Add((prt, vy, 26f + (i % 3) * 12f, ((i % 2 == 0) ? 1f : -1f) * 48f, -920f, 920f));
+                float vy = (elFalling ? 1f : -1f) * (50f + (i % 5) * 20f);
+                fx.Petals.Add((prt, vy, 24f + (i % 3) * 12f, ((i % 2 == 0) ? 1f : -1f) * 44f, -920f, 920f));
             }
 
             // 顶部品质御匾条
-            var tierPill = UiKit.CreatePill("TierBanner", spotRoot, UiTheme.Hex(0x0D1E26, 0.94f), tc, 2.8f);
+            var tierPill = UiKit.CreatePill("TierBanner", spotRoot, UiTheme.Hex(0x0B1B24, 0.94f), tc, 2.8f);
             var tprt = UiKit.AnchorTop((RectTransform)tierPill.transform, topSafe + 108f, 680f, 72f);
             var tpt = UiKit.CreateText("T", tprt, TierBannerTitle(o.Rarity), 38, tc, TextAnchor.MiddleCenter, useTitleFont: true, bold: false);
             UiKit.Stretch((RectTransform)tpt.transform, 16, 4, 16, 4);
             UiKit.AddOutline(tpt, UiTheme.Hex(0x160C04), 2.2f);
 
-            // 中央英雄展台：圣洁青莲底座 + 高斯灵韵 + 巨幅全身立绘
+            // 中央英雄展台：圣洁青莲底座 + Additive 光学灵韵 + 巨幅全身立绘
             var heroStage = UiKit.CreateRect("HeroStage", spotRoot);
             UiKit.AnchorCenter(heroStage, 0f, 110f, 760f, 760f);
 
-            var halo = UiKit.CreateImage("HeroHalo", heroStage, new Color(tc.r, tc.g, tc.b, 0.42f));
-            halo.sprite = UiSprites.SoftRadialAura();
-            UiKit.AnchorCenter((RectTransform)halo.transform, 0f, 0f, 700f, 700f);
+            var halo = CreateAdditiveAuraImage("HeroHalo", heroStage, new Color(tc.r, tc.g, tc.b, 0.54f));
+            UiKit.AnchorCenter((RectTransform)halo.transform, 0f, 0f, 740f, 740f);
 
             var lotus = UiKit.CreateSpriteImage("HeroLotus", heroStage, FxLotusPath, preserveAspect: true);
             lotus.color = new Color(1f, 0.98f, 0.92f, 0.88f);
@@ -1185,7 +1526,7 @@ namespace PetTower.UI
             var plaqueBand = UiKit.CreateRoundedPanel("PlaqueBand", spotRoot, UiTheme.Hex(0x0A1B23, 0.94f), tc, 26, 2.8f);
             var pbrt = UiKit.AnchorBottom((RectTransform)plaqueBand.transform, 154f + botSafe, 932f, 342f);
 
-            // 左上品质徽标 + 五行玉珠
+            // 左上品质徽标 + 右上五行玉珠
             var rb = UiKit.CreateRarityBadge(pbrt, pet.Rarity, 78f);
             UiKit.AnchorTopLeft(rb, 30f, 22f, rb.sizeDelta.x, rb.sizeDelta.y);
 
@@ -1230,10 +1571,13 @@ namespace PetTower.UI
             UiKit.AnchorBottom((RectTransform)contTxt.transform, 80f + botSafe, 680f, 46f);
             UiKit.AddOutline(contTxt, UiTheme.Hex(0x06141A), 2.0f);
 
-            // 入场瞬爆光
-            var spotBurst = UiKit.CreateSpriteImage("SpotBurst", spotRoot, FxBurstPath, preserveAspect: true);
-            spotBurst.color = new Color(tc.r, tc.g, tc.b, 0.92f);
-            UiKit.AnchorCenter((RectTransform)spotBurst.transform, 0f, 100f, 740f, 740f);
+            // 入场双层白热核变形星爆 + 冲击波环（Additive）
+            var spotRing = CreateAdditiveFxImage("SpotShockRing", spotRoot, FxShockRingPath, new Color(tc.r, tc.g, tc.b, 0.92f));
+            UiKit.AnchorCenter((RectTransform)spotRing.transform, 0f, 110f, 640f, 640f);
+            var spotBurst = CreateAdditiveFxImage("SpotBurst", spotRoot, FxBurstPath, new Color(tc.r, tc.g, tc.b, 0.96f));
+            UiKit.AnchorCenter((RectTransform)spotBurst.transform, 0f, 110f, 780f, 780f);
+            var spotBurstCore = CreateAdditiveFxImage("SpotBurstCore", spotRoot, FxBurstPath, new Color(1f, 0.99f, 0.94f, 0.90f));
+            UiKit.AnchorCenter((RectTransform)spotBurstCore.transform, 0f, 110f, 560f, 560f);
 
             if (includeSkipBtn)
             {
@@ -1253,33 +1597,44 @@ namespace PetTower.UI
             Color tc = TierPrimaryColor(rarity);
             Color sc = TierSecondaryColor(rarity);
 
-            UiKit.CreateCoverBackground("CeremonyBg", _resultLayer, "subpackages/pkg-scene/images/bg/scene_gacha_egg.jpg");
-            var scrim = UiKit.CreateImage("CeremonyScrim", _resultLayer, new Color(0.02f, 0.06f, 0.09f, 0.76f), raycast: true);
+            UiKit.CreateCoverBackground("CeremonyBg", _resultLayer, CeremonyBgPath);
+            var scrim = UiKit.CreateImage("CeremonyScrim", _resultLayer, new Color(0.01f, 0.04f, 0.07f, 0.48f), raycast: true);
             UiKit.Stretch((RectTransform)scrim.transform);
 
-            var vortex = UiKit.CreateSpriteImage("Vortex", _resultLayer, FxVortexPath, preserveAspect: true);
-            vortex.color = new Color(sc.r, sc.g, sc.b, 0.62f);
-            var vrt = UiKit.AnchorCenter((RectTransform)vortex.transform, 0f, 10f, 740f, 740f);
+            var floorPivot = UiKit.CreateRect("AltarFloorPivot", _resultLayer);
+            UiKit.AnchorCenter(floorPivot, 0f, -206f, 640f, 640f);
+            floorPivot.localScale = new Vector3(1.16f, 0.34f, 1f);
+            var floorSeal = CreateAdditiveFxImage("AltarFloorSeal", floorPivot, FxMandalaPath, new Color(sc.r, sc.g, sc.b, 0.88f));
+            var frt = UiKit.AnchorCenter((RectTransform)floorSeal.transform, 0f, 0f, 620f, 620f);
 
-            var mandala = UiKit.CreateSpriteImage("Mandala", _resultLayer, FxMandalaPath, preserveAspect: true);
-            mandala.color = new Color(tc.r, tc.g, tc.b, 0.96f);
-            var mrt = UiKit.AnchorCenter((RectTransform)mandala.transform, 0f, 10f, 780f, 780f);
+            var vortex = CreateAdditiveFxImage("Vortex", _resultLayer, FxVortexPath, new Color(tc.r, tc.g, tc.b, 0.56f));
+            var vrt = UiKit.AnchorCenter((RectTransform)vortex.transform, 0f, 96f, 780f, 780f);
 
-            var innerRing = UiKit.CreateSpriteImage("InnerRing", _resultLayer, FxMetalRingPath, preserveAspect: true);
-            innerRing.color = new Color(sc.r, sc.g, sc.b, 0.90f);
-            UiKit.AnchorCenter((RectTransform)innerRing.transform, 0f, 10f, 460f, 460f);
+            var mandala = CreateAdditiveFxImage("Mandala", _resultLayer, FxMandalaPath, new Color(tc.r, tc.g, tc.b, 0.84f));
+            var mrt = UiKit.AnchorCenter((RectTransform)mandala.transform, 0f, 96f, 840f, 840f);
 
-            var skyBolt = UiKit.CreateSpriteImage("SkyBolt", _resultLayer, FxSkyBoltPath, preserveAspect: true);
-            skyBolt.color = new Color(tc.r, tc.g, tc.b, 0.92f);
-            UiKit.AnchorCenter((RectTransform)skyBolt.transform, 0f, 340f, 540f, 886f);
+            var eggHost = UiKit.CreateRect("EggHost", _resultLayer);
+            UiKit.AnchorCenter(eggHost, 0f, 96f, 440f, 540f);
+            var eggBloom = CreateAdditiveAuraImage("EggBackBloom", eggHost, new Color(tc.r, tc.g, tc.b, 0.86f));
+            UiKit.AnchorCenter((RectTransform)eggBloom.transform, 0f, 0f, 600f, 660f);
+            var eggHero = UiKit.CreateSpriteImage("EggHero", eggHost, EggHeroPath, preserveAspect: true);
+            UiKit.AnchorCenter((RectTransform)eggHero.transform, 0f, 0f, 388f, 496f);
+            var crack = CreateAdditiveFxImage("Crack", eggHost, FxCrackPath, new Color(tc.r, tc.g, tc.b, 0.76f));
+            UiKit.AnchorCenter((RectTransform)crack.transform, 0f, -2f, 420f, 506f);
+            var crackCore = CreateAdditiveFxImage("CrackCore", eggHost, FxCrackPath, new Color(1f, 0.99f, 0.94f, 0.28f));
+            UiKit.AnchorCenter((RectTransform)crackCore.transform, 0f, -2f, 404f, 488f);
 
-            var crack = UiKit.CreateSpriteImage("Crack", _resultLayer, FxCrackPath, preserveAspect: true);
-            crack.color = new Color(tc.r, tc.g, tc.b, 0.92f);
-            UiKit.AnchorCenter((RectTransform)crack.transform, 0f, 10f, 560f, 560f);
+            var skyBolt = CreateAdditiveFxImage("SkyBolt", _resultLayer, FxSkyBoltPath, new Color(tc.r, tc.g, tc.b, 0.95f));
+            UiKit.AnchorCenter((RectTransform)skyBolt.transform, 0f, 410f, 520f, 1080f);
+            var skyBoltCore = CreateAdditiveFxImage("SkyBoltCore", _resultLayer, FxSkyBoltPath, new Color(1f, 0.99f, 0.94f, 0.78f));
+            UiKit.AnchorCenter((RectTransform)skyBoltCore.transform, 0f, 410f, 320f, 1060f);
 
-            var burst = UiKit.CreateSpriteImage("Starburst", _resultLayer, FxBurstPath, preserveAspect: true);
-            burst.color = new Color(tc.r, tc.g, tc.b, 0.95f);
-            UiKit.AnchorCenter((RectTransform)burst.transform, 0f, 10f, 700f, 700f);
+            var shockRing = CreateAdditiveFxImage("ShockRing", _resultLayer, FxShockRingPath, new Color(sc.r, sc.g, sc.b, 0.76f));
+            UiKit.AnchorCenter((RectTransform)shockRing.transform, 0f, 96f, 760f, 760f);
+
+            var burst = CreateAdditiveFxImage("Starburst", _resultLayer, FxBurstPath, new Color(tc.r, tc.g, tc.b, 0.48f));
+            var anaRt = UiKit.AnchorCenter((RectTransform)burst.transform, 0f, 96f, 660f, 660f);
+            anaRt.localScale = new Vector3(1.65f, 0.56f, 1f);
 
             var fakeoutBanner = UiKit.CreatePill("FakeoutBanner", _resultLayer, UiTheme.Hex(0x160C04, 0.92f), UiTheme.Hex(0xFFE078), 3f);
             var fbrt = UiKit.AnchorTop((RectTransform)fakeoutBanner.transform, PortraitViewport.TopSafeInsetDesign + 178f, 680f, 76f);
@@ -1301,6 +1656,8 @@ namespace PetTower.UI
             var fx = _resultLayer.gameObject.GetComponent<GachaFxTicker>() ?? _resultLayer.gameObject.AddComponent<GachaFxTicker>();
             fx.Rays = mrt;
             fx.SecondaryRing = vrt;
+            fx.FloorSeal = frt;
+            fx.FloatCards.Clear();
             fx.Petals.Clear();
             fx.Sheens.Clear();
 
@@ -1336,6 +1693,10 @@ namespace PetTower.UI
             });
             var burstTf = spot.Find("SpotBurst");
             if (burstTf != null) burstTf.gameObject.SetActive(false);
+            var burstCoreTf = spot.Find("SpotBurstCore");
+            if (burstCoreTf != null) burstCoreTf.gameObject.SetActive(false);
+            var ringTf = spot.Find("SpotShockRing");
+            if (ringTf != null) ringTf.gameObject.SetActive(false);
         }
 
         // ═══════════ ACT V: 最终庆典汇总屏（单抽 & 十连升级版） ═══════════
@@ -1345,35 +1706,36 @@ namespace PetTower.UI
             UiKit.ClearChildren(_resultLayer);
             _resultLayer.gameObject.SetActive(true);
 
-            UiKit.CreateCoverBackground("ResBg", _resultLayer, "subpackages/pkg-scene/images/bg/scene_gacha_egg.jpg");
-            var scrim = UiKit.CreateImage("Scrim", _resultLayer, UiTheme.Hex(0x0B1B22, allDup ? 0.64f : 0.74f), raycast: true);
+            UiKit.CreateCoverBackground("ResBg", _resultLayer, CeremonyBgPath);
+            var scrim = UiKit.CreateImage("Scrim", _resultLayer, UiTheme.Hex(0x051018, allDup ? 0.56f : 0.62f), raycast: true);
             UiKit.Stretch((RectTransform)scrim.transform);
 
             Color tc = TierPrimaryColor(maxRarity);
-            var rays = UiKit.CreateSpriteImage("Rays", _resultLayer, FxMandalaPath, preserveAspect: true);
-            rays.color = new Color(tc.r, tc.g, tc.b, maxRarity >= 3 ? 0.42f : 0.24f);
-            var raysRt = UiKit.AnchorCenter((RectTransform)rays.transform, 0f, 200f, 940f, 940f);
+            var rays = CreateAdditiveFxImage("Rays", _resultLayer, FxMandalaPath, new Color(tc.r, tc.g, tc.b, maxRarity >= 3 ? 0.44f : 0.26f));
+            var raysRt = UiKit.AnchorCenter((RectTransform)rays.transform, 0f, 200f, 960f, 960f);
 
             var fx = _resultLayer.gameObject.GetComponent<GachaFxTicker>();
             if (fx == null) fx = _resultLayer.gameObject.AddComponent<GachaFxTicker>();
             fx.Rays = raysRt;
             fx.SecondaryRing = null;
+            fx.FloorSeal = null;
             fx.AuraPulse = null;
+            fx.FloatCards.Clear();
             fx.Petals.Clear();
             fx.Sheens.Clear();
 
-            int petalCount = maxRarity >= 3 ? 18 : 12;
+            int petalCount = maxRarity >= 3 ? 20 : 14;
             for (int i = 0; i < petalCount; i++)
             {
-                var pt = UiKit.CreateSpriteImage($"Petal_{i}", _resultLayer, FxPetalMotePath, preserveAspect: true);
-                pt.color = maxRarity >= 3 && i % 2 == 0
-                    ? new Color(tc.r, tc.g, tc.b, 0.72f)
-                    : new Color(1f, 0.94f, 0.86f, 0.56f + (i % 3) * 0.12f);
-                float sz = 24f + (i % 4) * 9f;
+                Color ptCol = maxRarity >= 3 && i % 2 == 0
+                    ? new Color(tc.r, tc.g, tc.b, 0.78f)
+                    : new Color(1f, 0.96f, 0.88f, 0.62f + (i % 3) * 0.12f);
+                var pt = CreateAdditiveFxImage($"Petal_{i}", _resultLayer, FxMotePath, ptCol);
+                float sz = 18f + (i % 4) * 8f;
                 float px = ((i * 173) % 980) - 490f;
                 float py = ((i * 211) % 1600) - 800f;
                 var prt = UiKit.AnchorCenter((RectTransform)pt.transform, px, py, sz, sz);
-                fx.Petals.Add((prt, 64f + (i % 5) * 24f, 22f + (i % 3) * 14f, ((i % 2 == 0) ? 1f : -1f) * (34f + (i % 4) * 14f), -980f, 980f));
+                fx.Petals.Add((prt, -(44f + (i % 5) * 18f), 20f + (i % 3) * 12f, ((i % 2 == 0) ? 1f : -1f) * (30f + (i % 4) * 12f), -980f, 980f));
             }
 
             float topSafe = PortraitViewport.TopSafeInsetDesign;
@@ -1418,7 +1780,7 @@ namespace PetTower.UI
             var pet = db.GetPet(o.PetId);
             if (pet == null) { BuildScene(); return; }
 
-            // 单抽（无论新宠还是重复转化碎片）100% 统一呈现大尺寸品质色卡片（R绿/SR蓝/SSR紫/UR橙金），一眼辨品质，与十连完全一致！
+            // 单抽（无论新宠还是重复转化碎片）100% 统一呈现大尺寸品质色卡片（R青玉/SR银蓝/SSR紫微/UR御龙鎏金），一眼辨品质，与十连完全一致！
             string subtitle = o.Duplicate
                 ? (o.Universal > 0
                     ? $"◆  已结缘灵宠 · 转化为 +{o.Shards} 专属碎片 · 附赠 +{o.Universal} 通用碎片  ◆"
@@ -1433,10 +1795,9 @@ namespace PetTower.UI
             Color tc = TierPrimaryColor(o.Rarity);
             var fx = _resultLayer.gameObject.GetComponent<GachaFxTicker>();
 
-            var cardHalo = UiKit.CreateImage("SingleHalo", _resultLayer,
-                new Color(tc.r, tc.g, tc.b, o.Rarity >= 4 ? 0.84f : (o.Rarity == 3 ? 0.68f : (o.Rarity == 2 ? 0.44f : 0.28f))));
-            cardHalo.sprite = UiSprites.SoftRadialAura();
-            UiKit.AnchorTop((RectTransform)cardHalo.transform, topSafe + 196f, cardW + 200f, cardH + 170f);
+            var cardHalo = CreateAdditiveAuraImage("SingleHalo", _resultLayer,
+                new Color(tc.r, tc.g, tc.b, o.Rarity >= 4 ? 0.90f : (o.Rarity == 3 ? 0.76f : (o.Rarity == 2 ? 0.52f : 0.34f))));
+            UiKit.AnchorTop((RectTransform)cardHalo.transform, topSafe + 186f, cardW + 230f, cardH + 190f);
 
             var cardRoot = UiKit.CreateRect("ResultCardRoot", _resultLayer);
             UiKit.AnchorTop(cardRoot, topSafe + 236f, cardW, cardH);
@@ -1452,7 +1813,7 @@ namespace PetTower.UI
             BuildResultFooter(isTen: false, wasFree: wasFree, botSafe: botSafe);
         }
 
-        /// <summary>单抽专属大尺寸四阶品质色卡片（与十连卡片完全同源的绿/蓝/紫/橙金底板+浮雕框+全身立绘+角标+属性珠+NEW/碎片标签）。</summary>
+        /// <summary>单抽专属大尺寸四阶精工品质色卡片（手绘四阶意境画底 + 3D浮雕宝石金属框 + 高清全身立绘 + Additive 晶钻扫光）。</summary>
         private void BuildSingleRarityCardVisual(
             RectTransform cardRoot,
             GachaPullOutcome o,
@@ -1469,53 +1830,54 @@ namespace PetTower.UI
             Color tc = TierPrimaryColor(o.Rarity);
             Color sc = TierSecondaryColor(o.Rarity);
 
-            // 1. 底层：与稀有度严格一致的四阶光辉舞台底板（R绿 / SR蓝 / SSR紫 / UR橙金）
+            // 1. 底层：手绘四阶意境画底（翠玉竹月R / 沧溟星海SR / 紫微星涡SSR / 鸿蒙金阙UR）
             var bgImg = UiKit.CreateSpriteImage("CardBg", cardRoot, TierCardBgPath(o.Rarity), preserveAspect: false);
             UiKit.Stretch((RectTransform)bgImg.transform);
 
-            // 2. 中层：巨幅 512×640 高清全身立绘（新宠与重复宠均满格清晰呈现）
+            // 2. 中层：巨幅 512×640 高清全身立绘（精准内嵌于浮雕内窗）
             var petClip = new GameObject("PetClip", typeof(RectTransform), typeof(RectMask2D));
             petClip.transform.SetParent(cardRoot, false);
-            var pcRt = UiKit.Stretch((RectTransform)petClip.transform, 10, 10, 10, 10);
+            var pcRt = UiKit.Stretch((RectTransform)petClip.transform, 24, 24, 24, 24);
             int star = o.Duplicate ? pd.PetStar(pet.Id) : 1;
             string skin = o.Duplicate ? pd.EquippedSkinOf(pet.Id) : null;
             var av = CreateLargePetShowcaseImage("Av", pcRt, pet.Id, star, skin);
-            UiKit.AnchorTop((RectTransform)av.transform, 20f, cardW - 34f, cardH * 0.67f);
+            UiKit.AnchorTop((RectTransform)av.transform, 42f, cardW - 92f, cardH * 0.58f);
 
-            // 3. 上层：四阶专属浮雕金属品质框
+            // 3. 上层：四阶精工 3D 浮雕金属宝石框
             var frame = UiKit.CreateSpriteImage("RarityFrame", cardRoot, TierCardFramePath(o.Rarity), preserveAspect: false);
             UiKit.Stretch((RectTransform)frame.transform);
 
-            // 4. SSR / UR 专属动态品质扫光
+            // 4. SSR / UR 专属光学 Additive 晶钻斜向扫光
             if (o.Rarity >= 3 && sheenTicker != null)
             {
                 var maskObj = new GameObject("SheenClip", typeof(RectTransform), typeof(RectMask2D));
                 maskObj.transform.SetParent(cardRoot, false);
-                var mRt = UiKit.Stretch((RectTransform)maskObj.transform, 10, 10, 10, 10);
-                var sheen = UiKit.CreateImage("Sheen", mRt, new Color(sc.r, sc.g, sc.b, o.Rarity >= 4 ? 0.34f : 0.24f));
+                var mRt = UiKit.Stretch((RectTransform)maskObj.transform, 22, 22, 22, 22);
+                var sheen = UiKit.CreateImage("Sheen", mRt, new Color(sc.r, sc.g, sc.b, o.Rarity >= 4 ? 0.36f : 0.26f));
                 sheen.sprite = UiKit.WhiteSprite;
-                var sRt = UiKit.AnchorCenter((RectTransform)sheen.transform, -cardW, 0f, 68f, cardH * 1.45f);
+                if (BattleMaterials.Additive != null) sheen.material = BattleMaterials.Additive;
+                var sRt = UiKit.AnchorCenter((RectTransform)sheen.transform, -cardW, 0f, 64f, cardH * 1.45f);
                 sRt.localEulerAngles = new Vector3(0f, 0f, -24f);
-                sheenTicker.Sheens.Add((sRt, o.Rarity >= 4 ? 1.05f : 0.82f, cardW * 1.18f));
+                sheenTicker.Sheens.Add((sRt, o.Rarity >= 4 ? 1.05f : 0.82f, cardW * 1.24f));
             }
 
             // 5. 左上品质角标 + 右上五行属性珠
-            var rb = UiKit.CreateRarityBadge(cardRoot, pet.Rarity, 80f);
-            UiKit.AnchorTopLeft(rb, 18f, 18f, rb.sizeDelta.x, rb.sizeDelta.y);
+            var rb = UiKit.CreateRarityBadge(cardRoot, pet.Rarity, 78f);
+            UiKit.AnchorTopLeft(rb, 22f, 22f, rb.sizeDelta.x, rb.sizeDelta.y);
 
             var elOrb = UiKit.CreateSpriteImage("ElOrb", cardRoot, AssetLoader.OrbImagePath(pet.Element), preserveAspect: true);
-            UiKit.AnchorTopRight((RectTransform)elOrb.transform, 20f, 20f, 60f, 60f);
+            UiKit.AnchorTopRight((RectTransform)elOrb.transform, 24f, 24f, 58f, 58f);
 
-            // 6. 底栏名牌 + NEW / 碎片转化高辨识状态标
+            // 6. 底栏名牌 + NEW / 碎片转化高辨识状态标（内嵌于浮雕内窗底部暗幕区，不压底边宝石浮雕）
             Color nameCol = o.Rarity >= 4 ? UiTheme.Hex(0xFFF3B8) : (o.Rarity == 3 ? UiTheme.Hex(0xF6DCFF) : UiTheme.Hex(0xFFFDF5));
-            var nmTxt = UiKit.CreateText("Nm", cardRoot, pet.Name, 42, nameCol, TextAnchor.MiddleCenter, useTitleFont: true, bold: false);
-            UiKit.AnchorBottom((RectTransform)nmTxt.transform, 84f, cardW - 36f, 54f);
+            var nmTxt = UiKit.CreateText("Nm", cardRoot, pet.Name, 40, nameCol, TextAnchor.MiddleCenter, useTitleFont: true, bold: false);
+            UiKit.AnchorBottom((RectTransform)nmTxt.transform, 118f, cardW - 104f, 52f);
             UiKit.AddOutline(nmTxt, UiTheme.Hex(0x0A1216), 2.8f);
 
             if (!o.Duplicate)
             {
                 var newSeal = UiKit.CreateSpriteImage("NewBadge", cardRoot, "subpackages/pkg-scene/images/ui/badge/gacha_result_new.png", preserveAspect: true);
-                var nsrt = UiKit.AnchorBottom((RectTransform)newSeal.transform, 22f, 174f, 52f);
+                var nsrt = UiKit.AnchorBottom((RectTransform)newSeal.transform, 64f, 168f, 50f);
                 var nst = UiKit.CreateText("NewTxt", nsrt, "NEW", 30, Color.white, TextAnchor.MiddleCenter, false, true);
                 UiKit.Stretch((RectTransform)nst.transform);
                 UiKit.AddOutline(nst, UiTheme.Hex(0x203D18), 2f);
@@ -1523,7 +1885,7 @@ namespace PetTower.UI
             else
             {
                 var shPill = UiKit.CreatePill("SingleShardPill", cardRoot, UiTheme.Hex(0x0B2D22, 0.96f), new Color(tc.r, tc.g, tc.b, 0.92f), 2.4f);
-                var shrt = UiKit.AnchorBottom((RectTransform)shPill.transform, 20f, 326f, 54f);
+                var shrt = UiKit.AnchorBottom((RectTransform)shPill.transform, 62f, 286f, 50f);
                 string shText = o.Universal > 0 ? $"+{o.Shards}碎片 · 通用+{o.Universal}" : $"已结缘 · +{o.Shards}碎片";
                 var sh = UiKit.CreateText("Sh", shrt, shText, 30, UiTheme.Hex(0xB8FFE2), TextAnchor.MiddleCenter, false, true);
                 UiKit.Stretch((RectTransform)sh.transform, 10, 2, 10, 2);
@@ -1546,6 +1908,12 @@ namespace PetTower.UI
                     {
                         if (spot != null) Destroy(spot.gameObject);
                     });
+                    var burstTf = spot.Find("SpotBurst");
+                    if (burstTf != null) burstTf.gameObject.SetActive(false);
+                    var burstCoreTf = spot.Find("SpotBurstCore");
+                    if (burstCoreTf != null) burstCoreTf.gameObject.SetActive(false);
+                    var ringTf = spot.Find("SpotShockRing");
+                    if (ringTf != null) ringTf.gameObject.SetActive(false);
                 });
             }
         }
@@ -1575,7 +1943,7 @@ namespace PetTower.UI
             float topSafe = PortraitViewport.TopSafeInsetDesign;
             float botSafe = PortraitViewport.BottomSafeInsetDesign;
 
-            // 精算大卡幅 2×5 阵列（196×324，满宽呈现超大全身灵宠立绘 + 绿/蓝/紫/橙金一眼辨品质！）
+            // 精算大卡幅 2×5 阵列（196×324，满宽呈现超大全身灵宠立绘 + 四阶浮雕宝石框一眼辨品质！）
             const float cw = 196f;
             const float ch = 324f;
             const float gapX = 12f;
@@ -1591,15 +1959,14 @@ namespace PetTower.UI
                 float cx = (col - 2) * (cw + gapX);
                 float cy = startY + row * (ch + gapY);
 
-                // 品质外光环（R 轻翠晕 / SR 蔚蓝晕 / SSR 璀璨紫晕 / UR 烈阳橙金双层强晕！）
+                // 光学 Additive 品质外光环（SR 蔚蓝晕 / SSR 璀璨紫晕 / UR 烈阳橙金强晕！）
                 Color tc = TierPrimaryColor(o.Rarity);
                 if (o.Rarity >= 2)
                 {
-                    float glowA = o.Rarity >= 4 ? 0.88f : (o.Rarity == 3 ? 0.72f : 0.44f);
-                    float padW = o.Rarity >= 4 ? 86f : (o.Rarity == 3 ? 68f : 42f);
-                    float padH = o.Rarity >= 4 ? 68f : (o.Rarity == 3 ? 52f : 32f);
-                    var glow = UiKit.CreateImage($"Glow_{i}", _resultLayer, new Color(tc.r, tc.g, tc.b, glowA));
-                    glow.sprite = UiSprites.SoftRadialAura();
+                    float glowA = o.Rarity >= 4 ? 0.94f : (o.Rarity == 3 ? 0.78f : 0.48f);
+                    float padW = o.Rarity >= 4 ? 96f : (o.Rarity == 3 ? 76f : 48f);
+                    float padH = o.Rarity >= 4 ? 78f : (o.Rarity == 3 ? 60f : 38f);
+                    var glow = CreateAdditiveAuraImage($"Glow_{i}", _resultLayer, new Color(tc.r, tc.g, tc.b, glowA));
                     UiKit.AnchorTop((RectTransform)glow.transform, cy - padH * 0.5f, cw + padW, ch + padH, cx);
                 }
 
@@ -1667,51 +2034,52 @@ namespace PetTower.UI
             Color tc = TierPrimaryColor(o.Rarity);
             Color sc = TierSecondaryColor(o.Rarity);
 
-            // 1. 底层：与稀有度严格一致的四阶光辉舞台底板（R绿 / SR蓝 / SSR紫 / UR橙金）
+            // 1. 底层：手绘四阶意境画底（翠玉竹月R / 沧溟星海SR / 紫微星涡SSR / 鸿蒙金阙UR）
             var cardBg = UiKit.CreateSpriteImage("TierBg", host, TierCardBgPath(o.Rarity), preserveAspect: false);
             UiKit.Stretch((RectTransform)cardBg.transform);
 
-            // 2. 中层：超大 512×640 高清全身立绘（新宠与重复宠均满格大尺寸展示，面积较旧版提升 2.3 倍！）
+            // 2. 中层：超大 512×640 高清全身立绘（精准内嵌于浮雕内窗）
             var petClip = new GameObject("PetClip", typeof(RectTransform), typeof(RectMask2D));
             petClip.transform.SetParent(host, false);
-            var pcRt = UiKit.Stretch((RectTransform)petClip.transform, 6, 6, 6, 6);
+            var pcRt = UiKit.Stretch((RectTransform)petClip.transform, 14, 14, 14, 14);
 
             int star = o.Duplicate ? pd.PetStar(pet.Id) : 1;
             string skin = o.Duplicate ? pd.EquippedSkinOf(pet.Id) : null;
             var petImg = CreateLargePetShowcaseImage("PetArt", pcRt, pet.Id, star, skin);
-            UiKit.AnchorTop((RectTransform)petImg.transform, 8f, cw - 10f, ch * 0.66f);
+            UiKit.AnchorTop((RectTransform)petImg.transform, 16f, cw - 36f, ch * 0.58f);
 
-            // 3. 上层：四阶专属浮雕金属品质框（绿/蓝/紫/橙金，与角标及背景 100% 颜色统一！）
+            // 3. 上层：四阶精工 3D 浮雕金属宝石框
             var frame = UiKit.CreateSpriteImage("TierFrame", host, TierCardFramePath(o.Rarity), preserveAspect: false);
             UiKit.Stretch((RectTransform)frame.transform);
 
-            // 4. SSR (紫) / UR (橙金) 卡片专属动态品质扫光
+            // 4. SSR (紫) / UR (橙金) 卡片专属光学 Additive 晶钻扫光
             if (o.Rarity >= 3 && sheenTicker != null)
             {
                 var maskObj = new GameObject("SheenClip", typeof(RectTransform), typeof(RectMask2D));
                 maskObj.transform.SetParent(host, false);
-                var mRt = UiKit.Stretch((RectTransform)maskObj.transform, 8, 8, 8, 8);
-                var sheen = UiKit.CreateImage("Sheen", mRt, new Color(sc.r, sc.g, sc.b, o.Rarity >= 4 ? 0.34f : 0.24f));
+                var mRt = UiKit.Stretch((RectTransform)maskObj.transform, 12, 12, 12, 12);
+                var sheen = UiKit.CreateImage("Sheen", mRt, new Color(sc.r, sc.g, sc.b, o.Rarity >= 4 ? 0.36f : 0.26f));
                 sheen.sprite = UiKit.WhiteSprite;
+                if (BattleMaterials.Additive != null) sheen.material = BattleMaterials.Additive;
                 var sRt = UiKit.AnchorCenter((RectTransform)sheen.transform, -cw, 0f, 40f, ch * 1.45f);
                 sRt.localEulerAngles = new Vector3(0f, 0f, -24f);
-                sheenTicker.Sheens.Add((sRt, o.Rarity >= 4 ? 1.05f : 0.82f, cw * 1.18f));
+                sheenTicker.Sheens.Add((sRt, o.Rarity >= 4 ? 1.05f : 0.82f, cw * 1.24f));
             }
 
             // 5. 左上品质角标（48px 醒目尺寸，与卡框/光晕严格同色！）
             var rb = UiKit.CreateRarityBadge(host, pet.Rarity, 48f);
-            UiKit.AnchorTopLeft(rb, 8f, 8f, rb.sizeDelta.x, rb.sizeDelta.y);
+            UiKit.AnchorTopLeft(rb, 10f, 10f, rb.sizeDelta.x, rb.sizeDelta.y);
 
-            // 6. 底栏名牌区（位于卡片 72% 雕纹分界线之下，高对比暖白/浅金字 + 深墨描边）
+            // 6. 底栏名牌区（位于暗幕区清晰呈现，不遮挡中上部全身立绘）
             Color nameCol = o.Rarity >= 4 ? UiTheme.Hex(0xFFF3B8) : (o.Rarity == 3 ? UiTheme.Hex(0xF6DCFF) : UiTheme.Hex(0xFFFDF5));
             var nm = UiKit.CreateText("Nm", host, pet.Name, 30, nameCol, TextAnchor.MiddleCenter, false, true);
-            UiKit.AnchorBottom((RectTransform)nm.transform, 54f, cw - 10f, 38f);
-            UiKit.AddOutline(nm, UiTheme.Hex(0x071014), 2.0f);
+            UiKit.AnchorBottom((RectTransform)nm.transform, 64f, cw - 20f, 38f);
+            UiKit.AddOutline(nm, UiTheme.Hex(0x071014), 2.2f);
 
             if (!o.Duplicate)
             {
                 var nw = UiKit.CreateSpriteImage("NewBg", host, "subpackages/pkg-scene/images/ui/badge/gacha_result_new.png", preserveAspect: true);
-                var nwrt = UiKit.AnchorBottom((RectTransform)nw.transform, 10f, 120f, 40f);
+                var nwrt = UiKit.AnchorBottom((RectTransform)nw.transform, 18f, 116f, 38f);
                 var nt = UiKit.CreateText("T", nwrt, "NEW", 30, Color.white, TextAnchor.MiddleCenter, false, true);
                 UiKit.Stretch((RectTransform)nt.transform);
                 UiKit.AddOutline(nt, UiTheme.Hex(0x1E3C16), 1.6f);
@@ -1719,7 +2087,7 @@ namespace PetTower.UI
             else
             {
                 var shPill = UiKit.CreatePill("ShardPill", host, UiTheme.Hex(0x0B2D22, 0.94f), new Color(tc.r, tc.g, tc.b, 0.88f), 1.8f);
-                var shrt = UiKit.AnchorBottom((RectTransform)shPill.transform, 10f, 166f, 40f);
+                var shrt = UiKit.AnchorBottom((RectTransform)shPill.transform, 18f, 152f, 38f);
                 var sh = UiKit.CreateText("Sh", shrt, $"+{o.Shards}碎片", 30, UiTheme.Hex(0xB4FFE0), TextAnchor.MiddleCenter, false, true);
                 UiKit.Stretch((RectTransform)sh.transform, 6, 2, 6, 2);
                 UiKit.AddOutline(sh, UiTheme.Hex(0x071F16), 1.6f);
@@ -1743,6 +2111,10 @@ namespace PetTower.UI
                     });
                     var burstTf = spot.Find("SpotBurst");
                     if (burstTf != null) burstTf.gameObject.SetActive(false);
+                    var burstCoreTf = spot.Find("SpotBurstCore");
+                    if (burstCoreTf != null) burstCoreTf.gameObject.SetActive(false);
+                    var ringTf = spot.Find("SpotShockRing");
+                    if (ringTf != null) ringTf.gameObject.SetActive(false);
                 });
             }
         }
