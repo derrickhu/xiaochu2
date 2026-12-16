@@ -2764,6 +2764,101 @@ namespace PetTower.UI
         public const string T0RoleIconHealerPath = "images/ui/t0/t0_role_icon_healer.png";
         public const string T0RoleIconSupportPath = "images/ui/t0/t0_role_icon_support.png";
 
+        // 2026 T0 无厚框流光琉璃卡与暗玉玻璃容器套件（与抽卡页无厚框琉璃美学全游统一）
+        public const string TeamRosterGlassDockPath = "images/ui/t0/team_roster_glass_dock.png";
+        public const string TeamCtaJadeGlassPath = "images/ui/t0/team_cta_jade_glass.png";
+        public const string TeamPillGoldGlassPath = "images/ui/t0/team_pill_gold_glass.png";
+        public const string TeamPillObsidianGlassPath = "images/ui/t0/team_pill_obsidian_glass.png";
+        public const string TeamGlassCardBgUrPath = "images/ui/t0/team_glass_card_bg_ur.png";
+        public const string TeamGlassCardBgSsrPath = "images/ui/t0/team_glass_card_bg_ssr.png";
+        public const string TeamGlassCardBgSrPath = "images/ui/t0/team_glass_card_bg_sr.png";
+        public const string TeamGlassCardBgRPath = "images/ui/t0/team_glass_card_bg_r.png";
+        public const string TeamGlassCardRimUrPath = "images/ui/t0/team_glass_card_rim_ur.png";
+        public const string TeamGlassCardRimSsrPath = "images/ui/t0/team_glass_card_rim_ssr.png";
+        public const string TeamGlassCardRimSrPath = "images/ui/t0/team_glass_card_rim_sr.png";
+        public const string TeamGlassCardRimRPath = "images/ui/t0/team_glass_card_rim_r.png";
+
+        public static string TeamGlassCardBgPath(int rarity)
+        {
+            if (rarity >= 4) return TeamGlassCardBgUrPath;
+            if (rarity == 3) return TeamGlassCardBgSsrPath;
+            if (rarity == 2) return TeamGlassCardBgSrPath;
+            return TeamGlassCardBgRPath;
+        }
+
+        public static string TeamGlassCardRimPath(int rarity)
+        {
+            if (rarity >= 4) return TeamGlassCardRimUrPath;
+            if (rarity == 3) return TeamGlassCardRimSsrPath;
+            if (rarity == 2) return TeamGlassCardRimSrPath;
+            return TeamGlassCardRimRPath;
+        }
+
+        /// <summary>挂载 2026 T0 无厚框流光琉璃细边（>97.5% 通透视野、零老气雕花厚框、不压等级/星级文字），UR/SSR 附带轻奢斜向扫光。</summary>
+        public static Image MountGlassFoilRarityCardFrame(Transform cardRoot, int rarity, bool enableSheen = true)
+        {
+            var frame = CreateSpriteImage("GlassRarityRim", cardRoot, TeamGlassCardRimPath(rarity), preserveAspect: false, raycast: false, sliced: false, fadeInSec: 0f, priority: AssetLoadPriority.Immediate);
+            var frt = Stretch((RectTransform)frame.transform);
+            if (rarity >= 3 && enableSheen)
+            {
+                Color sheenCol = rarity >= 4
+                    ? new Color(1.00f, 0.94f, 0.66f, 0.28f)
+                    : new Color(0.86f, 0.72f, 1.00f, 0.20f);
+                AttachSheenSweep(frt, sheenCol, periodSec: rarity >= 4 ? 3.2f : 4.2f, sweepSec: 0.70f);
+            }
+            return frame;
+        }
+
+        /// <summary>创建 2026 T0 翡翠流光玻璃主行动按钮（纤细鎏金高光边 + 可选斜向高光扫光，无厚重老气雕框）。</summary>
+        public static Button CreateGlassJadeCtaButton(
+            string name,
+            Transform parent,
+            string title,
+            string subText,
+            Action onClick,
+            float targetW = 500f,
+            float targetH = 98f,
+            bool withSheen = true)
+        {
+            var img = CreateT0Panel(name, parent, TeamCtaJadeGlassPath, raycast: true, targetW: targetW, targetH: targetH);
+            AddShadow(img, new Color(0.01f, 0.06f, 0.07f, 0.56f), 0f, -6f);
+
+            var rt = (RectTransform)img.transform;
+            if (withSheen)
+            {
+                AttachSheenSweep(rt, new Color(0.86f, 1.00f, 0.94f, 0.26f), periodSec: 3.6f, sweepSec: 0.76f);
+            }
+
+            if (string.IsNullOrEmpty(subText))
+            {
+                var lbl = CreateText("Label", rt, title, 36, UiTheme.Hex(0xFFFDF4), TextAnchor.MiddleCenter, useTitleFont: true, bold: false);
+                Stretch((RectTransform)lbl.transform, 24f, 6f, 24f, 6f);
+                AddOutline(lbl, UiTheme.Hex(0x06241D, 0.96f), 2.2f);
+            }
+            else
+            {
+                var lbl = CreateText("Label", rt, title, 36, UiTheme.Hex(0xFFFDF4), TextAnchor.MiddleCenter, useTitleFont: true, bold: false);
+                AnchorCenter((RectTransform)lbl.transform, 0f, 14f, targetW - 48f, 44f);
+                AddOutline(lbl, UiTheme.Hex(0x06241D, 0.96f), 2.2f);
+
+                var sub = CreateText("SubLabel", rt, subText, 30, UiTheme.Hex(0xD8FFF0), TextAnchor.MiddleCenter, false, true);
+                sub.horizontalOverflow = HorizontalWrapMode.Overflow;
+                AnchorCenter((RectTransform)sub.transform, 0f, -20f, targetW - 48f, 34f);
+                AddOutline(sub, UiTheme.Hex(0x051E18, 0.94f), 1.8f);
+            }
+
+            var btn = img.gameObject.AddComponent<Button>();
+            btn.targetGraphic = img;
+            btn.transition = Selectable.Transition.None;
+            img.gameObject.AddComponent<PressScaleFeedback>().PressedScale = 0.95f;
+            btn.onClick.AddListener(() =>
+            {
+                AudioManager.PlaySfx("ui_click", 0.78f);
+                onClick?.Invoke();
+            });
+            return btn;
+        }
+
         public static string T0RarityCardFramePath(int rarity)
         {
             if (rarity >= 4) return T0CardFrameUrPath;
