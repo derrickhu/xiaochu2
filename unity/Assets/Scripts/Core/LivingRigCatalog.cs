@@ -219,6 +219,132 @@ namespace PetTower.Core
             return d;
         }
 
+        private static readonly Dictionary<string, (float vMin, float vMax)> AwakenedVerticalBounds = new Dictionary<string, (float, float)>(104, StringComparer.OrdinalIgnoreCase)
+        {
+            ["pet_001_awakened"] = (0.0500f, 0.9500f),
+            ["pet_002_awakened"] = (0.0500f, 0.9500f),
+            ["pet_003_awakened"] = (0.1297f, 0.8297f),
+            ["pet_004_awakened"] = (0.0641f, 0.9297f),
+            ["pet_005_awakened"] = (0.1547f, 0.7953f),
+            ["pet_006_awakened"] = (0.1688f, 0.7750f),
+            ["pet_007_awakened"] = (0.1141f, 0.8516f),
+            ["pet_008_awakened"] = (0.1266f, 0.8359f),
+            ["pet_009_awakened"] = (0.0797f, 0.9000f),
+            ["pet_010_awakened"] = (0.0859f, 0.8906f),
+            ["pet_011_awakened"] = (0.0719f, 0.9156f),
+            ["pet_012_awakened"] = (0.2031f, 0.7344f),
+            ["pet_013_awakened"] = (0.1562f, 0.7922f),
+            ["pet_014_awakened"] = (0.1391f, 0.8156f),
+            ["pet_015_awakened"] = (0.0437f, 0.9563f),
+            ["pet_016_awakened"] = (0.1125f, 0.8531f),
+            ["pet_017_awakened"] = (0.0500f, 0.9500f),
+            ["pet_018_awakened"] = (0.0516f, 0.9391f),
+            ["pet_019_awakened"] = (0.0875f, 0.8875f),
+            ["pet_020_awakened"] = (0.1344f, 0.8203f),
+            ["pet_021_awakened"] = (0.1422f, 0.8125f),
+            ["pet_022_awakened"] = (0.1437f, 0.8078f),
+            ["pet_023_awakened"] = (0.1328f, 0.8250f),
+            ["pet_024_awakened"] = (0.0500f, 0.9500f),
+            ["pet_025_awakened"] = (0.0469f, 0.9516f),
+            ["pet_026_awakened"] = (0.0406f, 0.9531f),
+            ["pet_027_awakened"] = (0.0500f, 0.9500f),
+            ["pet_028_awakened"] = (0.1078f, 0.8609f),
+            ["pet_029_awakened"] = (0.0625f, 0.9250f),
+            ["pet_030_awakened"] = (0.0500f, 0.9500f),
+            ["pet_031_awakened"] = (0.1359f, 0.8234f),
+            ["pet_032_awakened"] = (0.0500f, 0.9500f),
+            ["pet_033_awakened"] = (0.1031f, 0.8656f),
+            ["pet_034_awakened"] = (0.0500f, 0.9500f),
+            ["pet_035_awakened"] = (0.1297f, 0.8313f),
+            ["pet_036_awakened"] = (0.1000f, 0.8734f),
+            ["pet_037_awakened"] = (0.1109f, 0.8578f),
+            ["pet_038_awakened"] = (0.1156f, 0.8500f),
+            ["pet_039_awakened"] = (0.1297f, 0.8313f),
+            ["pet_040_awakened"] = (0.0828f, 0.8984f),
+            ["pet_041_awakened"] = (0.1125f, 0.8547f),
+            ["pet_042_awakened"] = (0.1344f, 0.8234f),
+            ["pet_043_awakened"] = (0.1000f, 0.8750f),
+            ["pet_044_awakened"] = (0.1250f, 0.8344f),
+            ["pet_045_awakened"] = (0.1109f, 0.8562f),
+            ["pet_046_awakened"] = (0.0781f, 0.9031f),
+            ["pet_047_awakened"] = (0.0500f, 0.9500f),
+            ["pet_048_awakened"] = (0.1266f, 0.8328f),
+            ["pet_049_awakened"] = (0.1062f, 0.8609f),
+            ["pet_050_awakened"] = (0.1016f, 0.8688f),
+            ["pet_051_awakened"] = (0.0500f, 0.9500f),
+            ["pet_052_awakened"] = (0.1313f, 0.8266f),
+            ["pet_053_awakened"] = (0.1344f, 0.8266f),
+            ["pet_054_awakened"] = (0.1500f, 0.8031f),
+            ["pet_055_awakened"] = (0.1172f, 0.8484f),
+            ["pet_056_awakened"] = (0.0500f, 0.9500f),
+            ["pet_057_awakened"] = (0.1109f, 0.8562f),
+            ["pet_058_awakened"] = (0.0969f, 0.8766f),
+            ["pet_059_awakened"] = (0.1141f, 0.8516f),
+            ["pet_060_awakened"] = (0.1281f, 0.8313f),
+            ["pet_061_awakened"] = (0.0500f, 0.9500f),
+            ["pet_062_awakened"] = (0.1531f, 0.7969f),
+            ["pet_063_awakened"] = (0.1578f, 0.7922f),
+            ["pet_064_awakened"] = (0.0984f, 0.8734f),
+            ["pet_065_awakened"] = (0.1562f, 0.7922f),
+            ["pet_066_awakened"] = (0.1219f, 0.8422f),
+            ["pet_067_awakened"] = (0.0500f, 0.9500f),
+            ["pet_068_awakened"] = (0.1031f, 0.8656f),
+            ["pet_069_awakened"] = (0.1109f, 0.8578f),
+            ["pet_070_awakened"] = (0.1141f, 0.8500f),
+            ["pet_071_awakened"] = (0.1125f, 0.8562f),
+            ["pet_072_awakened"] = (0.0500f, 0.9500f),
+            ["pet_073_awakened"] = (0.0953f, 0.8766f),
+            ["pet_074_awakened"] = (0.0500f, 0.9500f),
+            ["pet_075_awakened"] = (0.0500f, 0.9500f),
+            ["pet_076_awakened"] = (0.1078f, 0.8609f),
+            ["pet_077_awakened"] = (0.1172f, 0.8484f),
+            ["pet_078_awakened"] = (0.1437f, 0.8125f),
+            ["pet_079_awakened"] = (0.1297f, 0.8344f),
+            ["pet_080_awakened"] = (0.0500f, 0.9500f),
+            ["pet_081_awakened"] = (0.0938f, 0.8766f),
+            ["pet_082_awakened"] = (0.1125f, 0.8531f),
+            ["pet_083_awakened"] = (0.1047f, 0.8656f),
+            ["pet_084_awakened"] = (0.1094f, 0.8594f),
+            ["pet_085_awakened"] = (0.1187f, 0.8453f),
+            ["pet_086_awakened"] = (0.1016f, 0.8672f),
+            ["pet_087_awakened"] = (0.1281f, 0.8328f),
+            ["pet_088_awakened"] = (0.1125f, 0.8547f),
+            ["pet_089_awakened"] = (0.0500f, 0.9500f),
+            ["pet_090_awakened"] = (0.1141f, 0.8500f),
+            ["pet_091_awakened"] = (0.1359f, 0.8219f),
+            ["pet_092_awakened"] = (0.1469f, 0.8063f),
+            ["pet_093_awakened"] = (0.0703f, 0.9125f),
+            ["pet_094_awakened"] = (0.0500f, 0.9500f),
+            ["pet_095_awakened"] = (0.1391f, 0.8187f),
+            ["pet_096_awakened"] = (0.1109f, 0.8547f),
+            ["pet_097_awakened"] = (0.1156f, 0.8484f),
+            ["pet_098_awakened"] = (0.1109f, 0.8562f),
+            ["pet_099_awakened"] = (0.1313f, 0.8266f),
+            ["pet_100_awakened"] = (0.1266f, 0.8328f),
+        };
+
+        /// <summary>
+        /// 解析任意灵宠原皮 / 3★ 觉醒立绘 / 皮肤的精确垂直脚底与头顶归一化边界（VMin..VMax），
+        /// 确保全部 100 原皮 + 100 觉醒 + 5 皮肤在主城庭院双脚像素级严丝合缝稳踏阴影，绝不因觉醒底部留白而发飘！
+        /// </summary>
+        public static void ResolveShowcaseVerticalBounds(string petId, string skinId, string resolvedPath, out float vMin, out float vMax)
+        {
+            if (string.IsNullOrEmpty(skinId) && !string.IsNullOrEmpty(resolvedPath)
+                && resolvedPath.IndexOf("_awakened", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                string clean = ActorAnimSheetCatalog.StripTierSuffix(petId);
+                if (!string.IsNullOrEmpty(clean) && AwakenedVerticalBounds.TryGetValue(clean + "_awakened", out var aw))
+                {
+                    vMin = aw.vMin;
+                    vMax = aw.vMax;
+                    return;
+                }
+            }
+            var rig = ResolvePet(petId, skinId);
+            vMin = rig.VMin;
+            vMax = rig.VMax;
+        }
+
         public static LivingRigProfile ResolvePet(string petId, string skinId)
         {
             if (!string.IsNullOrEmpty(skinId) && Profiles.TryGetValue(skinId, out var sk))

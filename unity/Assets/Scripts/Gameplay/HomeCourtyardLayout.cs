@@ -63,56 +63,57 @@ namespace PetTower.Gameplay
             if (n <= 0) return list;
 
             float t = Clamp01((actualH - 1920f) / 420f);
-            float heroVisH = Lerp(348f, 384f, t);
+            float heroVisH = Lerp(346f, 382f, t);
             float midLeftVisH = Lerp(262f, 280f, t);
-            float midRightVisH = Lerp(248f, 266f, t);
+            float midRightVisH = Lerp(250f, 268f, t);
             float backLeftVisH = Lerp(222f, 242f, t);
-            float backRightVisH = Lerp(210f, 230f, t);
+            float backRightVisH = Lerp(214f, 234f, t);
 
-            float heroFeetY = switcherTopY + Lerp(28f, 136f, t);
-            float midLeftFeetY = heroFeetY + Lerp(104f, 132f, t);
-            float midRightFeetY = heroFeetY + Lerp(172f, 212f, t);
-            float backLeftFeetY = heroFeetY + Lerp(352f, 408f, t);
-            float backRightFeetY = heroFeetY + Lerp(416f, 484f, t);
+            // 全员严格脚踏实景青玉地砖（后排脚底稳落在玉栏前平坦石面，绝不贴栏悬空、绝不漂浮）
+            float heroFeetY = switcherTopY + Lerp(28f, 128f, t);
+            float midLeftFeetY = heroFeetY + Lerp(92f, 114f, t);
+            float midRightFeetY = heroFeetY + Lerp(138f, 170f, t);
+            float backLeftFeetY = heroFeetY + Lerp(338f, 376f, t);
+            float backRightFeetY = heroFeetY + Lerp(374f, 422f, t);
 
             float midLeftX = Lerp(-248f, -242f, t);
             float midRightX = Lerp(+254f, +246f, t);
             float backLeftX = Lerp(-174f, -170f, t);
-            float backRightX = Lerp(+180f, +176f, t);
+            float backRightX = Lerp(+178f, +174f, t);
 
             if (n == 1)
             {
-                list.Add(new CourtyardPetSlot(0, 0f, heroFeetY + 34f, heroVisH * 1.04f, false, true, 0.58f, 0.0f));
+                list.Add(new CourtyardPetSlot(0, 0f, heroFeetY + 34f, heroVisH * 1.04f, false, true, 0.66f, 0.0f));
                 return list;
             }
             if (n == 2)
             {
-                list.Add(new CourtyardPetSlot(1, +192f, heroFeetY + Lerp(152f, 184f, t), midLeftVisH * 1.02f, false, false, 0.46f, 0.95f));
-                list.Add(new CourtyardPetSlot(0, -104f, heroFeetY + 18f, heroVisH * 0.98f, false, true, 0.58f, 0.0f));
+                list.Add(new CourtyardPetSlot(1, +192f, heroFeetY + Lerp(142f, 170f, t), midLeftVisH * 1.02f, false, false, 0.56f, 0.95f));
+                list.Add(new CourtyardPetSlot(0, -104f, heroFeetY + 18f, heroVisH * 0.98f, false, true, 0.66f, 0.0f));
                 return list;
             }
             if (n == 3)
             {
-                list.Add(new CourtyardPetSlot(2, midRightX, midRightFeetY + 18f, midRightVisH, false, false, 0.44f, 2.55f));
-                list.Add(new CourtyardPetSlot(1, midLeftX, midLeftFeetY + 14f, midLeftVisH, true, false, 0.48f, 0.80f));
-                list.Add(new CourtyardPetSlot(0, 0f, heroFeetY + 8f, heroVisH, false, true, 0.58f, 0.0f));
+                list.Add(new CourtyardPetSlot(2, midRightX, midRightFeetY + 16f, midRightVisH, false, false, 0.54f, 2.55f));
+                list.Add(new CourtyardPetSlot(1, midLeftX, midLeftFeetY + 12f, midLeftVisH, true, false, 0.58f, 0.80f));
+                list.Add(new CourtyardPetSlot(0, 0f, heroFeetY + 8f, heroVisH, false, true, 0.66f, 0.0f));
                 return list;
             }
             if (n == 4)
             {
-                list.Add(new CourtyardPetSlot(3, +36f, backLeftFeetY + 24f, backLeftVisH * 1.04f, false, false, 0.34f, 1.85f, hoverAmp: 8f));
-                list.Add(new CourtyardPetSlot(2, midRightX, midRightFeetY, midRightVisH, false, false, 0.44f, 2.55f));
-                list.Add(new CourtyardPetSlot(1, midLeftX, midLeftFeetY, midLeftVisH, true, false, 0.48f, 0.80f));
-                list.Add(new CourtyardPetSlot(0, 0f, heroFeetY, heroVisH, false, true, 0.58f, 0.0f));
+                list.Add(new CourtyardPetSlot(3, +32f, backLeftFeetY + 14f, backLeftVisH * 1.04f, false, false, 0.50f, 1.85f));
+                list.Add(new CourtyardPetSlot(2, midRightX, midRightFeetY, midRightVisH, false, false, 0.54f, 2.55f));
+                list.Add(new CourtyardPetSlot(1, midLeftX, midLeftFeetY, midLeftVisH, true, false, 0.58f, 0.80f));
+                list.Add(new CourtyardPetSlot(0, 0f, heroFeetY, heroVisH, false, true, 0.66f, 0.0f));
                 return list;
             }
 
-            // n == 5：旗舰五层非对称斜弧检阅阵（严格远 → 近画家顺序，5 宠纵深与体量层层递进，后右轻盈凌空）
-            list.Add(new CourtyardPetSlot(4, backRightX, backRightFeetY, backRightVisH, false, false, 0.30f, 3.35f, hoverAmp: 9f));
-            list.Add(new CourtyardPetSlot(3, backLeftX, backLeftFeetY, backLeftVisH, true, false, 0.36f, 1.85f));
-            list.Add(new CourtyardPetSlot(2, midRightX, midRightFeetY, midRightVisH, false, false, 0.44f, 2.55f));
-            list.Add(new CourtyardPetSlot(1, midLeftX, midLeftFeetY, midLeftVisH, true, false, 0.48f, 0.80f));
-            list.Add(new CourtyardPetSlot(0, 0f, heroFeetY, heroVisH, false, true, 0.58f, 0.0f));
+            // n == 5：旗舰五层非对称斜弧检阅阵（严格远 → 近画家顺序，全员双脚扎实踏地、零漂浮、零跳动）
+            list.Add(new CourtyardPetSlot(4, backRightX, backRightFeetY, backRightVisH, false, false, 0.48f, 3.35f));
+            list.Add(new CourtyardPetSlot(3, backLeftX, backLeftFeetY, backLeftVisH, true, false, 0.52f, 1.85f));
+            list.Add(new CourtyardPetSlot(2, midRightX, midRightFeetY, midRightVisH, false, false, 0.56f, 2.55f));
+            list.Add(new CourtyardPetSlot(1, midLeftX, midLeftFeetY, midLeftVisH, true, false, 0.58f, 0.80f));
+            list.Add(new CourtyardPetSlot(0, 0f, heroFeetY, heroVisH, false, true, 0.68f, 0.0f));
             return list;
         }
 

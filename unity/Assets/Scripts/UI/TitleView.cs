@@ -815,20 +815,19 @@ namespace PetTower.UI
                 var s = slots[i];
                 MountLivingCourtyardPet(
                     _stageRoot, i, teamIds[s.TeamIndex],
-                    s.X, s.FeetY, s.VisH, s.FlipX, s.IsHero, s.ShadowAlpha, s.Phase, s.HoverAmp);
+                    s.X, s.FeetY, s.VisH, s.FlipX, s.IsHero, s.ShadowAlpha, s.Phase);
             }
         }
 
         private void MountLivingCourtyardPet(
             RectTransform stageRoot, int orderIdx, string petId,
-            float x, float feetY, float visH, bool flipX, bool isHero, float shadowAlpha, float phase, float hoverAmp)
+            float x, float feetY, float visH, bool flipX, bool isHero, float shadowAlpha, float phase)
         {
             var pd = PlayerData.Instance;
             var petDef = BalanceDatabase.Instance?.GetPet(petId);
             int star = pd.PetStar(petId);
             int level = pd.PetLevel(petId);
             string skinId = pd.EffectiveSkinOf(petId);
-            bool isSkin = !string.IsNullOrEmpty(skinId);
             string path = AssetLoader.PetShowcasePath(petId, star, skinId);
             Color elCol = UiTheme.ElementColor(petDef?.Element);
 
@@ -868,24 +867,32 @@ namespace PetTower.UI
                 UiKit.AnchorCenter((RectTransform)elAura.transform, x, feetY + 6f, visH * 0.86f, visH * 0.24f);
             }
 
-            // 2. 紧贴地砖的接地接触阴影（凌空宠略微柔和收小，随悬浮/欢跳实时缩放）
-            var shadow = UiKit.CreateImage($"PetShadow_{orderIdx}", stageRoot, new Color(0.03f, 0.09f, 0.08f, shadowAlpha));
+            // 2. 双层接地接触阴影（外层柔和投影 + 内层紧贴脚底环境光遮蔽核，让每只灵宠扎实踩在石面上绝不发飘）
+            var shadow = UiKit.CreateImage($"PetShadow_{orderIdx}", stageRoot, new Color(0.02f, 0.08f, 0.07f, shadowAlpha));
             shadow.sprite = UiSprites.GroundShadowOval();
-            float shW = visH * (isHero ? 0.60f : (hoverAmp > 0.5f ? 0.54f : 0.66f));
-            float shH = Mathf.Max(22f, shW * 0.24f);
-            var shRt = UiKit.AnchorCenter((RectTransform)shadow.transform, x, feetY + 4f, shW, shH);
+            float shW = visH * (isHero ? 0.64f : 0.66f);
+            float shH = Mathf.Max(24f, shW * 0.25f);
+            UiKit.AnchorCenter((RectTransform)shadow.transform, x, feetY + 6f, shW, shH);
 
-            // 3. 脚底居中轴心的活体灵宠宿主（呼吸拉伸 + 自然微摆 + 凌空轻浮 + 自主偶尔欢跳！）
-            float containerH = isSkin ? visH * 1.02f : visH * 1.22f;
-            float containerW = containerH * 0.88f;
-            float footSink = isSkin ? 0f : -containerH * 0.07f;
+            var footAo = UiKit.CreateImage($"PetFootContact_{orderIdx}", stageRoot, new Color(0.01f, 0.05f, 0.05f, Mathf.Min(0.76f, shadowAlpha * 0.88f)));
+            footAo.sprite = UiSprites.GroundShadowOval();
+            UiKit.AnchorCenter((RectTransform)footAo.transform, x, feetY + 4f, shW * 0.56f, Mathf.Max(14f, shH * 0.56f));
+
+            // 3. 按 LivingRigCatalog 精确解析全 100 原皮 + 100 觉醒 + 5 皮肤的真实脚底像素边界 (VMin..VMax)：
+            //    - containerW = containerH * 1.12f 保证方图/横图绝不被 preserveAspect 上下留白抬空；
+            //    - pivot.y = footVMin 使呼吸微动与点击微弹永远绕真实脚底支点发生，双脚 100% 稳踩阴影核心零漂浮！
+            LivingRigCatalog.ResolveShowcaseVerticalBounds(petId, skinId, path, out float rawVMin, out float rawVMax);
+            float footVMin = Mathf.Clamp(rawVMin, 0.0f, 0.35f);
+            float visFrac = Mathf.Clamp(rawVMax - footVMin, 0.55f, 0.99f);
+            float containerH = visH / visFrac;
+            float containerW = containerH * 1.12f;
 
             var holder = new GameObject($"CourtyardPet_{orderIdx}_{petId}", typeof(RectTransform));
             holder.transform.SetParent(stageRoot, false);
             var hrt = (RectTransform)holder.transform;
             hrt.anchorMin = hrt.anchorMax = new Vector2(0.5f, 0.5f);
-            hrt.pivot = new Vector2(0.5f, 0f);
-            hrt.anchoredPosition = new Vector2(x, feetY + footSink);
+            hrt.pivot = new Vector2(0.5f, footVMin);
+            hrt.anchoredPosition = new Vector2(x, feetY);
             hrt.sizeDelta = new Vector2(containerW, containerH);
 
             var art = UiKit.CreateSpriteImage("Art", hrt, path, preserveAspect: true, raycast: false, fadeInSec: 0.08f, priority: AssetLoadPriority.Immediate);
@@ -893,22 +900,13 @@ namespace PetTower.UI
 
             var anim = holder.AddComponent<HomeCourtyardPetAnim>();
             anim.Target = hrt;
-            anim.Shadow = shRt;
-            anim.FxParent = stageRoot;
-            anim.SparkPos = new Vector2(x, feetY + visH * 0.52f);
-            anim.SparkColor = Color.Lerp(elCol, UiTheme.Hex(0xFFE886), 0.45f);
-            anim.BaseAnchoredPos = hrt.anchoredPosition;
-            anim.BaseShadowScale = Vector3.one;
             anim.FlipSign = flipX ? -1f : 1f;
             anim.Phase = phase;
-            anim.BreathAmp = isHero ? 0.024f : 0.020f;
-            anim.SwayDeg = isHero ? 1.25f : (hoverAmp > 0.5f ? 2.1f : 1.65f);
-            anim.HoverAmp = hoverAmp;
-            anim.AutoHopInterval = 5.6f + orderIdx * 1.35f;
-            anim.AutoHopTimer = 2.8f + orderIdx * 1.45f;
+            anim.BreathAmp = isHero ? 0.015f : 0.012f;
+            anim.SwayDeg = 0.45f;
             hrt.localScale = new Vector3(anim.FlipSign, 1f, 1f);
 
-            // 4. 紧凑躯干交互热区（点击欢快大跳 + 五行金星迸发 + 1.65s 轻盈浮现灵宠名牌，常态零文字遮挡）
+            // 4. 紧凑躯干交互热区（点击沉稳昂首微弹 + 五行微光 + 1.65s 浮现名牌，双脚稳踩地面绝不乱跳）
             var tapHit = UiKit.CreateImage($"PetTap_{orderIdx}", stageRoot, new Color(0, 0, 0, 0), raycast: true);
             UiKit.AnchorCenter((RectTransform)tapHit.transform, x, feetY + visH * 0.46f, visH * 0.50f, visH * 0.66f);
             var tapBtn = tapHit.gameObject.AddComponent<Button>();
@@ -919,8 +917,8 @@ namespace PetTower.UI
             tapBtn.onClick.AddListener(() =>
             {
                 AudioManager.PlaySfx("ui_click", 0.72f);
-                anim.PlayHop(big: true);
-                SceneFx.SpawnSparkBurst(stageRoot, new Vector2(x, feetY + visH * 0.52f), Color.Lerp(elCol, UiTheme.Hex(0xFFE684), 0.45f), 7);
+                anim.PlayTapPulse();
+                SceneFx.SpawnSparkBurst(stageRoot, new Vector2(x, feetY + visH * 0.52f), Color.Lerp(elCol, UiTheme.Hex(0xFFE684), 0.45f), 6);
                 SpawnPetTapNameplate(stageRoot, new Vector2(x, feetY + visH * 0.96f), $"{petName} · ★{star} Lv.{level}", elCol);
             });
         }
@@ -1219,85 +1217,50 @@ namespace PetTower.UI
         private sealed class HomeCourtyardPetAnim : MonoBehaviour
         {
             public RectTransform Target;
-            public RectTransform Shadow;
-            public RectTransform FxParent;
-            public Vector2 SparkPos;
-            public Color SparkColor = new Color(1f, 0.90f, 0.52f, 1f);
-            public Vector2 BaseAnchoredPos;
-            public Vector3 BaseShadowScale = Vector3.one;
             public float FlipSign = 1f;
             public float Phase;
-            public float BreathAmp = 0.022f;
-            public float SwayDeg = 1.5f;
-            public float HoverAmp;
-            public float AutoHopInterval = 6.8f;
-            public float AutoHopTimer = 4.5f;
+            public float BreathAmp = 0.015f;
+            public float SwayDeg = 0.45f;
 
             private float _t;
-            private float _hopT = -1f;
-            private float _hopHeight = 34f;
-            private const float HopDuration = 0.40f;
+            private float _pulseT = -1f;
+            private const float PulseDuration = 0.28f;
 
-            public void PlayHop(bool big = true)
+            /// <summary>玩家显式点击灵宠时的沉稳昂首微弹（全程绕脚底支点缩放，双脚严丝合缝稳踩地面、绝不离地乱跳）。</summary>
+            public void PlayTapPulse()
             {
-                _hopT = 0f;
-                _hopHeight = big ? 38f : 18f;
-                AutoHopTimer = AutoHopInterval;
+                _pulseT = 0f;
             }
 
             private void Update()
             {
                 if (Target == null) return;
                 float dt = Time.unscaledDeltaTime;
-                _t += dt * 2.15f;
-
-                // 自主错峰轻盈小跳（每只宠每隔数秒偶发嬉戏轻跃，整座仙庭充满生机）
-                if (_hopT < 0f && AutoHopInterval > 1f)
-                {
-                    AutoHopTimer -= dt;
-                    if (AutoHopTimer <= 0f)
-                    {
-                        PlayHop(big: false);
-                        if (FxParent != null)
-                            SceneFx.SpawnSparkBurst(FxParent, SparkPos, SparkColor, 3);
-                    }
-                }
+                _t += dt * 1.60f;
 
                 float breath = Mathf.Sin(_t + Phase);
-                float sx = 1f - breath * (BreathAmp * 0.52f);
+                float sx = 1f - breath * (BreathAmp * 0.45f);
                 float sy = 1f + breath * BreathAmp;
-                float hoverY = HoverAmp > 0.01f ? (HoverAmp + Mathf.Sin(_t * 0.85f + Phase) * HoverAmp) : 0f;
-                float swayZ = Mathf.Sin(_t * 0.62f + Phase * 1.3f) * SwayDeg;
-                float hopY = 0f;
-                float shadowShrink = HoverAmp > 0.01f ? (1f - (hoverY / (HoverAmp * 2f + 1f)) * 0.14f) : 1f;
+                float swayZ = Mathf.Sin(_t * 0.55f + Phase * 1.3f) * SwayDeg;
 
-                if (_hopT >= 0f)
+                if (_pulseT >= 0f)
                 {
-                    _hopT += dt;
-                    if (_hopT >= HopDuration)
+                    _pulseT += dt;
+                    if (_pulseT >= PulseDuration)
                     {
-                        _hopT = -1f;
+                        _pulseT = -1f;
                     }
                     else
                     {
-                        float u = _hopT / HopDuration;
-                        float arc = Mathf.Sin(u * Mathf.PI);
-                        hopY = arc * _hopHeight;
-                        float squash = u < 0.25f ? (1f + u * 0.28f) : (u > 0.78f ? (1f - (1f - u) * 0.28f) : 1f + arc * 0.05f);
-                        sy *= squash;
-                        sx *= (2f - squash);
-                        shadowShrink *= (1f - arc * 0.24f);
-                        swayZ *= 0.35f;
+                        float u = _pulseT / PulseDuration;
+                        float swell = Mathf.Sin(u * Mathf.PI) * 0.06f;
+                        sy *= (1f + swell);
+                        sx *= (1f + swell * 0.45f);
                     }
                 }
 
-                Target.anchoredPosition = new Vector2(BaseAnchoredPos.x, BaseAnchoredPos.y + hoverY + hopY);
                 Target.localScale = new Vector3(FlipSign * sx, sy, 1f);
                 Target.localEulerAngles = new Vector3(0f, 0f, swayZ);
-                if (Shadow != null)
-                {
-                    Shadow.localScale = BaseShadowScale * shadowShrink;
-                }
             }
         }
 

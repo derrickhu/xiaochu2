@@ -81,6 +81,8 @@ namespace PetTower.Tests
             Assert.IsTrue(src.Contains("StageStar_"), "八玉阶进度细线必须显示每关已通关三星冠");
             Assert.IsTrue(src.Contains("RowStar_") && src.Contains("StageStarSummary"), "关名切换行必须显示当前关星级与本章总星级");
             Assert.IsTrue(src.Contains("images/fx/fx_courtyard_seal.png"), "主队长脚下必须挂载 2.5D 手绘青绿鎏金仙阵");
+            Assert.IsTrue(src.Contains("LivingRigCatalog.ResolveShowcaseVerticalBounds"), "庭院灵宠必须按 LivingRigCatalog 精确原皮/觉醒脚底边界落地对齐");
+            Assert.IsFalse(src.Contains("AutoHop"), "严禁灵宠在首页自主一跳一跳");
         }
 
         [Test]
@@ -142,7 +144,7 @@ namespace PetTower.Tests
                         }
                     }
 
-                    // 4. 满编 5 宠检查五层非对称景深阶梯、后右凌空守望与后排中轴石桥视窗
+                    // 4. 满编 5 宠检查五层非对称景深阶梯、全员双脚稳踏石面零漂浮与后排中轴石桥视窗
                     if (n == 5)
                     {
                         var backR = slots[0];
@@ -153,9 +155,11 @@ namespace PetTower.Tests
                         Assert.Greater(hero.VisH, midL.VisH, $"[{p.name}] 主队长必须大于左前先锋");
                         Assert.Greater(midL.VisH, midR.VisH, $"[{p.name}] 左前先锋必须略大于纵深右翼形成错落层次");
                         Assert.Greater(midR.VisH, backL.VisH, $"[{p.name}] 中排必须大于后排");
-                        Assert.Greater(backR.FeetY, backL.FeetY + 40f, $"[{p.name}] 后排两宠必须形成非对称纵深错落");
-                        Assert.Greater(midR.FeetY, midL.FeetY + 40f, $"[{p.name}] 中排两宠必须形成非对称纵深错落");
-                        Assert.Greater(backR.HoverAmp, 0f, $"[{p.name}] 后右守望宠应具备凌空轻浮动态差异");
+                        Assert.Greater(backR.FeetY, backL.FeetY + 30f, $"[{p.name}] 后排两宠必须形成非对称纵深错落");
+                        Assert.Greater(midR.FeetY, midL.FeetY + 30f, $"[{p.name}] 中排两宠必须形成非对称纵深错落");
+                        for (int i = 0; i < slots.Count; i++)
+                            Assert.AreEqual(0f, slots[i].HoverAmp, 0.001f, $"[{p.name}] slot[{i}] 严禁凌空漂浮");
+                        Assert.IsTrue(backR.FeetY <= 40f, $"[{p.name}] 后排脚底必须稳落在石面地砖上（不得贴栏悬空）: {backR.FeetY:F1}");
                         float centerWindow = (backR.X - backR.VisualHalfWidth) - (backL.X + backL.VisualHalfWidth);
                         Assert.GreaterOrEqual(centerWindow, 100f, $"[{p.name}] 后排中轴远景石桥视窗过窄: {centerWindow:F1}px");
                     }
