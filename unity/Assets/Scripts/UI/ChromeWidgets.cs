@@ -513,6 +513,186 @@ namespace PetTower.UI
             return host;
         }
 
+        /// <summary>
+        /// 首页黄金拇指区「双联雕金主行动坞」（左宽「开始挑战 / 进阶」鎏金大焦钮 + 右「编队」青玉换阵钮）：
+        /// 100% 契合 V2-1 青绿庭院构图，让玩家一键直入开战的同时 0.2 秒可读战力并随时进编队换阵！
+        /// </summary>
+        public static RectTransform BuildHomeDualStartCta(
+            Transform parent,
+            string mainLabel,
+            string subLabel,
+            int staminaCost,
+            bool showFreeBadge,
+            bool isAdvanceChapter,
+            Action onStartTap,
+            string teamPowerText,
+            bool showTeamBadge,
+            Action onTeamTap)
+        {
+            const float totalW = 976f;
+            const float ctaH = 126f;
+            const float gap = 20f;
+            const float teamW = 276f;
+            float primaryW = totalW - teamW - gap; // 680f
+            float ctaBottom = EffectiveBottomNavReserve + 18f;
+
+            var rowHost = UiKit.CreateRect("HomeDualCtaRow", parent);
+            UiKit.AnchorBottom(rowHost, ctaBottom, totalW, ctaH);
+
+            // ── 左侧：鎏金/翡翠主行动大焦钮（680×126） ──
+            var primaryHost = UiKit.CreateRect("HomePrimaryCta", rowHost);
+            var primaryRt = UiKit.AnchorBottomLeft(primaryHost, 0f, 0f, primaryW, ctaH);
+
+            Color glowCol = isAdvanceChapter
+                ? new Color(0.32f, 0.94f, 0.72f, 0.50f)
+                : new Color(1.00f, 0.80f, 0.30f, 0.54f);
+            var glow = UiKit.CreateImage("CtaBreathGlow", primaryRt, glowCol);
+            glow.sprite = UiSprites.SoftRadialAura();
+            var glowRt = UiKit.AnchorCenter((RectTransform)glow.transform, 0f, -2f, primaryW + 84f, ctaH + 46f);
+
+            string platePath = isAdvanceChapter ? "images/ui/shop/shop_btn_jade.png" : "images/ui/shop/shop_btn_gold.png";
+            var plate = UiKit.CreateSpriteImage("CtaPlate", primaryRt, platePath, preserveAspect: false, raycast: true, sliced: true);
+            var prt = UiKit.Stretch((RectTransform)plate.transform);
+            UiKit.ApplySmartNineSlice(plate, ctaH, primaryW);
+            UiKit.AddShadow(plate, new Color(0.04f, 0.03f, 0.01f, 0.52f), 0f, -7f);
+
+            var startBtn = plate.gameObject.AddComponent<Button>();
+            startBtn.targetGraphic = plate;
+            startBtn.transition = Selectable.Transition.None;
+            plate.gameObject.AddComponent<PressScaleFeedback>().PressedScale = 0.95f;
+            startBtn.onClick.AddListener(() =>
+            {
+                AudioManager.PlaySfx("ui_click", 0.82f);
+                onStartTap?.Invoke();
+            });
+
+            var emblem = UiKit.CreateSpriteImage("CtaEmblem", prt, "images/ui/icon/icon_home_battle.png", preserveAspect: true);
+            var ert = (RectTransform)emblem.transform;
+            ert.anchorMin = ert.anchorMax = new Vector2(0f, 0.5f);
+            ert.pivot = new Vector2(0.5f, 0.5f);
+            ert.anchoredPosition = new Vector2(64f, 2f);
+            ert.sizeDelta = new Vector2(94f, 94f);
+            UiKit.AddShadow(emblem, new Color(0.18f, 0.08f, 0.02f, 0.45f), 0f, -3f);
+
+            bool hasCostPill = staminaCost > 0 || showFreeBadge;
+            float pillW = staminaCost > 0 ? 114f : 122f;
+            float textLeftPad = 114f;
+            float textRightPad = hasCostPill ? (pillW + 30f) : 28f;
+            float textW = primaryW - textLeftPad - textRightPad;
+            Color outlineCol = isAdvanceChapter ? UiTheme.Hex(0x08342A, 0.96f) : UiTheme.Hex(0x4E1F05, 0.96f);
+
+            bool hasSub = !string.IsNullOrEmpty(subLabel);
+            var title = UiKit.CreateText("CtaTitle", prt, mainLabel, hasSub ? 46 : 48, UiTheme.Hex(0xFFFDF5), TextAnchor.MiddleCenter, useTitleFont: true, bold: false);
+            var trt = (RectTransform)title.transform;
+            trt.anchorMin = trt.anchorMax = new Vector2(0f, 0.5f);
+            trt.pivot = new Vector2(0f, 0.5f);
+            trt.anchoredPosition = new Vector2(textLeftPad, hasSub ? 21f : 2f);
+            trt.sizeDelta = new Vector2(textW, 58f);
+            UiKit.AddOutline(title, outlineCol, 2.8f);
+            UiKit.AddShadow(title, new Color(0f, 0f, 0f, 0.40f), 0f, -2f);
+
+            if (hasSub)
+            {
+                var sub = UiKit.CreateText("CtaSub", prt, subLabel, 30,
+                    isAdvanceChapter ? UiTheme.Hex(0xDCFFF2) : UiTheme.Hex(0xFFF6D6), TextAnchor.MiddleCenter, false, true);
+                var srt = (RectTransform)sub.transform;
+                srt.anchorMin = srt.anchorMax = new Vector2(0f, 0.5f);
+                srt.pivot = new Vector2(0f, 0.5f);
+                srt.anchoredPosition = new Vector2(textLeftPad, -28f);
+                srt.sizeDelta = new Vector2(textW, 42f);
+                UiKit.AddOutline(sub, outlineCol, 2.0f);
+            }
+
+            if (staminaCost > 0)
+            {
+                var costPill = UiKit.CreatePill("CostPill", prt, UiTheme.Hex(0x3B1805, 0.90f), UiTheme.Hex(0xFFE79E, 0.96f), 2.2f);
+                var cprt = (RectTransform)costPill.transform;
+                cprt.anchorMin = cprt.anchorMax = new Vector2(1f, 0.5f);
+                cprt.pivot = new Vector2(1f, 0.5f);
+                cprt.anchoredPosition = new Vector2(-20f, 0f);
+                cprt.sizeDelta = new Vector2(pillW, 58f);
+
+                var stIc = UiKit.CreateSpriteImage("StIc", cprt, "images/ui/icon/currency_stamina.png", preserveAspect: true);
+                var sirt = (RectTransform)stIc.transform;
+                sirt.anchorMin = sirt.anchorMax = new Vector2(0f, 0.5f);
+                sirt.pivot = new Vector2(0f, 0.5f);
+                sirt.anchoredPosition = new Vector2(12f, 0f);
+                sirt.sizeDelta = new Vector2(38f, 38f);
+
+                var stTxt = UiKit.CreateText("StVal", cprt, staminaCost.ToString(), 32, UiTheme.Hex(0xFFF7D4), TextAnchor.MiddleCenter, false, true);
+                var svrt = (RectTransform)stTxt.transform;
+                svrt.anchorMin = svrt.anchorMax = new Vector2(1f, 0.5f);
+                svrt.pivot = new Vector2(1f, 0.5f);
+                svrt.anchoredPosition = new Vector2(-10f, 0f);
+                svrt.sizeDelta = new Vector2(52f, 44f);
+                UiKit.AddOutline(stTxt, UiTheme.Hex(0x220D02, 0.94f), 1.8f);
+            }
+            else if (showFreeBadge)
+            {
+                var freePill = UiKit.CreatePill("FreePill", prt, UiTheme.Hex(0x114034, 0.92f), UiTheme.Hex(0xB8F5DE, 0.94f), 2.0f);
+                var fprt = (RectTransform)freePill.transform;
+                fprt.anchorMin = fprt.anchorMax = new Vector2(1f, 0.5f);
+                fprt.pivot = new Vector2(1f, 0.5f);
+                fprt.anchoredPosition = new Vector2(-18f, 0f);
+                fprt.sizeDelta = new Vector2(pillW, 56f);
+
+                var ft = UiKit.CreateText("FreeVal", fprt, "免体力", 30, UiTheme.Hex(0xE8FFF6), TextAnchor.MiddleCenter, false, true);
+                UiKit.Stretch((RectTransform)ft.transform, 8f, 2f, 8f, 2f);
+                UiKit.AddOutline(ft, UiTheme.Hex(0x062018, 0.94f), 1.8f);
+            }
+
+            var pulse = primaryHost.gameObject.AddComponent<HomeCtaPulseAnim>();
+            pulse.Target = primaryRt;
+            pulse.Glow = glowRt;
+
+            // ── 右侧：翡翠玉雕「编队」换阵快捷钮（276×126） ──
+            var teamPlate = UiKit.CreateSpriteImage("HomeTeamCta", rowHost, "images/ui/shop/shop_btn_jade.png", preserveAspect: false, raycast: true, sliced: true);
+            var trtBox = UiKit.AnchorBottomRight((RectTransform)teamPlate.transform, 0f, 0f, teamW, ctaH);
+            UiKit.ApplySmartNineSlice(teamPlate, ctaH, teamW);
+            UiKit.AddShadow(teamPlate, new Color(0.02f, 0.08f, 0.07f, 0.50f), 0f, -7f);
+
+            var teamBtn = teamPlate.gameObject.AddComponent<Button>();
+            teamBtn.targetGraphic = teamPlate;
+            teamBtn.transition = Selectable.Transition.None;
+            teamPlate.gameObject.AddComponent<PressScaleFeedback>().PressedScale = 0.94f;
+            teamBtn.onClick.AddListener(() =>
+            {
+                AudioManager.PlaySfx("ui_click", 0.78f);
+                onTeamTap?.Invoke();
+            });
+
+            var teamTitle = UiKit.CreateText("TeamTitle", trtBox, "编队", 44, UiTheme.Hex(0xF2FFF8), TextAnchor.MiddleCenter, useTitleFont: true, bold: false);
+            var ttrt = (RectTransform)teamTitle.transform;
+            ttrt.anchorMin = ttrt.anchorMax = new Vector2(0.5f, 0.5f);
+            ttrt.pivot = new Vector2(0.5f, 0.5f);
+            ttrt.anchoredPosition = new Vector2(0f, 21f);
+            ttrt.sizeDelta = new Vector2(teamW - 24f, 54f);
+            UiKit.AddOutline(teamTitle, UiTheme.Hex(0x072B24, 0.96f), 2.6f);
+
+            string teamSubStr = string.IsNullOrEmpty(teamPowerText) ? "换阵配队" : $"换阵·{teamPowerText}";
+            var teamSub = UiKit.CreateText("TeamSub", trtBox, teamSubStr, 30, UiTheme.Hex(0xC6F7E2), TextAnchor.MiddleCenter, false, true);
+            teamSub.horizontalOverflow = HorizontalWrapMode.Overflow;
+            var tsrt = (RectTransform)teamSub.transform;
+            tsrt.anchorMin = tsrt.anchorMax = new Vector2(0.5f, 0.5f);
+            tsrt.pivot = new Vector2(0.5f, 0.5f);
+            tsrt.anchoredPosition = new Vector2(0f, -28f);
+            tsrt.sizeDelta = new Vector2(teamW - 18f, 42f);
+            UiKit.AddOutline(teamSub, UiTheme.Hex(0x06221C, 0.96f), 2.0f);
+
+            if (showTeamBadge)
+            {
+                var dot = UiKit.CreateImage("TeamBadge", trtBox, Color.white);
+                dot.sprite = UiSprites.Circle(UiTheme.Hex(0xF04438), UiTheme.Hex(0xFFF2D6), 2.6f, 40);
+                var drt = (RectTransform)dot.transform;
+                drt.anchorMin = drt.anchorMax = new Vector2(1f, 1f);
+                drt.pivot = new Vector2(0.5f, 0.5f);
+                drt.anchoredPosition = new Vector2(-12f, -12f);
+                drt.sizeDelta = new Vector2(24f, 24f);
+            }
+
+            return primaryRt;
+        }
+
         private sealed class HomeCtaPulseAnim : MonoBehaviour
         {
             public RectTransform Target;

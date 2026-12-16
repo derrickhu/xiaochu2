@@ -288,6 +288,63 @@ namespace PetTower.UI
             return sp;
         }
 
+        /// <summary>生成抗锯齿 SDF 玉石菱晶 Sprite（四象限对称 + 内切高光切面，专用于首页无框八玉阶进度细线）。</summary>
+        public static Sprite DiamondJewel(Color fill, Color border, float borderWidth = 2.6f, int size = 64)
+        {
+            int effSize = Mathf.Clamp(size, 24, 96);
+            if ((effSize & 1) == 1) effSize++;
+            string key = $"dmj_{ColorKey(fill)}_{ColorKey(border)}_{borderWidth:F1}_{effSize}";
+            if (Cache.TryGetValue(key, out var cached) && cached != null) return cached;
+
+            var tex = new Texture2D(effSize, effSize, TextureFormat.RGBA32, false)
+            {
+                hideFlags = HideFlags.HideAndDontSave,
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear,
+            };
+            float half = effSize * 0.5f;
+            float r = half - 2.5f;
+            const float invSqrt2 = 0.70710678f;
+            var pixels = new Color32[effSize * effSize];
+            bool hasBorder = borderWidth > 0.05f && border.a > 0.001f;
+
+            for (int y = 0; y < effSize; y++)
+            {
+                float dy = (y + 0.5f) - half;
+                float ady = Mathf.Abs(dy);
+                int row = y * effSize;
+                for (int x = 0; x < effSize; x++)
+                {
+                    float dx = (x + 0.5f) - half;
+                    // Euclidean signed distance to diamond edge: (|x| + |y| - r) / sqrt(2)
+                    float dist = (Mathf.Abs(dx) + ady - r) * invSqrt2;
+                    float alpha = Mathf.Clamp01(0.65f - dist);
+                    if (alpha <= 0.001f)
+                    {
+                        pixels[row + x] = new Color32(0, 0, 0, 0);
+                        continue;
+                    }
+                    // Subtle upper-left crystal facet sheen inside fill
+                    float facet = Mathf.Clamp01((-dx * 0.35f + dy * 0.65f) / Mathf.Max(1f, r));
+                    Color body = Color.Lerp(fill, Color.white, facet * 0.24f);
+                    Color c = body;
+                    if (hasBorder)
+                    {
+                        float inner = Mathf.Clamp01(0.65f - (dist + borderWidth));
+                        c = Color.Lerp(border, body, inner);
+                    }
+                    c.a *= alpha;
+                    pixels[row + x] = c;
+                }
+            }
+            tex.SetPixels32(pixels);
+            tex.Apply(false, true);
+            var sp = Sprite.Create(tex, new Rect(0, 0, effSize, effSize), new Vector2(0.5f, 0.5f), 100f);
+            sp.hideFlags = HideFlags.HideAndDontSave;
+            Cache[key] = sp;
+            return sp;
+        }
+
         /// <summary>启动期预热高频 Style A 面板/胶囊/光晕 SDF 贴图，让首页首击任何弹窗 0ms 即开。</summary>
         public static void PrewarmCommon()
         {

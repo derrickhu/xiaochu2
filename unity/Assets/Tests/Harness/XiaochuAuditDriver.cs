@@ -188,6 +188,8 @@ namespace PetTower.TestHarness
                         _boot.OpenHome(1);
                         return Empty();
                     },
+                    SettleFrames = 14,
+                    ExtraWaitSec = 0.35f,
                 },
                 // 2. 首页中后期全功能解锁态
                 new AuditScenario
@@ -200,6 +202,8 @@ namespace PetTower.TestHarness
                         _boot.OpenHome(3);
                         return Empty();
                     },
+                    SettleFrames = 12,
+                    ExtraWaitSec = 0.25f,
                 },
                 // 3. 关卡详情弹窗（通过真实点击节点按钮打开）
                 new AuditScenario

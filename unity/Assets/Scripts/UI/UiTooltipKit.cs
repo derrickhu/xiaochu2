@@ -544,8 +544,8 @@ namespace PetTower.UI
             float textH = MeasureWrappedHeight(txt, availTextW, minHeight: 40f, padY: 6f);
             float boxH = Mathf.Clamp(textH + 40f, 88f, 160f);
 
-            // 锚定于顶部安全区下方黄金视野带（9:16 与 19.5:9 长屏一致居中不飘移，避开顶栏/侧边栏/角色主体！）
-            float topOffset = PortraitViewport.TopSafeInsetDesign + 276f;
+            // 锚定于首页无框八玉阶进度线下方开阔天穹带（9:16 与 19.5:9 长屏一致居中，彻底避开章匾/玉脉/首领章/侧坞/灵宠主体！）
+            float topOffset = PortraitViewport.TopSafeInsetDesign + 334f;
             UiKit.AnchorTop(rt, topOffset, boxW, boxH);
             if (ribbonSp != null) UiKit.ApplySmartNineSlice(bg, boxH, boxW);
             UiKit.Stretch((RectTransform)txt.transform, padLR, 16f, padLR, 16f);

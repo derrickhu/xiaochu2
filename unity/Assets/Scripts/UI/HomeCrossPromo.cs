@@ -118,7 +118,8 @@ namespace PetTower.UI
             if (_crossPromoCardRt != null && _crossPromoCardRt.parent == _chromeRoot) return;
             if (_chromeRoot == null) return;
 
-            float bottomY = ChromeWidgets.EffectiveBottomNavReserve + 18f;
+            // 停靠于右翼侧坞下方、双联大焦钮「编队」上方黄金留白区，与双联底钮及右翼零重叠
+            float bottomY = ChromeWidgets.EffectiveBottomNavReserve + 186f;
 
             var host = UiKit.CreateRect("CrossPromoFloatEntry", _chromeRoot);
             UiKit.AnchorBottomRight(host, 14f, bottomY, CrossPromoCardW, CrossPromoCardH);

@@ -294,7 +294,7 @@ async function main() {
   // 同步升级后的 Style A 战斗舞台 + 局外场景背景 + 秘境/通天塔升级贴图（全渠道共享）
   if (fs.existsSync(ART_CDN_BG_DIR)) {
     const bgFiles = fs.readdirSync(ART_CDN_BG_DIR)
-      .filter((name) => /^(battle_(wood|fire|water|metal|earth)|scene_(gacha_egg|shop|pet_detail|pet_pool|codex_cloud|tower|realm)|chapter_region_\d+|title_screen)\.jpg$/i.test(name))
+      .filter((name) => /^(battle_(wood|fire|water|metal|earth)|home_courtyard_(wood|fire|water|metal|earth)|scene_(gacha_egg|shop|pet_detail|pet_pool|codex_cloud|tower|realm)|chapter_region_\d+|title_screen)\.jpg$/i.test(name))
       .map((name) => {
         const local = path.join(ART_CDN_BG_DIR, name);
         const buf = fs.readFileSync(local);
