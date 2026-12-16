@@ -693,8 +693,11 @@ namespace PetTower.UI
             if (string.IsNullOrEmpty(petId)) return null;
             if (_poolVeils.TryGetValue(petId, out var existing) && existing != null) return existing;
             if (!_poolCardRoots.TryGetValue(petId, out var crt) || crt == null) return null;
-            var veil = UiKit.CreateRoundedPanel("Veil", crt, new Color(0.18f, 0.72f, 0.56f, 0.24f), UiTheme.Hex(0x64ECC0), 16, 4f);
+            var veil = UiKit.CreateRoundedPanel("Veil", crt, new Color(0.18f, 0.72f, 0.56f, 0.22f), UiTheme.Hex(0x64ECC0), 16, 4f);
             UiKit.Stretch((RectTransform)veil.transform);
+            // 垫在品级徽、克制牌与右下职业/属性双圆徽之下，确保已上阵宠物的徽章依然色彩鲜明不泛灰绿
+            var frameTf = crt.Find("T0RarityFrame");
+            if (frameTf != null) veil.transform.SetSiblingIndex(frameTf.GetSiblingIndex() + 1);
             veil.gameObject.SetActive(false);
             _poolVeils[petId] = veil.gameObject;
             return veil.gameObject;
@@ -2762,46 +2765,51 @@ namespace PetTower.UI
             // 挂载 T0 四阶手绘雕花品质卡框（UR / SSR / SR / R）
             UiKit.MountT0RarityCardFrame(crt, p.Rarity, cellW, cellH, enableUrSheen: true);
 
-            // ── T0 对称清爽四角布局（零重叠、零遮挡灵宠正脸、7×6 融合顶角一体徽章 + 底部星级严格居中！） ──
-            // 左上：稀有度角标（UR / SSR / SR / R，内收避开金框雕花边角）
-            var rb = UiKit.CreateRarityBadge(crt, p.Rarity, 36f);
-            UiKit.AnchorTopLeft(rb, 12f, 12f, rb.sizeDelta.x, rb.sizeDelta.y);
+            // ── T0 对称清爽四角布局（零程序胶囊、零遮挡正脸：左上统一品级徽、顶框正中克制牌、右下职业圆徽+属性珠并排！） ──
+            // 左上：全游统一 T0 六棱宝石品级徽章（54px 清晰锐利，优雅贴合卡框左上角）
+            var rb = UiKit.CreateRarityBadge(crt, p.Rarity, 54f);
+            UiKit.AnchorTopLeft(rb, 5f, 5f, rb.sizeDelta.x, rb.sizeDelta.y);
+            var rbImg = rb.GetComponent<Image>();
+            if (rbImg != null) UiKit.AddShadow(rbImg, new Color(0.05f, 0.03f, 0.01f, 0.56f), 0f, -2f);
 
-            // 右上：7×6 天元大盘宠合二为一「7×6职业」真美术雕花碧金微牌（零程序胶囊，零换行，零遮脸！）；普通宠显示清晰职业徽章
+            // 顶框正中：克制本关敌人时亮出雕金「克制」铭牌（替代原手绘输出/辅助胶囊位）；7×6 大盘宠配紧凑天青「7×6」雕花微牌
             var candArch = LeaderArchetypeEngine.ResolveProfile(p);
-            if (candArch != null && candArch.Enables7x6Board)
+            bool is7x6 = candArch != null && candArch.Enables7x6Board;
+            if (verdict.IsCounter)
             {
-                string roleShort = db.GetRole(p.Role)?.Name ?? "输出";
-                var b76 = UiKit.CreateT0Panel("Grand7x6Tag", crt, UiKit.T0MiniBtnJadePath, raycast: false, tint: new Color(0.68f, 0.92f, 1.00f, 1f), targetW: 160f, targetH: 38f);
-                var b76Rt = UiKit.AnchorTopRight((RectTransform)b76.transform, 8f, 10f, 160f, 38f);
-                var b76Txt = UiKit.CreateText("T", b76Rt, $"7×6{roleShort}", 30, UiTheme.Hex(0xECFCFF), TextAnchor.MiddleCenter, false, true);
-                UiKit.Stretch((RectTransform)b76Txt.transform, 8, 0, 8, 0);
-                UiKit.AddOutline(b76Txt, UiTheme.Hex(0x062030, 0.96f), 1.8f);
+                var ctrTag = UiKit.CreateCounterTag(crt, width: 94f, height: 34f, text: "克制");
+                UiKit.AnchorTop(ctrTag, 4f, 94f, 34f);
             }
-            else
+            if (is7x6)
             {
-                var roleBadge = UiKit.CreateRoleBadge(crt, p.Role, height: 34f, fontSize: 30);
-                UiKit.AnchorTopRight(roleBadge, 12f, 12f, roleBadge.sizeDelta.x, roleBadge.sizeDelta.y);
+                var b76 = UiKit.CreateT0Panel("Grand7x6Tag", crt, UiKit.T0MiniBtnJadePath, raycast: false, tint: new Color(0.68f, 0.92f, 1.00f, 1f), targetW: 78f, targetH: 34f);
+                var b76Rt = UiKit.AnchorTopRight((RectTransform)b76.transform, 8f, verdict.IsCounter ? 42f : 5f, 78f, 34f);
+                var b76Txt = UiKit.CreateText("T", b76Rt, "7×6", 30, UiTheme.Hex(0xECFCFF), TextAnchor.MiddleCenter, false, true);
+                UiKit.Stretch((RectTransform)b76Txt.transform, 6, 0, 6, 0);
+                UiKit.AddOutline(b76Txt, UiTheme.Hex(0x062030, 0.96f), 1.8f);
             }
 
             // 底部居中：5 枚金星严格水平对称居中（绝不偏左失衡！）
             var stars = UiKit.CreateStarRow(crt, star, 5, starSize: 22f, gap: 4f, darkBg: true);
-            UiKit.AnchorBottom(stars, 48f, stars.sizeDelta.x, stars.sizeDelta.y);
+            UiKit.AnchorBottom(stars, 52f, stars.sizeDelta.x, stars.sizeDelta.y);
 
             // 左下：清晰 Lv.XX
             var lvTxt = UiKit.CreateText("Lv", crt, $"Lv.{lv}", 30, UiTheme.Hex(0xFFF9E4), TextAnchor.LowerLeft, false, true);
-            UiKit.AnchorBottomLeft((RectTransform)lvTxt.transform, 14f, 12f, 114f, 34f);
+            UiKit.AnchorBottomLeft((RectTransform)lvTxt.transform, 12f, 11f, 110f, 34f);
             UiKit.AddOutline(lvTxt, UiTheme.Hex(0x141008, 0.96f), 2.2f);
 
-            // 右下：属性宝石珠（若克制本关则外环亮起翠绿灵晕）
+            // 右下并排双圆徽：雕金职业圆徽（输出/坦克/治疗/辅助）+ 五行属性宝石珠，一眼辨清宠物流派与克制特点！
+            var roleIc = UiKit.CreateRoleIcon(crt, p.Role, size: 38f);
+            UiKit.AnchorBottomRight(roleIc, 52f, 10f, 38f, 38f);
+
             if (verdict.IsCounter)
             {
-                var ctrHalo = UiKit.CreateImage("CounterHalo", crt, new Color(0.36f, 0.98f, 0.74f, 0.76f), raycast: false);
+                var ctrHalo = UiKit.CreateImage("CounterHalo", crt, new Color(0.36f, 0.98f, 0.74f, 0.78f), raycast: false);
                 ctrHalo.sprite = UiSprites.SoftRadialAura();
-                UiKit.AnchorBottomRight((RectTransform)ctrHalo.transform, 4f, 4f, 52f, 52f);
+                UiKit.AnchorBottomRight((RectTransform)ctrHalo.transform, 3f, 3f, 52f, 52f);
             }
             var orb = UiKit.CreateSpriteImage("Orb", crt, AssetLoader.OrbImagePath(p.Element), preserveAspect: true);
-            UiKit.AnchorBottomRight((RectTransform)orb.transform, 12f, 12f, 36f, 36f);
+            UiKit.AnchorBottomRight((RectTransform)orb.transform, 10f, 10f, 38f, 38f);
 
             _poolCardRoots[p.Id] = crt;
 

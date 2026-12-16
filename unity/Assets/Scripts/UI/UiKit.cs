@@ -2349,55 +2349,84 @@ namespace PetTower.UI
             return c;
         }
 
-        /// <summary>1:1 复刻 src/ui/RoleVisual.ts makeRoleBadge：深宝石底 + 亮描边 + 白字深描边定位胶囊。</summary>
+        /// <summary>T0 雕金圆徽纯职业图标（输出双剑 / 坦克巨盾 / 治疗圣莲十字 / 辅助灵星），与五行属性珠成对置于卡片右下角。</summary>
+        public static RectTransform CreateRoleIcon(Transform parent, string role, float size = 40f, float alpha = 1f)
+        {
+            var img = CreateSpriteImage("RoleIcon", parent, AssetLoader.RoleIconPath(role), preserveAspect: true, raycast: false, fadeInSec: 0f, priority: AssetLoadPriority.Immediate);
+            if (alpha < 0.999f) img.color = new Color(1f, 1f, 1f, alpha);
+            AddShadow(img, new Color(0.03f, 0.06f, 0.07f, 0.56f * alpha), 0f, -2f);
+            var rt = (RectTransform)img.transform;
+            rt.sizeDelta = new Vector2(size, size);
+            return rt;
+        }
+
+        /// <summary>T0 实体雕花「克制」鎏金铭牌（零程序胶囊，用于编队卡片顶框居中及商城克制推荐）。</summary>
+        public static RectTransform CreateCounterTag(Transform parent, float width = 94f, float height = 34f, string text = "克制")
+        {
+            var bg = CreateT0Panel("CounterTag", parent, T0MiniBtnGoldPath, raycast: false, targetW: width, targetH: height);
+            AddShadow(bg, new Color(0.08f, 0.04f, 0.01f, 0.60f), 0f, -2f);
+            var rt = (RectTransform)bg.transform;
+            rt.sizeDelta = new Vector2(width, height);
+            var txt = CreateText("T", rt, text, 30, UiTheme.Hex(0xFFFDF2), TextAnchor.MiddleCenter, false, true);
+            Stretch((RectTransform)txt.transform, 6, 0, 6, 0);
+            AddOutline(txt, UiTheme.Hex(0x4A2204, 0.98f), 2.0f);
+            return rt;
+        }
+
+        /// <summary>T0 实体雕花「图标 + 定位名」复合徽章（弹窗/详情页使用，100% 消除程序胶囊并让玩家自然认识 4 枚职业圆徽）。</summary>
         public static RectTransform CreateRoleBadge(Transform parent, string role, float height = 44f, int fontSize = 30, float alpha = 1f)
         {
             string label;
-            Color bg;
-            Color border;
+            Color tint;
             switch (role)
             {
                 case "healer":
                     label = "治疗";
-                    bg = UiTheme.Hex(0x1A4A2A, 0.94f * alpha);
-                    border = UiTheme.Hex(0x52C97A, alpha);
+                    tint = new Color(0.84f, 1.00f, 0.90f, alpha);
                     break;
                 case "tank":
                     label = "坦克";
-                    bg = UiTheme.Hex(0x1A3560, 0.94f * alpha);
-                    border = UiTheme.Hex(0x5A9FD4, alpha);
+                    tint = new Color(0.80f, 0.92f, 1.00f, alpha);
                     break;
                 case "support":
                     label = "辅助";
-                    bg = UiTheme.Hex(0x3C1860, 0.94f * alpha);
-                    border = UiTheme.Hex(0x9B7BFF, alpha);
+                    tint = new Color(0.92f, 0.84f, 1.00f, alpha);
                     break;
                 default:
                     label = "输出";
-                    bg = UiTheme.Hex(0x5A2010, 0.94f * alpha);
-                    border = UiTheme.Hex(0xFF6B4A, alpha);
+                    tint = new Color(1.00f, 0.90f, 0.82f, alpha);
                     break;
             }
-            float w = Mathf.Max(height * 2.15f, label.Length * fontSize * 1.15f + 26f);
-            var pill = CreatePill("RoleBadge", parent, bg, border, 2.2f);
-            var rt = (RectTransform)pill.transform;
+            float iconSz = Mathf.Clamp(height - 8f, 26f, 38f);
+            float w = Mathf.Max(height * 2.55f, iconSz + label.Length * fontSize * 1.02f + 26f);
+            var bg = CreateT0Panel("RoleBadge", parent, T0MiniBtnJadePath, raycast: false, tint: tint, targetW: w, targetH: height);
+            var rt = (RectTransform)bg.transform;
             rt.sizeDelta = new Vector2(w, height);
-            var txt = CreateText("L", rt, label, fontSize, new Color(1f, 1f, 1f, alpha), TextAnchor.MiddleCenter, false, true);
-            Stretch((RectTransform)txt.transform, 4, 0, 4, 0);
-            AddOutline(txt, UiTheme.Hex(0x2D180C, 0.85f * alpha), 1.6f);
+
+            var ic = CreateSpriteImage("RoleIc", rt, AssetLoader.RoleIconPath(role), preserveAspect: true, raycast: false, fadeInSec: 0f, priority: AssetLoadPriority.Immediate);
+            if (alpha < 0.999f) ic.color = new Color(1f, 1f, 1f, alpha);
+            var icRt = (RectTransform)ic.transform;
+            icRt.anchorMin = icRt.anchorMax = new Vector2(0f, 0.5f);
+            icRt.pivot = new Vector2(0f, 0.5f);
+            icRt.anchoredPosition = new Vector2(8f, 0f);
+            icRt.sizeDelta = new Vector2(iconSz, iconSz);
+
+            var txt = CreateText("L", rt, label, fontSize, new Color(1f, 0.99f, 0.94f, alpha), TextAnchor.MiddleCenter, false, true);
+            Stretch((RectTransform)txt.transform, iconSz + 10f, 0f, 8f, 0f);
+            AddOutline(txt, UiTheme.Hex(0x0B201B, 0.94f * alpha), 1.8f);
             return rt;
         }
 
-        /// <summary>1:1 复刻 src/ui/RarityVisual.ts makeRarityBadge：按目标高度等比还原稀有度角标。</summary>
+        /// <summary>全游统一 T0 六棱雕金宝石品级徽章（UR / SSR / SR / R 外轮廓 100% 统一，大小屏等比锐利）。</summary>
         public static RectTransform CreateRarityBadge(Transform parent, int rarity, float targetHeight)
         {
             var sp = AssetLoader.LoadSpriteSync(AssetLoader.RarityBadgePath(rarity));
-            float w = targetHeight * 1.5f;
+            float w = targetHeight;
             if (sp != null && sp.rect.height > 1f)
             {
                 w = targetHeight * (sp.rect.width / sp.rect.height);
             }
-            var img = CreateSpriteImage("RarityBadge", parent, AssetLoader.RarityBadgePath(rarity), preserveAspect: true);
+            var img = CreateSpriteImage("RarityBadge", parent, AssetLoader.RarityBadgePath(rarity), preserveAspect: true, raycast: false, fadeInSec: 0f, priority: AssetLoadPriority.Immediate);
             var rt = (RectTransform)img.transform;
             rt.sizeDelta = new Vector2(w, targetHeight);
             return rt;
@@ -2730,6 +2759,10 @@ namespace PetTower.UI
         public const string T0StatBarAtkPath = "images/ui/t0/t0_stat_bar_atk.png";
         public const string T0StatBarRcvPath = "images/ui/t0/t0_stat_bar_rcv.png";
         public const string T0BtnBackJadePath = "images/ui/t0/t0_btn_back_jade.png";
+        public const string T0RoleIconDpsPath = "images/ui/t0/t0_role_icon_dps.png";
+        public const string T0RoleIconTankPath = "images/ui/t0/t0_role_icon_tank.png";
+        public const string T0RoleIconHealerPath = "images/ui/t0/t0_role_icon_healer.png";
+        public const string T0RoleIconSupportPath = "images/ui/t0/t0_role_icon_support.png";
 
         public static string T0RarityCardFramePath(int rarity)
         {

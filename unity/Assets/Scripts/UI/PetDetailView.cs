@@ -532,8 +532,12 @@ namespace PetTower.UI
             UiKit.AddOutline(nameTxt, UiTheme.Hex(0x09241E, 0.98f), 2.6f);
             UiKit.AddShadow(nameTxt, new Color(0.02f, 0.08f, 0.07f, 0.62f), 0f, -2.5f);
 
+            float nameSideOff = Mathf.Min(194f, pet.Name.Length * 22f + 30f);
             var miniOrb = UiKit.CreateSpriteImage("MiniOrb", nameRow, AssetLoader.OrbImagePath(pet.Element), preserveAspect: true);
-            UiKit.AnchorCenter((RectTransform)miniOrb.transform, -(Mathf.Min(194f, pet.Name.Length * 22f + 30f)), 0f, 36f, 36f);
+            UiKit.AnchorCenter((RectTransform)miniOrb.transform, -nameSideOff, 0f, 36f, 36f);
+
+            var miniRole = UiKit.CreateRoleIcon(nameRow, pet.Role, size: 36f);
+            UiKit.AnchorCenter(miniRole, nameSideOff, 0f, 36f, 36f);
 
             var metaTxt = UiKit.CreateText("LvTxt", bnRt, $"Lv.{lv}/{maxLv} · {_roleDisplayName} · 战力 {power}", 30, UiTheme.Hex(0xE4FFF4), TextAnchor.MiddleCenter, false, true);
             UiKit.AnchorBottom((RectTransform)metaTxt.transform, 18f, bannerW - 208f, 38f);

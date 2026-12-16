@@ -1186,6 +1186,17 @@ namespace PetTower.Core
             }
         }
 
+        public static string RoleIconPath(string role)
+        {
+            switch (role)
+            {
+                case "healer": return "images/ui/t0/t0_role_icon_healer.png";
+                case "tank": return "images/ui/t0/t0_role_icon_tank.png";
+                case "support": return "images/ui/t0/t0_role_icon_support.png";
+                default: return "images/ui/t0/t0_role_icon_dps.png";
+            }
+        }
+
         public static string RarityCardPath(int rarity)
         {
             switch (rarity)

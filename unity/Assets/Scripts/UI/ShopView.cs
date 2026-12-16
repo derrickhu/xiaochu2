@@ -1180,16 +1180,14 @@ namespace PetTower.UI
                 preserveAspect: false, raycast: false, sliced: false);
             var crt = UiKit.AnchorTopLeft((RectTransform)card.transform, x, 0f, cardW, cardH);
 
-            // 左上品质徽章（UR / SSR / SR / R 100% 同步十连抽卡！）
-            var rBadge = UiKit.CreateSpriteImage("RarityBadge", crt, $"subpackages/pkg-scene/images/ui/badge/rarity_{rk}.png", preserveAspect: true);
-            UiKit.AnchorTopLeft((RectTransform)rBadge.transform, 12f, 12f, 68f, 68f);
+            // 左上：全游统一 T0 六棱宝石品级徽章（与编队/图鉴/十连 100% 一致！）
+            var rBadge = UiKit.CreateRarityBadge(crt, pet.Rarity, 62f);
+            UiKit.AnchorTopLeft(rBadge, 10f, 10f, rBadge.sizeDelta.x, rBadge.sizeDelta.y);
 
             if (isCounter)
             {
-                var recPill = UiKit.CreatePill("CounterTag", crt, UiTheme.Hex(0x168A66, 0.96f), UiTheme.Hex(0xB8FFE6), 1.6f);
-                var rprt = UiKit.AnchorTopRight((RectTransform)recPill.transform, 12f, 12f, 88f, 36f);
-                var rt = UiKit.CreateText("T", rprt, "克制", 30, Color.white, TextAnchor.MiddleCenter, false, true);
-                UiKit.Stretch((RectTransform)rt.transform);
+                var ctrTag = UiKit.CreateCounterTag(crt, width: 96f, height: 36f, text: "克制");
+                UiKit.AnchorTop(ctrTag, 10f, 96f, 36f);
             }
 
             // 上半光束区超大灵宠立绘（前 9 张首屏 Immediate FIFO，屏外视口懒加载）
@@ -1204,11 +1202,15 @@ namespace PetTower.UI
             var sc = av.gameObject.AddComponent<ScrollSafeClickable>();
             sc.OnClick = () => ShowPetInfoPopup(capPet, pd, db);
 
-            // 立绘右下清晰数量角标（×10）
-            var qtyPill = UiKit.CreatePill("QtyPill", crt, UiTheme.Hex(0x0A141E, 0.88f), UiTheme.Hex(0xF4C866), 1.6f);
-            var qprt = UiKit.AnchorTopRight((RectTransform)qtyPill.transform, 14f, 206f, 90f, 38f);
+            // 立绘左下雕金职业圆徽 + 右下实体翠玉数量牌（×10）
+            var roleIc = UiKit.CreateRoleIcon(crt, pet.Role, size: 42f);
+            UiKit.AnchorTopLeft(roleIc, 14f, 202f, 42f, 42f);
+
+            var qtyPill = UiKit.CreateT0Panel("QtyPill", crt, UiKit.T0MiniBtnJadePath, raycast: false, targetW: 92f, targetH: 38f);
+            var qprt = UiKit.AnchorTopRight((RectTransform)qtyPill.transform, 12f, 204f, 92f, 38f);
             var qt = UiKit.CreateText("Q", qprt, $"×{shop.PackSize}", 30, UiTheme.PlaqueGoldText, TextAnchor.MiddleCenter, true, false);
             UiKit.Stretch((RectTransform)qt.transform);
+            UiKit.AddOutline(qt, UiTheme.Hex(0x061D18, 0.94f), 1.6f);
 
             // 下半天鹅绒名牌带（五行珠 + 名称 + 碎片进度 + 统一金币胶囊按钮）
             var nameRow = UiKit.CreateRect("NameRow", crt);
@@ -1481,10 +1483,10 @@ namespace PetTower.UI
             var nm = UiKit.CreateText("Name", crt, pet.Name, 40, UiTheme.PlaqueGoldText, TextAnchor.MiddleLeft, true, false);
             UiKit.AnchorTopLeft((RectTransform)nm.transform, padLR + 198f, 36f, 520f, 50f);
 
-            var rb = UiKit.CreateRarityBadge(crt, pet.Rarity, 40f);
-            UiKit.AnchorTopLeft(rb, padLR + 198f, 94f, rb.sizeDelta.x, rb.sizeDelta.y);
+            var rb = UiKit.CreateRarityBadge(crt, pet.Rarity, 48f);
+            UiKit.AnchorTopLeft(rb, padLR + 198f, 90f, rb.sizeDelta.x, rb.sizeDelta.y);
             var roleB = UiKit.CreateRoleBadge(crt, pet.Role, height: 42f, fontSize: 30);
-            UiKit.AnchorTopLeft(roleB, padLR + 296f, 94f, roleB.sizeDelta.x, roleB.sizeDelta.y);
+            UiKit.AnchorTopLeft(roleB, padLR + 260f, 93f, roleB.sizeDelta.x, roleB.sizeDelta.y);
 
             var shardPill = UiKit.CreatePill("ShardPill", crt, UiTheme.Hex(0x133834, 0.96f), UiTheme.Hex(0x6AF0C6, 0.85f), 1.6f);
             var sprt = UiKit.AnchorTopLeft((RectTransform)shardPill.transform, padLR + 198f, 150f, 610f, 48f);

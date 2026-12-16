@@ -2264,7 +2264,6 @@ namespace PetTower.UI
             }
 
             // ── 新结缘灵宠：暗玉流光属性对比舱 ──
-            var roleDef = db.GetRole(pet.Role);
             var rb = UiKit.CreateRarityBadge(prt, pet.Rarity, 54f);
             UiKit.AnchorTopLeft(rb, 28f, 18f, rb.sizeDelta.x, rb.sizeDelta.y);
 
@@ -2274,10 +2273,8 @@ namespace PetTower.UI
             UiKit.AnchorTopLeft((RectTransform)hTxt.transform, nameX, 20f, 300f, 48f);
             UiKit.AddOutline(hTxt, UiTheme.Hex(0x050E14), 2.2f);
 
-            var rPill = UiKit.CreatePill("Role", prt, UiTheme.Hex(0x13473A, 0.94f), UiTheme.Hex(0x5BE2B4, 0.72f), 1.6f);
-            var rprt = UiKit.AnchorTopLeft((RectTransform)rPill.transform, nameX + 260f, 24f, 126f, 40f);
-            var rt = UiKit.CreateText("T", rprt, roleDef?.Name ?? pet.Role, 30, UiTheme.Hex(0xD8FFF2), TextAnchor.MiddleCenter, false, true);
-            UiKit.Stretch((RectTransform)rt.transform);
+            var roleBadge = UiKit.CreateRoleBadge(prt, pet.Role, height: 42f, fontSize: 30);
+            UiKit.AnchorTopLeft(roleBadge, nameX + 256f, 23f, roleBadge.sizeDelta.x, roleBadge.sizeDelta.y);
 
             int newAtk = Formulas.PetAtk(pet, 1, 1, db);
             int newHp = Formulas.PetHp(pet, 1, 1, db);

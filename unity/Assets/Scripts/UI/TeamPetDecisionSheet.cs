@@ -203,21 +203,22 @@ namespace PetTower.UI
             var nmTxt = UiKit.CreateText("PetName", crt, dispName, 38, UiTheme.Hex(0xFFF9EA), TextAnchor.MiddleLeft, false, true);
             UiKit.AnchorTopLeft((RectTransform)nmTxt.transform, 194f, 18f, 220f, 46f);
 
-            var rb = UiKit.CreateRarityBadge(crt, pet.Rarity, 38f);
-            UiKit.AnchorTopLeft(rb, 420f, 22f, rb.sizeDelta.x, rb.sizeDelta.y);
+            var rb = UiKit.CreateRarityBadge(crt, pet.Rarity, 46f);
+            UiKit.AnchorTopLeft(rb, 420f, 18f, rb.sizeDelta.x, rb.sizeDelta.y);
 
             var roleBadge = UiKit.CreateRoleBadge(crt, pet.Role, height: 40f, fontSize: 30);
-            UiKit.AnchorTopLeft(roleBadge, 516f, 21f, roleBadge.sizeDelta.x, roleBadge.sizeDelta.y);
+            UiKit.AnchorTopLeft(roleBadge, 480f, 21f, roleBadge.sizeDelta.x, roleBadge.sizeDelta.y);
 
             var lvTxt = UiKit.CreateText("PetLv", crt, $"Lv.{lv}", 32, UiTheme.PlaqueGoldText, TextAnchor.MiddleLeft, false, true);
-            UiKit.AnchorTopLeft((RectTransform)lvTxt.transform, 640f, 21f, 126f, 42f);
+            UiKit.AnchorTopLeft((RectTransform)lvTxt.transform, 624f, 21f, 126f, 42f);
 
             if (is7x6Pet)
             {
-                var p76 = UiKit.CreatePill("Header7x6Pill", crt, UiTheme.Hex(0x0B4464, 0.98f), UiTheme.Hex(0x7CE8FF), 2.0f);
-                var p76Rt = UiKit.AnchorTopLeft((RectTransform)p76.transform, 770f, 21f, 150f, 40f);
+                var p76 = UiKit.CreateT0Panel("Header7x6Pill", crt, UiKit.T0MiniBtnJadePath, raycast: false, tint: new Color(0.72f, 0.94f, 1.00f, 1f), targetW: 150f, targetH: 40f);
+                var p76Rt = UiKit.AnchorTopLeft((RectTransform)p76.transform, 760f, 21f, 150f, 40f);
                 var p76Txt = UiKit.CreateText("T", p76Rt, "7×6大盘", 30, UiTheme.Hex(0xE8FCFF), TextAnchor.MiddleCenter, false, true);
                 UiKit.Stretch((RectTransform)p76Txt.transform, 6, 2, 6, 2);
+                UiKit.AddOutline(p76Txt, UiTheme.Hex(0x062030, 0.95f), 1.6f);
             }
 
             // 克制直判胶囊 + 出战状态胶囊
