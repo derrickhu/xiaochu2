@@ -776,6 +776,19 @@ namespace PetTower.UI
             return (left, right);
         }
 
+        /// <summary>计算首页右翼竖坞底部距屏顶的设计像素 Y，供热更互推入口等右轨挂件无缝紧贴下方排布。</summary>
+        public static float ResolveRightWingBottomY(float wingTopY)
+        {
+            var (_, rightItems) = BuildHomeWingSpecs(null);
+            if (rightItems == null || rightItems.Count == 0) return wingTopY;
+            const float padV = 16f;
+            bool dense = rightItems.Count >= 5;
+            float slotH = dense ? 140f : 152f;
+            float step = dense ? 150f : 164f;
+            float dockH = padV * 2f + (rightItems.Count - 1) * step + slotH;
+            return wingTopY + dockH;
+        }
+
         public static Vector2 ResolveLeftRailTargetTopLeft(string key, float topY)
         {
             var (left, right) = BuildHomeWingSpecs(null);

@@ -26,6 +26,7 @@ namespace PetTower.UI
         private RectTransform _stageRoot;
         private RectTransform _dialogRoot;
         private RectTransform _chapterPlaqueRt;
+        private float _rightWingTopY;
         private bool _gmTapMounted;
         private bool _dialogEliteMode;
 
@@ -83,7 +84,8 @@ namespace PetTower.UI
             BuildChapterHeader(_chromeRoot, plaqueTop);
             BuildChapterProgressFilament(_chromeRoot, plaqueTop + 100f);
 
-            ChromeWidgets.BuildHomeLeftRail(_chromeRoot, plaqueTop + 206f, _router);
+            _rightWingTopY = plaqueTop + 206f;
+            ChromeWidgets.BuildHomeLeftRail(_chromeRoot, _rightWingTopY, _router);
             BuildStageSwitcherHeader(_chromeRoot);
             BuildPrimaryStartCta(_chromeRoot);
             ChromeWidgets.BuildBottomNav(_chromeRoot, BottomTab.Home, _router);
@@ -728,34 +730,34 @@ namespace PetTower.UI
             if (teamIds.Count == 0) return;
 
             float ctaBottom = ChromeWidgets.EffectiveBottomNavReserve + 18f;
-            float switcherBottom = ctaBottom + 126f + 12f;
-            float switcherTopY = -actualH * 0.5f + switcherBottom + 106f;
+            float switcherBottom = ctaBottom + 126f + 16f;
+            float switcherTopY = -actualH * 0.5f + switcherBottom + 104f;
 
-            // 精确锚定石栏杆与阳光地砖（与 900×1950 CoverAspectFitter 1:1 居中锁定）
-            float railFeetY = isTall ? 176f : 168f;
-            float heroFeetY = switcherTopY + (isTall ? 78f : 30f);
-            float midFeetY = heroFeetY + (isTall ? 168f : 138f);
-            float midX = isTall ? 268f : 250f;
-            const float backX = 196f;
+            // 紧凑凝聚的五宠三层透视方阵：后排 2 宠前移至玉阶前坪与前排 3 宠紧密呼应，消除中庭割裂感，拱桥在后方自然托景
+            float backFeetY = isTall ? 44f : 42f;
+            float heroFeetY = switcherTopY + (isTall ? 158f : 72f);
+            float midFeetY = heroFeetY + (isTall ? 160f : 138f);
+            float midX = isTall ? 246f : 238f;
+            float backX = isTall ? 180f : 174f;
 
-            float heroVisH = isTall ? 418f : 362f;
-            float midVisH = isTall ? 290f : 252f;
-            float backVisH = isTall ? 218f : 196f;
+            float heroVisH = isTall ? 424f : 370f;
+            float midVisH = isTall ? 296f : 260f;
+            float backVisH = isTall ? 242f : 214f;
 
             // 按远 -> 中 -> 近严格画家顺序摆放（杜绝任何错误前后遮挡）
             var placements = new List<(string petId, float x, float feetY, float visH, bool flipX, bool isHero, float shadowAlpha, float phase)>(5);
             int n = teamIds.Count;
             if (n >= 4)
             {
-                placements.Add((teamIds[3], -backX, railFeetY, backVisH, false, false, 0.36f, 1.85f));
+                placements.Add((teamIds[3], -backX, backFeetY, backVisH, false, false, 0.40f, 1.85f));
             }
             if (n >= 5)
             {
-                placements.Add((teamIds[4], +backX, railFeetY, backVisH * 1.04f, false, false, 0.36f, 3.35f));
+                placements.Add((teamIds[4], +backX, backFeetY, backVisH * 1.04f, false, false, 0.40f, 3.35f));
             }
             if (n >= 2)
             {
-                float xLeft = n == 2 ? +236f : -midX;
+                float xLeft = n == 2 ? +230f : -midX;
                 bool flipLeft = n != 2;
                 placements.Add((teamIds[1], xLeft, midFeetY, midVisH, flipLeft, false, 0.48f, 0.80f));
             }
@@ -867,22 +869,22 @@ namespace PetTower.UI
             bool canNext = curIdx >= 0 && curIdx < unlocked.Count - 1;
 
             float ctaBottom = ChromeWidgets.EffectiveBottomNavReserve + 18f;
-            float blockBottom = ctaBottom + 126f + 12f;
+            float blockBottom = ctaBottom + 126f + 16f;
 
             var host = UiKit.CreateRect("HomeStageSwitcher", parent);
-            UiKit.AnchorBottom(host, blockBottom, 760f, 104f);
+            UiKit.AnchorBottom(host, blockBottom, 720f, 104f);
 
             // 柔和羽化墨青雾霭底托（零方框，确保亮石板上 >10:1 高清对比）
             var haze = UiKit.CreateImage("StageHaze", host, UiTheme.Hex(0x06161A, 0.68f));
             haze.sprite = UiSprites.SoftRadialAura();
-            UiKit.AnchorCenter((RectTransform)haze.transform, 0f, -2f, 840f, 140f);
+            UiKit.AnchorCenter((RectTransform)haze.transform, 0f, -2f, 800f, 138f);
 
-            // Row 1：‹   3-3 · 云心祭坛   ›
-            MountStageChevron(host, "StagePrevBtn", "images/ui/icon/nav_arrow_left.png", -296f, 24f, canPrev, () => StepSelectedStage(-1));
-            MountStageChevron(host, "StageNextBtn", "images/ui/icon/nav_arrow_right.png", +296f, 24f, canNext, () => StepSelectedStage(+1));
+            // Row 1：紧致居中 ‹  3-3 · 云心祭坛  ›（左右切换钮收拢至 ±246，与关名浑然一体，两侧大幅留白）
+            MountStageChevron(host, "StagePrevBtn", "images/ui/icon/nav_arrow_left.png", -246f, 24f, canPrev, () => StepSelectedStage(-1));
+            MountStageChevron(host, "StageNextBtn", "images/ui/icon/nav_arrow_right.png", +246f, 24f, canNext, () => StepSelectedStage(+1));
 
             var titleHit = UiKit.CreateImage("StageTitleBtn", host, new Color(0, 0, 0, 0), raycast: true);
-            var trt = UiKit.AnchorCenter((RectTransform)titleHit.transform, 0f, 24f, 492f, 58f);
+            var trt = UiKit.AnchorCenter((RectTransform)titleHit.transform, 0f, 24f, 404f, 58f);
             var titleBtn = titleHit.gameObject.AddComponent<Button>();
             titleBtn.targetGraphic = titleHit;
             titleBtn.transition = Selectable.Transition.None;

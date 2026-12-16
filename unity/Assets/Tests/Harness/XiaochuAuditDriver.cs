@@ -913,6 +913,36 @@ namespace PetTower.TestHarness
                         return Empty();
                     },
                 },
+                // 微信首页含「★新作」同厂互推挂件实拍（验证与右翼竖坞同轨紧挂、远离底关切换箭头及庭院 5 宠）
+                new AuditScenario
+                {
+                    Id = "home_cross_promo",
+                    Label = "微信首页（含右翼「★新作」同厂互推卡）",
+                    EnterRoutine = () =>
+                    {
+                        CloseActiveOverlay();
+                        if (PlatformService.Host is AuditMockPlatformHost ah)
+                        {
+                            ah.OverridePlatform = MinigamePlatform.WeChat;
+                        }
+                        SeedMidgameState();
+                        MatrixCrossPromoService.ApplyRulesJson(
+                            "{\"ok\":true,\"rules\":[{\"rule_id\":1,\"slot\":\"home_float\",\"target_game_key\":\"code_2\",\"target_app_id\":\"wx_audit_demo\",\"badge_text\":\"同厂新作\",\"title\":\"宋江别慌张\",\"subtitle\":\"策略塔防\",\"min_cleared_stage\":1,\"weight\":100}]}");
+                        _boot.OpenHome(3);
+                        return Empty();
+                    },
+                    ExitRoutine = () =>
+                    {
+                        MatrixCrossPromoService.ResetForTest();
+                        if (PlatformService.Host is AuditMockPlatformHost ah)
+                        {
+                            ah.OverridePlatform = null;
+                        }
+                        return Empty();
+                    },
+                    SettleFrames = 12,
+                    ExtraWaitSec = 0.25f,
+                },
                 new AuditScenario
                 {
                     Id = "modal_sidebar_douyin",
