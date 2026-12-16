@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>灵宠消消塔 2 vs 智龙迷城×微信T0标杆 — 十维对标工作台</title>
+<style>
+  :root { --bg:#0B1220; --card:#121C2E; --line:#24354F; --text:#E8EFF9; --muted:#8CA3C0; --gold:#F5B83D; --blue:#4AA8FF; }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:28px 20px 56px; background:var(--bg); color:var(--text); font:14px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif; }
+  .wrap { max-width:1220px; margin:0 auto; }
+  header { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-end; gap:16px; border-bottom:1px solid var(--line); padding-bottom:18px; margin-bottom:24px; }
+  h1 { margin:0; font-size:24px; color:#FFF7E2; }
+  .meta { color:var(--muted); font-size:13px; margin-top:6px; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:14px; margin-bottom:24px; }
+  .kpi { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px 18px; }
+  .kpi .lbl { color:var(--muted); font-size:12px; }
+  .kpi .val { font-size:32px; font-weight:800; margin:4px 0; }
+  .grid2 { display:grid; grid-template-columns:520px 1fr; gap:20px; margin-bottom:24px; }
+  @media (max-width:980px) { .grid2 { grid-template-columns:1fr; } }
+  .panel { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px 20px; margin-bottom:20px; }
+  h2 { margin:0 0 14px; font-size:17px; color:#FFE29A; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th,td { padding:10px 8px; border-bottom:1px solid #1E2C42; text-align:left; vertical-align:top; }
+  th { color:var(--muted); font-weight:600; font-size:12px; }
+  td.num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  td.ours { color:var(--gold); font-weight:700; }
+  td.bm { color:var(--blue); }
+  .tag { display:inline-block; background:#1E2F4A; color:#9BC4F2; padding:1px 6px; border-radius:5px; font-size:11px; font-weight:700; margin-right:4px; }
+  .pill { display:inline-block; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:700; white-space:nowrap; }
+  .muted { color:var(--muted); font-size:12px; }
+  .sub { color:#9FB7D4; font-size:12px; margin-top:4px; }
+  .bar-wrap { position:relative; height:10px; background:#1A263A; border-radius:999px; overflow:hidden; min-width:110px; }
+  .bar-bm { position:absolute; top:0; left:0; bottom:0; background:rgba(74,168,255,0.28); border-right:2px solid #4AA8FF; }
+  .bar-ours { position:absolute; top:2px; left:0; bottom:2px; border-radius:999px; }
+  .knives { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:14px; }
+  .knife-card { background:#0E1626; border:1px solid #22344E; border-radius:12px; padding:14px 16px; }
+  .knife-head { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  .knife-score { font-weight:800; font-size:15px; white-space:nowrap; }
+  .knife-body { font-size:12.5px; color:#D8E4F4; margin-bottom:6px; }
+  .knife-fix { font-size:12.5px; color:#9CE8B4; }
+  .roads { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:14px; }
+  .road-card { background:#0E1626; border:1px solid #263B59; border-radius:12px; padding:16px; }
+  .road-title { font-weight:800; font-size:15px; color:#FFE29A; margin-bottom:4px; }
+  .road-meta { font-size:12px; color:#8FB6E0; margin-bottom:8px; }
+  .road-goal { font-size:13px; color:#E8EFF9; margin-bottom:8px; }
+  .road-card ul { margin:0; padding-left:18px; color:#C4D5EB; font-size:12.5px; }
+  .road-card li { margin-bottom:4px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>灵宠消消塔 2（v2.40.22）vs 智龙迷城×微信T0标杆 — 顶级竞品十维对标工作台</h1>
+      <div class="meta">评估日期：2026-12-16 · 品类：国风竖屏自由转珠三消 × 灵宠策略 RPG · 商业模式：纯 IAA（无版号纯广告变现） vs 深度转珠玩法天花板 × 微信小游戏视听/社交/商业化天花板 · 引擎：genre-benchmark-pipeline v2.0</div>
+    </div>
+  </header>
+
+  <section class="kpis">
+    <div class="kpi">
+      <div class="lbl">我方综合加权得分</div>
+      <div class="val" style="color:#34C77B">80.7 <span class="muted">/ 100</span></div>
+      <div><span class="pill" style="background:#34C77B22;color:#34C77B;border:1px solid #34C77B55">T1 · 一线商业精品</span></div>
+    </div>
+    <div class="kpi">
+      <div class="lbl">T0 标杆综合得分（智龙迷城×微信T0标杆）</div>
+      <div class="val" style="color:#F5B83D">89.8 <span class="muted">/ 100</span></div>
+      <div><span class="pill" style="background:#F5B83D22;color:#F5B83D;border:1px solid #F5B83D55">T0 · 行业天花板</span></div>
+    </div>
+    <div class="kpi">
+      <div class="lbl">综合分差 / 距 T0 门槛(85)</div>
+      <div class="val" style="color:#F5B83D">-9.1</div>
+      <div class="muted">距 T0 (85.0) 还差 4.3 分</div>
+    </div>
+    <div class="kpi">
+      <div class="lbl">UI 美术精细度（微观 7 刀均分）</div>
+      <div class="val" style="color:#F06262">78.1 <span class="muted">vs 92.0</span></div>
+      <div class="muted">差距 -13.9 分（第一肉眼短板）</div>
+    </div>
+  </section>
+
+  <section class="grid2">
+    <div class="panel" style="margin-bottom:0">
+      <h2>十维能力雷达对比图</h2>
+      <svg viewBox="0 0 540 475" width="100%" height="auto" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="十维对标雷达图">
+<rect x="0" y="0" width="540" height="475" rx="14" fill="#101826"/>
+<polygon points="270.0,202.0 289.4,208.3 301.4,224.8 301.4,245.2 289.4,261.7 270.0,268.0 250.6,261.7 238.6,245.2 238.6,224.8 250.6,208.3" fill="none" stroke="#223147" stroke-width="1.2"/>
+<text x="274.0" y="206.0" fill="#7A93B4" font-size="10">20</text>
+<polygon points="270.0,169.0 308.8,181.6 332.8,214.6 332.8,255.4 308.8,288.4 270.0,301.0 231.2,288.4 207.2,255.4 207.2,214.6 231.2,181.6" fill="none" stroke="#223147" stroke-width="1.2"/>
+<text x="274.0" y="173.0" fill="#7A93B4" font-size="10">40</text>
+<polygon points="270.0,136.0 328.2,154.9 364.2,204.4 364.2,265.6 328.2,315.1 270.0,334.0 211.8,315.1 175.8,265.6 175.8,204.4 211.8,154.9" fill="none" stroke="#334763" stroke-width="1.2"/>
+<text x="274.0" y="140.0" fill="#7A93B4" font-size="10">60</text>
+<polygon points="270.0,103.0 347.6,128.2 395.5,194.2 395.5,275.8 347.6,341.8 270.0,367.0 192.4,341.8 144.5,275.8 144.5,194.2 192.4,128.2" fill="none" stroke="#334763" stroke-width="1.2" stroke-dasharray="4 3"/>
+<text x="274.0" y="107.0" fill="#7A93B4" font-size="10">80</text>
+<polygon points="270.0,70.0 367.0,101.5 426.9,184.0 426.9,286.0 367.0,368.5 270.0,400.0 173.0,368.5 113.1,286.0 113.1,184.0 173.0,101.5" fill="none" stroke="#334763" stroke-width="1.2"/>
+<text x="274.0" y="74.0" fill="#7A93B4" font-size="10">100</text>
+<line x1="270" y1="235" x2="270.0" y2="70.0" stroke="#233349" stroke-width="1"/>
+<text x="270.0" y="44.0" fill="#DCE8F8" font-size="11.5" font-weight="600" text-anchor="middle">D1 UI精细度</text>
+<text x="270.0" y="58.0" fill="#8FA8C8" font-size="10.5" text-anchor="middle">78 vs 92</text>
+<line x1="270" y1="235" x2="367.0" y2="101.5" stroke="#233349" stroke-width="1"/>
+<text x="382.3" y="80.5" fill="#DCE8F8" font-size="11.5" font-weight="600" text-anchor="start">D2 角色与音画</text>
+<text x="382.3" y="94.5" fill="#8FA8C8" font-size="10.5" text-anchor="start">74 vs 92</text>
+<line x1="270" y1="235" x2="426.9" y2="184.0" stroke="#233349" stroke-width="1"/>
+<text x="451.7" y="176.0" fill="#DCE8F8" font-size="11.5" font-weight="600" text-anchor="start">D3 手感与高潮</text>
+<text x="451.7" y="190.0" fill="#8FA8C8" font-size="10.5" text-anchor="start">82 vs 94</text>
+<line x1="270" y1="235" x2="426.9" y2="286.0" stroke="#233349" stroke-width="1"/>
+<text x="451.7" y="294.0" fill="#DCE8F8" font-size="11.5" font-weight="600" text-anchor="start">D4 新手FTUE</text>
+<text x="451.7" y="308.0" fill="#8FA8C8" font-size="10.5" text-anchor="start">81 vs 90</text>
+<line x1="270" y1="235" x2="367.0" y2="368.5" stroke="#233349" stroke-width="1"/>
+<text x="382.3" y="389.5" fill="#DCE8F8" font-size="11.5" font-weight="600" text-anchor="start">D5 策略与BD</text>
+<text x="382.3" y="403.5" fill="#8FA8C8" font-size="10.5" text-anchor="start">86 vs 92</text>
+<line x1="270" y1="235" x2="270.0" y2="400.0" stroke="#233349" stroke-width="1"/>
+<text x="270.0" y="426.0" fill="#DCE8F8" font-size="11.5" font-weight="600" text-anchor="middle">D6 长线与终局</text>
+<text x="270.0" y="440.0" fill="#8FA8C8" font-size="10.5" text-anchor="middle">84 vs 90</text>
+<line x1="270" y1="235" x2="173.0" y2="368.5" stroke="#233349" stroke-width="1"/>
+<text x="157.7" y="389.5" fill="#DCE8F8" font-size="11.5" font-weight="600" text-anchor="end">D7 轻量减负</text>
+<text x="157.7" y="403.5" fill="#8FA8C8" font-size="10.5" text-anchor="end">90 vs 76</text>
+<line x1="270" y1="235" x2="113.1" y2="286.0" stroke="#233349" stroke-width="1"/>
+<text x="88.3" y="294.0" fill="#DCE8F8" font-size="11.5" font-weight="600" text-anchor="end">D8 社交裂变</text>
+<text x="88.3" y="308.0" fill="#8FA8C8" font-size="10.5" text-anchor="end">68 vs 88</text>
+<line x1="270" y1="235" x2="113.1" y2="184.0" stroke="#233349" stroke-width="1"/>
+<text x="88.3" y="176.0" fill="#DCE8F8" font-size="11.5" font-weight="600" text-anchor="end">D9 商业化效率</text>
+<text x="88.3" y="190.0" fill="#8FA8C8" font-size="10.5" text-anchor="end">76 vs 88</text>
+<line x1="270" y1="235" x2="173.0" y2="101.5" stroke="#233349" stroke-width="1"/>
+<text x="157.7" y="80.5" fill="#DCE8F8" font-size="11.5" font-weight="600" text-anchor="end">D10 工程与性能</text>
+<text x="157.7" y="94.5" fill="#8FA8C8" font-size="10.5" text-anchor="end">92 vs 88</text>
+<polygon points="270.0,83.2 359.2,112.2 417.5,187.1 411.2,280.9 359.2,357.8 270.0,383.5 196.3,336.5 131.9,279.9 131.9,190.1 184.7,117.5" fill="rgba(74,168,255,0.18)" stroke="#4AA8FF" stroke-width="2.2"/>
+<polygon points="270.0,106.3 341.8,136.2 398.7,193.2 397.1,276.3 353.4,349.8 270.0,373.6 182.7,355.1 163.3,269.7 150.7,196.2 180.8,112.2" fill="rgba(245,184,61,0.28)" stroke="#F5B83D" stroke-width="2.6"/>
+<circle cx="270.0" cy="83.2" r="3.5" fill="#4AA8FF"/>
+<circle cx="270.0" cy="106.3" r="4.2" fill="#F5B83D" stroke="#101826" stroke-width="1.2"/>
+<circle cx="359.2" cy="112.2" r="3.5" fill="#4AA8FF"/>
+<circle cx="341.8" cy="136.2" r="4.2" fill="#F5B83D" stroke="#101826" stroke-width="1.2"/>
+<circle cx="417.5" cy="187.1" r="3.5" fill="#4AA8FF"/>
+<circle cx="398.7" cy="193.2" r="4.2" fill="#F5B83D" stroke="#101826" stroke-width="1.2"/>
+<circle cx="411.2" cy="280.9" r="3.5" fill="#4AA8FF"/>
+<circle cx="397.1" cy="276.3" r="4.2" fill="#F5B83D" stroke="#101826" stroke-width="1.2"/>
+<circle cx="359.2" cy="357.8" r="3.5" fill="#4AA8FF"/>
+<circle cx="353.4" cy="349.8" r="4.2" fill="#F5B83D" stroke="#101826" stroke-width="1.2"/>
+<circle cx="270.0" cy="383.5" r="3.5" fill="#4AA8FF"/>
+<circle cx="270.0" cy="373.6" r="4.2" fill="#F5B83D" stroke="#101826" stroke-width="1.2"/>
+<circle cx="196.3" cy="336.5" r="3.5" fill="#4AA8FF"/>
+<circle cx="182.7" cy="355.1" r="4.2" fill="#F5B83D" stroke="#101826" stroke-width="1.2"/>
+<circle cx="131.9" cy="279.9" r="3.5" fill="#4AA8FF"/>
+<circle cx="163.3" cy="269.7" r="4.2" fill="#F5B83D" stroke="#101826" stroke-width="1.2"/>
+<circle cx="131.9" cy="190.1" r="3.5" fill="#4AA8FF"/>
+<circle cx="150.7" cy="196.2" r="4.2" fill="#F5B83D" stroke="#101826" stroke-width="1.2"/>
+<circle cx="184.7" cy="117.5" r="3.5" fill="#4AA8FF"/>
+<circle cx="180.8" cy="112.2" r="4.2" fill="#F5B83D" stroke="#101826" stroke-width="1.2"/>
+<rect x="120" y="438" width="14" height="10" rx="2" fill="#F5B83D"/>
+<text x="140" y="447" fill="#F4EFE2" font-size="12" font-weight="600">灵宠消消塔 2 (80.7)</text>
+<rect x="305" y="438" width="14" height="10" rx="2" fill="#4AA8FF"/>
+<text x="325" y="447" fill="#DCE8F8" font-size="12" font-weight="600">智龙迷城×微信T0标杆 (89.8)</text>
+</svg>
+    </div>
+    <div class="panel" style="margin-bottom:0">
+      <h2>ROI 最高追赶优先级（Top 5 必攻短板）</h2>
+      <table>
+        <thead><tr><th>优先级</th><th>维度</th><th style="text-align:right">分差</th><th style="text-align:right">加权拖累</th><th style="text-align:right">ROI</th></tr></thead>
+        <tbody>
+          <tr><td><strong>#1</strong></td><td><span class="tag">D2</span> 角色灵魂、动画与音画沉浸</td><td class="num" style="color:#F06262">-18</td><td class="num">-2.16</td><td class="num" style="color:#F5B83D;font-weight:700">13.50</td></tr><tr><td><strong>#2</strong></td><td><span class="tag">D1</span> 首印象与 UI 美术精细度</td><td class="num" style="color:#F06262">-14</td><td class="num">-2.10</td><td class="num" style="color:#F5B83D;font-weight:700">13.12</td></tr><tr><td><strong>#3</strong></td><td><span class="tag">D3</span> 核心循环手感与局内高潮密度</td><td class="num" style="color:#F06262">-12</td><td class="num">-1.80</td><td class="num" style="color:#F5B83D;font-weight:700">12.99</td></tr><tr><td><strong>#4</strong></td><td><span class="tag">D8</span> 社交裂变与轻协作生态</td><td class="num" style="color:#F06262">-20</td><td class="num">-1.60</td><td class="num" style="color:#F5B83D;font-weight:700">10.00</td></tr><tr><td><strong>#5</strong></td><td><span class="tag">D4</span> 黄金 3–15 分钟 FTUE 与破冰</td><td class="num" style="color:#F06262">-9</td><td class="num">-0.90</td><td class="num" style="color:#F5B83D;font-weight:700">6.36</td></tr>
+        </tbody>
+      </table>
+      <h2 style="margin-top:20px">我方差异化反超护城河</h2>
+      <ul style="margin:0;padding-left:18px;color:#9CE8B4;font-size:13px">
+        <li><strong>D7 轻量化减负与玩家体面度（+14 分）</strong>：核心护城河与正向反超区（+14 分），继续保持良心体面体验作为口碑与高留存王牌。</li><li><strong>D10 工程品质、性能与多端稳定性（+4 分）</strong>：已超越多数小游戏大厂工业标准（+4 分），下一步仅需在真实安卓中低端机与鸿蒙真机做 30 分钟长跑内存/温控压测封板。</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>十大通用顶级维度全量拆解</h2>
+    <table>
+      <thead>
+        <tr>
+          <th style="width:23%">维度（权重）</th>
+          <th style="text-align:right">我方</th>
+          <th style="text-align:right">标杆</th>
+          <th style="text-align:right">分差</th>
+          <th style="width:14%">进度对比</th>
+          <th>状态</th>
+          <th style="width:36%">诊断与提质落子</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><span class="tag">D1</span> <strong>首印象与 UI 美术精细度</strong> <span class="muted">(15%)</span></td>
+          <td class="num ours">78</td>
+          <td class="num bm">92</td>
+          <td class="num" style="color:#F5B83D;font-weight:700">-14</td>
+          <td>
+            <div class="bar-wrap">
+              <div class="bar-bm" style="width:92%"></div>
+              <div class="bar-ours" style="width:78%;background:#F5B83D"></div>
+            </div>
+          </td>
+          <td><span class="pill" style="background:#F5B83D22;color:#F5B83D;border:1px solid #F5B83D55">中度差距</span></td>
+          <td class="diag">首页已接近 T0，但二级养成/商店/编队页仍停留在「工程 100 分、美术材质 74 分」的割裂状态，微观 7 刀均分 78.1。<div class="sub">动作：① 升级编队/商店/详情/魔神弹窗内嵌卡片为手绘青玉宣纸九宫材质；② 精简编队页顶部 8 层→4 层释放 50%+ 选宠视野；③ 为主 CTA 与 UR 卡框挂 2D Shader 斜向流光（Sheen）；④ 替换棋盘纯白方格云雾为水墨灵雾贴图。</div></td>
+        </tr>
+        <tr>
+          <td><span class="tag">D2</span> <strong>角色灵魂、动画与音画沉浸</strong> <span class="muted">(12%)</span></td>
+          <td class="num ours">74</td>
+          <td class="num bm">92</td>
+          <td class="num" style="color:#F06262;font-weight:700">-18</td>
+          <td>
+            <div class="bar-wrap">
+              <div class="bar-bm" style="width:92%"></div>
+              <div class="bar-ours" style="width:74%;background:#F06262"></div>
+            </div>
+          </td>
+          <td><span class="pill" style="background:#F0626222;color:#F06262;border:1px solid #F0626255">核心短板</span></td>
+          <td class="diag">全游 0 角色语音配音 + 首页/养成页未复用 LivingMeshGraphic + 缺少核心 UR 真动态姿态，是体感离 T0 差半档的最大原因。<div class="sub">动作：① 用 Gemini TTS 为 10–15 只核心 UR/SSR 与主角小灵补齐奥义战吼与抽卡台词配音（20–30 条）；② 将 LivingMeshGraphic 复用至首页庭院、灵宠详情与抽卡 spotlight（严守脚底零滑步）；③ 扩充 3 首五行仙庭/抽卡/通天塔专属 BGM。</div></td>
+        </tr>
+        <tr>
+          <td><span class="tag">D3</span> <strong>核心循环手感与局内高潮密度</strong> <span class="muted">(15%)</span></td>
+          <td class="num ours">82</td>
+          <td class="num bm">94</td>
+          <td class="num" style="color:#F5B83D;font-weight:700">-12</td>
+          <td>
+            <div class="bar-wrap">
+              <div class="bar-bm" style="width:94%"></div>
+              <div class="bar-ours" style="width:82%;background:#F5B83D"></div>
+            </div>
+          </td>
+          <td><span class="pill" style="background:#F5B83D22;color:#F5B83D;border:1px solid #F5B83D55">中度差距</span></td>
+          <td class="diag">玩法框架已追上智龙 85%+，最后 10 分差距在转珠微观视听反馈（拖尾/音阶/末 3 秒心跳）与棋盘障碍（云雾/棘刺）的美术质感。<div class="sub">动作：① 强化转珠微观手感：拖尾灵光轨 + 每步换珠音阶轻响 + 末 3 秒心跳红晕 + 落珠微弹性；② 棋盘云雾由纯白方块升级为半透明手绘青岚灵雾动画；③ 补强 5–9 连中段速度线与受击击退顿帧层次；④ 修正战斗中「无效!」提示与连击数字贴近问题。</div></td>
+        </tr>
+        <tr>
+          <td><span class="tag">D4</span> <strong>黄金 3–15 分钟 FTUE 与破冰</strong> <span class="muted">(10%)</span></td>
+          <td class="num ours">81</td>
+          <td class="num bm">90</td>
+          <td class="num" style="color:#F5B83D;font-weight:700">-9</td>
+          <td>
+            <div class="bar-wrap">
+              <div class="bar-bm" style="width:90%"></div>
+              <div class="bar-ours" style="width:81%;background:#F5B83D"></div>
+            </div>
+          </td>
+          <td><span class="pill" style="background:#F5B83D22;color:#F5B83D;border:1px solid #F5B83D55">中度差距</span></td>
+          <td class="diag">新手首屏 8 入口 + 7 红点信息过载，未按通关节点（1-1/1-3/1-5/2-1）做渐进解锁收口。<div class="sub">动作：① 实装 FTUE 渐进解锁表：1-1 前隐藏排行/降临/72h礼包/游戏圈/加速等非核心侧翼入口，彻底消除新手首屏红点轰炸；② 1-1 预设高连击手牌确保首手 6+ 连爽爆；③ 补写 15 分钟 FTUE 确定性仿真 NUnit 用例。</div></td>
+        </tr>
+        <tr>
+          <td><span class="tag">D5</span> <strong>策略深度与 BD 构筑乐趣</strong> <span class="muted">(10%)</span></td>
+          <td class="num ours">86</td>
+          <td class="num bm">92</td>
+          <td class="num" style="color:#4AA8FF;font-weight:700">-6</td>
+          <td>
+            <div class="bar-wrap">
+              <div class="bar-bm" style="width:92%"></div>
+              <div class="bar-ours" style="width:86%;background:#4AA8FF"></div>
+            </div>
+          </td>
+          <td><span class="pill" style="background:#4AA8FF22;color:#4AA8FF;border:1px solid #4AA8FF55">接近平齐</span></td>
+          <td class="diag">策略深度已达小游戏品类顶级，无需盲目照搬重度继承复杂度；只需增加少量「灵宝/符篆轻挂件」即可在后期再拓一层构筑乐趣。<div class="sub">动作：为 50 级+ / 满星灵宠增设轻量化「本命灵符」单槽（如+1 秒转珠 / 抗封印 / 破盾+15%），零复杂度负担即可显著丰富后期配队。</div></td>
+        </tr>
+        <tr>
+          <td><span class="tag">D6</span> <strong>中长线内容纵深与终局目标</strong> <span class="muted">(10%)</span></td>
+          <td class="num ours">84</td>
+          <td class="num bm">90</td>
+          <td class="num" style="color:#4AA8FF;font-weight:700">-6</td>
+          <td>
+            <div class="bar-wrap">
+              <div class="bar-bm" style="width:90%"></div>
+              <div class="bar-ours" style="width:84%;background:#4AA8FF"></div>
+            </div>
+          </td>
+          <td><span class="pill" style="background:#4AA8FF22;color:#4AA8FF;border:1px solid #4AA8FF55">接近平齐</span></td>
+          <td class="diag">玩法模块与关卡量已过 30 天门槛，但缺代码级 14 天三画像数值仿真守门，外观收集池偏浅。<div class="sub">动作：① 编写 14 天三画像（零广告/6 广告/10 广告）确定性经济与推图仿真单测，锁死防早衰与防通胀边界；② 将可白嫖/广告肝取的精选皮肤/幻化扩充至 12–15 套，拉长收集追求。</div></td>
+        </tr>
+        <tr>
+          <td><span class="tag">D7</span> <strong>轻量化减负与玩家体面度</strong> <span class="muted">(8%)</span></td>
+          <td class="num ours">90</td>
+          <td class="num bm">76</td>
+          <td class="num" style="color:#34C77B;font-weight:700">+14</td>
+          <td>
+            <div class="bar-wrap">
+              <div class="bar-bm" style="width:76%"></div>
+              <div class="bar-ours" style="width:90%;background:#34C77B"></div>
+            </div>
+          </td>
+          <td><span class="pill" style="background:#34C77B22;color:#34C77B;border:1px solid #34C77B55">超越领先</span></td>
+          <td class="diag">核心护城河与正向反超区（+14 分），继续保持良心体面体验作为口碑与高留存王牌。<div class="sub">动作：保持零逼氪底线，新增「日常一键领全」与「离线灵气自动攒满一键双倍领」，把轻量化摸鱼体验做到极致。</div></td>
+        </tr>
+        <tr>
+          <td><span class="tag">D8</span> <strong>社交裂变与轻协作生态</strong> <span class="muted">(8%)</span></td>
+          <td class="num ours">68</td>
+          <td class="num bm">88</td>
+          <td class="num" style="color:#F06262;font-weight:700">-20</td>
+          <td>
+            <div class="bar-wrap">
+              <div class="bar-bm" style="width:88%"></div>
+              <div class="bar-ours" style="width:68%;background:#F06262"></div>
+            </div>
+          </td>
+          <td><span class="pill" style="background:#F0626222;color:#F06262;border:1px solid #F0626255">核心短板</span></td>
+          <td class="diag">目前偏单机弱社交，是中后期留存与免费自然获客（K 因子）的最大短板（-20 分）。<div class="sub">动作：① 上线「好友邀新结缘」（拉 1/3/5 名好友互领召唤券与专属限定宠，带归因参数回流 GameOS）；② 实装「借将分红」（好友用你队长通关自动给双方发灵玉）；③ 制作动态 Canvas 高光战报分享卡（10+ 连/首破魔神/通天塔新高一键晒群）；④ 规划 20 人轻量仙盟共斗。</div></td>
+        </tr>
+        <tr>
+          <td><span class="tag">D9</span> <strong>商业化结构与平台生态效率</strong> <span class="muted">(6%)</span></td>
+          <td class="num ours">76</td>
+          <td class="num bm">88</td>
+          <td class="num" style="color:#F5B83D;font-weight:700">-12</td>
+          <td>
+            <div class="bar-wrap">
+              <div class="bar-bm" style="width:88%"></div>
+              <div class="bar-ours" style="width:76%;background:#F5B83D"></div>
+            </div>
+          </td>
+          <td><span class="pill" style="background:#F5B83D22;color:#F5B83D;border:1px solid #F5B83D55">中度差距</span></td>
+          <td class="diag">广告底座合规扎实，但缺少「首广破冰 + 14 天广告战令 + 离线双倍」三板斧来把变现效率推向 T0，且亟需小流买量拿到真实漏斗基线。<div class="sub">动作：① 补齐「14 天免费/广告双轨成长战令」与「今日看广告 1/3/5 次阶梯领 UR 碎片」；② 新增「仙庭灵泉离线挂机 + 看广告 2× 领取」；③ 接入微信小流测试拿到真实 D1/D7/ARPDAU 基线后按五维漏斗迭代。</div></td>
+        </tr>
+        <tr>
+          <td><span class="tag">D10</span> <strong>工程品质、性能与多端稳定性</strong> <span class="muted">(6%)</span></td>
+          <td class="num ours">92</td>
+          <td class="num bm">88</td>
+          <td class="num" style="color:#4AA8FF;font-weight:700">+4</td>
+          <td>
+            <div class="bar-wrap">
+              <div class="bar-bm" style="width:88%"></div>
+              <div class="bar-ours" style="width:92%;background:#4AA8FF"></div>
+            </div>
+          </td>
+          <td><span class="pill" style="background:#4AA8FF22;color:#4AA8FF;border:1px solid #4AA8FF55">接近平齐</span></td>
+          <td class="diag">已超越多数小游戏大厂工业标准（+4 分），下一步仅需在真实安卓中低端机与鸿蒙真机做 30 分钟长跑内存/温控压测封板。<div class="sub">动作：补充中低端安卓微信真机连续 20 局内存曲线与冷启动耗时实测，锁定峰值内存 &lt; 350MB。</div></td>
+        </tr></tbody>
+    </table>
+  </section>
+
+  <section class="panel">
+    <h2>UI 美术精细度「微观 7 刀」显微镜（区分机械 100 分 vs 大厂顶作质感）</h2>
+    <div class="knives">
+        <div class="knife-card">
+          <div class="knife-head">
+            <span><span class="tag">K1</span> <strong>材质厚重感与统一光源</strong></span>
+            <span class="knife-score" style="color:#F5B83D">74 <span class="muted">/ 92 (-18)</span></span>
+          </div>
+          <div class="bar-wrap" style="margin:8px 0 10px">
+            <div class="bar-bm" style="width:92%"></div>
+            <div class="bar-ours" style="width:74%;background:#F5B83D"></div>
+          </div>
+          <div class="knife-body"><strong>病灶：</strong>首页 V2.2 质感突出，但灵宠详情属性/技能条（45_pet_detail_view）、商店补给卡（47_shop_deals）、魔神降临页签（68_modal_demon_descent）、通天塔数据条（52_tower_view）与排行榜条目（55_modal_rank）仍普遍使用纯色圆角矩形+1px 细线框，缺少手绘玉石/宣纸肌理与 45° 顶光立体厚重感。</div>
+          <div class="knife-fix"><strong>轻量化解法：</strong>沉淀 3 套共用 9-Slice 手绘材质底板（深翠玉雕底/暖金宣纸条/玄墨鎏金内槽），一键替换二级页面的纯色圆角容器，无需增包即可全站脱掉“网页表单感”。</div>
+        </div>
+        <div class="knife-card">
+          <div class="knife-head">
+            <span><span class="tag">K2</span> <strong>单主美画风与线稿统一</strong></span>
+            <span class="knife-score" style="color:#F5B83D">76 <span class="muted">/ 92 (-16)</span></span>
+          </div>
+          <div class="bar-wrap" style="margin:8px 0 10px">
+            <div class="bar-bm" style="width:92%"></div>
+            <div class="bar-ours" style="width:76%;background:#F5B83D"></div>
+          </div>
+          <div class="knife-body"><strong>病灶：</strong>编队候选池（06_team_view）可见“早期像素颗粒风”（火狐/焚天魔将/玄冰龙/石傀儡）与“新版高清国风插画”（裂甲铁犀/锋芒剑姬/灵鹿/白鹤）并存；战斗中敌方灵鹿 Boss 与我方灵鹿复用同一造型镜像，缺少 Boss 专属压迫区分。</div>
+          <div class="knife-fix"><strong>轻量化解法：</strong>分批重绘高频上场与首屏曝光的 Top 15 早期像素颗粒风 SSR/UR 立绘统一至新版青绿高清插画线稿标准，并为复用灵宠造型的关卡首领叠加暗紫/赤金魔化光环与冠饰区分。</div>
+        </div>
+        <div class="knife-card">
+          <div class="knife-head">
+            <span><span class="tag">K3</span> <strong>动态活景与微光生命力</strong></span>
+            <span class="knife-score" style="color:#F5B83D">77 <span class="muted">/ 92 (-15)</span></span>
+          </div>
+          <div class="bar-wrap" style="margin:8px 0 10px">
+            <div class="bar-bm" style="width:92%"></div>
+            <div class="bar-ours" style="width:77%;background:#F5B83D"></div>
+          </div>
+          <div class="knife-body"><strong>病灶：</strong>首页 V2.2 已有斜阳+飘樱+2.5D 仙阵，但主 CTA 金按钮、十连抽按钮、UR 卡框缺少 2D Shader 周期扫光（Sheen）；首页/详情页未启用 LivingMeshGraphic 活体微动；秘境传送门与通天塔场景偏静。</div>
+          <div class="knife-fix"><strong>轻量化解法：</strong>给现有 PetTowerFxUber/UiFlash 扩展轻量斜向流光扫光（Sheen）挂至核心金钮与 UR 框；在首页与灵宠详情页按脚底锚点复用 LivingMeshGraphic；为秘境水门/通天塔云海加柔和 UV 流动。</div>
+        </div>
+        <div class="knife-card">
+          <div class="knife-head">
+            <span><span class="tag">K4</span> <strong>字体艺术化与数字仪式感</strong></span>
+            <span class="knife-score" style="color:#F5B83D">80 <span class="muted">/ 92 (-12)</span></span>
+          </div>
+          <div class="bar-wrap" style="margin:8px 0 10px">
+            <div class="bar-bm" style="width:92%"></div>
+            <div class="bar-ours" style="width:80%;background:#F5B83D"></div>
+          </div>
+          <div class="knife-body"><strong>病灶：</strong>战斗总伤害 273,220 与 ×16.8 连击已有橙金立体层次，但章节牌匾、UR 奥义大字「剑舞破界斩」、十连「十连破天！」仍为常规字体+均宽黑描边，缺少书法笔锋/金属三段渐变；20_battle_pad_mastery 中「无效!」蓝字紧贴「6 连击」顶部。</div>
+          <div class="knife-fix"><strong>轻量化解法：</strong>为 4 个最高频情绪大字（奥义名/天元破天/胜利/UR 降临）配三段鎏金竖向渐变+厚重底部投影+轻速度线背景，并拉开战斗提示字与连击数字的垂直锚点间距。</div>
+        </div>
+        <div class="knife-card">
+          <div class="knife-head">
+            <span><span class="tag">K5</span> <strong>战斗舞台层次与打击质感</strong></span>
+            <span class="knife-score" style="color:#F5B83D">81 <span class="muted">/ 92 (-11)</span></span>
+          </div>
+          <div class="bar-wrap" style="margin:8px 0 10px">
+            <div class="bar-bm" style="width:92%"></div>
+            <div class="bar-ours" style="width:81%;background:#F5B83D"></div>
+          </div>
+          <div class="knife-body"><strong>病灶：</strong>战斗镜头与打击感已过一线线，但：① 棋盘 2×2 云雾（27_battle_float_pet_recap 右下角）为纯白半透明方块，塑料贴片感强；② 亮色青绿庭院地板削弱了部分黄/白特效对比度；③ 中段 5–9 连击与普通普攻受击击退/顿帧层次还可更扎实。</div>
+          <div class="knife-fix"><strong>轻量化解法：</strong>把手绘水墨青岚云雾贴图替换纯白方块云雾；在战斗舞台地面叠 12% 聚焦中路暖暗边缘压角突出技能光芒；增强受击白闪+微击退与连击段数递进光效。</div>
+        </div>
+        <div class="knife-card">
+          <div class="knife-head">
+            <span><span class="tag">K6</span> <strong>品质梯度与贵气渴望感</strong></span>
+            <span class="knife-score" style="color:#F5B83D">77 <span class="muted">/ 92 (-15)</span></span>
+          </div>
+          <div class="bar-wrap" style="margin:8px 0 10px">
+            <div class="bar-bm" style="width:92%"></div>
+            <div class="bar-ours" style="width:77%;background:#F5B83D"></div>
+          </div>
+          <div class="knife-body"><strong>病灶：</strong>编队页（06_team_view）中 R / SR / SSR / UR 卡片主要靠底色和角标区分，UR 与 SSR/SR 的视觉尊贵感差距不够强烈，削弱抽卡与满星收集渴望。</div>
+          <div class="knife-fix"><strong>轻量化解法：</strong>制作 4 阶渐进卡框（R 素玉 / SR 银纹 / SSR 描金角花 / UR 龙纹鎏金+动态星芒流光），让 UR 卡在编队、抽卡结算、排行榜一眼显贵。</div>
+        </div>
+        <div class="knife-card">
+          <div class="knife-head">
+            <span><span class="tag">K7</span> <strong>信息密度与视觉呼吸感</strong></span>
+            <span class="knife-score" style="color:#F5B83D">82 <span class="muted">/ 92 (-10)</span></span>
+          </div>
+          <div class="bar-wrap" style="margin:8px 0 10px">
+            <div class="bar-bm" style="width:92%"></div>
+            <div class="bar-ours" style="width:82%;background:#F5B83D"></div>
+          </div>
+          <div class="knife-body"><strong>病灶：</strong>首页 V2.2 留白呼吸感极佳；但编队页（06_team_view）上部 8 层信息过密压榨下方选宠网格，且 1-1 新手首屏（01_home_fresh）8 侧翼入口全开+7 红点造成明显信息干扰。</div>
+          <div class="knife-fix"><strong>轻量化解法：</strong>① 编队页将队伍预设/双队长公式折叠为紧凑胶囊，把候选宠物网格高度拉升至 52%+；② 1-1 新手首屏严格按章节渐进解锁隐藏非核心入口与红点。</div>
+        </div></div>
+  </section>
+
+  <section class="panel">
+    <h2>冲击 T0（85+ 分）分阶段作战路线图</h2>
+    <div class="roads">
+        <div class="road-card">
+          <div class="road-title">Sprint P0 · 灵魂与初印象突破（冲刺 85+ T0 门槛）</div>
+          <div class="road-meta">工期：5 天 · 预期收益：<strong>+4.2 分（总分 80.5 → 84.7，D2 74→85 / D1 78→84 / D4 81→88）</strong></div>
+          <div class="road-goal">补齐全游 0 配音最大遗憾、治理 1-1 新手首屏红点轰炸、升级二级界面质感与棋盘云雾</div>
+          <ul><li>【D2 角色灵魂】用 Gemini TTS 为 12 只核心 UR/SSR + 小灵生成 25 条奥义战吼/抽卡台词配音，并把 LivingMeshGraphic 接入灵宠详情与抽卡台</li><li>【D4 新手破冰】实装 1-1~2-1 渐进解锁表，1-1 首屏隐藏排行/降临/72h礼包/游戏圈/加速并清零未解锁红点，配 15 分钟 FTUE 仿真单测</li><li>【D1/K1/K5/K6】3 套手绘 9-Slice 玉雕材质替换二级页纯色方框 + 4 阶 UR 鎏金流光卡框 + 替换棋盘纯白方块云雾为手绘水墨灵雾</li><li>【D1/K7】精简编队页上部 8 层信息至 4 层，候选宠视野扩大 35%</li></ul>
+        </div>
+        <div class="road-card">
+          <div class="road-title">Sprint P1 · 智龙级极致手感 × 强裂变生态（站稳 88+ T0 爆款区）</div>
+          <div class="road-meta">工期：5 天 · 预期收益：<strong>+3.6 分（总分 84.7 → 88.3，D3 82→90 / D8 68→82 / D9 76→85）</strong></div>
+          <div class="road-goal">打磨转珠微观多巴胺手感，补齐社交裂变 K 因子与 IAA 变现三板斧</div>
+          <ul><li>【D3 极致转珠手感】新增拖尾星轨 + 每步换珠变调清脆音阶 + 末 3 秒心跳红晕 + 落珠微弹性 + 修正战斗「无效!」提示定位</li><li>【D8 社交裂变】上线「好友邀新结缘」双向领十连/限定宠 + 「借将分红」好友助战互得灵玉 + 动态高光战报分享海报（含 10+ 连/通天塔层数）</li><li>【D9 IAA 提效】上线「14 天双轨成长战令」+「看广 1/3/5 次阶梯破冰礼」+「仙庭灵泉离线挂机 2× 广告领」</li><li>【D2/K2】扩充 3 首章节/抽卡/通天塔 BGM，分批将 Top 15 早期颗粒风立绘统一至新版高清青绿插画</li></ul>
+        </div>
+        <div class="road-card">
+          <div class="road-title">Sprint P2 · 放量前真机压测与五维漏斗手术</div>
+          <div class="road-meta">工期：3 天 · 预期收益：<strong>+1.4 分（总分 88.3 → 89.7，完成放量前商业闭环）</strong></div>
+          <div class="road-goal">用真实代码 14 天经济仿真与微信小流买量数据验证 D1/D7 与 ROAS</div>
+          <ul><li>【D6 经济守门】补齐 14 天三画像（0 广 / 6 广 / 10 广）确定性仿真单测，新增 50 级+ 轻量化「本命灵符」单槽与 10 套可肝幻化</li><li>【D10 真机封板】中低端安卓微信 + 鸿蒙连续 20 局内存/帧率实测，锁定峰值内存 &lt; 350MB</li><li>【Stage 5 放量手术】开启微信小流买量，接入 GameOS 五维漏斗（CTR → 加载 → 15m → D1 → D7/ROAS）做实数迭代</li></ul>
+        </div></div>
+  </section>
+</div>
+</body>
+</html>
