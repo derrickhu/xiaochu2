@@ -2701,6 +2701,157 @@ namespace PetTower.UI
             }
         }
 
+        // ═══════════════════ T0 青绿仙侠雕花材质套件 & 流光扫光 ═══════════════════
+
+        public const string T0ScrollJadePath = "images/ui/t0/t0_scroll_jade_frame.png";
+        public const string T0TabletIvoryPath = "images/ui/t0/t0_tablet_ivory_9s.png";
+        public const string T0InlayJadePath = "images/ui/t0/t0_inlay_jade_9s.png";
+        public const string T0RosterTrayPath = "images/ui/t0/t0_roster_tray_9s.png";
+        public const string T0BtnGoldPath = "images/ui/t0/t0_btn_gold_sculpted.png";
+        public const string T0BtnJadePath = "images/ui/t0/t0_btn_jade_sculpted.png";
+        public const string T0CardFrameUrPath = "images/ui/t0/t0_card_frame_ur.png";
+        public const string T0CardFrameSsrPath = "images/ui/t0/t0_card_frame_ssr.png";
+        public const string T0CardFrameSrPath = "images/ui/t0/t0_card_frame_sr.png";
+        public const string T0CardFrameRPath = "images/ui/t0/t0_card_frame_r.png";
+
+        public static string T0RarityCardFramePath(int rarity)
+        {
+            if (rarity >= 4) return T0CardFrameUrPath;
+            if (rarity == 3) return T0CardFrameSsrPath;
+            if (rarity == 2) return T0CardFrameSrPath;
+            return T0CardFrameRPath;
+        }
+
+        /// <summary>创建 T0 9-Slice 手绘青绿雕花面板（青玉卷轴 / 暖玉宣纸铭牌 / 玄翠石纹内槽 / 浅青卡池托盘），自动自适应切边绝不拉伸四角。</summary>
+        public static Image CreateT0Panel(string name, Transform parent, string logicalPath, bool raycast = false, Color? tint = null, float targetW = 0f, float targetH = 0f)
+        {
+            var img = CreateSpriteImage(name, parent, logicalPath, preserveAspect: false, raycast: raycast, sliced: true, fadeInSec: 0f, priority: AssetLoadPriority.Immediate);
+            if (tint.HasValue) img.color = tint.Value;
+            ApplySmartNineSlice(img, targetH, targetW);
+            return img;
+        }
+
+        /// <summary>挂载 4 阶递进手绘雕花品质卡框（UR 龙纹鎏金+流光 / SSR 描金 / SR 银纹 / R 素玉），中心 100% 镂空透出灵宠立绘。</summary>
+        public static Image MountT0RarityCardFrame(Transform cardRoot, int rarity, float cardW = 0f, float cardH = 0f, bool enableUrSheen = true)
+        {
+            var frame = CreateSpriteImage("T0RarityFrame", cardRoot, T0RarityCardFramePath(rarity), preserveAspect: false, raycast: false, sliced: true, fadeInSec: 0f, priority: AssetLoadPriority.Immediate);
+            var frt = Stretch((RectTransform)frame.transform, -3f, -3f, -3f, -3f);
+            ApplySmartNineSlice(frame, cardH > 1f ? cardH + 6f : 0f, cardW > 1f ? cardW + 6f : 0f);
+            if (rarity >= 4 && enableUrSheen)
+            {
+                AttachSheenSweep(frt, new Color(1.00f, 0.94f, 0.66f, 0.30f), periodSec: 3.4f, sweepSec: 0.72f);
+            }
+            return frame;
+        }
+
+        /// <summary>创建 T0 立体雕花鎏金/青翠主行动钮（可选斜向高光扫光 Sheen）。</summary>
+        public static Button CreateT0SculptedButton(
+            string name,
+            Transform parent,
+            string title,
+            string subText,
+            bool isGold,
+            Action onClick,
+            float targetW = 0f,
+            float targetH = 0f,
+            bool withSheen = false)
+        {
+            var img = CreateT0Panel(name, parent, isGold ? T0BtnGoldPath : T0BtnJadePath, raycast: true, targetW: targetW, targetH: targetH);
+            AddShadow(img, new Color(0.02f, 0.08f, 0.08f, 0.48f), 0f, -4f);
+
+            var rt = (RectTransform)img.transform;
+            if (withSheen)
+            {
+                AttachSheenSweep(rt, isGold ? new Color(1.00f, 0.98f, 0.80f, 0.34f) : new Color(0.82f, 1.00f, 0.94f, 0.28f), periodSec: 3.6f, sweepSec: 0.78f);
+            }
+
+            if (string.IsNullOrEmpty(subText))
+            {
+                var lbl = CreateText("Label", rt, title, 36, UiTheme.Hex(0xFFFDF2), TextAnchor.MiddleCenter, useTitleFont: true, bold: false);
+                Stretch((RectTransform)lbl.transform, 24f, 6f, 24f, 6f);
+                AddOutline(lbl, isGold ? UiTheme.Hex(0x3A1E04, 0.95f) : UiTheme.Hex(0x06241D, 0.96f), 2.4f);
+            }
+            else
+            {
+                var lbl = CreateText("Label", rt, title, 34, UiTheme.Hex(0xFFFDF2), TextAnchor.MiddleCenter, useTitleFont: true, bold: false);
+                AnchorCenter((RectTransform)lbl.transform, 0f, 14f, targetW > 1f ? targetW - 56f : 320f, 44f);
+                AddOutline(lbl, isGold ? UiTheme.Hex(0x3A1E04, 0.95f) : UiTheme.Hex(0x06241D, 0.96f), 2.2f);
+
+                var sub = CreateText("SubLabel", rt, subText, 30, isGold ? UiTheme.Hex(0xFFF4CE) : UiTheme.Hex(0xD8FFF0), TextAnchor.MiddleCenter, false, true);
+                sub.horizontalOverflow = HorizontalWrapMode.Overflow;
+                AnchorCenter((RectTransform)sub.transform, 0f, -20f, targetW > 1f ? targetW - 48f : 320f, 36f);
+                AddOutline(sub, isGold ? UiTheme.Hex(0x2E1604, 0.94f) : UiTheme.Hex(0x051E18, 0.94f), 2.0f);
+            }
+
+            var btn = img.gameObject.AddComponent<Button>();
+            btn.targetGraphic = img;
+            btn.transition = Selectable.Transition.None;
+            img.gameObject.AddComponent<PressScaleFeedback>().PressedScale = 0.95f;
+            btn.onClick.AddListener(() =>
+            {
+                AudioManager.PlaySfx("ui_click", 0.78f);
+                onClick?.Invoke();
+            });
+            return btn;
+        }
+
+        /// <summary>零自定义 Shader 风险的轻量斜向高光扫光（RectMask2D + 柔和斜向辉带，兼容全端 WebGL/微信/抖音且零额外材质切换）。</summary>
+        public static void AttachSheenSweep(RectTransform target, Color sheenColor, float periodSec = 3.6f, float sweepSec = 0.75f, float phaseOffset = 0f)
+        {
+            if (target == null) return;
+            var clipGo = new GameObject("SheenClip", typeof(RectTransform), typeof(RectMask2D));
+            clipGo.transform.SetParent(target, false);
+            var crt = Stretch((RectTransform)clipGo.transform, 4f, 4f, 4f, 4f);
+
+            var band = CreateImage("SheenBand", crt, sheenColor, raycast: false);
+            band.sprite = UiSprites.SoftRadialAura();
+            var brt = AnchorCenter((RectTransform)band.transform, -520f, 0f, 110f, 340f);
+            brt.localEulerAngles = new Vector3(0f, 0f, -24f);
+
+            var anim = clipGo.AddComponent<UiSheenSweepAnim>();
+            anim.ClipRt = crt;
+            anim.BandRt = brt;
+            anim.BandImg = band;
+            anim.BaseAlpha = sheenColor.a;
+            anim.PeriodSec = Mathf.Max(1.6f, periodSec);
+            anim.SweepSec = Mathf.Clamp(sweepSec, 0.35f, periodSec * 0.6f);
+            anim.PhaseOffset = phaseOffset;
+        }
+
+        private sealed class UiSheenSweepAnim : MonoBehaviour
+        {
+            public RectTransform ClipRt;
+            public RectTransform BandRt;
+            public Image BandImg;
+            public float BaseAlpha = 0.30f;
+            public float PeriodSec = 3.6f;
+            public float SweepSec = 0.75f;
+            public float PhaseOffset;
+            private float _t;
+
+            private void Update()
+            {
+                if (ClipRt == null || BandRt == null || BandImg == null) return;
+                _t += Time.unscaledDeltaTime;
+                float cyc = Mathf.Repeat(_t + PhaseOffset, PeriodSec);
+                if (cyc > SweepSec)
+                {
+                    if (BandImg.enabled) BandImg.enabled = false;
+                    return;
+                }
+                if (!BandImg.enabled) BandImg.enabled = true;
+                float u = cyc / SweepSec;
+                float w = Mathf.Max(160f, ClipRt.rect.width);
+                float h = Mathf.Max(80f, ClipRt.rect.height);
+                BandRt.sizeDelta = new Vector2(Mathf.Clamp(w * 0.28f, 64f, 140f), h * 2.2f);
+                float x = Mathf.Lerp(-w * 0.75f, w * 0.75f, u);
+                BandRt.anchoredPosition = new Vector2(x, 0f);
+                var c = BandImg.color;
+                c.a = BaseAlpha * Mathf.Sin(u * Mathf.PI);
+                BandImg.color = c;
+            }
+        }
+
         private static Color Darken(Color c, float factor) =>
             new Color(c.r * factor, c.g * factor, c.b * factor, c.a);
     }

@@ -227,13 +227,7 @@ namespace PetTower.UI
         private void BuildFloorHud(RectTransform root, float bottomY, float height)
         {
             const float hudW = 600f;
-            var host = UiKit.CreateRoundedPanel(
-                "FloorHud",
-                root,
-                new Color(UiTheme.ObsidianBg.r, UiTheme.ObsidianBg.g, UiTheme.ObsidianBg.b, 0.90f),
-                UiTheme.ChampagneGold,
-                22,
-                2.2f);
+            var host = UiKit.CreateT0Panel("FloorHud", root, UiKit.T0InlayJadePath, raycast: false, targetW: hudW, targetH: height);
             var hrt = UiKit.AnchorBottom((RectTransform)host.transform, bottomY, hudW, height);
 
             var t = PlayerData.Instance.Raw.Tower;
@@ -323,13 +317,7 @@ namespace PetTower.UI
             int every = Math.Max(1, BalanceDatabase.Instance.Root.Tower.Config.MilestoneEvery);
             int firstFloor = Math.Max(every, ((t.BestFloor / every) - 1) * every);
 
-            var panel = UiKit.CreateRoundedPanel(
-                "MilestoneBar",
-                root,
-                new Color(UiTheme.ObsidianBg.r, UiTheme.ObsidianBg.g, UiTheme.ObsidianBg.b, 0.93f),
-                UiTheme.ChampagneGold,
-                22,
-                2.6f);
+            var panel = UiKit.CreateT0Panel("MilestoneBar", root, UiKit.T0InlayJadePath, raycast: false, targetW: 1024f, targetH: height);
             var prt = UiKit.AnchorBottom((RectTransform)panel.transform, bottomY, 1024f, height);
 
             var hdr = UiKit.CreateText("MHdr", prt, "◆  登塔里程碑  ◆", 30, UiTheme.PlaqueGoldText, TextAnchor.MiddleCenter, useTitleFont: false, bold: true);

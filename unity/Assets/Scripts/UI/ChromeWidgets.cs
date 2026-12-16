@@ -555,6 +555,7 @@ namespace PetTower.UI
             var prt = UiKit.Stretch((RectTransform)plate.transform);
             UiKit.ApplySmartNineSlice(plate, ctaH, primaryW);
             UiKit.AddShadow(plate, new Color(0.04f, 0.03f, 0.01f, 0.52f), 0f, -7f);
+            UiKit.AttachSheenSweep(prt, isAdvanceChapter ? new Color(0.78f, 1.00f, 0.92f, 0.30f) : new Color(1.00f, 0.96f, 0.72f, 0.34f), periodSec: 3.4f, sweepSec: 0.76f);
 
             var startBtn = plate.gameObject.AddComponent<Button>();
             startBtn.targetGraphic = plate;
@@ -724,31 +725,45 @@ namespace PetTower.UI
             BuildHomeWingSpecs(IAppRouter router)
         {
             var pd = PlayerData.Instance;
+            int totalStars = pd != null ? pd.NormalStagesTotalStars() : 0;
+            bool cleared1_1 = totalStars > 0 || (pd != null && pd.StarsOf("stage_1_1") > 0);
+            if (!cleared1_1)
+            {
+                // T0 1-1 新手首屏极致净化：通关 1-1 前隐藏全部旁路侧坞与 7 枚早熟红点，让新玩家 100% 聚焦青绿仙庭、小灵迎宾配音与「开始挑战」！
+                return (new List<(string, string, string, bool, Action)>(), new List<(string, string, string, bool, Action)>());
+            }
+
+            bool cleared1_3 = totalStars >= 6 || pd.StarsOf("stage_1_3") > 0;
+            bool cleared1_5 = totalStars >= 12 || pd.StarsOf("stage_1_5") > 0;
             bool rankBadge = !IsRankSeen() || pd.CountAllClaimableRankMilestones() > 0;
             bool shopBadge = Gameplay.ShopLiveOpsService.HasShopBadge(pd);
             string plat = PlatformService.BackendPlatformCode;
 
-            // 左翼（成长与日常 · 3~4 枚，全渠道均衡不挤底）
-            var left = new List<(string key, string label, string icon, bool badge, Action onTap)>
+            // 左翼（分阶段渐进解锁：1-1 通关开签到/日常，1-3 通关开排行/加速，彻底告别首帧信息轰炸）
+            var left = new List<(string key, string label, string icon, bool badge, Action onTap)>();
+            if (cleared1_3)
             {
-                ("rank", "排行", "images/ui/icon/rail_rank.png", rankBadge, () => { MarkRankSeen(); router?.OpenOverlay(OverlayKind.Rank); }),
-                ("checkin", "签到", "images/ui/icon/rail_checkin.png", pd.CanCheckinToday, () => router?.OpenOverlay(OverlayKind.Checkin)),
-                ("daily", "日常", "images/ui/icon/rail_daily.png", pd.HasClaimableDailyQuest(), () => router?.OpenOverlay(OverlayKind.DailyQuest)),
-            };
-            if (pd.ShouldShowCatchupHomeEntry)
+                left.Add(("rank", "排行", "images/ui/icon/rail_rank.png", rankBadge, () => { MarkRankSeen(); router?.OpenOverlay(OverlayKind.Rank); }));
+            }
+            left.Add(("checkin", "签到", "images/ui/icon/rail_checkin.png", pd.CanCheckinToday, () => router?.OpenOverlay(OverlayKind.Checkin)));
+            left.Add(("daily", "日常", "images/ui/icon/rail_daily.png", pd.HasClaimableDailyQuest(), () => router?.OpenOverlay(OverlayKind.DailyQuest)));
+            if (cleared1_3 && pd.ShouldShowCatchupHomeEntry)
             {
                 left.Add(("catchup", "加速", "images/ui/icon/rail_catchup.png", pd.HasCatchupBadge,
                     () => router?.OpenOverlay(OverlayKind.CatchupHub)));
             }
 
-            // 右翼（商业焦点、魔神降临、限时活动与渠道原生生态 · 3~5 枚，安全避让胶囊且左右双翼对称平衡）
+            // 右翼（分阶段渐进解锁：1-1 开商店与渠道生态，1-3 开限时活动，1-5 开魔神降临）
             var right = new List<(string key, string label, string icon, bool badge, Action onTap)>
             {
                 ("shop", "商店", "images/ui/icon/nav_shop.png", shopBadge, () => router?.OpenShop("deals")),
-                ("descent", "降临", "images/ui/icon/icon_home_battle.png", pd.HasAnyDescentBadge, () => router?.OpenOverlay(OverlayKind.DemonDescent)),
             };
-            var activeOffer = Gameplay.ShopLiveOpsService.ResolveHomeActiveOffer(pd, Gameplay.ShopLiveOpsService.NowMs());
-            if (activeOffer.kind != Gameplay.LiveOfferKind.None)
+            if (cleared1_5)
+            {
+                right.Add(("descent", "降临", "images/ui/icon/icon_home_battle.png", pd.HasAnyDescentBadge, () => router?.OpenOverlay(OverlayKind.DemonDescent)));
+            }
+            var activeOffer = cleared1_3 ? Gameplay.ShopLiveOpsService.ResolveHomeActiveOffer(pd, Gameplay.ShopLiveOpsService.NowMs()) : default;
+            if (cleared1_3 && activeOffer.kind != Gameplay.LiveOfferKind.None)
             {
                 string capArg = activeOffer.modalArg;
                 right.Add(("live_offer", activeOffer.railLabel, "images/ui/icon/rail_offer.png", true,

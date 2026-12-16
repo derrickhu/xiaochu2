@@ -292,7 +292,11 @@ namespace PetTower.UI
             var tenBtn = UiKit.CreateActionButton(
                 "TenPull", root, "十连", tenSub,
                 460f, 174f, "gold", () => DoPull(10, free: false), enabled: tenCost.CanAfford, fontSize: 44, playDefaultClick: false);
-            UiKit.AnchorBottom((RectTransform)tenBtn.transform, 48f + botSafe, 460f, 174f, 244f);
+            var tenBtnRt = UiKit.AnchorBottom((RectTransform)tenBtn.transform, 48f + botSafe, 460f, 174f, 244f);
+            if (tenCost.CanAfford)
+            {
+                UiKit.AttachSheenSweep(tenBtnRt, new Color(1.00f, 0.96f, 0.72f, 0.34f), periodSec: 3.2f, sweepSec: 0.75f);
+            }
 
             // 7. 结算与五幕仪式浮层
             _resultLayer = UiKit.CreateRect("ResultLayer", root);
@@ -1058,6 +1062,7 @@ namespace PetTower.UI
             _spotlightTapContinue = false;
             var spotRoot = BuildSovereignSpotlightOverlay(o, pet, allowSkip, () => _spotlightTapContinue = true);
             AudioManager.PlayGachaRevealTier(o.Rarity);
+            AudioManager.PlayPetVoice(pet.Id, pet.Name, pet.Element, PetVoiceContext.GachaReveal);
             PlatformService.VibrateShort(o.Rarity >= 3 ? "heavy" : "medium");
 
             // 入场弹性缩放 + 光爆

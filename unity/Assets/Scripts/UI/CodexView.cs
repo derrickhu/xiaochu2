@@ -429,6 +429,10 @@ namespace PetTower.UI
 
             var card = UiKit.CreateSpriteImage($"Pet_{pet.Id}", parent, AssetLoader.RarityCardPath(pet.Rarity), preserveAspect: false, raycast: true);
             var crt = (RectTransform)card.transform;
+            if (pet.Rarity >= 4)
+            {
+                UiKit.AttachSheenSweep(crt, new Color(1.00f, 0.94f, 0.66f, 0.28f), periodSec: 3.6f, sweepSec: 0.76f);
+            }
 
             // 右上属性珠（56px 醒目玉珠）
             var orb = UiKit.CreateSpriteImage("Orb", crt, AssetLoader.OrbImagePath(pet.Element), preserveAspect: true);

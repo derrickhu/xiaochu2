@@ -260,8 +260,8 @@ namespace PetTower.UI
             var preBody = UiKit.CreateText("PreTip", pbrt, preTip, 30, UiTheme.Hex(0xFFF3DC), TextAnchor.UpperLeft, false, false);
             UiKit.AnchorTopLeft((RectTransform)preBody.transform, 16f, 52f, 536f, 78f);
 
-            // 克制与推荐流派提示框
-            var ctrBox = UiKit.CreateRoundedPanel("CounterBox", intelCol, UiTheme.Hex(0x0D242D, 0.94f), UiTheme.Hex(0x6EE7B7, 0.65f), 16, 1.8f);
+            // 克制与推荐流派提示框（T0 雕花玄翠内槽）
+            var ctrBox = UiKit.CreateT0Panel("CounterBox", intelCol, UiKit.T0InlayJadePath, raycast: false, targetW: 568f, targetH: 98f);
             var cbrt = UiKit.AnchorTopLeft((RectTransform)ctrBox.transform, 0f, 272f, 568f, 98f);
 
             var ctrLine1 = UiKit.CreateText("CtrL1", cbrt,
@@ -324,8 +324,8 @@ namespace PetTower.UI
                 UiKit.AnchorTopLeft((RectTransform)tBtn.transform, tierRowX + t * (tierBtnW + tierGap), 756f, tierBtnW, 76f);
             }
 
-            // 5. 战利品陈列舱（916×226）
-            var lootTray = UiKit.CreateRoundedPanel("LootTray", crt, UiTheme.Hex(0x0B1D26, 0.94f), UiTheme.Hex(0xD9B66B, 0.72f), 20, 2.0f);
+            // 5. 战利品陈列舱（T0 雕花玄翠内槽 916×224）
+            var lootTray = UiKit.CreateT0Panel("LootTray", crt, UiKit.T0InlayJadePath, raycast: false, targetW: 916f, targetH: 224f);
             var lrt = UiKit.AnchorTop((RectTransform)lootTray.transform, 848f, 916f, 224f);
 
             var lootHdr = UiKit.CreateText("LootHdr", lrt, "◆ 挑战奖励", 30, UiTheme.Hex(0xFFE89E), TextAnchor.MiddleLeft, false, true);

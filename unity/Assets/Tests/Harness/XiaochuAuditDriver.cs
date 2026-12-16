@@ -748,6 +748,21 @@ namespace PetTower.TestHarness
                         return Empty();
                     },
                 },
+                // 9a. 灵宠主动技能升级与升星成长详情弹窗（点击技能卡弹出，双分辨率完整验真）
+                new AuditScenario
+                {
+                    Id = "pet_detail_skill_modal",
+                    Label = "灵宠主动技能升级详情弹窗（精通阶梯+★1~★5成长）",
+                    EnterRoutine = () =>
+                    {
+                        var team = PlayerData.Instance.Team;
+                        string petId = team.Count > 0 ? team[0] : BalanceDatabase.Instance.Root.Pets[0].Id;
+                        _boot.OpenPetDetail(petId, () => _boot.OpenHome(3), preview: false);
+                        var dv = UnityEngine.Object.FindObjectOfType<PetDetailView>();
+                        dv?.OpenActiveSkillDetailForAudit();
+                        return Empty();
+                    },
+                },
                 // 9b. 灵宠详情全景验证（雷纹玉蝉 pet_013 零裁切完整全身立绘）
                 new AuditScenario
                 {

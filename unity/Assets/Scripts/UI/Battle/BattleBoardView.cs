@@ -383,6 +383,8 @@ namespace PetTower.UI.Battle
         private BoardPointerSurface _pointerSurface;
         private bool _dragging;
         private bool _hasSwapped;
+        private int _dragStepCount;
+        private Image _urgencyRimImg;
         private readonly BoardDragPath _dragPath;
         private int _dragR => _dragPath.Row;
         private int _dragC => _dragPath.Col;
@@ -517,6 +519,18 @@ namespace PetTower.UI.Battle
             fvrt.anchoredPosition = new Vector2(-_L.Px(pad + 6f), _L.Px(pad + 6f));
             fvrt.sizeDelta = new Vector2(_L.Px(containerW + (pad + 6f) * 2f), _L.Px(containerH + (pad + 6f) * 2f));
             _feverGlowImg.gameObject.SetActive(false);
+
+            // 1c. 末 3 秒暖琥珀→赤红倒计时紧迫脉冲外框（仅在转珠余时 <= 3s 时浮现，眼不离珠即感知倒计时！）
+            _urgencyRimImg = UiKit.CreateImage("UrgencyRimGlow", _boardRootRt, new Color(1.00f, 0.56f, 0.16f, 0f));
+            _urgencyRimImg.sprite = UiSprites.RoundedPanel(Color.clear, Color.white, 24, 7.5f);
+            _urgencyRimImg.type = Image.Type.Sliced;
+            var urt = (RectTransform)_urgencyRimImg.transform;
+            urt.anchorMin = new Vector2(0f, 1f);
+            urt.anchorMax = new Vector2(0f, 1f);
+            urt.pivot = new Vector2(0f, 1f);
+            urt.anchoredPosition = new Vector2(-_L.Px(pad + 4f), _L.Px(pad + 4f));
+            urt.sizeDelta = new Vector2(_L.Px(containerW + (pad + 4f) * 2f), _L.Px(containerH + (pad + 4f) * 2f));
+            _urgencyRimImg.gameObject.SetActive(false);
 
             // 2. 深墨青玉棋盘格内区（静态 Sub-Canvas + 1 DrawCall BoardGridGraphic 替代 60~84 独立 Tile+Line 节点！）
             _gridRt = UiKit.CreateRect("BoardGrid", _boardRootRt);
@@ -935,11 +949,15 @@ namespace PetTower.UI.Battle
             if (_sealImgs[r, c] != null) return _sealImgs[r, c];
             var ort = _orbRts != null ? _orbRts[r, c] : null;
             if (ort == null) return null;
-            if (_sealSp == null) _sealSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/battle_orb_seal.png");
+            if (_sealSp == null)
+            {
+                _sealSp = AssetLoader.LoadSpriteSync("images/fx/t0_board_chain_lock.png")
+                    ?? AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/battle_orb_seal.png");
+            }
             var seal = UiKit.CreateImage($"Seal_{r}_{c}", ort, Color.white);
             seal.sprite = _sealSp;
             seal.preserveAspect = true;
-            UiKit.AnchorCenter((RectTransform)seal.transform, 0f, 0f, _sealSzPx, _sealSzPx);
+            UiKit.AnchorCenter((RectTransform)seal.transform, 0f, 0f, _sealSzPx * 1.04f, _sealSzPx * 1.04f);
             seal.gameObject.SetActive(false);
             _sealImgs[r, c] = seal;
             return seal;
@@ -1023,18 +1041,21 @@ namespace PetTower.UI.Battle
             if (_cloudImgs[r, c] != null) return _cloudImgs[r, c];
             if (_cloudLayerRt == null) return null;
             if (_cloudSp == null)
-                _cloudSp = UiSprites.RoundedPanel(UiTheme.Hex(0xEAF7FA, 0.92f), UiTheme.Hex(0x9FDCEB, 0.78f), 26, 2.2f);
-            var cImg = UiKit.CreateImage($"Cloud_{r}_{c}", _cloudLayerRt, Color.white);
+            {
+                _cloudSp = AssetLoader.LoadSpriteSync("images/fx/t0_board_ink_mist.png")
+                    ?? UiSprites.SoftRadialAura();
+            }
+            // T0 手绘青墨灵雾云团（半透流转青绿仙雾 + 金纹符箓，彻底替代旧版死白实心方块！）
+            var cImg = UiKit.CreateImage($"Cloud_{r}_{c}", _cloudLayerRt, new Color(0.92f, 0.99f, 0.97f, 0.90f));
             cImg.sprite = _cloudSp;
-            cImg.type = Image.Type.Sliced;
+            cImg.preserveAspect = true;
             var crt = (RectTransform)cImg.transform;
             crt.anchorMin = crt.anchorMax = new Vector2(0f, 1f);
             crt.pivot = new Vector2(0.5f, 0.5f);
             crt.anchoredPosition = CellLocalPos(r, c);
-            crt.sizeDelta = new Vector2(_cloudSzPx, _cloudSzPx);
-            var mistGlow = UiKit.CreateImage("Mist", crt, new Color(1f, 1f, 1f, 0.55f));
-            mistGlow.sprite = _radialGlowSp ?? UiSprites.SoftRadialAura();
-            UiKit.AnchorCenter((RectTransform)mistGlow.transform, 0f, 0f, _cloudSzPx * 1.15f, _cloudSzPx * 0.85f);
+            float mistSz = _cloudSzPx * 1.18f;
+            crt.sizeDelta = new Vector2(mistSz, mistSz);
+            crt.localEulerAngles = new Vector3(0f, 0f, (r * 73f + c * 137f) % 360f);
             cImg.gameObject.SetActive(false);
             _cloudImgs[r, c] = cImg;
             _cloudRts[r, c] = crt;
@@ -1310,8 +1331,14 @@ namespace PetTower.UI.Battle
                     {
                         if (_cloudImgs[r, c] != null && _cloudImgs[r, c].gameObject.activeSelf)
                         {
-                            float bob = Mathf.Sin(_feverPulseT * 2.1f + r * 0.8f + c * 1.2f);
-                            _cloudRts[r, c].localScale = Vector3.one * (0.98f + 0.04f * bob);
+                            float phase = r * 0.9f + c * 1.3f;
+                            float bob = Mathf.Sin(_feverPulseT * 1.8f + phase);
+                            _cloudRts[r, c].localScale = Vector3.one * (0.98f + 0.055f * bob);
+                            float spinDir = ((r + c) & 1) == 0 ? 14f : -12f;
+                            _cloudRts[r, c].localEulerAngles = new Vector3(0f, 0f, (r * 73f + c * 137f) + _feverPulseT * spinDir);
+                            var cc = _cloudImgs[r, c].color;
+                            cc.a = 0.82f + 0.12f * Mathf.Sin(_feverPulseT * 2.2f + phase);
+                            _cloudImgs[r, c].color = cc;
                         }
                     }
                 }
@@ -1361,6 +1388,7 @@ namespace PetTower.UI.Battle
                 _previewPulseT += dt;
                 UpdatePreviewRingPulse();
                 _ctwTimer += dt;
+                UpdateUrgencyRimPulse(Mathf.Max(0f, _ctwLimit - _ctwTimer), 2.5f);
                 if (_ctwTimer >= _ctwLimit)
                 {
                     FinishCtwNow();
@@ -1373,12 +1401,39 @@ namespace PetTower.UI.Battle
                 if (_hasSwapped)
                 {
                     _dragTimer += dt;
+                    UpdateUrgencyRimPulse(Mathf.Max(0f, _dragLimit - _dragTimer), 3.0f);
                     if (_dragTimer >= _dragLimit)
                     {
                         EndDrag();
                     }
                 }
+                else
+                {
+                    UpdateUrgencyRimPulse(99f, 3.0f);
+                }
             }
+            else
+            {
+                UpdateUrgencyRimPulse(99f, 3.0f);
+            }
+        }
+
+        private void UpdateUrgencyRimPulse(float remSec, float warnThresholdSec)
+        {
+            if (_urgencyRimImg == null) return;
+            bool urgent = remSec <= warnThresholdSec;
+            if (!urgent)
+            {
+                if (_urgencyRimImg.gameObject.activeSelf) _urgencyRimImg.gameObject.SetActive(false);
+                return;
+            }
+            if (!_urgencyRimImg.gameObject.activeSelf) _urgencyRimImg.gameObject.SetActive(true);
+            float t = 1f - Mathf.Clamp01(remSec / Mathf.Max(0.1f, warnThresholdSec));
+            float freq = Mathf.Lerp(7.5f, 16.0f, t);
+            float wave = 0.50f + 0.50f * Mathf.Sin(_feverPulseT * freq);
+            Color c = Color.Lerp(UiTheme.Hex(0xFFB338), UiTheme.Hex(0xFF3E38), t);
+            c.a = Mathf.Lerp(0.28f, 0.82f, t) * (0.45f + 0.55f * wave);
+            _urgencyRimImg.color = c;
         }
 
         public void CancelDrag()
@@ -1441,6 +1496,7 @@ namespace PetTower.UI.Battle
 
             _dragging = true;
             _hasSwapped = false;
+            _dragStepCount = 0;
             _dragPath.Begin(row, col, gx / csz, gy / csz);
             _dragTimer = 0f;
             _dragLimit = Mathf.Max(1f, _dragTimeLimit != null ? _dragTimeLimit() : 12f);
@@ -1486,20 +1542,20 @@ namespace PetTower.UI.Battle
             ScreenToBoardLocal750(screenPos, out float x750, out float y750);
             UpdateFloatOrbPos(x750, y750);
 
-            // 轻量尾迹只提供方向，不盖住已成组的珠子。
+            // PAD 级金翠彗星流光拖尾：既呈现丝滑转珠轨迹，又绝不遮挡已成组的灵珠。
             float dxTrail = x750 - _lastTrailLocal750.x;
             float dyTrail = y750 - _lastTrailLocal750.y;
-            float trailThreshSq = CombatPreferences.LowFxMode ? 1600f : 676f;
+            float trailThreshSq = CombatPreferences.LowFxMode ? 1400f : 440f;
             if (dxTrail * dxTrail + dyTrail * dyTrail >= trailThreshSq)
             {
                 _lastTrailLocal750 = new Vector2(x750, y750);
-                SpawnTrailBead(x750, y750, _board.Get(_dragR, _dragC), 0.48f);
+                SpawnTrailBead(x750, y750, _board.Get(_dragR, _dragC), 0.62f);
             }
 
             int swaps = _dragPath.Move((x750 - _gridOffsetX750) / _cellSize750, (y750 - _gridOffsetY750) / _cellSize750);
             if (swaps == 0) return;
-            // 跨多格时逐格结算机关，但只对最终盘面做一次预览和音效。
-            AudioManager.PlaySwap();
+            // 智龙级五声阶递升换珠清音：每跨一格音高顺滑上扬，极富节奏韵律感！
+            AudioManager.PlayBoardStepSwap(_dragStepCount);
             RefreshLiveMatchPreview();
         }
 
@@ -1510,6 +1566,7 @@ namespace PetTower.UI.Battle
             bool touchedThorn = _board.IsThorn(tr, tc);
             _board.Swap(oldR, oldC, tr, tc);
             _hasSwapped = true;
+            _dragStepCount++;
             if (_ctwRunning) _ctwMovedAny = true;
             _dragFloatHaloRt.anchoredPosition = CellLocalPos(tr, tc);
 
@@ -1755,9 +1812,10 @@ namespace PetTower.UI.Battle
             _trailCursor = (_trailCursor + 1) % TrailPoolSize;
             if (bead == null || bead.Img == null) return;
             Color c = BattleLayoutMetrics.FxElementColor(orb);
-            bead.BaseCol = new Color(c.r, c.g, c.b, 0.78f);
+            Color cometCol = Color.Lerp(c, UiTheme.Hex(0xFFF09A), 0.46f);
+            bead.BaseCol = new Color(cometCol.r, cometCol.g, cometCol.b, 0.90f);
             bead.Age = 0f;
-            bead.Life = 0.30f;
+            bead.Life = 0.34f;
             bead.Active = true;
             float clampedX = Mathf.Clamp(localX750, 12f, _L.BoardW - 12f);
             float clampedY = Mathf.Clamp(localY750, 12f, _L.BoardH - 12f);

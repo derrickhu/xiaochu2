@@ -487,6 +487,14 @@ namespace PetTower.UI
             arenaBgMask.gameObject.AddComponent<RectMask2D>();
             var bgImg = UiKit.CreateCoverBackground("BattleBg", arenaBgMask, AssetLoader.BattleBgPath(_ctrl.Stage.Element));
             _arenaBgRt = bgImg != null ? (RectTransform)bgImg.transform : null;
+            // T0 12% 舞台四周轻度暗角压衬：不降底图青绿鲜度，同时让技能光效与鎏金伤害数字跃然前景！
+            var arenaTopVig = UiKit.CreateImage("ArenaTopVignette", arenaBgMask, UiTheme.Hex(0x06161B, 0.22f));
+            arenaTopVig.sprite = UiSprites.TopDownFadeGradient();
+            UiKit.AnchorTop((RectTransform)arenaTopVig.transform, 0f, PortraitViewport.DesignW, _L.Px(120f));
+            var arenaBotVig = UiKit.CreateImage("ArenaBotVignette", arenaBgMask, UiTheme.Hex(0x06161B, 0.16f));
+            arenaBotVig.sprite = UiSprites.TopDownFadeGradient();
+            var abvrt = UiKit.AnchorBottom((RectTransform)arenaBotVig.transform, 0f, PortraitViewport.DesignW, _L.Px(130f));
+            abvrt.localScale = new Vector3(1f, -1f, 1f);
 
             bool showStarTurn = _ctx.Mode != "tower";
             _hud = new BattleHudView(_ctrl, _L, this, showStarTurn);
@@ -2256,7 +2264,7 @@ namespace PetTower.UI
             if (pet.Def.Rarity >= 4 || res.IsAssistSkillCast)
             {
                 string battleCry = AudioManager.UrBattleCryOf(pet.Def.Id);
-                AudioManager.PlayUrSkillVoice(pet.Def.Id);
+                AudioManager.PlayPetVoice(pet.Def.Id, pet.Def.Name, pet.Def.Element, PetVoiceContext.BattleUltimate);
                 bool fullCinema = !CombatPreferences.LowFxMode
                     && (_ctrl.WaveIndex == _ctrl.TotalWaves - 1
                         || _urCinemaPlayedThisBattle.Add(pet.Def.Id)
@@ -2275,7 +2283,8 @@ namespace PetTower.UI
             }
             else
             {
-                // 常规/功能技（R/SR/SSR）：彻底零横幅、0ms 硬等待！并行起播无框战术飞印并直入效果！
+                // 常规/功能技（R/SR/SSR）：同步播放对应家族定制灵兽原声鸣叫 + 零横幅瞬发战术飞印！
+                AudioManager.PlayPetVoice(pet.Def.Id, pet.Def.Name, pet.Def.Element, PetVoiceContext.BattleSkill);
                 _fx.PlayInPlaceSkillCallout(casterSlotPos, bannerTitle, tacticalTag, elColor, pet.Def.Element, AnimSpeed);
                 yield return new WaitForSeconds(0.05f / AnimSpeed);
             }
@@ -4778,7 +4787,7 @@ namespace PetTower.UI
             });
             _hud.RefreshStatusIcons();
 
-            // 在 6×5 棋盘呈现强化+、毒珠、暗黑盖布与轮盘旋转环全部特殊珠实机质感
+            // 在 6×5 棋盘呈现强化+、毒珠、暗黑盖布、轮盘旋转环、T0 古金锁链封印与 T0 青墨灵雾云团全部特殊珠实机质感
             _board.SetEnhanced(0, 1, true);
             _board.SetEnhanced(1, 2, true);
             _board.SetEnhanced(2, 4, true);
@@ -4786,8 +4795,9 @@ namespace PetTower.UI
             _board.Set(0, 5, "poison");
             _board.Set(4, 0, "poison");
             _board.SetShrouded(1, 4, true);
-            _board.SetShrouded(3, 5, true);
             _board.SetRoulette(2, 2, true);
+            _board.Seal(2, 0);
+            _board.ApplyCloudPatch(3, 4, 2, 2, 2);
             _boardView.RefreshOrbStates();
             _boardView.SetFeverLevel(2);
 
@@ -4810,6 +4820,9 @@ namespace PetTower.UI
                 chips: masteryChips);
             _petBar.PulseLeaderCrowns(true, true);
             _boardView.SpawnAuditBoardComboStampsShowcase();
+            // 演示连消印章清格后再封印 (2, 0)，确保 T0 古金锁链翡翠封印不被邻格消珠自动解封，与右下青墨灵雾同屏实拍验真！
+            _board.Seal(2, 0);
+            _boardView.RefreshOrbStates();
 
             int[] sampleAtks = { 14820, 28600, 42900, 68400, 118500 };
             double[] sampleMults = { 4.2, 6.8, 9.6, 16.8, 22.4 };
@@ -4957,6 +4970,8 @@ namespace PetTower.UI
             if (_ctrl == null || _hud == null || _petBar == null || _board == null || _boardView == null || _fx == null) return;
             PrepareAuditPadMasteryShowcase();
             _boardView.ClearBoardComboStamps();
+            _board.ClearCloud();
+            _board.UnsealAll();
             // 补全上面连击落印演示清空的格位，确保灵耀增伤实拍呈现饱满 6×5 满盘！
             string[] refillEls = { "fire", "water", "wood", "metal", "earth", "heart" };
             for (int r = 0; r < _board.Rows; r++)

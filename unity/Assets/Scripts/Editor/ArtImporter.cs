@@ -113,6 +113,17 @@ namespace PetTower.Editor
                 || path.EndsWith("/images/ui/tier0/tooltip_subcard_ivory.png")) return new Vector4(32, 32, 32, 32);
             if (path.EndsWith("/images/ui/tier0/tooltip_toast_ribbon.png")) return new Vector4(72, 26, 72, 26);
             if (path.EndsWith("/images/ui/tier0/tooltip_header_glow.png")) return new Vector4(48, 0, 48, 0);
+            // T0 青绿仙侠雕花卷轴、暖玉铭牌、玄翠内槽、4阶品质卡框与浮雕主按钮 9-Slice 切边
+            if (path.EndsWith("/images/ui/t0/t0_card_frame_ur.png")) return new Vector4(87, 92, 87, 92);
+            if (path.EndsWith("/images/ui/t0/t0_card_frame_ssr.png")
+                || path.EndsWith("/images/ui/t0/t0_card_frame_sr.png")
+                || path.EndsWith("/images/ui/t0/t0_card_frame_r.png")) return new Vector4(84, 92, 84, 92);
+            if (path.EndsWith("/images/ui/t0/t0_scroll_jade_frame.png")) return new Vector4(73, 89, 73, 89);
+            if (path.EndsWith("/images/ui/t0/t0_tablet_ivory_9s.png")) return new Vector4(76, 69, 76, 69);
+            if (path.EndsWith("/images/ui/t0/t0_inlay_jade_9s.png")) return new Vector4(69, 63, 69, 63);
+            if (path.EndsWith("/images/ui/t0/t0_roster_tray_9s.png")) return new Vector4(68, 62, 68, 62);
+            if (path.EndsWith("/images/ui/t0/t0_btn_gold_sculpted.png")
+                || path.EndsWith("/images/ui/t0/t0_btn_jade_sculpted.png")) return new Vector4(128, 43, 128, 43);
             return Vector4.zero;
         }
 

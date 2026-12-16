@@ -384,6 +384,7 @@ namespace PetTower.UI
                 _welcomeRoot, GuideOverlays.HomeWelcomeTip,
                 maxWidth: 600f, portraitSize: 160f, textSize: 34, footer: "点击继续 ›");
             UiKit.AnchorCenter(card, 0f, 120f, card.sizeDelta.x, card.sizeDelta.y);
+            AudioManager.PlayMascotWelcomeVoice();
 
             // Phase 2: 非阻塞 1-1 光圈 + 箭头 + 气泡
             _pointRoot = UiKit.CreateRect("PointPhase", root);

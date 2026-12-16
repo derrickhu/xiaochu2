@@ -917,6 +917,7 @@ namespace PetTower.UI
             tapBtn.onClick.AddListener(() =>
             {
                 AudioManager.PlaySfx("ui_click", 0.72f);
+                AudioManager.PlayPetVoice(petId, petName, petDef?.Element, PetVoiceContext.HomeTap);
                 anim.PlayTapPulse();
                 SceneFx.SpawnSparkBurst(stageRoot, new Vector2(x, feetY + visH * 0.52f), Color.Lerp(elCol, UiTheme.Hex(0xFFE684), 0.45f), 6);
                 SpawnPetTapNameplate(stageRoot, new Vector2(x, feetY + visH * 0.96f), $"{petName} · ★{star} Lv.{level}", elCol);

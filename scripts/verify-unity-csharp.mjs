@@ -370,7 +370,7 @@ namespace UnityEngine
     public class Coroutine {}
     public class TextAsset : Object { public string text => ""; }
     public static class Resources { public static T Load<T>(string p) where T : class => null; }
-    public class AudioClip : Object {}
+    public class AudioClip : Object { public float length => 1f; }
     public static class AudioListener { public static bool pause; }
     public class AudioSource : Behaviour
     {
@@ -517,6 +517,7 @@ const headlessRuntimeCs = [
   path.join(root, 'unity/Assets/Scripts/Core/LivingRigMath.cs'),
   path.join(root, 'unity/Assets/Scripts/Core/PlatformService.cs'),
   path.join(root, 'unity/Assets/Scripts/Core/GameCoroutineRunner.cs'),
+  path.join(root, 'unity/Assets/Scripts/Core/PetVoiceCatalog.cs'),
   path.join(root, 'unity/Assets/Scripts/Core/AudioManager.cs'),
   path.join(root, 'unity/Assets/Scripts/Core/CombatPreferences.cs'),
 ];

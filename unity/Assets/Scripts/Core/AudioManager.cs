@@ -891,6 +891,71 @@ namespace PetTower.Core
             PlayStingClip("subpackages/pkg-audio/audio/gameover.mp3", 0.92f);
         }
 
+        private static float _lastPetVoiceAt = -10f;
+        private static readonly float[] BoardStepPentatonic =
+        {
+            0.94f, 1.00f, 1.06f, 1.12f, 1.19f, 1.26f, 1.335f, 1.414f, 1.498f,
+        };
+
+        /// <summary>智龙迷城级转珠滑格五声音阶玉声（每经过一格微抬半音，清脆零滞后）。</summary>
+        public static void PlayBoardStepSwap(int stepCount)
+        {
+            if (!SfxEnabled || _adMuted) return;
+            float now = Time.realtimeSinceStartup;
+            if (now - _lastSwapAt < 0.036f) return;
+            _lastSwapAt = now;
+            int idx = Mathf.Clamp(stepCount, 0, BoardStepPentatonic.Length - 1);
+            PlaySfxEx("orb_pickup", 0.56f, BoardStepPentatonic[idx]);
+        }
+
+        /// <summary>小灵新手欢迎与引导语音（附带平滑 BGM 闪避）。</summary>
+        public static void PlayMascotWelcomeVoice()
+        {
+            PlayVoiceClip(PetVoiceCatalog.MascotWelcomeClip, 0.96f, 1.0f, duckDuration: 3.2f, minInterval: 2.0f);
+        }
+
+        /// <summary>播放指定灵宠的分级配音（化形 UR 双层声优演艺 / 全百宠 12 族有机灵兽原声鸣叫），自动执行 BGM 闪避与防叠加限流。</summary>
+        public static void PlayPetVoice(string petId, string petName, string element, PetVoiceContext context, float volScale = 0.92f)
+        {
+            if (!SfxEnabled || _adMuted) return;
+            string clipName = PetVoiceCatalog.ResolveClip(petId, petName, element, context, out float pitch, out bool isVoiceLine);
+            float duckSec = isVoiceLine ? 2.4f : (context == PetVoiceContext.BattleUltimate ? 1.5f : 0.95f);
+            float minGap = context == PetVoiceContext.BattleUltimate || context == PetVoiceContext.GachaReveal ? 0.15f : 0.45f;
+            float vol = isVoiceLine ? volScale : Mathf.Min(volScale, context == PetVoiceContext.TeamEquip ? 0.66f : 0.84f);
+            PlayVoiceClip(clipName, vol, pitch, duckSec, minGap);
+        }
+
+        private static void PlayVoiceClip(string clipName, float volScale, float pitch, float duckDuration, float minInterval)
+        {
+            if (!SfxEnabled || _adMuted || string.IsNullOrEmpty(clipName)) return;
+            float now = Time.realtimeSinceStartup;
+            if (now - _lastPetVoiceAt < minInterval) return;
+            _lastPetVoiceAt = now;
+
+            string path = clipName.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase)
+                ? clipName
+                : $"subpackages/pkg-audio/audio/{clipName}.mp3";
+            var clip = AssetLoader.LoadAudioSync(path);
+            if (clip == null) return;
+
+            if (duckDuration > 0.2f)
+            {
+                DuckBgm(0.32f, Mathf.Min(duckDuration, clip.length + 0.15f));
+            }
+            if (_voiceSource != null)
+            {
+                _voiceSource.Stop();
+                _voiceSource.clip = clip;
+                _voiceSource.pitch = Mathf.Clamp(pitch, 0.75f, 1.35f);
+                _voiceSource.volume = Mathf.Clamp01(volScale * _sfxVolume);
+                _voiceSource.Play();
+            }
+            else
+            {
+                PlaySfxEx(path, volScale, pitch);
+            }
+        }
+
         private static void PlayStingClip(string path, float volScale)
         {
             if (!SfxEnabled || _adMuted) return;

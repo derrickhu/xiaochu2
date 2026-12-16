@@ -1,0 +1,135 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using Newtonsoft.Json.Linq;
+using NUnit.Framework;
+using PetTower.Core;
+
+namespace PetTower.Tests
+{
+    /// <summary>
+    /// T0 终极声画品质跃迁回归守卫：
+    /// 1. 验证全部 20 条顶级配音（8 条双层声优演艺 vo_pet_* + 12 大纯正灵兽原声 cry_pet_*）物理存在且体积合法；
+    /// 2. 验证 balance.json 全图鉴 100 只灵宠在 7 大上下文下均解析到有效已落盘音频，音高严守 [0.92, 1.08]；
+    /// 3. 验证 10 张 T0 9-Slice 青绿雕花 UI 套件 + 2 张棋盘特效（青墨灵雾 / 古金锁链）物理存在且在 ArtImporter 注册了防归零切边。
+    /// </summary>
+    public sealed class T0AudioAndCraftTests
+    {
+        private static string FindRepoRoot()
+        {
+            string dir = Environment.CurrentDirectory;
+            for (int i = 0; i < 6 && !string.IsNullOrEmpty(dir); i++)
+            {
+                if (File.Exists(Path.Combine(dir, "package.json"))
+                    && Directory.Exists(Path.Combine(dir, "unity", "Assets", "Scripts")))
+                {
+                    return dir;
+                }
+                dir = Directory.GetParent(dir)?.FullName;
+            }
+            return Environment.CurrentDirectory;
+        }
+
+        [Test]
+        public void All20PetVoiceAndBeastCryFiles_ExistOnDisk_AndNonTrivialSize()
+        {
+            string root = FindRepoRoot();
+            string audioDir = Path.Combine(root, "unity/Assets/Resources/Art/subpackages/pkg-audio/audio");
+            Assert.IsTrue(PetVoiceCatalog.AllVoiceAndCryClips.Length == 20, "应登记全部 20 条 T0 配音与灵兽原声");
+
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < PetVoiceCatalog.AllVoiceAndCryClips.Length; i++)
+            {
+                string clip = PetVoiceCatalog.AllVoiceAndCryClips[i];
+                Assert.IsTrue(seen.Add(clip), $"配音清单存在重复项: {clip}");
+                string mp3 = Path.Combine(audioDir, clip + ".mp3");
+                Assert.IsTrue(File.Exists(mp3), $"缺失 T0 音频文件: {mp3}");
+                long bytes = new FileInfo(mp3).Length;
+                Assert.IsTrue(bytes >= 4096, $"T0 音频文件过小疑似空文件: {clip}.mp3 ({bytes} bytes)");
+            }
+        }
+
+        [Test]
+        public void PetVoiceCatalog_ResolvesValidOnDiskClip_ForAll100BalancePetsAndMascot()
+        {
+            string root = FindRepoRoot();
+            string audioDir = Path.Combine(root, "unity/Assets/Resources/Art/subpackages/pkg-audio/audio");
+            var bal = JObject.Parse(File.ReadAllText(Path.Combine(root, "unity/Assets/Resources/Data/balance.json")));
+            var pets = (JArray)bal["pets"];
+            Assert.IsTrue(pets != null && pets.Count >= 100, "balance.json 应含 100 只灵宠");
+
+            // 1. 小灵迎宾引导必走双层精修配音
+            string mascotClip = PetVoiceCatalog.ResolveClip("mascot", "小灵", "wood", PetVoiceContext.MascotGuide, out float mPitch, out bool mIsVo);
+            Assert.AreEqual(PetVoiceCatalog.MascotWelcomeClip, mascotClip);
+            Assert.IsTrue(mIsVo, "小灵欢迎应为双层声优配音");
+            Assert.IsTrue(mPitch >= 0.95f && mPitch <= 1.05f);
+
+            // 2. 锋芒剑姬 UR 大招走专属演艺配音，裂甲铁犀走纯正兽吼绝不强塞人话
+            string jjClip = PetVoiceCatalog.ResolveClip("pet_002", "锋芒剑姬", "metal", PetVoiceContext.BattleUltimate, out _, out bool jjIsVo);
+            Assert.AreEqual("vo_pet_jianji", jjClip);
+            Assert.IsTrue(jjIsVo, "锋芒剑姬 UR 大招应走专属配音");
+
+            string rhinoClip = PetVoiceCatalog.ResolveClip("pet_001", "裂甲铁犀", "metal", PetVoiceContext.BattleSkill, out _, out bool rhinoIsVo);
+            Assert.AreEqual("cry_pet_rhino", rhinoClip);
+            Assert.IsFalse(rhinoIsVo, "裂甲铁犀应走纯正铁犀灵兽原声而非播音腔人话");
+
+            // 3. 全 100 宠 × 全场景全量解析守卫
+            var contexts = (PetVoiceContext[])Enum.GetValues(typeof(PetVoiceContext));
+            for (int i = 0; i < pets.Count; i++)
+            {
+                var p = (JObject)pets[i];
+                string id = p["id"]?.ToString();
+                string name = p["name"]?.ToString();
+                string el = p["element"]?.ToString();
+                for (int c = 0; c < contexts.Length; c++)
+                {
+                    string clip = PetVoiceCatalog.ResolveClip(id, name, el, contexts[c], out float pitch, out _);
+                    Assert.IsFalse(string.IsNullOrEmpty(clip), $"灵宠 {id}({name}) 在 {contexts[c]} 下解析为空");
+                    Assert.IsTrue(pitch >= 0.92f && pitch <= 1.08f, $"灵宠 {id} 音高越界: {pitch}");
+                    Assert.IsTrue(File.Exists(Path.Combine(audioDir, clip + ".mp3")), $"灵宠 {id} 解析音频不存在: {clip}.mp3");
+                }
+            }
+        }
+
+        [Test]
+        public void All12T0ArtSprites_ExistWithMeta_AndRegisteredInArtImporter()
+        {
+            string root = FindRepoRoot();
+            string artRoot = Path.Combine(root, "unity/Assets/Resources/Art");
+            string[] uiSprites =
+            {
+                "images/ui/t0/t0_card_frame_ur.png",
+                "images/ui/t0/t0_card_frame_ssr.png",
+                "images/ui/t0/t0_card_frame_sr.png",
+                "images/ui/t0/t0_card_frame_r.png",
+                "images/ui/t0/t0_scroll_jade_frame.png",
+                "images/ui/t0/t0_tablet_ivory_9s.png",
+                "images/ui/t0/t0_inlay_jade_9s.png",
+                "images/ui/t0/t0_roster_tray_9s.png",
+                "images/ui/t0/t0_btn_gold_sculpted.png",
+                "images/ui/t0/t0_btn_jade_sculpted.png",
+            };
+            string[] fxSprites =
+            {
+                "images/fx/t0_board_ink_mist.png",
+                "images/fx/t0_board_chain_lock.png",
+            };
+
+            string importerSrc = File.ReadAllText(Path.Combine(root, "unity/Assets/Scripts/Editor/ArtImporter.cs"));
+            for (int i = 0; i < uiSprites.Length; i++)
+            {
+                string full = Path.Combine(artRoot, uiSprites[i]);
+                Assert.IsTrue(File.Exists(full), $"缺失 T0 UI 贴图: {full}");
+                Assert.IsTrue(File.Exists(full + ".meta"), $"缺失 T0 UI 贴图 .meta: {full}.meta");
+                string fname = Path.GetFileName(uiSprites[i]);
+                Assert.IsTrue(importerSrc.Contains(fname), $"ArtImporter.cs 未注册 9-slice 切边守护: {fname}");
+            }
+            for (int i = 0; i < fxSprites.Length; i++)
+            {
+                string full = Path.Combine(artRoot, fxSprites[i]);
+                Assert.IsTrue(File.Exists(full), $"缺失 T0 棋盘特效贴图: {full}");
+                Assert.IsTrue(File.Exists(full + ".meta"), $"缺失 T0 棋盘特效贴图 .meta: {full}.meta");
+            }
+        }
+    }
+}

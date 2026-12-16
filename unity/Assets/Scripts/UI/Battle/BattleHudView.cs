@@ -1332,7 +1332,7 @@ namespace PetTower.UI.Battle
 
             _liveComboMilestoneImg = UiKit.CreateImage("ComboMilestoneSeal", _livePreviewRt, Color.white);
             _liveComboMilestoneImg.preserveAspect = true;
-            _liveComboMilestoneRt = UiKit.AnchorCenter((RectTransform)_liveComboMilestoneImg.transform, 0f, _L.Px(96f), _L.Px(120f), _L.Px(40f));
+            _liveComboMilestoneRt = UiKit.AnchorCenter((RectTransform)_liveComboMilestoneImg.transform, 0f, _L.Px(108f), _L.Px(120f), _L.Px(40f));
             _liveComboMilestoneImg.gameObject.SetActive(false);
         }
 
@@ -1401,7 +1401,7 @@ namespace PetTower.UI.Battle
                             float msAsp = msSp.rect.height > 1f ? msSp.rect.width / msSp.rect.height : 2.1f;
                             _liveComboMilestoneImg.sprite = msSp;
                             _liveComboMilestoneRt.sizeDelta = new Vector2(_L.Px(msH * msAsp), _L.Px(msH));
-                            _liveComboMilestoneRt.anchoredPosition = new Vector2(0f, _L.Px(96f));
+                            _liveComboMilestoneRt.anchoredPosition = new Vector2(0f, _L.Px(108f));
                             _liveComboMilestoneImg.gameObject.SetActive(true);
                         }
                         else
