@@ -128,8 +128,8 @@ namespace PetTower.Core
 
         private static string _cdnBaseUrl = "https://726f-rosa-env-d7grf78r5dbd37323-1414200063.tcb.qcloud.la";
         private static string _cdnPrefix = "petTower/assets_cdn";
-        // T0 仙山玉台灵宠详情 + 翠竹莲台编队新背景（v2.40.24）：升级内容版本号立即穿透老端强缓存
-        private const string PetArtCdnRev = "302";
+        // T0 仙山玉台灵宠详情 + 紧凑翠竹莲台编队新构图（v2.40.25）：升级内容版本号立即穿透老端强缓存
+        private const string PetArtCdnRev = "303";
 
         public static Font WxFallbackFont => _wxFallbackFont;
 

@@ -774,7 +774,33 @@ namespace PetTower.TestHarness
                         return Empty();
                     },
                 },
-                // 9b. 灵宠详情全景验证（雷纹玉蝉 pet_013 零裁切完整全身立绘）
+                // 9a2. 灵宠完整档案弹窗（滚动至底部灵印附灵 + 化境潜觉印记，双分辨率严格验收零文字出框）
+                new AuditScenario
+                {
+                    Id = "pet_detail_full_profile",
+                    Label = "灵宠完整档案弹窗（灵印附灵+化境潜觉零出框复检）",
+                    EnterRoutine = () =>
+                    {
+                        var team = PlayerData.Instance.Team;
+                        string petId = team.Count > 0 ? team[0] : BalanceDatabase.Instance.Root.Pets[0].Id;
+                        _boot.OpenPetDetail(petId, () => _boot.OpenHome(3), preview: false);
+                        var dv = UnityEngine.Object.FindObjectOfType<PetDetailView>();
+                        dv?.OpenFullProfileForAudit();
+                        return Empty();
+                    },
+                },
+                // 9b. 灵宠详情全景验证（玄冰龙皇 pet_006 视觉等高归一化主角占比复检）
+                new AuditScenario
+                {
+                    Id = "pet_detail_binglong",
+                    Label = "灵宠详情全景（玄冰龙皇巨幅主角占比复检）",
+                    EnterRoutine = () =>
+                    {
+                        _boot.OpenPetDetail("pet_006", () => _boot.OpenHome(3), preview: false);
+                        return Empty();
+                    },
+                },
+                // 9c. 灵宠详情全景验证（雷纹玉蝉 pet_013 零裁切完整全身立绘）
                 new AuditScenario
                 {
                     Id = "pet_detail_cicada",
