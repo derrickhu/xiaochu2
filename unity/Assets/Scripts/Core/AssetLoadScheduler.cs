@@ -96,7 +96,7 @@ namespace PetTower.Core
         /// - 严禁拼接每次发版都会变化的 Application.version（旧版导致每次小版本更新微信/抖音闪存缓存 100% 穿透失效！）
         /// - 仅对灵宠/敌人图包附稳定内容版本号 petArtRev（仅当图包内容真正更新时递增），确保跨版本秒命中本地闪存！
         /// </summary>
-        public static string BuildCdnUrl(string cdnBaseUrl, string cdnPrefix, string logicalPath, string petArtRev)
+        public static string BuildCdnUrl(string cdnBaseUrl, string cdnPrefix, string logicalPath, string petArtRev, string bgmRev = null)
         {
             if (string.IsNullOrEmpty(logicalPath)) return "";
             if (logicalPath.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
@@ -110,7 +110,12 @@ namespace PetTower.Core
             string url = string.IsNullOrEmpty(prefixClean)
                 ? $"{baseClean}/{norm}"
                 : $"{baseClean}/{prefixClean}/{norm}";
-            if (!string.IsNullOrEmpty(petArtRev)
+            if (!string.IsNullOrEmpty(bgmRev)
+                && norm.StartsWith("subpackages/pkg-audio/bgm/", StringComparison.Ordinal))
+            {
+                url += $"?v={bgmRev}";
+            }
+            else if (!string.IsNullOrEmpty(petArtRev)
                 && (norm.StartsWith("subpackages/pkg-enemy", StringComparison.Ordinal)
                     || norm.StartsWith("subpackages/pkg-pet/", StringComparison.Ordinal)
                     || norm.StartsWith("subpackages/pkg-anim/", StringComparison.Ordinal)

@@ -21,9 +21,15 @@ namespace PetTower.Core
         private const string LegacyBgmVolKey = "petTower_audio_bgm_vol";
         private const string LegacySfxVolKey = "petTower_audio_sfx_vol";
 
+        public const string MainBgmPath = "subpackages/pkg-audio/bgm/bgm.mp3";
+        public const string BattleBgmPath = "subpackages/pkg-audio/bgm/battle_bgm.mp3";
+        public const string BossBgmPath = "subpackages/pkg-audio/bgm/boss_bgm.mp3";
+        public const string GachaBgmPath = "subpackages/pkg-audio/bgm/gacha_bgm.mp3";
+
         private const float MainBgmBaseVol = 0.28f;
-        private const float BattleBgmBaseVol = 0.154f; // 0.28 * 0.55
-        private const float BossBgmBaseVol = 0.196f;   // 0.28 * 0.70
+        private const float GachaBgmBaseVol = 0.26f;
+        private const float BattleBgmBaseVol = 0.195f;
+        private const float BossBgmBaseVol = 0.225f;
         private const int SfxPoolCount = 10;
 
         private sealed class AudioPrefsDto
@@ -77,6 +83,7 @@ namespace PetTower.Core
         public static float SfxVolume => _sfxEnabled ? _sfxVolume : 0f;
 
         private static string AudioVolSettingsKey => PlatformService.ScopedStorageKey("audio_settings");
+        public static string CurrentBgmPath => _currentBgmPath;
         public static bool IsBossPhaseEscalated => _bossPhaseEscalated;
         private static float EffectiveBgmVolume => (BgmEnabled && !_adMuted && !_audioInterrupted)
             ? Mathf.Clamp01(_trackBaseVol * _bgmVolume * _duckFactor * (_bossPhaseEscalated ? 1.18f : 1.0f))
@@ -305,7 +312,14 @@ namespace PetTower.Core
         {
             _bossPhaseEscalated = false;
             if (_bgmSource != null) _bgmSource.pitch = 1.0f;
-            PlayBgm("subpackages/pkg-audio/bgm/bgm.mp3", MainBgmBaseVol);
+            PlayBgm(MainBgmPath, MainBgmBaseVol);
+        }
+
+        public static void PlayGachaBgm()
+        {
+            _bossPhaseEscalated = false;
+            if (_bgmSource != null) _bgmSource.pitch = 1.0f;
+            PlayBgm(GachaBgmPath, GachaBgmBaseVol);
         }
 
         public static void PlayBattleBgm(bool isBoss)
@@ -313,7 +327,7 @@ namespace PetTower.Core
             _bossPhaseEscalated = false;
             if (_bgmSource != null) _bgmSource.pitch = 1.0f;
             PlayBgm(
-                isBoss ? "subpackages/pkg-audio/bgm/boss_bgm.mp3" : "subpackages/pkg-audio/bgm/battle_bgm.mp3",
+                isBoss ? BossBgmPath : BattleBgmPath,
                 isBoss ? BossBgmBaseVol : BattleBgmBaseVol);
         }
 
@@ -321,9 +335,9 @@ namespace PetTower.Core
         public static void SetBossPhaseEscalation(bool active)
         {
             _bossPhaseEscalated = active;
-            if (active && _currentBgmPath != "subpackages/pkg-audio/bgm/boss_bgm.mp3")
+            if (active && _currentBgmPath != BossBgmPath)
             {
-                PlayBgm("subpackages/pkg-audio/bgm/boss_bgm.mp3", BossBgmBaseVol);
+                PlayBgm(BossBgmPath, BossBgmBaseVol);
             }
             if (_bgmSource != null)
             {

@@ -433,6 +433,7 @@ namespace PetTower.UI
 
         public void OpenTeam(string stageId, BattleLaunchContext customBattle = null)
         {
+            AudioManager.PlayMainBgm();
             var go = new GameObject("TeamView", typeof(RectTransform));
             go.transform.SetParent(PortraitViewport.SceneLayer, false);
             var view = go.AddComponent<TeamView>();
@@ -451,7 +452,7 @@ namespace PetTower.UI
 
         public void OpenGacha()
         {
-            AudioManager.PlayMainBgm();
+            AudioManager.PlayGachaBgm();
             var go = new GameObject("GachaView", typeof(RectTransform));
             go.transform.SetParent(PortraitViewport.SceneLayer, false);
             var view = go.AddComponent<GachaView>();
@@ -480,6 +481,7 @@ namespace PetTower.UI
 
         public void OpenShop(string initialTab = "shard", Action onBack = null)
         {
+            AudioManager.PlayMainBgm();
             var go = new GameObject("ShopView", typeof(RectTransform));
             go.transform.SetParent(PortraitViewport.SceneLayer, false);
             var view = go.AddComponent<ShopView>();

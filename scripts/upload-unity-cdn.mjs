@@ -25,6 +25,7 @@ const WEBGL_DIRS = [
   { channel: 'dy', dir: path.join(ROOT, 'unity', 'douyin-minigame', 'webgl') },
 ];
 const ART_CDN_BG_DIR = path.join(ROOT, 'unity', 'Assets', 'ArtCdn', 'subpackages', 'pkg-scene', 'images', 'bg');
+const ART_CDN_BGM_DIR = path.join(ROOT, 'unity', 'Assets', 'ArtCdn', 'subpackages', 'pkg-audio', 'bgm');
 const SHARE_IMG_CANDIDATES = [
   path.join(ROOT, 'unity', 'Assets', 'Resources', 'Art', 'images', 'share', 'share_default.jpg'),
 ];
@@ -33,6 +34,7 @@ const BASE_URL = `https://${BUCKET}.tcb.qcloud.la`;
 const DATA_PREFIX = 'petTower/unity_wx';
 const STREAMING_PREFIX = `${DATA_PREFIX}/StreamingAssets`;
 const ART_CDN_BG_PREFIX = 'petTower/assets_cdn/subpackages/pkg-scene/images/bg';
+const ART_CDN_BGM_PREFIX = 'petTower/assets_cdn/subpackages/pkg-audio/bgm';
 const SHARE_OBJECT = 'petTower/assets_cdn/images/share/share_default.jpg';
 
 const FORCE = process.argv.includes('--force');
@@ -400,8 +402,50 @@ async function main() {
     }
   }
 
-  // 强制校验本次所有首包 URL 返回 HTTP 200（新包上传后等待 COS 边缘节点同步 4 秒，避免首探触发 CDN 60s 负缓存）
-  if (packUp.length > 0) {
+  // 同步全渠道共享流式 BGM（主城 / 战斗 / Boss / 天命灵坛抽卡）并校验 HTTP 200
+  const bgmVerifyUrls = [];
+  if (fs.existsSync(ART_CDN_BGM_DIR)) {
+    const bgmFiles = fs.readdirSync(ART_CDN_BGM_DIR)
+      .filter((name) => name.endsWith('.mp3') && !name.startsWith('.'))
+      .sort()
+      .map((name) => {
+        const local = path.join(ART_CDN_BGM_DIR, name);
+        const buf = fs.readFileSync(local);
+        return {
+          key: name,
+          objPath: `${ART_CDN_BGM_PREFIX}/${name}`,
+          local,
+          buf,
+          hash: sha1Hex(buf),
+          size: buf.length,
+        };
+      });
+    const bgmManifestPath = `${ART_CDN_BGM_PREFIX}/bgm-manifest.json`;
+    const bgmRemote = FORCE ? null : await fetchJson(`${BASE_URL}/${bgmManifestPath}?t=${Date.now()}`);
+    const bgmOld = bgmRemote?.files || {};
+    const bgmUp = bgmFiles.filter((f) => FORCE || bgmOld[f.key]?.hash !== f.hash);
+    console.log(`  [bgm-cdn] 需上传 ${bgmUp.length}/${bgmFiles.length} 首流式 BGM MP3`);
+    for (const f of bgmUp) {
+      await cosPut(f.objPath, f.buf, 'audio/mpeg', 'public, max-age=604800', 180000);
+      console.log(`  [+] ${f.objPath} (${mb(f.size)})`);
+    }
+    if (bgmUp.length > 0) {
+      const nextBgm = { ...bgmOld };
+      for (const f of bgmFiles) nextBgm[f.key] = { hash: f.hash, size: f.size };
+      await cosPut(
+        bgmManifestPath,
+        JSON.stringify({ version: Number(bgmRemote?.version || 0) + 1, updated: new Date().toISOString(), files: nextBgm }, null, 1),
+        'application/json',
+        'no-cache, max-age=0, must-revalidate',
+      );
+    }
+    for (const f of bgmFiles) {
+      bgmVerifyUrls.push(`${BASE_URL}/${f.objPath}`);
+    }
+  }
+
+  // 强制校验本次所有首包与 BGM URL 返回 HTTP 200（新包上传后等待 COS 边缘节点同步 4 秒，避免首探触发 CDN 60s 负缓存）
+  if (packUp.length > 0 || bgmVerifyUrls.length > 0) {
     await new Promise((r) => setTimeout(r, 4000));
   }
   for (const f of packs) {
@@ -412,6 +456,15 @@ async function main() {
       ok = await headOk(`${url}?v=${Date.now()}`);
     }
     if (!ok) throw new Error(`共享 CDN HTTP 200 校验失败: ${url}`);
+    console.log(`  [200 OK] ${url}`);
+  }
+  for (const url of bgmVerifyUrls) {
+    let ok = await headOk(url);
+    if (!ok) {
+      await new Promise((r) => setTimeout(r, 3000));
+      ok = await headOk(`${url}?v=${Date.now()}`);
+    }
+    if (!ok) throw new Error(`共享 CDN BGM HTTP 200 校验失败: ${url}`);
     console.log(`  [200 OK] ${url}`);
   }
 

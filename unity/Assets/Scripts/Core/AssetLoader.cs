@@ -130,6 +130,8 @@ namespace PetTower.Core
         private static string _cdnPrefix = "petTower/assets_cdn";
         // T0 仙山玉台灵宠详情 + 紧凑翠竹莲台编队新构图（v2.40.25）：升级内容版本号立即穿透老端强缓存
         private const string PetArtCdnRev = "303";
+        // 2026 Tier-0 Lyria 4 四场景纯器乐母带 BGM（主城/战斗/Boss/抽卡灵坛）：独立版本号精准穿透音频缓存，不失效灵宠立绘缓存
+        private const string BgmCdnRev = "401";
 
         public static Font WxFallbackFont => _wxFallbackFont;
 
@@ -140,7 +142,7 @@ namespace PetTower.Core
 
         public static string GetCdnUrl(string logicalPath)
         {
-            return AssetLoadScheduler.BuildCdnUrl(_cdnBaseUrl, _cdnPrefix, logicalPath, PetArtCdnRev);
+            return AssetLoadScheduler.BuildCdnUrl(_cdnBaseUrl, _cdnPrefix, logicalPath, PetArtCdnRev, BgmCdnRev);
         }
 
         /// <summary>返回用于真实下载的稳定可缓存 CDN URL（与 GetCdnUrl 统一，杜绝 Application.version 击穿缓存）。</summary>

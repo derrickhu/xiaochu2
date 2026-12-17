@@ -211,5 +211,42 @@ namespace PetTower.Tests
                 Assert.IsTrue(File.Exists(full + ".meta"), $"缺失 T0 棋盘特效贴图 .meta: {full}.meta");
             }
         }
+
+        [Test]
+        public void All4Tier0BgmTracks_ExistWithMeta_WiredInGachaAndCdnUpload()
+        {
+            string root = FindRepoRoot();
+            string bgmDir = Path.Combine(root, "unity/Assets/ArtCdn/subpackages/pkg-audio/bgm");
+            string[] expectedFiles = { "bgm.mp3", "battle_bgm.mp3", "boss_bgm.mp3", "gacha_bgm.mp3" };
+
+            for (int i = 0; i < expectedFiles.Length; i++)
+            {
+                string mp3 = Path.Combine(bgmDir, expectedFiles[i]);
+                Assert.IsTrue(File.Exists(mp3), $"缺失 T0 BGM 文件: {mp3}");
+                Assert.IsTrue(File.Exists(mp3 + ".meta"), $"缺失 T0 BGM .meta 文件: {mp3}.meta");
+                long bytes = new FileInfo(mp3).Length;
+                Assert.IsTrue(bytes >= 500_000, $"BGM 文件体积异常偏小疑似坏文件: {expectedFiles[i]} ({bytes} bytes)");
+            }
+
+            string gachaUrl = AssetLoadScheduler.BuildCdnUrl(
+                "https://cdn.example.com", "petTower/assets_cdn", AudioManager.GachaBgmPath, "303", "401");
+            Assert.AreEqual(
+                "https://cdn.example.com/petTower/assets_cdn/subpackages/pkg-audio/bgm/gacha_bgm.mp3?v=401",
+                gachaUrl,
+                "BGM CDN URL 必须带独立 BgmCdnRev 版本号以穿透老端音频缓存");
+
+            string petUrl = AssetLoadScheduler.BuildCdnUrl(
+                "https://cdn.example.com", "petTower/assets_cdn", "subpackages/pkg-pet/images/pet/pet_001.png", "303", "401");
+            Assert.IsTrue(petUrl.EndsWith("?v=303", StringComparison.Ordinal),
+                "灵宠立绘 URL 必须继续沿用 PetArtCdnRev，不得因 BGM 升级被误击穿缓存");
+
+            string bootSrc = File.ReadAllText(Path.Combine(root, "unity/Assets/Scripts/UI/GameBootstrap.cs"));
+            Assert.IsTrue(bootSrc.Contains("AudioManager.PlayGachaBgm()"),
+                "GameBootstrap.OpenGacha 必须切入天命灵坛专属抽卡曲 AudioManager.PlayGachaBgm()");
+
+            string cdnScript = File.ReadAllText(Path.Combine(root, "scripts/upload-unity-cdn.mjs"));
+            Assert.IsTrue(cdnScript.Contains("subpackages/pkg-audio/bgm") && cdnScript.Contains("bgm-manifest.json"),
+                "upload-unity-cdn.mjs 必须增量同步全部 4 首流式 BGM 并做 HTTP 200 校验");
+        }
     }
 }
