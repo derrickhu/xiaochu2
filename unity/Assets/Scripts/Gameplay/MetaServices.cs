@@ -125,14 +125,20 @@ namespace PetTower.Gameplay
                 int floor = urPity ? 4 : (ssrPity ? 3 : minRarity);
 
                 int rarity = RollRarity(rng, floor, db);
-                if (isFirstAccountPull)
-                {
-                    pd.MarkTutorialDone("firstSummonGuarantee");
-                }
                 if (rarity >= 3) raw.GachaSinceHigh = 0; else raw.GachaSinceHigh++;
                 if (rarity >= 4) raw.GachaSinceUr = 0; else raw.GachaSinceUr++;
 
                 var pet = PickPetOfRarity(rng, rarity, pool, banner);
+                if (isFirstAccountPull)
+                {
+                    pd.MarkTutorialDone("firstSummonGuarantee");
+                    if (pet != null) pd.SetFirstSummonPetId(pet.Id);
+                    Backend.AnalyticsService.Instance.TrackTutorialStep("first_summon_done", new Dictionary<string, object>
+                    {
+                        ["pet_id"] = pet?.Id ?? "",
+                        ["rarity"] = pet?.Rarity ?? rarity,
+                    });
+                }
                 bool duplicate = pd.IsOwned(pet.Id) || seenInBatch.Contains(pet.Id);
                 seenInBatch.Add(pet.Id);
 

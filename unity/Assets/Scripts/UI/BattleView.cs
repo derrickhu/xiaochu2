@@ -87,6 +87,11 @@ namespace PetTower.UI
         private int _noviceFruitlessStreak;
         private bool _skillHintShownThisBattle;
         private bool _suppressRouteHintForTutorial;
+        private int _tutorialScriptedPhase;
+        private int _phase2RewindCount;
+        private string[,] _tutorialBoardSnapshot;
+        private int _tutorialSkillPetSlot = -1;
+        private GameObject _skillHintPointerGo;
         private int _maxCombo;
         private int _cupTotalCombos;
         private int _cupMaxTurnDamage;
@@ -185,13 +190,26 @@ namespace PetTower.UI
             bool isStage1_1FirstTime = isStage1_1 && !pd.IsTutorialDone("dragHint");
             bool wasHomeStartDoneBeforeEnter = pd.IsTutorialDone("homeStart");
             bool isStage1_2SkillTutor = isMainlineMode && _ctrl.Stage.Id == "stage_1_2" && !pd.IsTutorialDone("skillHint");
+            _tutorialSkillPetSlot = -1;
             if (isStage1_2SkillTutor)
             {
-                _ctrl.PrechargeLeaderSkillForTutorial();
+                int preferredSlot = 0;
+                string firstSummonId = pd.FirstSummonPetId;
+                if (!string.IsNullOrEmpty(firstSummonId))
+                {
+                    for (int ti = 0; ti < _ctrl.Team.Count; ti++)
+                    {
+                        if (_ctrl.Team[ti]?.Def?.Id == firstSummonId) { preferredSlot = ti; break; }
+                    }
+                }
+                _tutorialSkillPetSlot = _ctrl.PrechargePetSkillForTutorial(preferredSlot);
             }
             _noviceFruitlessStreak = 0;
             _skillHintShownThisBattle = false;
             _suppressRouteHintForTutorial = isStage1_1FirstTime;
+            _tutorialScriptedPhase = 0;
+            _phase2RewindCount = 0;
+            _tutorialBoardSnapshot = null;
 
             // 1:1 对齐 BattleScene.ts onEnter：将开战扣体力/记关/引导标/秘境次数合并为单次防抖延迟落盘，
             // 彻底消除点击「开始战斗」当帧 2~4 次同步 JSON 序列化 + 微信同步磁盘双槽 I/O 冻结！
@@ -248,12 +266,10 @@ namespace PetTower.UI
             _hud.RefreshHeroHp(snap: true);
             _petBar.RefreshSkills();
 
-            // 1-1 首战视觉拖珠手势示范（第 1 步固定金克木 1 格首消 → 第 2 步多格自由连拖多连击）
+            // 1-1 首战两步体感教学（第 1 笔 L 型拐 2 格直出 2 连击破除消消乐惯性 → 第 2 笔 4 格阶梯直出 4 连核爆！）
             if (isStage1_1FirstTime && _guideLayer != null && _boardView?.BoardAreaRt != null)
             {
-                SpawnDragHint(
-                    BattleDragHintMode.FirstMatch,
-                    new List<BoardCell> { new BoardCell(2, 1), new BoardCell(2, 2) });
+                ActivateStage1TutorialPhase(1);
                 if (!wasHomeStartDoneBeforeEnter)
                 {
                     AudioManager.PlayMascotWelcomeVoice();
@@ -690,6 +706,7 @@ namespace PetTower.UI
                 {
                     _petBar.DismissPreviewBubble();
                     _hud?.HideRouteGuideBanner();
+                    DismissSkillHintPointer();
                     _dragHint?.PauseDuringDrag();
                     SyncRouteHintButtonState();
                     if (!_firstTouchLogged && !PlayerData.Instance.IsTutorialDone("dragHint"))
@@ -702,6 +719,11 @@ namespace PetTower.UI
                     }
                 },
                 onDragEnd: HandleBoardDragEnd);
+            _boardView.OnDragStepCell = (tr, tc) => _dragHint?.NotifyDragReachedCell(tr, tc);
+            _boardView.OnTutorialWrongCellTapped = (_, __) =>
+            {
+                _dragHint?.NotifyRewind("先按住发光的起点金珠不放，\n沿光轨拐弯滑到「终」哦～");
+            };
             _boardView.AnimSpeedGetter = () => AnimSpeed;
             _boardView.OnLivePreviewChanged = previewGroups =>
             {
@@ -803,10 +825,62 @@ namespace PetTower.UI
             if (!didMove)
             {
                 _ctrl.CancelResolve();
+                if (_tutorialScriptedPhase > 0 || (_dragHint != null && _dragHint.IsActive))
+                {
+                    PlatformService.VibrateShort("light");
+                    _dragHint?.NotifyRewind("不要点按哦！按住发光金珠不放，\n沿光轨拐弯滑到「终」再松手！");
+                }
+                else if (_ctx.Mode == "mainline" && _ctrl?.Stage != null && _ctrl.Stage.Chapter == 1 && _ctrl.Stage.Index <= 3)
+                {
+                    UiKit.ShowToast("不要点按哦！按住珠子不放，拖着走就能连消~");
+                }
                 SyncRouteHintButtonState();
                 return;
             }
             if (_busy || _resultOpen) return;
+
+            // 1-1 两步体感教学防早松手护栏：若按消消乐习惯只拖 1 格就提早抬手，温柔复位让拇指真正体会拐弯多连！
+            if (_tutorialScriptedPhase == 1 || _tutorialScriptedPhase == 2)
+            {
+                var immediateMatches = _board.FindMatches();
+                bool reachedEnd = _dragHint != null && _dragHint.ReachedDestination;
+                bool passPhase1 = _tutorialScriptedPhase == 1 && (reachedEnd || immediateMatches.Count >= 2);
+                bool passPhase2 = _tutorialScriptedPhase == 2
+                    && (reachedEnd || immediateMatches.Count >= 3 || (_phase2RewindCount >= 2 && immediateMatches.Count >= 1));
+
+                if ((_tutorialScriptedPhase == 1 && !passPhase1) || (_tutorialScriptedPhase == 2 && !passPhase2))
+                {
+                    if (_tutorialBoardSnapshot != null)
+                    {
+                        _board.RestoreGridSnapshot(_tutorialBoardSnapshot);
+                        _boardView.SyncAllSprites();
+                        _boardView.RefreshOrbStates();
+                    }
+                    _ctrl.CancelResolve();
+                    _hud?.HideMasterMultiplier();
+                    if (_tutorialScriptedPhase == 2) _phase2RewindCount++;
+                    string nudge = _tutorialScriptedPhase == 1
+                        ? "别急着松手！按住拐弯滑到「终」字，\n一笔就能打出 2 连击！"
+                        : "继续按住不放！沿光轨拐弯滑到「终」字，\n亲手打出 4 连大爆发！";
+                    _dragHint?.NotifyRewind(nudge);
+                    AnalyticsService.Instance.TrackTutorialStep(
+                        _tutorialScriptedPhase == 1 ? "step1_early_lift_rewind" : "step2_early_lift_rewind",
+                        new Dictionary<string, object>
+                        {
+                            ["steps"] = _boardView.LastDragStepCount,
+                            ["combos"] = immediateMatches.Count,
+                        });
+                    SyncRouteHintButtonState();
+                    return;
+                }
+
+                // 教学步圆满达成：解除聚光暗幕与无限时长锁，让连击演出满亮度炸裂呈现！
+                _boardView.ClearTutorialSpotlight();
+                _boardView.DisableDragTimeout = false;
+                _tutorialScriptedPhase = 0;
+                _tutorialBoardSnapshot = null;
+            }
+
             _hud?.HideRouteGuideBanner();
             StartCoroutine(ResolveTurnChoreographyRoutine());
         }
@@ -2075,11 +2149,67 @@ namespace PetTower.UI
                 customTip: customTip);
         }
 
+        private void ActivateStage1TutorialPhase(int phase)
+        {
+            if (_board == null || _boardView == null) return;
+            if (phase == 1)
+            {
+                _tutorialScriptedPhase = 1;
+                _tutorialBoardSnapshot = _board.CaptureGridSnapshot();
+                _boardView.DisableDragTimeout = true;
+                _boardView.SetTutorialSpotlight(BoardModel.Stage1Step1SpotlightCells, BoardModel.Stage1Step1Waypoints[0]);
+                SpawnDragHint(
+                    BattleDragHintMode.FirstMatch,
+                    new List<BoardCell>(BoardModel.Stage1Step1Waypoints),
+                    GuideOverlays.DragHintTip);
+                AnalyticsService.Instance.TrackTutorialStep("step1_l_drag_shown", new Dictionary<string, object>
+                {
+                    ["level_name"] = _ctrl?.Stage?.Id ?? "stage_1_1",
+                });
+            }
+            else if (phase == 2)
+            {
+                _board.ApplyStage1TutorialStep2Layout();
+                _boardView.SyncAllSprites();
+                _tutorialScriptedPhase = 2;
+                _phase2RewindCount = 0;
+                _tutorialBoardSnapshot = _board.CaptureGridSnapshot();
+                _boardView.DisableDragTimeout = true;
+                _boardView.SetTutorialSpotlight(BoardModel.Stage1Step2SpotlightCells, BoardModel.Stage1Step2Waypoints[0]);
+                SpawnDragHint(
+                    BattleDragHintMode.FreeDragCombo,
+                    new List<BoardCell>(BoardModel.Stage1Step2Waypoints),
+                    GuideOverlays.FreeDragHintTip);
+                AnalyticsService.Instance.TrackTutorialStep("step2_u_combo4_shown", new Dictionary<string, object>
+                {
+                    ["level_name"] = _ctrl?.Stage?.Id ?? "stage_1_1",
+                });
+            }
+            SyncRouteHintButtonState();
+        }
+
+        private void DismissSkillHintPointer()
+        {
+            if (_skillHintPointerGo != null)
+            {
+                Destroy(_skillHintPointerGo);
+                _skillHintPointerGo = null;
+            }
+        }
+
         private void TryTriggerPostTurnNoviceHints()
         {
             if (_ctrl == null || _resultOpen || _ctrl.IsFinished || _ctx.Mode != "mainline") return;
             var pd = PlayerData.Instance;
-            if ((_ctrl.Stage.Id == "stage_1_1" || _ctrl.Stage.Id == "stage_1_2")
+            if (_ctrl.Stage.Id == "stage_1_1"
+                && pd.IsTutorialDone("dragHint")
+                && !pd.IsTutorialDone("freeDragHint")
+                && (_dragHint == null || !_dragHint.IsActive))
+            {
+                ActivateStage1TutorialPhase(2);
+                return;
+            }
+            if (_ctrl.Stage.Id == "stage_1_2"
                 && pd.IsTutorialDone("dragHint")
                 && !pd.IsTutorialDone("freeDragHint")
                 && (_dragHint == null || !_dragHint.IsActive))
@@ -2098,22 +2228,64 @@ namespace PetTower.UI
             if (pd.IsTutorialDone("skillHint")) return;
             if (_dragHint != null && _dragHint.IsActive) return;
 
-            bool anyReady = false;
-            for (int i = 0; i < _ctrl.Team.Count; i++)
+            int readySlot = -1;
+            if (_tutorialSkillPetSlot >= 0 && _tutorialSkillPetSlot < _ctrl.Team.Count && _ctrl.CanCastSkill(_tutorialSkillPetSlot))
             {
-                if (_ctrl.CanCastSkill(i)) { anyReady = true; break; }
+                readySlot = _tutorialSkillPetSlot;
             }
-            if (!anyReady) return;
+            else
+            {
+                for (int i = 0; i < _ctrl.Team.Count; i++)
+                {
+                    if (_ctrl.CanCastSkill(i)) { readySlot = i; break; }
+                }
+            }
+            if (readySlot < 0) return;
 
             _skillHintShownThisBattle = true;
+            var readyPet = _ctrl.Team[readySlot];
+            string petName = readyPet?.Def?.Name ?? "灵宠";
+            bool isFirstSummonPet = !string.IsNullOrEmpty(pd.FirstSummonPetId) && readyPet?.Def?.Id == pd.FirstSummonPetId;
+            string skillTip = isFirstSummonPet
+                ? $"新伙伴「{petName}」绝技蓄满啦！\n点击下方发光头像释放大招！"
+                : $"「{petName}」绝技蓄满啦！\n点击下方发光头像释放破甲大招！";
+
             AnalyticsService.Instance.TrackTutorialStep("skill_hint_shown", new Dictionary<string, object>
             {
                 ["stage_id"] = _ctrl.Stage.Id,
+                ["pet_id"] = readyPet?.Def?.Id ?? "",
+                ["is_first_summon_pet"] = isFirstSummonPet ? 1 : 0,
             });
             try
             {
                 float coachBottom = Mathf.Max(220f, (_L.LogicH - _L.HeroBarY + 26f) * _L.Scale);
-                GuideOverlays.ShowAutoFadeCoachBubble(_guideLayer, GuideOverlays.SkillHintTip, bottomOffset: coachBottom, durationSec: 5.5f);
+                GuideOverlays.ShowAutoFadeCoachBubble(_guideLayer, skillTip, bottomOffset: coachBottom, durationSec: 6.5f);
+
+                // 在目标灵宠头像上叠放雕金聚光环 + 翠袖玉手（100% 触控穿透，点按即放绝技并收起）
+                DismissSkillHintPointer();
+                if (_petBar != null)
+                {
+                    var ptr = new GameObject("SkillHintPointer", typeof(RectTransform));
+                    ptr.transform.SetParent(_guideLayer, false);
+                    var prt = (RectTransform)ptr.transform;
+                    UiKit.Stretch(prt);
+                    var cg = ptr.AddComponent<CanvasGroup>();
+                    cg.blocksRaycasts = false;
+                    cg.interactable = false;
+
+                    Vector2 slot750 = _petBar.SlotPos750(readySlot);
+                    var ringImg = UiKit.CreateSpriteImage("SkillHaloRing", prt, UiKit.T0GuideSpotlightRingPath, preserveAspect: true, raycast: false, fadeInSec: 0f, priority: AssetLoadPriority.Immediate);
+                    _L.SetCenter(ringImg.rectTransform, slot750.x, slot750.y, 132f, 132f);
+                    ringImg.gameObject.AddComponent<GuideSpinTicker>().SpeedDeg = 22f;
+
+                    var handImg = UiKit.CreateSpriteImage("SkillHand", prt, UiKit.T0GuideHandPath, preserveAspect: true, raycast: false, fadeInSec: 0f, priority: AssetLoadPriority.Immediate);
+                    UiKit.AddShadow(handImg, new Color(0.05f, 0.08f, 0.09f, 0.52f), 4f, -6f);
+                    handImg.rectTransform.anchorMin = handImg.rectTransform.anchorMax = new Vector2(0f, 1f);
+                    handImg.rectTransform.pivot = new Vector2(0.062f, 0.980f);
+                    handImg.rectTransform.anchoredPosition = _L.Pos(slot750.x + 12f, slot750.y + 18f);
+                    handImg.rectTransform.sizeDelta = new Vector2(_L.Px(92f), _L.Px(92f));
+                    _skillHintPointerGo = ptr;
+                }
             }
             catch (Exception ex)
             {
@@ -2377,6 +2549,7 @@ namespace PetTower.UI
             string targetElBefore = targetBefore?.Def?.Element ?? "metal";
 
             var res = _ctrl.CastSkill(petIndex);
+            DismissSkillHintPointer();
             if (!PlayerData.Instance.IsTutorialDone("skillHint"))
             {
                 PlayerData.Instance.MarkTutorialDone("skillHint");

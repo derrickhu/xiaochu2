@@ -215,9 +215,9 @@ namespace PetTower.Tests
         {
             var rng = new Random(2026);
             var board = new BoardModel(rng: () => rng.NextDouble(), enhancedSpawnRate: 0.0);
-            Assert.IsTrue(board.ApplyStage1TutorialLayout(), "1-1 确定性 6x5 教学盘面应加载成功");
+            Assert.IsTrue(board.ApplyStage1TutorialLayout(), "1-1 第 1 笔 L 型教学盘面应加载成功");
 
-            Assert.AreEqual(0, board.FindMatches().Count, "1-1 教学开局盘面不得存在未操作就自动消除的初始三连");
+            Assert.AreEqual(0, board.FindMatches().Count, "1-1 第 1 笔开局盘面不得存在初始三连");
             for (int r = 0; r < board.Rows; r++)
             {
                 for (int c = 0; c < board.Cols; c++)
@@ -226,22 +226,60 @@ namespace PetTower.Tests
                 }
             }
 
-            // 第 1 步：(2,1) 金珠右拖 1 格到 (2,2) 形成竖三金克木
-            Assert.AreEqual("metal", board.Get(2, 1));
+            // 快照复位校验：模拟新手按消消乐习惯只拖 1 格就提早松手 -> 必须能 100% 精准回弹复原
+            var snap1 = board.CaptureGridSnapshot();
+            Assert.AreEqual("metal", board.Get(BoardModel.Stage1Step1Waypoints[0].R, BoardModel.Stage1Step1Waypoints[0].C));
             board.Swap(2, 1, 2, 2);
-            var step1Matches = board.FindMatches();
-            Assert.GreaterOrEqual(step1Matches.Count, 1, "执行第 1 步 (2,1)->(2,2) 后必须形成至少 1 组金属性消除");
-            bool hasMetalMatch = false;
-            for (int i = 0; i < step1Matches.Count; i++)
-            {
-                if (step1Matches[i].Orb == "metal" && step1Matches[i].Cells.Count >= 3) hasMetalMatch = true;
-            }
-            Assert.IsTrue(hasMetalMatch, "第 1 步必须明确触发金珠三连以建立金克木直觉");
+            Assert.AreEqual(1, board.FindMatches().Count, "跨第 1 格 (2,1)->(2,2) 后背后应实时亮起 1 组火三连");
+            board.RestoreGridSnapshot(snap1);
+            Assert.AreEqual(0, board.FindMatches().Count, "早松手回弹后棋盘必须恢复零消除初始态");
+            Assert.AreEqual("metal", board.Get(2, 1));
 
-            // 第 2 步：任意无初始三连的干净盘面上，多步自由拖珠示范寻路应能找出合法的 2~3 步折线路径，且按路径逐步交换后必成消
+            // 完整沿第 1 笔 L 型光轨 (2,1)->(2,2)->(1,2) 拐弯拖动：必须直出精准 2 连击（火 + 金克木）
+            var w1 = BoardModel.Stage1Step1Waypoints;
+            for (int i = 0; i < w1.Length - 1; i++)
+                board.Swap(w1[i].R, w1[i].C, w1[i + 1].R, w1[i + 1].C);
+            var step1Groups = board.FindMatches();
+            Assert.AreEqual(2, step1Groups.Count, "第 1 笔 L 型拐弯拖 2 格必须精准形成 2 连击（火 + 金）");
+            bool hasMetal1 = false, hasFire1 = false;
+            for (int i = 0; i < step1Groups.Count; i++)
+            {
+                if (step1Groups[i].Orb == "metal") hasMetal1 = true;
+                if (step1Groups[i].Orb == "fire") hasFire1 = true;
+            }
+            Assert.IsTrue(hasMetal1 && hasFire1, "第 1 笔必须同时打出金（克木 1.75x）与火 2 连击");
+
+            // 1-1 真实战斗数值校验：第 1 笔 2 连击后木域软泥必须保留可观残血，确保第 2 笔 4 连核爆一定上演！
+            var pd = PlayerData.Instance;
+            var ctrl = new BattleController("stage_1_1", pd.Team, rng: () => 0.99);
+            ctrl.BeginResolve();
+            var tr1 = ctrl.ResolveTurn(step1Groups);
+            for (int a = 0; a < tr1.Attacks.Count; a++) ctrl.DamageEnemy(tr1.Attacks[a].Damage);
+            Assert.Greater(ctrl.Enemy.Hp, 0, "1-1 第 1 笔 2 连击后软泥必须存活，保证第 2 笔 4 连核爆必然触发");
+            Assert.IsTrue(ctrl.Enemy.Hp < ctrl.Enemy.MaxHp, "第 1 笔 2 连击必须打出清晰掉血");
+            ctrl.BeginPlayerTurn();
+
+            // 第 2 笔 4 格阶梯大师盘：每跨 1 格实时亮起 1 组三连（1连->2连->3连->4连），松手一刀斩杀 1-1！
+            Assert.IsTrue(board.ApplyStage1TutorialStep2Layout(), "1-1 第 2 笔 4 连大师盘应加载成功");
+            Assert.AreEqual(0, board.FindMatches().Count, "1-1 第 2 笔开局盘面不得存在初始三连");
+            var w2 = BoardModel.Stage1Step2Waypoints;
+            for (int i = 0; i < w2.Length - 1; i++)
+            {
+                board.Swap(w2[i].R, w2[i].C, w2[i + 1].R, w2[i + 1].C);
+                int liveCombo = board.FindMatches().Count;
+                Assert.AreEqual(i + 1, liveCombo, $"第 2 笔第 {i + 1} 步应实时亮起精准 {i + 1} 连击，实际={liveCombo}");
+            }
+            var step2Groups = board.FindMatches();
+            Assert.AreEqual(4, step2Groups.Count, "第 2 笔 4 格阶梯走完必须精准打出 4 连大爆发");
+            ctrl.BeginResolve();
+            var tr2 = ctrl.ResolveTurn(step2Groups);
+            for (int a = 0; a < tr2.Attacks.Count; a++) ctrl.DamageEnemy(tr2.Attacks[a].Damage);
+            Assert.AreEqual(0, ctrl.Enemy.Hp, "1-1 第 2 笔 4 连核爆必须一举斩杀残血木域软泥，成就首战高潮！");
+
+            // 自由多步寻路兜底验证
 #if UNITY_EDITOR
-            var board2 = new BoardModel(rng: () => rng.NextDouble(), enhancedSpawnRate: 0.0);
-            var path = DragHintPathFinder.FindMultiStepPath(board2, orb => orb != "heart", maxSteps: 3);
+            var boardFree = new BoardModel(rng: () => rng.NextDouble(), enhancedSpawnRate: 0.0);
+            var path = DragHintPathFinder.FindMultiStepPath(boardFree, orb => orb != "heart", maxSteps: 3);
             Assert.IsNotNull(path, "应能找到自由转珠示范路径");
             Assert.GreaterOrEqual(path.Count, 2, "示范路径应至少包含起点与 1 个以上落点");
 
@@ -250,27 +288,59 @@ namespace PetTower.Tests
                 int dr = Math.Abs(path[i + 1].R - path[i].R);
                 int dc = Math.Abs(path[i + 1].C - path[i].C);
                 Assert.AreEqual(1, dr + dc, "自由转珠示范路径每一步必须是四方向相邻格交换");
-                board2.Swap(path[i].R, path[i].C, path[i + 1].R, path[i + 1].C);
+                boardFree.Swap(path[i].R, path[i].C, path[i + 1].R, path[i + 1].C);
             }
-            Assert.GreaterOrEqual(board2.FindMatches().Count, 1, "沿自由转珠示范路径拖动完毕后必须能稳定消除");
+            Assert.GreaterOrEqual(boardFree.FindMatches().Count, 1, "沿自由转珠示范路径拖动完毕后必须能稳定消除");
 #endif
+
+            // T0 新手体感源码护栏
             string guideCs = File.ReadAllText(Path.Combine(_unityAssetsRoot, "Scripts/UI/GuideOverlays.cs"));
-            Assert.IsTrue(guideCs.Contains("FindMultiStepPath"), "GuideOverlays 必须提供多步自由拐弯拖珠寻路");
-            Assert.IsTrue(guideCs.Contains("BattleDragHintMode"), "GuideOverlays 必须支持首步/自由连击/脱困三态指引");
+            Assert.IsTrue(guideCs.Contains("_keepRailDuringDrag"), "拖拽全程必须保持光轨常亮，严禁一摸就消失");
+            Assert.IsTrue(guideCs.Contains("NotifyDragReachedCell"), "跨格时必须实时点亮已走过的光轨并提示松手");
+            Assert.IsTrue(guideCs.Contains("NotifyRewind"), "早松手/点按误触必须支持温柔复位与纠偏提示");
+            Assert.IsTrue(guideCs.Contains("EndBadge"), "光轨终点必须标清「终」字信标");
+
+            string boardViewCs = File.ReadAllText(Path.Combine(_unityAssetsRoot, "Scripts/UI/Battle/BattleBoardView.cs"));
+            Assert.IsTrue(boardViewCs.Contains("SetTutorialSpotlight"), "教学步必须支持棋盘暗幕聚光与起点防误触");
+            Assert.IsTrue(boardViewCs.Contains("DisableDragTimeout"), "教学步必须关闭 12 秒倒计时压力");
+
             string battleCs = File.ReadAllText(Path.Combine(_unityAssetsRoot, "Scripts/UI/BattleView.cs"));
-            Assert.IsTrue(battleCs.Contains("PrechargeLeaderSkillForTutorial"), "BattleView 1-2 必须接入队长绝技预充能教学");
+            Assert.IsTrue(battleCs.Contains("PrechargePetSkillForTutorial"), "BattleView 1-2 必须优先预充能首抽新宠绝技");
+            Assert.IsTrue(battleCs.Contains("step1_early_lift_rewind"), "BattleView 必须具备早松手回弹护栏");
+            Assert.IsTrue(battleCs.Contains("不要点按"), "BattleView 必须具备轻点不拖瞬时纠偏提示");
             Assert.IsTrue(battleCs.Contains("免费抽宠"), "1-1 胜利结算必须直达首抽钩子 CTA");
             Assert.IsTrue(battleCs.Contains("升级灵宠"), "战败结算必须提供直达养成界面的快捷入口");
+
+            string gachaCs = File.ReadAllText(Path.Combine(_unityAssetsRoot, "Scripts/UI/GachaView.cs"));
+            Assert.IsTrue(gachaCs.Contains("带新灵宠挑战 1-2"), "首抽一键上阵后必须直通 1-2 战斗闭环");
         }
 
         [Test]
-        public void Stage1_2SkillTutorial_PrechargesLeaderToReady()
+        public void Stage1_2SkillTutorial_PrechargesFirstSummonPetToReady()
         {
             var pd = PlayerData.Instance;
+            var pull = GachaService.Pull(1, free: true, rng: new Random(42));
+            Assert.AreEqual(1, pull.Count);
+            string firstPetId = pd.FirstSummonPetId;
+            Assert.AreEqual(pull[0].PetId, firstPetId, "账号首抽应持久化记录 FirstSummonPetId");
+
+            if (!pd.IsInTeam(firstPetId))
+            {
+                pd.RemoveFromTeam(pd.Team[pd.Team.Count - 1]);
+                pd.AddToTeam(firstPetId);
+            }
+            int expectedSlot = -1;
+            for (int ti = 0; ti < pd.Team.Count; ti++)
+            {
+                if (pd.Team[ti] == firstPetId) { expectedSlot = ti; break; }
+            }
+            Assert.GreaterOrEqual(expectedSlot, 0);
+
             var ctrl = new BattleController("stage_1_2", pd.Team, rng: () => 0.42);
-            ctrl.PrechargeLeaderSkillForTutorial();
-            Assert.IsTrue(ctrl.CanCastSkill(0), "1-2 首秀教学调用预充能后，队长主动绝技必须立即可释放");
-            Assert.GreaterOrEqual(ctrl.Team[0].Charge, ctrl.Team[0].ChargeMax);
+            int actualSlot = ctrl.PrechargePetSkillForTutorial(expectedSlot);
+            Assert.AreEqual(expectedSlot, actualSlot);
+            Assert.IsTrue(ctrl.CanCastSkill(actualSlot), "1-2 首秀教学调用预充能后，首抽新宠绝技必须立即可释放");
+            Assert.GreaterOrEqual(ctrl.Team[actualSlot].Charge, ctrl.Team[actualSlot].ChargeMax);
         }
 
         [Test]

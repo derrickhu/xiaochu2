@@ -1283,14 +1283,16 @@ namespace PetTower.Gameplay
             }
         }
 
-        /// <summary>1-2 主动技能首秀教学：预充能队长技能至 100%，让新客在首分钟内亲手释放一次破甲绝技。</summary>
-        public void PrechargeLeaderSkillForTutorial()
+        /// <summary>1-2 主动技能首秀教学：预充能指定灵宠（优先首抽新宠，兜底队长 0 号位）至 100%，让新客亲手放大招。</summary>
+        public int PrechargePetSkillForTutorial(int preferredSlotIndex = 0)
         {
-            if (Team.Count > 0)
-            {
-                Team[0].Charge = Math.Max(Team[0].Charge, Team[0].ChargeMax);
-            }
+            if (Team.Count == 0) return -1;
+            int idx = (preferredSlotIndex >= 0 && preferredSlotIndex < Team.Count) ? preferredSlotIndex : 0;
+            Team[idx].Charge = Math.Max(Team[idx].Charge, Team[idx].ChargeMax);
+            return idx;
         }
+
+        public void PrechargeLeaderSkillForTutorial() => PrechargePetSkillForTutorial(0);
 
         public void RecordPetDamage(int petIndex, long damage, bool isSubElement = false, bool isSkill = false)
         {

@@ -1055,6 +1055,35 @@ namespace PetTower.Data
             Save();
         }
 
+        private const string FirstSummonPetPrefix = "firstSummonPet:";
+
+        /// <summary>账号首抽（1-1 赠券保底 SR+）抽到的灵宠 ID，用于 1-2 开局自动预充能该新宠大招形成「抽→上→爽」闭环。</summary>
+        public string FirstSummonPetId
+        {
+            get
+            {
+                if (Raw?.Tutorial == null) return null;
+                foreach (var kv in Raw.Tutorial)
+                {
+                    if (kv.Value && kv.Key != null && kv.Key.StartsWith(FirstSummonPetPrefix, StringComparison.Ordinal))
+                    {
+                        string id = kv.Key.Substring(FirstSummonPetPrefix.Length);
+                        if (!string.IsNullOrEmpty(id)) return id;
+                    }
+                }
+                return null;
+            }
+        }
+
+        public void SetFirstSummonPetId(string petId)
+        {
+            if (string.IsNullOrEmpty(petId)) return;
+            EnsureLoaded();
+            if (!string.IsNullOrEmpty(FirstSummonPetId)) return;
+            _data.Tutorial[FirstSummonPetPrefix + petId] = true;
+            Save();
+        }
+
         public bool FirstWinAvailable
         {
             get

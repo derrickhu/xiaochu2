@@ -1818,9 +1818,32 @@ namespace PetTower.UI
             float availH = footerTop - cardBottom;
             float panelH = o.Duplicate ? 228f : 304f;
             float compareY = availH > panelH + 24f ? cardBottom + (availH - panelH) * 0.48f : cardBottom + 16f;
-            BuildCompareCard(_resultLayer, o, compareY);
+            bool isFirstSummonFlow = PlayerData.Instance.NormalStagesClearedCount() == 1
+                && !PlayerData.Instance.IsTutorialDone("skillHint");
+            RectTransform footerHost = null;
+            if (isFirstSummonFlow)
+            {
+                footerHost = UiKit.CreateRect("ResultFooterHost", _resultLayer);
+                UiKit.Stretch(footerHost);
+            }
 
-            BuildResultFooter(isTen: false, wasFree: wasFree, botSafe: botSafe);
+            BuildCompareCard(_resultLayer, o, compareY, onQuickEquipped: () =>
+            {
+                if (isFirstSummonFlow && footerHost != null)
+                {
+                    UiKit.ClearChildren(footerHost);
+                    BuildFirstSummonToStage1_2Footer(footerHost, botSafe, equippedNewPet: true);
+                }
+            });
+
+            if (isFirstSummonFlow && footerHost != null)
+            {
+                BuildFirstSummonToStage1_2Footer(footerHost, botSafe, equippedNewPet: PlayerData.Instance.IsInTeam(o.PetId));
+            }
+            else
+            {
+                BuildResultFooter(isTen: false, wasFree: wasFree, botSafe: botSafe);
+            }
         }
 
         /// <summary>单抽专属大尺寸四阶精工品质色卡片（手绘四阶意境画底 + 3D浮雕宝石金属框 + 高清全身立绘 + Additive 晶钻扫光）。</summary>
@@ -2172,7 +2195,7 @@ namespace PetTower.UI
             UiKit.AddOutline(txt, UiTheme.Hex(0x2D4A20), 2f);
         }
 
-        private void BuildCompareCard(RectTransform parent, GachaPullOutcome o, float topY)
+        private void BuildCompareCard(RectTransform parent, GachaPullOutcome o, float topY, Action onQuickEquipped = null)
         {
             var db = BalanceDatabase.Instance;
             var pd = PlayerData.Instance;
@@ -2342,8 +2365,17 @@ namespace PetTower.UI
                     if (!hasSpace && cmpTarget != null) pd.RemoveFromTeam(cmpTarget.Id);
                     pd.AddToTeam(pet.Id);
                     AudioManager.PlayTeamEquip();
+                    if (pd.NormalStagesClearedCount() <= 2)
+                    {
+                        Backend.AnalyticsService.Instance.TrackTutorialStep("first_pet_equipped", new Dictionary<string, object>
+                        {
+                            ["pet_id"] = pet.Id,
+                            ["rarity"] = pet.Rarity,
+                        });
+                    }
                     UiKit.ShowToast($"{pet.Name} 已加入出战编队！");
                     if (panel != null) panel.gameObject.SetActive(false);
+                    onQuickEquipped?.Invoke();
                 }, fontSize: 34, playDefaultClick: false);
                 UiKit.AnchorBottom((RectTransform)eqBtn.transform, 18f, 440f, 76f);
             }
@@ -2366,6 +2398,35 @@ namespace PetTower.UI
                 if (pow < anyMin) { anyMin = pow; anyWeakest = tp; }
             }
             return sameRoleWeakest ?? anyWeakest;
+        }
+
+        private void BuildFirstSummonToStage1_2Footer(RectTransform host, float botSafe, bool equippedNewPet)
+        {
+            const float btnH = 122f;
+            float botY = 64f + botSafe;
+            string ctaLabel = equippedNewPet ? "带新灵宠挑战 1-2 ›" : "前往挑战 1-2 ›";
+            string ctaSub = equippedNewPet ? "新宠绝技开局满能 · 立即放大招！" : "点击上方「一键替换」即可带新宠出战";
+            var goBtn = UiKit.CreateActionButton(
+                "GoStage1_2",
+                host,
+                ctaLabel,
+                ctaSub,
+                620f,
+                btnH,
+                equippedNewPet ? "gold" : "success",
+                () =>
+                {
+                    AudioManager.PlayUiClick(0.9f);
+                    _resultLayer.gameObject.SetActive(false);
+                    _router?.OpenBattle(new BattleLaunchContext
+                    {
+                        Mode = "mainline",
+                        StageId = "stage_1_2",
+                    });
+                },
+                fontSize: 40,
+                playDefaultClick: false);
+            UiKit.AnchorBottom((RectTransform)goBtn.transform, botY, 620f, btnH);
         }
 
         private void BuildResultFooter(bool isTen, bool wasFree, float botSafe)

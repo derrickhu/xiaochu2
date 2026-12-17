@@ -407,8 +407,42 @@ namespace PetTower.UI.Battle
         public Action<IReadOnlyList<MatchGroup>> OnLivePreviewChanged;
         public Action<bool> OnCtwStateChanged;
         public Action<int, int, Vector2> OnThornTouched;
+        public Action<int, int> OnDragStepCell;
+        public Action<int, int> OnTutorialWrongCellTapped;
         public Func<float> AnimSpeedGetter;
         public bool IsRouteGuideActive => _routeGuideActive;
+        public bool DisableDragTimeout { get; set; }
+        public int LastDragStepCount => _dragStepCount;
+        public BoardCell LastDragOrigin => _lastDragOrigin;
+        public BoardCell LastDragEndCell => new BoardCell(_dragR, _dragC);
+
+        private HashSet<int> _tutorialLitCells;
+        private BoardCell? _tutorialRestrictStart;
+        private BoardCell _lastDragOrigin;
+
+        public void SetTutorialSpotlight(IReadOnlyList<BoardCell> litCells, BoardCell? restrictStartCell = null)
+        {
+            if (litCells != null && litCells.Count > 0)
+            {
+                _tutorialLitCells = _tutorialLitCells ?? new HashSet<int>();
+                _tutorialLitCells.Clear();
+                for (int i = 0; i < litCells.Count; i++)
+                    _tutorialLitCells.Add(litCells[i].R * 16 + litCells[i].C);
+            }
+            else
+            {
+                _tutorialLitCells?.Clear();
+            }
+            _tutorialRestrictStart = restrictStartCell;
+            RefreshOrbStates();
+        }
+
+        public void ClearTutorialSpotlight()
+        {
+            _tutorialLitCells?.Clear();
+            _tutorialRestrictStart = null;
+            RefreshOrbStates();
+        }
 
         public RectTransform BoardAreaRt => _boardRootRt;
         public bool CtwActive => _ctwArmed || _ctwRunning;
@@ -418,7 +452,7 @@ namespace PetTower.UI.Battle
             ? Mathf.Clamp01(1f - _ctwTimer / _ctwLimit)
             : (_ctwArmed
                 ? 1f
-                : (_dragging && _dragLimit > 0.01f ? Mathf.Clamp01(1f - _dragTimer / _dragLimit) : 1f));
+                : (DisableDragTimeout ? 1f : (_dragging && _dragLimit > 0.01f ? Mathf.Clamp01(1f - _dragTimer / _dragLimit) : 1f)));
 
         /// <summary>激活 PAD 级「定格布阵」模式：首次拎珠起计时，期间抬手不结算、可反复抓换多颗灵珠，计时归零或点完成按钮一并结算！</summary>
         public void ArmCtwFreeArrange(float seconds)
@@ -1121,9 +1155,13 @@ namespace PetTower.UI.Battle
             bool active = _isOrbActive == null || _isOrbActive(orb);
             bool isDraggedCell = _dragging && r == _dragR && c == _dragC;
 
+            bool isTutorialDimmed = _tutorialLitCells != null && _tutorialLitCells.Count > 0
+                && !isDraggedCell && !_tutorialLitCells.Contains(r * 16 + c);
+
             Color targetCol;
             if (isDraggedCell) targetCol = new Color(1f, 1f, 1f, 0.35f);
             else if (locked) targetCol = SealedTint;
+            else if (isTutorialDimmed) targetCol = new Color(0.48f, 0.52f, 0.56f, 1f);
             else if (!active) targetCol = OffTeamTint;
             else targetCol = sp != null ? Color.white : UiTheme.ElementColor(orb);
             if (img.color != targetCol) img.color = targetCol;
@@ -1409,7 +1447,7 @@ namespace PetTower.UI.Battle
             {
                 _previewPulseT += dt;
                 UpdatePreviewRingPulse();
-                if (_hasSwapped)
+                if (_hasSwapped && !DisableDragTimeout)
                 {
                     _dragTimer += dt;
                     UpdateUrgencyRimPulse(Mathf.Max(0f, _dragLimit - _dragTimer), 3.0f);
@@ -1490,6 +1528,14 @@ namespace PetTower.UI.Battle
             float gy = y750 - _gridOffsetY750;
             int col = Mathf.Clamp(Mathf.FloorToInt(gx / csz), 0, _board.Cols - 1);
             int row = Mathf.Clamp(Mathf.FloorToInt(gy / csz), 0, _board.Rows - 1);
+            if (_tutorialRestrictStart.HasValue
+                && (row != _tutorialRestrictStart.Value.R || col != _tutorialRestrictStart.Value.C))
+            {
+                AudioManager.PlayUiClick();
+                PlatformService.VibrateShort("light");
+                OnTutorialWrongCellTapped?.Invoke(row, col);
+                return;
+            }
             if (_board.IsLocked(row, col))
             {
                 AudioManager.PlaySfx("error_denied", 0.7f);
@@ -1508,6 +1554,7 @@ namespace PetTower.UI.Battle
             _dragging = true;
             _hasSwapped = false;
             _dragStepCount = 0;
+            _lastDragOrigin = new BoardCell(row, col);
             _dragPath.Begin(row, col, gx / csz, gy / csz);
             _dragTimer = 0f;
             _dragLimit = Mathf.Max(1f, _dragTimeLimit != null ? _dragTimeLimit() : 12f);
@@ -1598,6 +1645,7 @@ namespace PetTower.UI.Battle
             ApplyCellVisual(tr, tc);
             _orbRts[tr, tc].anchoredPosition = CellLocalPos(tr, tc);
             StartNeighborSlide(oldR, oldC, CellLocalPos(tr, tc), CellLocalPos(oldR, oldC));
+            OnDragStepCell?.Invoke(tr, tc);
         }
 
         private void HandlePointerUp()

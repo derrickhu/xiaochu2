@@ -135,10 +135,45 @@ namespace PetTower.Gameplay
         }
         public bool InBounds(int r, int c) => r >= 0 && r < Rows && c >= 0 && c < Cols;
 
+        /// <summary>1-1 第 1 笔 L 型拐弯转珠光轨（右 1 格 → 上 1 格，2 步直出 2 连击破除消消乐单换惯性）。</summary>
+        public static readonly BoardCell[] Stage1Step1Waypoints =
+        {
+            new BoardCell(2, 1),
+            new BoardCell(2, 2),
+            new BoardCell(1, 2),
+        };
+
+        /// <summary>1-1 第 1 笔聚光亮格（路径格 + 实时成消的火纵三连 & 金横三连）。</summary>
+        public static readonly BoardCell[] Stage1Step1SpotlightCells =
+        {
+            new BoardCell(1, 1), new BoardCell(2, 1), new BoardCell(3, 1),
+            new BoardCell(2, 2), new BoardCell(1, 2), new BoardCell(1, 3), new BoardCell(1, 4),
+        };
+
+        /// <summary>1-1 第 2 笔 4 格阶梯转珠光轨（右→下→右→下，每跨 1 格实时亮起 1 组三连，直出 4 连核爆收尾！）。</summary>
+        public static readonly BoardCell[] Stage1Step2Waypoints =
+        {
+            new BoardCell(1, 1),
+            new BoardCell(1, 2),
+            new BoardCell(2, 2),
+            new BoardCell(2, 3),
+            new BoardCell(3, 3),
+        };
+
+        /// <summary>1-1 第 2 笔聚光亮格（4 步路径 + 火/水/木/金 4 组三连全部高亮）。</summary>
+        public static readonly BoardCell[] Stage1Step2SpotlightCells =
+        {
+            new BoardCell(0, 1), new BoardCell(1, 1), new BoardCell(2, 1),
+            new BoardCell(1, 2), new BoardCell(1, 3), new BoardCell(1, 4),
+            new BoardCell(2, 2), new BoardCell(3, 2), new BoardCell(4, 2),
+            new BoardCell(2, 3), new BoardCell(3, 3), new BoardCell(3, 4), new BoardCell(3, 5),
+        };
+
         /// <summary>
-        /// 1-1 首战确定性教学盘（仅作用于标准 6×5 棋盘，4 色清爽聚焦、零初始消除、零增伤珠干扰）：
-        /// 第 1 步：(r=2,c=1) 金珠右滑 1 格至 (r=2,c=2) 立即凑成中央 3 颗金珠纵消（金克木 1.75× 直观爽感）；
-        /// 后续回合由自由连拖教学引导玩家一笔穿行多格打出多连击。
+        /// 1-1 第 1 笔确定性教学盘（标准 6×5、4 色清爽、0 初始消、0 增伤珠）：
+        /// 按住 (2,1) 金珠沿 L 型拖 2 格 (2,1)→(2,2)→(1,2)：
+        /// - 跨第 1 格：背后瞬间亮起火纵三连 (1,1)(2,1)(3,1)（1 连！）
+        /// - 拐弯跨第 2 格：指尖落定金横三连 (1,2)(1,3)(1,4)（2 连 + 金克木 1.75×！）
         /// </summary>
         public bool ApplyStage1TutorialLayout()
         {
@@ -146,11 +181,35 @@ namespace PetTower.Gameplay
             string[,] layout =
             {
                 { "wood",  "water", "fire",  "wood",  "water", "fire"  },
-                { "fire",  "wood",  "metal", "fire",  "wood",  "water" },
-                { "water", "metal", "fire",  "water", "metal", "wood"  },
-                { "wood",  "fire",  "metal", "wood",  "fire",  "water" },
-                { "water", "wood",  "water", "fire",  "wood",  "metal" },
+                { "water", "fire",  "water", "metal", "metal", "wood"  },
+                { "wood",  "metal", "fire",  "wood",  "water", "fire"  },
+                { "water", "fire",  "wood",  "fire",  "wood",  "water" },
+                { "wood",  "water", "fire",  "water", "fire",  "wood"  },
             };
+            return ApplyCleanFixedLayout(layout);
+        }
+
+        /// <summary>
+        /// 1-1 第 2 笔「4 连核爆」大师教学盘（标准 6×5、4 色清爽、0 初始消、0 增伤珠）：
+        /// 按住 (1,1) 金珠沿阶梯拖 4 格 (1,1)→(1,2)→(2,2)→(2,3)→(3,3)：
+        /// 第 1 步亮火 3 连 → 第 2 步亮水 3 连 → 第 3 步亮木 3 连 → 第 4 步亮金 3 连（保底 4 连 FEVER 斩杀！）
+        /// </summary>
+        public bool ApplyStage1TutorialStep2Layout()
+        {
+            if (Rows != 5 || Cols != 6) return false;
+            string[,] layout =
+            {
+                { "wood",  "fire",  "metal", "wood",  "fire",  "water" },
+                { "water", "metal", "fire",  "water", "water", "wood"  },
+                { "metal", "fire",  "water", "wood",  "fire",  "metal" },
+                { "fire",  "wood",  "wood",  "water", "metal", "metal" },
+                { "water", "metal", "wood",  "fire",  "water", "wood"  },
+            };
+            return ApplyCleanFixedLayout(layout);
+        }
+
+        private bool ApplyCleanFixedLayout(string[,] layout)
+        {
             for (int r = 0; r < Rows; r++)
             {
                 for (int c = 0; c < Cols; c++)
@@ -165,6 +224,23 @@ namespace PetTower.Gameplay
                 }
             }
             return true;
+        }
+
+        public string[,] CaptureGridSnapshot()
+        {
+            var snap = new string[Rows, Cols];
+            for (int r = 0; r < Rows; r++)
+                for (int c = 0; c < Cols; c++)
+                    snap[r, c] = _grid[r, c];
+            return snap;
+        }
+
+        public void RestoreGridSnapshot(string[,] snap)
+        {
+            if (snap == null || snap.GetLength(0) != Rows || snap.GetLength(1) != Cols) return;
+            for (int r = 0; r < Rows; r++)
+                for (int c = 0; c < Cols; c++)
+                    _grid[r, c] = snap[r, c];
         }
         public bool IsLocked(int r, int c) => InBounds(r, c) && _locked[r, c];
         public bool IsEnhanced(int r, int c) => InBounds(r, c) && _enhanced[r, c];

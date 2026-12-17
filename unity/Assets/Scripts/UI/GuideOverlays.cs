@@ -25,10 +25,10 @@ namespace PetTower.UI
         public const string XiaolingPath = "images/ui/guide/xiaoling.png";
         public const string HomeWelcomeTip = "欢迎来到灵兽世界～\n我是小灵，先带你来一局实战热身！";
         public const string HomeStartTip = "点击下方「开始挑战」，立即开启首战！";
-        public const string DragHintTip = "按住发光金珠沿光轨滑动，\n凑齐 3 颗同色即可克制出击！";
-        public const string FreeDragHintTip = "按住不放可自由穿行多格！\n一笔连续拖动，打出多连击爆发！";
-        public const string RescueDragHintTip = "小灵帮你找到一处三连！\n按住发光灵珠沿光轨拖动～";
-        public const string SkillHintTip = "队长灵技已蓄满！\n点按或上滑发光头像，释放破甲绝技！";
+        public const string DragHintTip = "按住发光金珠不放，\n沿光轨拐弯滑到「终」松手出击！";
+        public const string FreeDragHintTip = "按住不放一路拐弯穿过 4 格，\n亲手打出 4 连大爆发！";
+        public const string RescueDragHintTip = "小灵帮你找到一条连消路！\n按住起点珠不放，沿光轨拖到底～";
+        public const string SkillHintTip = "绝技已蓄满！\n点击发光灵宠头像，立即释放大招！";
 
         private static readonly Vector3[] s_WorldCorners = new Vector3[4];
 
@@ -736,20 +736,30 @@ namespace PetTower.UI
         private Func<string, bool> _isUseful;
         private RectTransform _boardArea;
         private RectTransform _bubble;
+        private Text _bubbleText;
+        private string _baseTipText;
         private RectTransform _fingerRt;
         private readonly List<RectTransform> _trailSegments = new List<RectTransform>();
+        private readonly List<Image> _trailCoreImages = new List<Image>();
+        private readonly List<Image> _trailGlowImages = new List<Image>();
+        private readonly List<Image> _waypointNodeImages = new List<Image>();
         private RectTransform _startRing;
         private RectTransform _endRing;
+        private RectTransform _endBadgeRt;
         private BattleDragHintMode _mode = BattleDragHintMode.FirstMatch;
         private List<BoardCell> _preferredPath;
+        private List<BoardCell> _activeWaypoints;
+        private int _reachedWaypointIdx;
         private int _rounds;
         private int _shownTimes;
         private bool _active;
         private bool _pausedByDrag;
+        private bool _keepRailDuringDrag = true;
         private Coroutine _animCo;
 
         public bool IsActive => _active;
         public BattleDragHintMode Mode => _mode;
+        public bool ReachedDestination => _activeWaypoints != null && _activeWaypoints.Count >= 2 && _reachedWaypointIdx >= _activeWaypoints.Count - 1;
 
         public void Show(
             RectTransform overlayParent,
@@ -770,6 +780,8 @@ namespace PetTower.UI
             _preferredPath = preferredPath;
             _active = true;
             _pausedByDrag = false;
+            _keepRailDuringDrag = true;
+            _reachedWaypointIdx = 0;
 
             var rt = (RectTransform)transform;
             rt.SetParent(overlayParent, false);
@@ -780,9 +792,12 @@ namespace PetTower.UI
                 : (mode == BattleDragHintMode.FreeDragCombo
                     ? GuideOverlays.FreeDragHintTip
                     : (mode == BattleDragHintMode.Rescue ? GuideOverlays.RescueDragHintTip : GuideOverlays.DragHintTip));
+            _baseTipText = tipText;
 
             // T0 小灵宣白青玉卷框置我方血条上方（>= 30px 清晰大字 + 100% 触控穿透，零遮挡棋盘与宠栏！）
             _bubble = GuideOverlays.CreateLingGuideBubble(rt, tipText, maxWidth: 620f, portraitSize: 124f, textSize: 32);
+            var bodyTr = _bubble.Find("Body");
+            _bubbleText = bodyTr != null ? bodyTr.GetComponent<Text>() : null;
             var cg = _bubble.GetComponent<CanvasGroup>() ?? _bubble.gameObject.AddComponent<CanvasGroup>();
             cg.blocksRaycasts = false;
             cg.interactable = false;
@@ -806,11 +821,23 @@ namespace PetTower.UI
             _startRing.gameObject.AddComponent<GuideSpinTicker>().SpeedDeg = 18f;
             _startRing.gameObject.SetActive(false);
 
-            var endImg = UiKit.CreateImage("EndRing", boardArea, new Color(1.00f, 0.90f, 0.48f, 0.65f), raycast: false);
+            var endImg = UiKit.CreateImage("EndRing", boardArea, new Color(1.00f, 0.90f, 0.48f, 0.72f), raycast: false);
             endImg.sprite = UiSprites.SoftRadialAura();
             _endRing = endImg.rectTransform;
-            _endRing.sizeDelta = new Vector2(118f, 118f);
+            _endRing.sizeDelta = new Vector2(124f, 124f);
             _endRing.gameObject.SetActive(false);
+
+            // 终点「终」赤金信标（>= 30px 清晰大字，一眼锁定拐弯终点！）
+            var endBadgeImg = UiKit.CreateImage("EndBadge", boardArea, Color.white, raycast: false);
+            endBadgeImg.sprite = UiSprites.Circle(UiTheme.Hex(0x9E261A, 0.96f), UiTheme.Hex(0xFFE28A), 3.2f, 72);
+            _endBadgeRt = endBadgeImg.rectTransform;
+            _endBadgeRt.sizeDelta = new Vector2(60f, 60f);
+            var endTxt = UiKit.CreateText("T", _endBadgeRt, "终", 32, UiTheme.Hex(0xFFFDF0), TextAnchor.MiddleCenter, false, true);
+            endTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
+            endTxt.verticalOverflow = VerticalWrapMode.Overflow;
+            UiKit.Stretch((RectTransform)endTxt.transform);
+            UiKit.AddOutline(endTxt, UiTheme.Hex(0x2B0906, 0.96f), 2.0f);
+            _endBadgeRt.gameObject.SetActive(false);
 
             // T0 仙侠翠袖玉手（实测指尖锚定 pivot=(0.062,0.980)，取代廉价白圆点！）
             var handImg = UiKit.CreateSpriteImage("GuideHand", boardArea, UiKit.T0GuideHandPath, preserveAspect: true, raycast: false, fadeInSec: 0f, priority: AssetLoadPriority.Immediate);
@@ -819,24 +846,83 @@ namespace PetTower.UI
             _fingerRt.sizeDelta = new Vector2(124f, 124f);
             _fingerRt.gameObject.SetActive(false);
 
-            RestartLoop(0.28f);
+            RestartLoop(0.20f);
         }
 
-        /// <summary>玩家手指刚触碰珠子开拖时立即隐去示范玉手与光轨，绝不与玩家手指打架。</summary>
+        public void SetTipText(string tip)
+        {
+            if (_bubbleText != null && !string.IsNullOrEmpty(tip))
+            {
+                _bubbleText.text = tip;
+            }
+        }
+
+        /// <summary>
+        /// T0 核心体验：玩家手指触碰珠子开拖时，仅收起示范玉手（不与拇指打架），
+        /// 但保持鎏金光轨、拐点亮珠与「终」字信标全程常亮，让零基础新客照着线一路拐弯拖到底！
+        /// </summary>
         public void PauseDuringDrag()
         {
             if (!_active) return;
             _pausedByDrag = true;
+            _reachedWaypointIdx = 0;
             if (_animCo != null) { StopCoroutine(_animCo); _animCo = null; }
-            HideGesture();
+            if (_keepRailDuringDrag && _activeWaypoints != null && _activeWaypoints.Count >= 2)
+            {
+                if (_fingerRt != null) _fingerRt.gameObject.SetActive(false);
+                SetRailVisualsActive(true);
+                RefreshRailProgressColors();
+            }
+            else
+            {
+                HideGesture();
+            }
         }
 
-        public void NotifyFruitless()
+        /// <summary>拖拽途中每跨进一格时实时点亮已走过的光轨节点，抵达终点立即给出「松手爆发」强反馈！</summary>
+        public void NotifyDragReachedCell(int r, int c)
+        {
+            if (!_active || !_pausedByDrag || _activeWaypoints == null || _activeWaypoints.Count < 2) return;
+            int matchedIdx = -1;
+            for (int i = _reachedWaypointIdx + 1; i < _activeWaypoints.Count; i++)
+            {
+                if (_activeWaypoints[i].R == r && _activeWaypoints[i].C == c)
+                {
+                    matchedIdx = i;
+                    break;
+                }
+            }
+            if (matchedIdx < 0) return;
+            _reachedWaypointIdx = matchedIdx;
+            RefreshRailProgressColors();
+
+            if (_reachedWaypointIdx >= _activeWaypoints.Count - 1)
+            {
+                if (_endBadgeRt != null) _endBadgeRt.localScale = new Vector3(1.24f, 1.24f, 1f);
+                if (_endRing != null) _endRing.localScale = new Vector3(1.28f, 1.28f, 1f);
+                PlatformService.VibrateShort("medium");
+                SetTipText("太棒了！到达「终」字，\n现在松开手指释放强力连击！");
+            }
+            else
+            {
+                SetTipText("很好！别松手，继续沿光轨\n拐弯滑向「终」字！");
+            }
+        }
+
+        /// <summary>轻点未拖 / 点错起点 / 早松手回弹时，温和更新提示并立刻重启示范手势。</summary>
+        public void NotifyRewind(string nudgeTip = null)
         {
             if (!_active) return;
             _pausedByDrag = false;
-            RestartLoop(0.32f);
+            _reachedWaypointIdx = 0;
+            if (_endBadgeRt != null) _endBadgeRt.localScale = Vector3.one;
+            if (_endRing != null) _endRing.localScale = Vector3.one;
+            RefreshRailProgressColors();
+            SetTipText(!string.IsNullOrEmpty(nudgeTip) ? nudgeTip : _baseTipText);
+            RestartLoop(0.14f);
         }
+
+        public void NotifyFruitless() => NotifyRewind(_baseTipText);
 
         public void Dismiss(string reason)
         {
@@ -852,6 +938,7 @@ namespace PetTower.UI
             ClearTrailSegments();
             if (_startRing != null) Destroy(_startRing.gameObject);
             if (_endRing != null) Destroy(_endRing.gameObject);
+            if (_endBadgeRt != null) Destroy(_endBadgeRt.gameObject);
             if (_fingerRt != null) Destroy(_fingerRt.gameObject);
             Destroy(gameObject);
         }
@@ -863,6 +950,43 @@ namespace PetTower.UI
                 if (_trailSegments[i] != null) Destroy(_trailSegments[i].gameObject);
             }
             _trailSegments.Clear();
+            _trailCoreImages.Clear();
+            _trailGlowImages.Clear();
+            _waypointNodeImages.Clear();
+        }
+
+        private void SetRailVisualsActive(bool on)
+        {
+            for (int i = 0; i < _trailSegments.Count; i++)
+            {
+                if (_trailSegments[i] != null) _trailSegments[i].gameObject.SetActive(on);
+            }
+            if (_startRing != null) _startRing.gameObject.SetActive(on);
+            if (_endRing != null) _endRing.gameObject.SetActive(on);
+            if (_endBadgeRt != null) _endBadgeRt.gameObject.SetActive(on);
+        }
+
+        private void RefreshRailProgressColors()
+        {
+            Color litGlow = new Color(0.32f, 0.98f, 0.72f, 0.72f);
+            Color litCore = new Color(0.76f, 1.00f, 0.88f, 0.98f);
+            Color idleGlow = new Color(1.00f, 0.82f, 0.30f, 0.62f);
+            Color idleCore = new Color(1.00f, 0.96f, 0.72f, 0.92f);
+
+            for (int i = 0; i < _trailGlowImages.Count; i++)
+            {
+                bool passed = i < _reachedWaypointIdx;
+                if (_trailGlowImages[i] != null) _trailGlowImages[i].color = passed ? litGlow : idleGlow;
+                if (i < _trailCoreImages.Count && _trailCoreImages[i] != null) _trailCoreImages[i].color = passed ? litCore : idleCore;
+            }
+            for (int i = 0; i < _waypointNodeImages.Count; i++)
+            {
+                bool passed = (i + 1) <= _reachedWaypointIdx;
+                if (_waypointNodeImages[i] != null)
+                {
+                    _waypointNodeImages[i].color = passed ? UiTheme.Hex(0x68FFBE) : UiTheme.Hex(0xFFE88C);
+                }
+            }
         }
 
         private List<BoardCell> ResolveCurrentPath()
@@ -931,39 +1055,57 @@ namespace PetTower.UI
                     });
                 }
 
+                _activeWaypoints = waypoints;
                 var pts = new Vector2[waypoints.Count];
                 for (int i = 0; i < waypoints.Count; i++)
                     pts[i] = _cellCenterInBoard(waypoints[i].R, waypoints[i].C);
 
-                // 构建多段鎏金流光拖珠轨（支持 1 格直滑与 2~3 格折线自由穿行！）
+                // 构建多段鎏金流光拖珠轨 + 拐点星珠（支持 2 格 L 弯与 4 格阶梯连拖，且拖拽全程常亮逐段变翠！）
                 ClearTrailSegments();
                 if (_boardArea != null)
                 {
+                    var nodeSp = UiSprites.Circle(Color.white, UiTheme.Hex(0x8C5208), 2.2f, 40);
                     for (int s = 0; s < pts.Length - 1; s++)
                     {
                         Vector2 diff = pts[s + 1] - pts[s];
                         float dist = diff.magnitude;
                         float angle = Mathf.Atan2(diff.y, diff.x) * Mathf.Rad2Deg;
 
-                        var glow = UiKit.CreateImage($"DragTrail_{s}", _boardArea, new Color(1.00f, 0.82f, 0.30f, 0.56f), raycast: false);
+                        var glow = UiKit.CreateImage($"DragTrail_{s}", _boardArea, new Color(1.00f, 0.82f, 0.30f, 0.62f), raycast: false);
                         glow.sprite = UiSprites.SoftRadialAura();
                         var grt = glow.rectTransform;
                         grt.anchorMin = grt.anchorMax = new Vector2(0f, 1f);
                         grt.pivot = new Vector2(0f, 0.5f);
                         grt.anchoredPosition = pts[s];
-                        grt.sizeDelta = new Vector2(dist + 28f, 44f);
+                        grt.sizeDelta = new Vector2(dist + 30f, 46f);
                         grt.localRotation = Quaternion.Euler(0f, 0f, angle);
                         _trailSegments.Add(grt);
+                        _trailGlowImages.Add(glow);
 
-                        var core = UiKit.CreateImage($"DragTrailCore_{s}", _boardArea, new Color(1.00f, 0.96f, 0.72f, 0.88f), raycast: false);
+                        var core = UiKit.CreateImage($"DragTrailCore_{s}", _boardArea, new Color(1.00f, 0.96f, 0.72f, 0.92f), raycast: false);
                         core.sprite = UiSprites.SoftGoldHalo();
                         var crt = core.rectTransform;
                         crt.anchorMin = crt.anchorMax = new Vector2(0f, 1f);
                         crt.pivot = new Vector2(0f, 0.5f);
                         crt.anchoredPosition = pts[s];
-                        crt.sizeDelta = new Vector2(dist + 12f, 16f);
+                        crt.sizeDelta = new Vector2(dist + 14f, 18f);
                         crt.localRotation = Quaternion.Euler(0f, 0f, angle);
                         _trailSegments.Add(crt);
+                        _trailCoreImages.Add(core);
+
+                        // 中途拐点发光圆珠
+                        if (s > 0)
+                        {
+                            var nodeImg = UiKit.CreateImage($"DragNode_{s}", _boardArea, UiTheme.Hex(0xFFE88C), raycast: false);
+                            nodeImg.sprite = nodeSp;
+                            var nrt = nodeImg.rectTransform;
+                            nrt.anchorMin = nrt.anchorMax = new Vector2(0f, 1f);
+                            nrt.pivot = new Vector2(0.5f, 0.5f);
+                            nrt.anchoredPosition = pts[s];
+                            nrt.sizeDelta = new Vector2(26f, 26f);
+                            _trailSegments.Add(nrt);
+                            _waypointNodeImages.Add(nodeImg);
+                        }
                     }
                 }
 
@@ -981,7 +1123,17 @@ namespace PetTower.UI
                     _endRing.anchorMin = _endRing.anchorMax = new Vector2(0f, 1f);
                     _endRing.pivot = new Vector2(0.5f, 0.5f);
                     _endRing.anchoredPosition = pts[pts.Length - 1];
+                    _endRing.localScale = Vector3.one;
                     _endRing.SetAsLastSibling();
+                }
+                if (_endBadgeRt != null)
+                {
+                    _endBadgeRt.gameObject.SetActive(true);
+                    _endBadgeRt.anchorMin = _endBadgeRt.anchorMax = new Vector2(0f, 1f);
+                    _endBadgeRt.pivot = new Vector2(0.5f, 0.5f);
+                    _endBadgeRt.anchoredPosition = pts[pts.Length - 1];
+                    _endBadgeRt.localScale = Vector3.one;
+                    _endBadgeRt.SetAsLastSibling();
                 }
                 if (_fingerRt != null)
                 {
@@ -990,9 +1142,10 @@ namespace PetTower.UI
                     _fingerRt.pivot = new Vector2(0.062f, 0.980f);
                     _fingerRt.SetAsLastSibling();
                 }
+                RefreshRailProgressColors();
 
                 int segCount = pts.Length - 1;
-                float totalDur = segCount <= 1 ? 1.25f : (0.72f * segCount);
+                float totalDur = segCount <= 1 ? 1.15f : (0.62f * segCount);
                 for (int sweep = 0; sweep < 3 && _active && !_pausedByDrag; sweep++)
                 {
                     float t = 0f;
@@ -1012,21 +1165,19 @@ namespace PetTower.UI
                         }
                         yield return null;
                     }
-                    yield return new WaitForSeconds(0.40f);
+                    yield return new WaitForSeconds(0.45f);
                 }
-                HideGesture();
-                yield return new WaitForSeconds(0.65f);
+                if (!_pausedByDrag)
+                {
+                    if (_fingerRt != null) _fingerRt.gameObject.SetActive(false);
+                    yield return new WaitForSeconds(0.45f);
+                }
             }
         }
 
         private void HideGesture()
         {
-            for (int i = 0; i < _trailSegments.Count; i++)
-            {
-                if (_trailSegments[i] != null) _trailSegments[i].gameObject.SetActive(false);
-            }
-            if (_startRing != null) _startRing.gameObject.SetActive(false);
-            if (_endRing != null) _endRing.gameObject.SetActive(false);
+            SetRailVisualsActive(false);
             if (_fingerRt != null) _fingerRt.gameObject.SetActive(false);
         }
 
@@ -1035,6 +1186,7 @@ namespace PetTower.UI
             ClearTrailSegments();
             if (_startRing != null) Destroy(_startRing.gameObject);
             if (_endRing != null) Destroy(_endRing.gameObject);
+            if (_endBadgeRt != null) Destroy(_endBadgeRt.gameObject);
             if (_fingerRt != null) Destroy(_fingerRt.gameObject);
         }
     }
