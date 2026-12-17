@@ -126,6 +126,118 @@ namespace PetTower.Tests
             CollectionAssert.AreEqual(new[] { 23 }, _steps);
         }
 
+        [Test]
+        public void AdjacentCellInterior_ZeroDeadZoneOnRelease_AndZeroDeadZonePast062DuringDrag()
+        {
+            // 四向（右/左/下/上）高密度网格全量扫描，确保邻格内部不再存在 13.8% 斜切死区
+            int[,] dirs = { { 0, 1 }, { 0, -1 }, { 1, 0 }, { -1, 0 } };
+            for (int d = 0; d < 4; d++)
+            {
+                int dr = dirs[d, 0], dc = dirs[d, 1];
+                for (int mainI = 54; mainI <= 100; mainI++)
+                {
+                    float main = mainI / 100f;
+                    for (int crossI = -50; crossI <= 50; crossI++)
+                    {
+                        float cross = crossI / 100f;
+                        float x = 2.5f + (dc != 0 ? dc * main : cross);
+                        float y = 2.5f + (dr != 0 ? dr * main : cross);
+
+                        // 抬手终判：邻格内部 100% 零死区
+                        var fin = BoardDragMath.PickSwapTarget(2, 2, 5, 6, 1f, x, y, null, isFinalRelease: true);
+                        Assert.IsTrue(fin.Found, $"抬手终判出现死区 dir=({dr},{dc}) main={main:0.00} cross={cross:0.00}");
+
+                        // 实时拖拽：主轴深入 >= 0.62 格后 100% 零死区
+                        if (mainI >= 62)
+                        {
+                            var live = BoardDragMath.PickSwapTarget(2, 2, 5, 6, 1f, x, y, null, isFinalRelease: false);
+                            Assert.IsTrue(live.Found, $"拖拽主轴>=0.62出现死区 dir=({dr},{dc}) main={main:0.00} cross={cross:0.00}");
+                        }
+                    }
+                }
+            }
+        }
+
+        [Test]
+        public void OffCenterStraightSwipes_AndThumbArcs_AlwaysSwapAdjacentOrb()
+        {
+            // 1. 偏下/偏上起手（偏移 ±0.38 格）纯水平直拖入右/左邻珠，必须 100% 换过去
+            foreach (float yOff in new[] { -0.38f, 0.38f })
+            {
+                var pR = Start();
+                pR.Begin(2, 2, 2.5f, 2.5f + yOff);
+                pR.Move(3.15f, 2.5f + yOff); // dx = +0.65
+                pR.Finish();
+                CollectionAssert.AreEqual(new[] { 23 }, _steps, $"偏心 yOff={yOff} 水平右滑必须换到 (2,3)");
+
+                var pL = Start();
+                pL.Begin(2, 2, 2.5f, 2.5f + yOff);
+                pL.Move(1.85f, 2.5f + yOff); // dx = -0.65
+                pL.Finish();
+                CollectionAssert.AreEqual(new[] { 21 }, _steps, $"偏心 yOff={yOff} 水平左滑必须换到 (2,1)");
+            }
+
+            // 2. 单手拇指自然 31° 微弧右拖至邻珠中心（dx=+0.90, dy=+0.54），旧代码必丢步，新代码必换位
+            var pArc = Start();
+            pArc.Move(3.40f, 3.04f);
+            pArc.Finish();
+            Assert.IsTrue(_steps.Count >= 1 && _steps[0] == 23, "31° 拇指弧线深入右邻珠必须优先换到 (2,3)");
+        }
+
+        [Test]
+        public void CornerStraighten_AndCapacitiveReleaseRebound_NeverSwallowSwap()
+        {
+            // 1. 先进入窄 45° 等候角 (dx=+0.58, dy=+0.48)，再纯垂直拉正回水平 (dx=0, dy=-0.06)，不得被点积吞步
+            var p1 = Start();
+            p1.Move(3.08f, 2.98f);
+            p1.Move(3.08f, 2.92f);
+            p1.Finish();
+            CollectionAssert.AreEqual(new[] { 23 }, _steps, "脱离斜切等候角后拉正方向必须立刻换到 (2,3)");
+
+            // 2. 在窄 45° 等候角直接抬手，Finish() 终判必须结算邻格换位
+            var p2 = Start();
+            p2.Move(3.08f, 2.98f);
+            Assert.IsTrue(p2.Finish(), "在邻格边角直接抬手必须触发终判换珠");
+            CollectionAssert.AreEqual(new[] { 23 }, _steps);
+
+            // 3. 电容屏松手瞬间 2px 反向微回弹（3.045 -> 3.035 不跨线仍回落前一次，3.07 -> 3.05 仍在邻格内）：绝不吞步
+            var p3 = Start();
+            p3.Move(3.07f, 2.5f);
+            p3.Move(3.05f, 2.5f); // 反向 0.02 格微抖动
+            p3.Finish();
+            CollectionAssert.AreEqual(new[] { 23 }, _steps, "正常换珠后微回弹不得吞步也不得抖回原格");
+        }
+
+        [Test]
+        public void NormalSwap_HasHysteresis_NoChatterOnMicroJitter()
+        {
+            var path = Start();
+            path.Move(3.05f, 2.5f); // 跨过 0.54 换到 (2,3)，此时距新中心 3.5 为 -0.45（尚有 0.09 格滞回余量）
+            path.Move(3.00f, 2.5f); // 轻微回抖 -0.05 格（距新中心 -0.50 < 0.54），绝不能抖回 (2,2)
+            path.Move(3.06f, 2.5f);
+            path.Finish();
+            CollectionAssert.AreEqual(new[] { 23 }, _steps);
+        }
+
+        [Test]
+        public void BattleBoardView_SourceGuard_LateUpdateWatchdogAndAlignedFloatOffset()
+        {
+            string dir = System.Environment.CurrentDirectory;
+            string boardPath = null;
+            for (int i = 0; i < 6 && !string.IsNullOrEmpty(dir); i++)
+            {
+                string cand = System.IO.Path.Combine(dir, "unity/Assets/Scripts/UI/Battle/BattleBoardView.cs");
+                if (System.IO.File.Exists(cand)) { boardPath = cand; break; }
+                dir = System.IO.Directory.GetParent(dir)?.FullName;
+            }
+            Assert.IsNotNull(boardPath, "应能定位 BattleBoardView.cs");
+            string src = System.IO.File.ReadAllText(boardPath);
+            Assert.IsTrue(src.Contains("private void LateUpdate()"),
+                "BoardPointerSurface 抬手看门狗必须在 LateUpdate 中执行，避免同帧抢跑于 EventSystem.OnPointerUp 丢弃最终落点");
+            Assert.IsFalse(src.Contains("y750 - _cellSize750 * 0.35f"),
+                "浮珠上浮偏移不得为过大的 0.35 格，避免视觉越线与逻辑坐标严重脱节");
+        }
+
 #if UNITY_EDITOR
         [Test]
         public void PointerUp_ConsumesPrimaryEndpointBeforeReleaseExactlyOnce()

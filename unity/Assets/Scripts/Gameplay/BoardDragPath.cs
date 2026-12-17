@@ -16,6 +16,8 @@ namespace PetTower.Gameplay
         private double _x, _y, _remaining;
         private double _sampleX, _sampleY;
         private bool _active;
+        private bool _escapeGuardActive;
+        private int _escapeFromRow, _escapeFromCol;
 
         public int Row { get; private set; }
         public int Col { get; private set; }
@@ -38,6 +40,7 @@ namespace PetTower.Gameplay
             _x = _sampleX = Clamp(x, _cols);
             _y = _sampleY = Clamp(y, _rows);
             _remaining = Stride;
+            _escapeGuardActive = false;
             _active = true;
         }
 
@@ -75,7 +78,7 @@ namespace PetTower.Gameplay
             for (; _remaining <= length; _remaining += Stride)
             {
                 double t = _remaining / length;
-                if (Sample(_x + dx * t, _y + dy * t)) swaps++;
+                if (Sample(_x + dx * t, _y + dy * t, isFinalRelease: false)) swaps++;
             }
             _remaining -= length;
             _x = endX;
@@ -87,23 +90,52 @@ namespace PetTower.Gameplay
         {
             if (!_active) return false;
             _active = false;
-            return Sample(_x, _y);
+            bool any = false;
+            for (int guard = 0; guard < 4; guard++)
+            {
+                if (!Sample(_x, _y, isFinalRelease: true)) break;
+                any = true;
+            }
+            return any;
         }
 
-        private bool Sample(double x, double y)
+        private bool Sample(double x, double y, bool isFinalRelease)
         {
             double dx = x - _sampleX, dy = y - _sampleY;
             _sampleX = x;
             _sampleY = y;
-            if (dx == 0 && dy == 0) return false;
-            var target = BoardDragMath.PickSwapTarget(Row, Col, _rows, _cols, 1f, (float)x, (float)y, _isLocked);
+            if (!isFinalRelease && dx == 0 && dy == 0) return false;
+
+            if (_escapeGuardActive &&
+                Math.Abs(x - (Col + 0.5)) < 0.42 &&
+                Math.Abs(y - (Row + 0.5)) < 0.42)
+            {
+                _escapeGuardActive = false;
+            }
+
+            var target = BoardDragMath.PickSwapTarget(Row, Col, _rows, _cols, 1f, (float)x, (float)y, _isLocked, isFinalRelease);
             if (!target.Found) return false;
-            // 双封印脱困阈值小于半格。未反向移动时不能立刻吸回原格。
-            if ((target.TargetCol - Col) * dx + (target.TargetRow - Row) * dy <= 0) return false;
+
+            // 仅在双封印脱困（阈值 0.44 < 半格）后防立即吸回原格；
+            // 正常正交/斜切换珠天然带 >=0.08 格滞回，严禁再用末段点积误杀转弯校正或抬手 1px 回弹！
+            if (_escapeGuardActive && target.TargetRow == _escapeFromRow && target.TargetCol == _escapeFromCol)
+            {
+                if ((target.TargetCol - Col) * dx + (target.TargetRow - Row) * dy <= 0) return false;
+            }
 
             int oldRow = Row, oldCol = Col;
             Row = target.TargetRow;
             Col = target.TargetCol;
+            if (target.IsEscape)
+            {
+                _escapeGuardActive = true;
+                _escapeFromRow = oldRow;
+                _escapeFromCol = oldCol;
+            }
+            else
+            {
+                _escapeGuardActive = false;
+            }
             _onSwap(oldRow, oldCol, target);
             return true;
         }

@@ -153,7 +153,9 @@ namespace PetTower.UI.Battle
         private void OnApplicationPause(bool paused) { if (paused) ForceRelease(); }
         private void OnDisable() => ForceRelease();
 
-        private void Update()
+        // 置于 LateUpdate：保证同帧内 EventSystem.Update 始终先投递真实 OnDrag / OnPointerUp 终落点，
+        // 彻底消除快划抬手帧 Update 抢跑提前 ForceRelease 导致最后一格换珠被吞掉的竞态 Bug！
+        private void LateUpdate()
         {
             if (!_pointerActive)
             {
@@ -1969,7 +1971,8 @@ namespace PetTower.UI.Battle
         {
             float half = _cellSize750 * 0.5f;
             float cx = Mathf.Clamp(x750, _gridOffsetX750 + half, _gridOffsetX750 + _gridW750 - half);
-            float cy = Mathf.Clamp(y750 - _cellSize750 * 0.35f, _gridOffsetY750 + half, _gridOffsetY750 + _gridH750 - half);
+            // 温和 0.14 格上浮（取代旧 0.35 格过大偏移）：既避免指尖遮珠，又保证视觉越线位置与真实换珠边界手眼合一
+            float cy = Mathf.Clamp(y750 - _cellSize750 * 0.14f, _gridOffsetY750 + half, _gridOffsetY750 + _gridH750 - half);
             var pos = new Vector2(_L.Px(cx), -_L.Px(cy));
             _dragFloatRt.anchoredPosition = pos;
         }
