@@ -93,6 +93,7 @@ namespace PetTower.TestHarness
         private static void InstallOfflineHostIfAuditing()
         {
             if (!DualResAuditRunner.HasCliAuditFlag(out _, out _, out bool simCapsule)) return;
+            GameBootstrap.SuppressDirectFirstBattleForAudit = true;
             PlatformService.Host = new AuditMockPlatformHost(simCapsule);
             string[] cliArgs = Environment.GetCommandLineArgs();
             for (int i = 0; i < cliArgs.Length - 1; i++)

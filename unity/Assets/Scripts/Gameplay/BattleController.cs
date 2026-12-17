@@ -1283,6 +1283,15 @@ namespace PetTower.Gameplay
             }
         }
 
+        /// <summary>1-2 主动技能首秀教学：预充能队长技能至 100%，让新客在首分钟内亲手释放一次破甲绝技。</summary>
+        public void PrechargeLeaderSkillForTutorial()
+        {
+            if (Team.Count > 0)
+            {
+                Team[0].Charge = Math.Max(Team[0].Charge, Team[0].ChargeMax);
+            }
+        }
+
         public void RecordPetDamage(int petIndex, long damage, bool isSubElement = false, bool isSkill = false)
         {
             if (petIndex < 0 || petIndex >= Team.Count || damage <= 0) return;

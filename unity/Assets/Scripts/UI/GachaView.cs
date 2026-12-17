@@ -301,7 +301,9 @@ namespace PetTower.UI
             eggHit.gameObject.AddComponent<PressScaleFeedback>();
             eggBtn.onClick.AddListener(() => DoPull(1, free: false));
 
-            var eggHint = UiKit.CreateText("EggHint", root, "轻触灵蛋 · 启阵唤仙", 44, UiTheme.Hex(0xFFE68A), TextAnchor.MiddleCenter, useTitleFont: true, bold: false);
+            bool firstSummonHook = pd.Tickets > 0 && !pd.IsTutorialDone("firstSummonGuarantee");
+            string eggHintStr = firstSummonHook ? "首抽必得 SR+ · 点击灵蛋免费召唤！" : "轻触灵蛋 · 启阵唤仙";
+            var eggHint = UiKit.CreateText("EggHint", root, eggHintStr, firstSummonHook ? 40 : 44, UiTheme.Hex(0xFFE68A), TextAnchor.MiddleCenter, useTitleFont: true, bold: false);
             UiKit.AnchorBottom((RectTransform)eggHint.transform, 392f + botSafe, 760f, 60f);
             UiKit.AddOutline(eggHint, UiTheme.Hex(0x2A1806), 2.8f);
             UiKit.AddShadow(eggHint, UiTheme.Hex(0x120A02, 0.78f), 0f, -4f);

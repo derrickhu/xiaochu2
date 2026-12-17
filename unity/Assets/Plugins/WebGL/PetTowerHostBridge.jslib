@@ -9,6 +9,7 @@ var LibraryPetTowerHost = {
     shortcutAdded: false,
     isDevtools: false,
     isIos: false,
+    envVersion: '',
     capsuleBottomPx: 0,
     launchOptionsJson: '',
     shareTitle: '',
@@ -16,6 +17,7 @@ var LibraryPetTowerHost = {
     shareQuery: '',
     shareHooked: false,
     rewardedAds: {},
+    rewardedAdLoaded: {},
     activeAdFinish: {},
     bgmCtx: null,
     bgmUrl: '',
@@ -91,6 +93,29 @@ var LibraryPetTowerHost = {
         if (refObj && refObj.extraData) mergeObj(refObj.extraData);
         if (enter && enter.query) mergeObj(enter.query);
         if (primary && primary.query) mergeObj(primary.query);
+        // 保留抖音侧边栏 / 入口来源字段（launch_from / location），方便 GameOS 细拆入口归因
+        var lf = (primary && primary.launch_from) || (enter && enter.launch_from) || '';
+        var loc = (primary && primary.location) || (enter && enter.location) || '';
+        if (lf && !query.launch_from) query.launch_from = String(lf).trim();
+        if (loc && !query.location) query.location = String(loc).trim();
+        // 解包抖音巨量引擎买量透传的 ad_params JSON（clickid / projectid / promotionid / adid / cid / creativetype）
+        var rawAdParams = query.ad_params || (primary && primary.ad_params) || (enter && enter.ad_params) || '';
+        if (rawAdParams) {
+          try {
+            var apObj = (typeof rawAdParams === 'string') ? JSON.parse(rawAdParams) : rawAdParams;
+            if (apObj && typeof apObj === 'object') {
+              var apClick = apObj.clickid || apObj.click_id || '';
+              if (apClick && !query.clickid && !query.click_id) query.clickid = String(apClick).trim();
+              var apCmp = apObj.projectid || apObj.campaign_id || '';
+              if (apCmp && !query.campaign_id) query.campaign_id = String(apCmp).trim();
+              var apGrp = apObj.promotionid || apObj.adid || apObj.adgroup_id || '';
+              if (apGrp && !query.adgroup_id) query.adgroup_id = String(apGrp).trim();
+              var apCr = apObj.cid || apObj.creative_id || apObj.creativetype || '';
+              if (apCr && !query.creative_id) query.creative_id = String(apCr).trim();
+              if (!query.utm_source && (apClick || apCmp || apGrp)) query.utm_source = 'oceanengine';
+            }
+          } catch (eAp) {}
+        }
         if (!scene && !refAppId && Object.keys(query).length === 0) return '';
         return JSON.stringify({ scene: scene, referrerAppId: refAppId, query: query });
       } catch (e) {
@@ -181,6 +206,34 @@ var LibraryPetTowerHost = {
         }
       } catch (e) {}
     },
+    resolveEnvVersion: function (sdk) {
+      if (PetTowerHostState.envVersion) return PetTowerHostState.envVersion;
+      if (!sdk) return PetTowerHostState.isDevtools ? 'devtools' : 'release';
+      try {
+        if (!PetTowerHostState.inited && sdk.getSystemInfoSync) {
+          var si = sdk.getSystemInfoSync() || {};
+          PetTowerHostState.isDevtools = (String(si.platform || '').toLowerCase() === 'devtools');
+        }
+      } catch (eSi) {}
+      var resolvedEnv = PetTowerHostState.isDevtools ? 'devtools' : 'release';
+      try {
+        if (typeof sdk.getEnvInfoSync === 'function') {
+          var envInfo = sdk.getEnvInfoSync() || {};
+          var rawEnv = String((envInfo.microapp && envInfo.microapp.envType) || envInfo.envVersion || '').toLowerCase();
+          if (rawEnv === 'production' || rawEnv === 'online' || rawEnv === 'release') resolvedEnv = 'release';
+          else if (rawEnv === 'preview' || rawEnv === 'trial' || rawEnv === 'audit') resolvedEnv = 'trial';
+          else if (rawEnv === 'development' || rawEnv === 'develop') resolvedEnv = PetTowerHostState.isDevtools ? 'devtools' : 'develop';
+        } else if (typeof sdk.getAccountInfoSync === 'function') {
+          var accInfo = sdk.getAccountInfoSync() || {};
+          var accEnv = String((accInfo.miniProgram && accInfo.miniProgram.envVersion) || '').toLowerCase();
+          if (accEnv === 'release' || accEnv === 'trial' || accEnv === 'develop') {
+            resolvedEnv = (accEnv === 'develop' && PetTowerHostState.isDevtools) ? 'devtools' : accEnv;
+          }
+        }
+      } catch (eEnv) {}
+      PetTowerHostState.envVersion = resolvedEnv;
+      return resolvedEnv;
+    },
     allocStr: function (val) {
       var str = String(val || '');
       var len = lengthBytesUTF8(str) + 1;
@@ -202,6 +255,10 @@ var LibraryPetTowerHost = {
       var sys = String(sysInfo.system || '').toLowerCase();
       PetTowerHostState.isDevtools = (plt === 'devtools');
       PetTowerHostState.isIos = (plt === 'ios' || sys.indexOf('ios') >= 0);
+
+      // 精确解析宿主运行环境（彻底修复抖音线上被误报为 env="local" 的 BI 统计污染！）
+      PetTowerHostState.envVersion = '';
+      PetTowerHostState.resolveEnvVersion(sdk);
 
       // 胶囊安全区（物理像素，对齐微信 PortraitViewport.SetHostCapsuleBottomPx）
       if (sdk.getMenuButtonBoundingClientRect) {
@@ -294,6 +351,12 @@ var LibraryPetTowerHost = {
 
   PetTowerHost_IsDevtools: function () {
     return PetTowerHostState.isDevtools ? 1 : 0;
+  },
+
+  PetTowerHost_GetEnvVersion: function () {
+    var h = PetTowerHostState.api();
+    var env = PetTowerHostState.resolveEnvVersion(h.sdk);
+    return PetTowerHostState.allocStr(env);
   },
 
   PetTowerHost_GetCapsuleBottomPx: function () {
@@ -427,7 +490,14 @@ var LibraryPetTowerHost = {
       if (!ad) {
         ad = h.sdk.createRewardedVideoAd({ adUnitId: adUnitId });
         PetTowerHostState.rewardedAds[adUnitId] = ad;
+        PetTowerHostState.rewardedAdLoaded[adUnitId] = false;
+        if (typeof ad.onLoad === 'function') {
+          ad.onLoad(function () {
+            PetTowerHostState.rewardedAdLoaded[adUnitId] = true;
+          });
+        }
         ad.onClose(function (res) {
+          PetTowerHostState.rewardedAdLoaded[adUnitId] = false;
           var st = PetTowerHostState.activeAdFinish[adUnitId];
           if (st && st.finish) {
             // 抖音始终透传 { isEnded }，空回调不视作完播；其余渠道保留旧版空回调兼容
@@ -436,6 +506,7 @@ var LibraryPetTowerHost = {
           }
         });
         ad.onError(function (err) {
+          PetTowerHostState.rewardedAdLoaded[adUnitId] = false;
           var st = PetTowerHostState.activeAdFinish[adUnitId];
           var code = (err && (err.errCode != null ? err.errCode : err.code)) || 0;
           var msg = (err && (err.errMsg || err.message)) ? String(err.errMsg || err.message) : '';
@@ -463,6 +534,7 @@ var LibraryPetTowerHost = {
           var cached = PetTowerHostState.rewardedAds[adUnitId];
           if (cached === ad) {
             delete PetTowerHostState.rewardedAds[adUnitId];
+            delete PetTowerHostState.rewardedAdLoaded[adUnitId];
             if (cached && typeof cached.destroy === 'function') cached.destroy();
           }
         } catch (_) {}
@@ -504,47 +576,54 @@ var LibraryPetTowerHost = {
         finish(false, c, m);
       };
 
-      var p = ad.show();
-      if (p && p.then) {
-        p.then(function () {
-          state.didShow = true;
-          state.retrying = false;
-        }, function (showErr) {
+      var invokeShow = function (onReject) {
+        try {
+          var ps = ad.show();
+          if (ps && ps.then) {
+            ps.then(function () {
+              state.didShow = true;
+              state.retrying = false;
+              PetTowerHostState.rewardedAdLoaded[adUnitId] = false;
+            }, onReject);
+          } else {
+            state.didShow = true;
+            state.retrying = false;
+            PetTowerHostState.rewardedAdLoaded[adUnitId] = false;
+          }
+        } catch (es) {
+          onReject(es);
+        }
+      };
+
+      var loadThenShow = function () {
+        try {
+          var l = ad.load ? ad.load() : null;
+          if (l && l.then) {
+            l.then(function () {
+              PetTowerHostState.rewardedAdLoaded[adUnitId] = true;
+              invokeShow(failAfterRetry);
+            }, failAfterRetry);
+          } else {
+            invokeShow(failAfterRetry);
+          }
+        } catch (e1) {
+          failAfterRetry(e1);
+        }
+      };
+
+      // 单次精确拉取：未就绪时先 load() 再 show()，彻底消除冷启无谓 show 报错与双次请求折损！
+      if (!PetTowerHostState.rewardedAdLoaded[adUnitId] && typeof ad.load === 'function') {
+        loadThenShow();
+      } else {
+        invokeShow(function (showErr) {
           if (showErr) {
             if (showErr.errCode != null || showErr.code != null) {
               state.lastErrCode = showErr.errCode != null ? showErr.errCode : showErr.code;
             }
             if (showErr.errMsg || showErr.message) state.lastErrMsg = String(showErr.errMsg || showErr.message);
           }
-          try {
-            var l = ad.load ? ad.load() : null;
-            if (l && l.then) {
-              l.then(function () {
-                try {
-                  var p2 = ad.show();
-                  if (p2 && p2.then) {
-                    p2.then(function () {
-                      state.didShow = true;
-                      state.retrying = false;
-                    }, failAfterRetry);
-                  } else {
-                    state.didShow = true;
-                    state.retrying = false;
-                  }
-                } catch (e2) {
-                  failAfterRetry(e2);
-                }
-              }, failAfterRetry);
-            } else {
-              failAfterRetry(showErr);
-            }
-          } catch (e1) {
-            failAfterRetry(e1);
-          }
+          loadThenShow();
         });
-      } else {
-        state.didShow = true;
-        state.retrying = false;
       }
     } catch (e) {
       PetTowerHostState.sendMsg('OnAdResult', JSON.stringify({ id: reqId, ok: false, errCode: -4, errMsg: String(e) }));

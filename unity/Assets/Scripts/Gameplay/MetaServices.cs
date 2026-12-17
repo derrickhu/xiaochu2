@@ -109,19 +109,26 @@ namespace PetTower.Gameplay
 
             for (int i = 0; i < count; i++)
             {
+                bool isFirstAccountPull = !pd.IsTutorialDone("firstSummonGuarantee");
                 bool isLastOfTen = count == 10 && i == 9;
                 bool hasFloor = false;
                 for (int k = 0; k < outcomes.Count; k++)
                 {
                     if (outcomes[k].Rarity >= g.TenPullFloorRarity) { hasFloor = true; break; }
                 }
-                int minRarity = isLastOfTen && !hasFloor ? g.TenPullFloorRarity : 1;
+                int minRarity = isFirstAccountPull
+                    ? (rng.NextDouble() < 0.25 ? 3 : 2)
+                    : (isLastOfTen && !hasFloor ? g.TenPullFloorRarity : 1);
 
                 bool urPity = raw.GachaSinceUr + 1 >= g.PityUr;
                 bool ssrPity = raw.GachaSinceHigh + 1 >= g.PitySsr;
                 int floor = urPity ? 4 : (ssrPity ? 3 : minRarity);
 
                 int rarity = RollRarity(rng, floor, db);
+                if (isFirstAccountPull)
+                {
+                    pd.MarkTutorialDone("firstSummonGuarantee");
+                }
                 if (rarity >= 3) raw.GachaSinceHigh = 0; else raw.GachaSinceHigh++;
                 if (rarity >= 4) raw.GachaSinceUr = 0; else raw.GachaSinceUr++;
 

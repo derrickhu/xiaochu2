@@ -25,7 +25,22 @@ namespace PetTower.UI
         private LoadingScreenView _loadingView;
         private bool _initialSaveLoaded;
         private bool _hostLifecycleHooked;
+        private bool _wxPrivacyPendingForHome;
         private long _lastHideMs;
+
+        /// <summary>自动化视觉巡检期间保持默认落主页，确保 166 屏基线场景 100% 稳定；真机玩家恒为 false。</summary>
+        public static bool SuppressDirectFirstBattleForAudit;
+
+        /// <summary>
+        /// 买量零摩擦直达首战判定（对标《智龙迷城》《Royal Match》）：
+        /// 品牌全新号（未完成首消 dragHint 且主线 0 通关）冷启完成后 0 点击直入 1-1 实战，
+        /// 彻底斩断「欢迎卡 + 隐私弹窗叠弹 + 主页滞留」造成的 41%~50% 首战前流失！
+        /// </summary>
+        public static bool ShouldAutoEnterFirstBattle(PlayerData pd, bool suppressForAudit = false)
+        {
+            if (suppressForAudit || pd == null) return false;
+            return !pd.IsTutorialDone("dragHint") && pd.NormalStagesClearedCount() == 0;
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void AutoBootIfMissing()
@@ -179,6 +194,7 @@ namespace PetTower.UI
 
         private IEnumerator BootSequenceRoutine()
         {
+            AnalyticsService.Instance.TrackBootMilestone("unity_boot_start", 0L);
             BuildLoadingOverlay();
             SetLoadingProgress(0.08f, "正在初始化平台服务...");
             // 统一底图与微信封面 1:1 像素对齐：等待首帧渲染落屏后即可无缝揭开微信封面，由 Unity 驱动动态进度与流光
@@ -208,6 +224,7 @@ namespace PetTower.UI
                     Debug.LogWarning("[Boot] InitHostSdkAsync wall-clock watchdog triggered (5s), continuing boot");
                 }
             }
+            AnalyticsService.Instance.TrackBootMilestone("host_sdk_ready");
             if (string.IsNullOrEmpty(AnalyticsService.Instance.Client.LatestLaunchScene))
             {
                 AnalyticsService.Instance.CaptureHostLaunchAttributionIfNeeded(isReengagement: false);
@@ -254,6 +271,10 @@ namespace PetTower.UI
                     Debug.LogWarning("[Boot] AwaitStartupSyncAsync wall-clock watchdog triggered, entering game with local cache");
                 }
             }
+            AnalyticsService.Instance.TrackBootMilestone("cloud_sync_done", -1L, new System.Collections.Generic.Dictionary<string, object>
+            {
+                ["sync_status"] = syncResult.Status ?? "unknown",
+            });
 
             SetLoadingProgress(0.62f, "正在载入灵宠档案...");
             string uid = CloudSyncManager.Instance.UserId;
@@ -264,17 +285,42 @@ namespace PetTower.UI
 
             PlayerData.Instance.Load();
             _initialSaveLoaded = true;
+            AnalyticsService.Instance.TrackBootMilestone("save_loaded");
 
             SetLoadingProgress(0.86f, "正在预热界面与音效...");
             UiSprites.PrewarmCommon();
             UiTheme.PrewarmCommonGlyphs();
             yield return null;
 
-            SetLoadingProgress(0.94f, "正在展开灵兽世界...");
+            bool autoFirstBattle = ShouldAutoEnterFirstBattle(PlayerData.Instance, SuppressDirectFirstBattleForAudit);
+            if (autoFirstBattle && db.Root.Stages != null && db.Root.Stages.Count > 0)
+            {
+                AssetLoader.PrewarmBattleStageAssets(db.Root.Stages[0]);
+            }
+
+            SetLoadingProgress(0.94f, autoFirstBattle ? "正在进入首战..." : "正在展开灵兽世界...");
             yield return null;
 
-            OpenHome();
-            SetLoadingProgress(1f, "进入灵兽世界");
+            if (autoFirstBattle && db.Root.Stages != null && db.Root.Stages.Count > 0)
+            {
+                _wxPrivacyPendingForHome = PlatformService.Platform == MinigamePlatform.WeChat;
+                OpenBattle(new BattleLaunchContext { Mode = "mainline", StageId = db.Root.Stages[0].Id });
+                AnalyticsService.Instance.TrackTutorialStep("direct_battle_boot");
+                AnalyticsService.Instance.TrackBootMilestone("first_screen_ready", -1L, new System.Collections.Generic.Dictionary<string, object>
+                {
+                    ["entry"] = "direct_1_1",
+                });
+            }
+            else
+            {
+                OpenHome();
+                AnalyticsService.Instance.TrackBootMilestone("first_screen_ready", -1L, new System.Collections.Generic.Dictionary<string, object>
+                {
+                    ["entry"] = "home",
+                });
+            }
+
+            SetLoadingProgress(1f, autoFirstBattle ? "灵兽首战开启" : "进入灵兽世界");
             if (_loadingView != null)
             {
                 _loadingView.FadeOutAndDestroy(0.24f);
@@ -282,16 +328,19 @@ namespace PetTower.UI
             }
             PlatformService.HideWeChatLoadingPage();
 
-            // 揭掉启动封面后 1 帧拉起微信官方隐私保护指引（抖音走 game.json usePrivacyCheck 原生门，不重复弹）
+            // 微信隐私保护指引延后至离开首战回到主页后触发（绝不在首战或小灵欢迎语音上叠弹截断！）
             yield return null;
-            if (PlatformService.Platform == MinigamePlatform.WeChat)
+            if (!autoFirstBattle && PlatformService.Platform == MinigamePlatform.WeChat && PlayerData.Instance.IsTutorialDone("homeStart"))
             {
                 WxPrivacyGate.EnsurePrivacy(this, interactive: true);
             }
 
-            AudioManager.PlayMainBgm();
+            if (!autoFirstBattle)
+            {
+                AudioManager.PlayMainBgm();
+            }
             AudioManager.PrewarmCoreSfx();
-            AnalyticsService.Instance.TrackSessionStart("main_boot", syncResult.Status);
+            AnalyticsService.Instance.TrackSessionStart(autoFirstBattle ? "direct_1_1" : "main_boot", syncResult.Status);
             _ = GameManageService.Instance.RefreshAsync(true);
             MatrixCrossPromoService.Refresh();
             _ = RefreshProfileAndRankOnBootAsync();
@@ -369,6 +418,17 @@ namespace PetTower.UI
             var view = go.AddComponent<TitleView>();
             ReplaceActiveView(go, view.Refresh);
             view.Init(this, chapter);
+            if (_wxPrivacyPendingForHome && PlatformService.Platform == MinigamePlatform.WeChat && !SuppressDirectFirstBattleForAudit)
+            {
+                _wxPrivacyPendingForHome = false;
+                GameCoroutineRunner.Delay(0.15f, () =>
+                {
+                    if (this != null && gameObject.activeInHierarchy)
+                    {
+                        WxPrivacyGate.EnsurePrivacy(this, interactive: true);
+                    }
+                });
+            }
         }
 
         public void OpenTeam(string stageId, BattleLaunchContext customBattle = null)

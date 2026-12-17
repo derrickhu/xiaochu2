@@ -112,6 +112,7 @@ namespace PetTower.Core
     public static class PlatformService
     {
         public const string BaseGameKey = "petTower";
+        public const int NoviceInterstitialMinClearedStages = 4;
         private const float InterstitialBootGraceSec = 30f;
         private const float InterstitialCooldownSec = 60f;
 
@@ -154,6 +155,35 @@ namespace PetTower.Core
                             parsed.Query[prop.Name] = val;
                         }
                     }
+                    // 兼容解包抖音巨量引擎 ad_params JSON 字符串（提取 clickid / projectid / promotionid / cid）
+                    if (parsed.Query.TryGetValue("ad_params", out string rawAdParams) && !string.IsNullOrEmpty(rawAdParams))
+                    {
+                        try
+                        {
+                            var ap = JObject.Parse(rawAdParams);
+                            string apClick = (ap["clickid"]?.Value<string>() ?? ap["click_id"]?.Value<string>() ?? "").Trim();
+                            if (!string.IsNullOrEmpty(apClick) && !parsed.Query.ContainsKey("clickid") && !parsed.Query.ContainsKey("click_id"))
+                                parsed.Query["clickid"] = apClick;
+                            string apCmp = (ap["projectid"]?.Value<string>() ?? ap["campaign_id"]?.Value<string>() ?? "").Trim();
+                            if (!string.IsNullOrEmpty(apCmp) && !parsed.Query.ContainsKey("campaign_id"))
+                                parsed.Query["campaign_id"] = apCmp;
+                            string apGrp = (ap["promotionid"]?.Value<string>() ?? ap["adid"]?.Value<string>() ?? ap["adgroup_id"]?.Value<string>() ?? "").Trim();
+                            if (!string.IsNullOrEmpty(apGrp) && !parsed.Query.ContainsKey("adgroup_id"))
+                                parsed.Query["adgroup_id"] = apGrp;
+                            string apCr = (ap["cid"]?.Value<string>() ?? ap["creative_id"]?.Value<string>() ?? ap["creativetype"]?.Value<string>() ?? "").Trim();
+                            if (!string.IsNullOrEmpty(apCr) && !parsed.Query.ContainsKey("creative_id"))
+                                parsed.Query["creative_id"] = apCr;
+                            if (!parsed.Query.ContainsKey("utm_source")
+                                && (!string.IsNullOrEmpty(apClick) || !string.IsNullOrEmpty(apCmp) || !string.IsNullOrEmpty(apGrp)))
+                            {
+                                parsed.Query["utm_source"] = "oceanengine";
+                            }
+                        }
+                        catch
+                        {
+                            // ignore malformed ad_params
+                        }
+                    }
                 }
                 if (string.IsNullOrEmpty(parsed.Scene) && string.IsNullOrEmpty(parsed.ReferrerAppId) && parsed.Query.Count == 0)
                 {
@@ -194,6 +224,65 @@ namespace PetTower.Core
 
         public static string BackendPlatformCode => ToBackendPlatformCode(Platform);
         public static string AnalyticsPlatformName => ToAnalyticsPlatformName(Platform);
+
+        /// <summary>
+        /// 统一解析当前渠道真实环境标识（微信沿用 AppVersionInfo；抖音/快手/Tap/华为从宿主 API 解析 release/trial/develop/devtools，
+        /// 彻底消除抖音线上全部被误标为 env="local" 导致 BI 过滤丢数的问题）。
+        /// </summary>
+        public static string AnalyticsEnvName
+        {
+            get
+            {
+                string hostRaw = Platform == MinigamePlatform.WeChat
+                    ? AppVersionInfo.EnvVersion
+                    : (Host is UnityPlatformHost uh ? uh.GetNonWeChatEnvVersion() : "");
+                return ResolveAnalyticsEnvName(Platform, IsDevtools, hostRaw, Application.isEditor);
+            }
+        }
+
+        public static string ResolveAnalyticsEnvName(MinigamePlatform platform, bool isDevtools, string hostEnvRaw, bool isEditor)
+        {
+            if (isEditor) return "editor";
+            if (isDevtools) return "devtools";
+            if (platform == MinigamePlatform.WeChat)
+            {
+                string wxEnv = (hostEnvRaw ?? "").Trim().ToLowerInvariant();
+                if (string.IsNullOrEmpty(wxEnv))
+                    wxEnv = (AppVersionInfo.EnvVersion ?? "").Trim().ToLowerInvariant();
+                return string.IsNullOrEmpty(wxEnv) ? "release" : wxEnv;
+            }
+            if (platform == MinigamePlatform.Douyin
+                || platform == MinigamePlatform.Kuaishou
+                || platform == MinigamePlatform.TapTap
+                || platform == MinigamePlatform.Huawei)
+            {
+                string raw = (hostEnvRaw ?? "").Trim().ToLowerInvariant();
+                switch (raw)
+                {
+                    case "production":
+                    case "online":
+                    case "release":
+                        return "release";
+                    case "preview":
+                    case "trial":
+                    case "audit":
+                        return "trial";
+                    case "development":
+                    case "develop":
+                        return "develop";
+                    case "devtools":
+                        return "devtools";
+                    default:
+                        return "release";
+                }
+            }
+            string fallback = (AppVersionInfo.EnvVersion ?? "").Trim().ToLowerInvariant();
+            return string.IsNullOrEmpty(fallback) ? "local" : fallback;
+        }
+
+        /// <summary>新手前 4 关免插屏硬门禁（防止微信/抖音新客打完 1-1 回主页被贴脸弹插屏直接劝退）。</summary>
+        public static bool IsInterstitialAllowedForProgress(int normalStagesCleared)
+            => normalStagesCleared >= NoviceInterstitialMinClearedStages;
 
         public static string HostDisplayName
         {
@@ -427,10 +516,12 @@ namespace PetTower.Core
             }
         }
 
-        /// <summary>自然转场插屏广告（冷启 30s 保护 + 60s 冷却，1:1 对齐 src/game/interstitialAd.ts）。</summary>
+        /// <summary>自然转场插屏广告（新手前 4 关绝对免打扰 + 冷启 30s 保护 + 60s 冷却，双端共用）。</summary>
         public static async Task<bool> TryShowInterstitialAsync(string placementId = "victory_home")
         {
             if (IsAdShowing || _interstitialShowing || !IsMinigame) return false;
+            int cleared = Data.PlayerData.Instance != null ? Data.PlayerData.Instance.NormalStagesClearedCount() : 0;
+            if (!IsInterstitialAllowedForProgress(cleared)) return false;
             string unitId = ResolveInterstitialAdUnitId();
             if (string.IsNullOrEmpty(unitId)) return false;
 
@@ -732,7 +823,10 @@ namespace PetTower.Core
         private static readonly Dictionary<string, TaskCompletionSource<bool>> _wxAdPending =
             new Dictionary<string, TaskCompletionSource<bool>>();
         private static readonly Dictionary<string, bool> _wxAdDidShow = new Dictionary<string, bool>();
-        private static readonly Dictionary<string, bool> _wxAdRetrying = new Dictionary<string, bool>();
+        private static readonly Dictionary<string, bool> _wxAdLoaded = new Dictionary<string, bool>();
+        private static readonly Dictionary<string, bool> _wxAdLoading = new Dictionary<string, bool>();
+        private static readonly Dictionary<string, bool> _wxAdShowWhenLoaded = new Dictionary<string, bool>();
+        private static readonly Dictionary<string, bool> _wxAdRetried = new Dictionary<string, bool>();
         private static WeChatWASM.WXInterstitialAd _wxInterstitial;
         private static bool _lifecycleHooked;
         private static bool _wxSdkInited;
@@ -744,6 +838,7 @@ namespace PetTower.Core
 #if (DOUYIN_MINIGAME || KUAISHOU_MINIGAME || TAPTAP_MINIGAME || HUAWEI_QUICKGAME) && UNITY_WEBGL && !UNITY_EDITOR
         [DllImport("__Internal")] private static extern void PetTowerHost_Init();
         [DllImport("__Internal")] private static extern int PetTowerHost_IsDevtools();
+        [DllImport("__Internal")] private static extern string PetTowerHost_GetEnvVersion();
         [DllImport("__Internal")] private static extern int PetTowerHost_GetCapsuleBottomPx();
         [DllImport("__Internal")] private static extern string PetTowerHost_GetLaunchOptionsJson();
         [DllImport("__Internal")] private static extern string PetTowerHost_GetDeviceInfoJson();
@@ -1065,29 +1160,82 @@ namespace PetTower.Core
             var tcs = new TaskCompletionSource<bool>();
             _wxAdPending[adUnitId] = tcs;
             _wxAdDidShow[adUnitId] = false;
-            _wxAdRetrying[adUnitId] = true;
+            _wxAdShowWhenLoaded[adUnitId] = true;
+            _wxAdRetried[adUnitId] = false;
 
             void Settle(string u, bool ok)
             {
+                _wxAdShowWhenLoaded[u] = false;
                 if (_wxAdPending.TryGetValue(u, out var pending))
                 {
                     _wxAdPending.Remove(u);
                     _wxAdDidShow.Remove(u);
-                    _wxAdRetrying.Remove(u);
+                    _wxAdRetried.Remove(u);
                     pending.TrySetResult(ok);
                 }
             }
 
+            void TriggerShowNow(string u, WeChatWASM.WXRewardedVideoAd inst)
+            {
+                if (inst == null || !_wxAdPending.ContainsKey(u)) return;
+                if (_wxAdDidShow.TryGetValue(u, out bool alreadyShown) && alreadyShown) return;
+                _wxAdShowWhenLoaded[u] = false;
+                inst.Show(
+                    _ =>
+                    {
+                        _wxAdDidShow[u] = true;
+                        _wxAdLoaded[u] = false;
+                        _wxAdLoading[u] = false;
+                    },
+                    err =>
+                    {
+                        _wxAdLoaded[u] = false;
+                        // 仅当未重试过且确实尚未加载时允许单次 Load 兜底，严禁同帧双拉！
+                        bool retried = _wxAdRetried.TryGetValue(u, out bool r) && r;
+                        if (!retried && (!_wxAdLoading.TryGetValue(u, out bool loading) || !loading))
+                        {
+                            _wxAdRetried[u] = true;
+                            _wxAdLoading[u] = true;
+                            _wxAdShowWhenLoaded[u] = true;
+                            inst.Load(
+                                __ => { _wxAdLoading[u] = false; _wxAdLoaded[u] = true; TriggerShowNow(u, inst); },
+                                __ => { _wxAdLoading[u] = false; Settle(u, false); });
+                        }
+                        else
+                        {
+                            Settle(u, false);
+                        }
+                    });
+            }
+
+            bool createdFresh = false;
             if (!_wxAds.TryGetValue(adUnitId, out var ad) || ad == null)
             {
+                createdFresh = true;
+                // 微信 CreateRewardedVideoAd(multiton:true) 创建即会自动发起 1 次拉取，
+                // 严禁同帧再盲调 Show()->fail->Load() 导致 1 曝 2 请求（exposure_rate 跌至 28% 的根因！）
+                _wxAdLoaded[adUnitId] = false;
+                _wxAdLoading[adUnitId] = true;
                 ad = WeChatWASM.WX.CreateRewardedVideoAd(new WeChatWASM.WXCreateRewardedVideoAdParam
                 {
                     adUnitId = adUnitId,
                     multiton = true,
                 });
                 string capUnit = adUnitId;
+                var capAd = ad;
+                ad.OnLoad(_ =>
+                {
+                    _wxAdLoading[capUnit] = false;
+                    _wxAdLoaded[capUnit] = true;
+                    if (_wxAdShowWhenLoaded.TryGetValue(capUnit, out bool wantShow) && wantShow)
+                    {
+                        TriggerShowNow(capUnit, capAd);
+                    }
+                });
                 ad.OnClose(res =>
                 {
+                    _wxAdLoaded[capUnit] = false;
+                    _wxAdLoading[capUnit] = false;
                     // 微信旧版基础库 res==null 视为完播（对齐 src/core/PlatformService.ts:1005）
                     bool ended = res == null || res.isEnded;
                     if (!ended) PlatformService.RecordLastAdError(-2, "closed_early");
@@ -1095,12 +1243,14 @@ namespace PetTower.Core
                 });
                 ad.OnError(err =>
                 {
+                    _wxAdLoaded[capUnit] = false;
+                    _wxAdLoading[capUnit] = false;
                     int code = err != null ? (int)err.errCode : 0;
                     string msg = err?.errMsg ?? "wx_ad_error";
                     PlatformService.RecordLastAdError(code, msg);
                     Debug.LogWarning($"[Platform] RewardedAd error code={code}: {msg}");
-                    // 首次 Show 未预载触发 OnError 时不提前熔断，让 Load()->Show() 重试链完成
-                    if (!_wxAdRetrying.TryGetValue(capUnit, out bool retrying) || !retrying)
+                    // 仅当有待展示请求且尚未拉起时直接优雅结束，避免无谓二次重拉压低曝光率
+                    if (_wxAdPending.ContainsKey(capUnit) && (!_wxAdDidShow.TryGetValue(capUnit, out bool shown) || !shown))
                     {
                         Settle(capUnit, false);
                     }
@@ -1110,24 +1260,51 @@ namespace PetTower.Core
 
             // 12 秒防挂死看门狗：若未弹起则自动释放锁与静音
             string watchUnit = adUnitId;
+            var watchAd = ad;
             GameCoroutineRunner.Delay(12f, () =>
             {
                 if (_wxAdPending.ContainsKey(watchUnit) && (!_wxAdDidShow.TryGetValue(watchUnit, out bool shown) || !shown))
                 {
                     Debug.LogWarning($"[Platform] RewardedAd show timeout (12s) placement={placementId}");
                     PlatformService.RecordLastAdError(-3, "show_timeout");
+                    _wxAdLoading[watchUnit] = false;
                     Settle(watchUnit, false);
                 }
             });
 
-            ad.Show(
-                _ => { _wxAdDidShow[watchUnit] = true; _wxAdRetrying[watchUnit] = false; },
-                _ => ad.Load(
-                    __ => ad.Show(
-                        ___ => { _wxAdDidShow[watchUnit] = true; _wxAdRetrying[watchUnit] = false; },
-                        ___ => { _wxAdRetrying[watchUnit] = false; Settle(watchUnit, false); }),
-                    __ => { _wxAdRetrying[watchUnit] = false; Settle(watchUnit, false); })
-            );
+            if (createdFresh)
+            {
+                // 等待新建实例自动触发的首拉 OnLoad 即可直接 Show（1 请求 = 1 曝光）；仅若 4.5s 未收到 OnLoad 再触发单次兜底 Load
+                GameCoroutineRunner.Delay(4.5f, () =>
+                {
+                    if (_wxAdPending.ContainsKey(watchUnit)
+                        && (!_wxAdDidShow.TryGetValue(watchUnit, out bool shown) || !shown)
+                        && (!_wxAdLoaded.TryGetValue(watchUnit, out bool ready) || !ready)
+                        && (!_wxAdRetried.TryGetValue(watchUnit, out bool retried) || !retried))
+                    {
+                        _wxAdRetried[watchUnit] = true;
+                        _wxAdLoading[watchUnit] = true;
+                        watchAd.Load(
+                            _ => { _wxAdLoading[watchUnit] = false; _wxAdLoaded[watchUnit] = true; TriggerShowNow(watchUnit, watchAd); },
+                            _ => { _wxAdLoading[watchUnit] = false; Settle(watchUnit, false); });
+                    }
+                });
+            }
+            else if (_wxAdLoaded.TryGetValue(watchUnit, out bool isLoaded) && isLoaded)
+            {
+                TriggerShowNow(watchUnit, watchAd);
+            }
+            else if (_wxAdLoading.TryGetValue(watchUnit, out bool isLoading) && isLoading)
+            {
+                // 已有在途请求，静待 OnLoad 回调直接触发 Show，绝不并发二次 Load
+            }
+            else
+            {
+                _wxAdLoading[watchUnit] = true;
+                watchAd.Load(
+                    _ => { _wxAdLoading[watchUnit] = false; _wxAdLoaded[watchUnit] = true; TriggerShowNow(watchUnit, watchAd); },
+                    _ => { _wxAdLoading[watchUnit] = false; Settle(watchUnit, false); });
+            }
             return tcs.Task;
 #elif (DOUYIN_MINIGAME || KUAISHOU_MINIGAME || TAPTAP_MINIGAME || HUAWEI_QUICKGAME) && UNITY_WEBGL && !UNITY_EDITOR
             if (string.IsNullOrEmpty(adUnitId)) return Task.FromResult(false);
@@ -1709,6 +1886,22 @@ namespace PetTower.Core
 #else
             Debug.Log($"[Platform] NavigateToMiniProgram preview appId={appId} path={path}");
             onDone?.Invoke(false, "editor_preview");
+#endif
+        }
+
+        public string GetNonWeChatEnvVersion()
+        {
+#if (DOUYIN_MINIGAME || KUAISHOU_MINIGAME || TAPTAP_MINIGAME || HUAWEI_QUICKGAME) && UNITY_WEBGL && !UNITY_EDITOR
+            try
+            {
+                return PetTowerHost_GetEnvVersion() ?? "";
+            }
+            catch
+            {
+                return "";
+            }
+#else
+            return "";
 #endif
         }
 

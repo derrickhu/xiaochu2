@@ -415,6 +415,22 @@
       "stage_1_8": {
         "hp": 0.32,
         "atk": 0.92
+      },
+      "stage_2_1": {
+        "hp": 0.52,
+        "atk": 0.92
+      },
+      "stage_2_2": {
+        "hp": 0.64,
+        "atk": 0.94
+      },
+      "stage_2_3": {
+        "hp": 0.72,
+        "atk": 0.95
+      },
+      "stage_2_4": {
+        "hp": 0.85,
+        "atk": 0.98
       }
     },
     "noviceMercy": {
@@ -1851,8 +1867,9 @@
       {
         "day": 2,
         "reward": {
-          "coins": 300,
-          "stamina": 30
+          "tickets": 2,
+          "coins": 500,
+          "stamina": 40
         }
       },
       {

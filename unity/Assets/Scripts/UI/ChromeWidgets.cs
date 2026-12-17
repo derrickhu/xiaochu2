@@ -739,7 +739,7 @@ namespace PetTower.UI
             bool shopBadge = Gameplay.ShopLiveOpsService.HasShopBadge(pd);
             string plat = PlatformService.BackendPlatformCode;
 
-            // 左翼（分阶段渐进解锁：1-1 通关开签到/日常，1-3 通关开排行/加速，彻底告别首帧信息轰炸）
+            // 左翼（1-1 通关即开签到/日常/新秀7日目标加速，1-3 开排行，让新客 D0 立刻看见 7 日成长路线与领奖钩子）
             var left = new List<(string key, string label, string icon, bool badge, Action onTap)>();
             if (cleared1_3)
             {
@@ -747,7 +747,7 @@ namespace PetTower.UI
             }
             left.Add(("checkin", "签到", "images/ui/icon/rail_checkin.png", pd.CanCheckinToday, () => router?.OpenOverlay(OverlayKind.Checkin)));
             left.Add(("daily", "日常", "images/ui/icon/rail_daily.png", pd.HasClaimableDailyQuest(), () => router?.OpenOverlay(OverlayKind.DailyQuest)));
-            if (cleared1_3 && pd.ShouldShowCatchupHomeEntry)
+            if (pd.ShouldShowCatchupHomeEntry)
             {
                 left.Add(("catchup", "加速", "images/ui/icon/rail_catchup.png", pd.HasCatchupBadge,
                     () => router?.OpenOverlay(OverlayKind.CatchupHub)));
@@ -988,7 +988,7 @@ namespace PetTower.UI
             {
                 (BottomTab.Codex, "灵宠", "images/ui/icon/nav_pet.png", false,
                     () => { if (active != BottomTab.Codex) router?.OpenCodex(); }),
-                (BottomTab.Gacha, "召唤", "images/ui/icon/action_recruit.png", pd.Lingyu >= db.Root.Economy.Gacha.SingleCost,
+                (BottomTab.Gacha, "召唤", "images/ui/icon/action_recruit.png", pd.Tickets > 0 || pd.Lingyu >= db.Root.Economy.Gacha.SingleCost,
                     () => { if (active != BottomTab.Gacha) router?.OpenGacha(); }),
                 (BottomTab.Home, "主线", "images/ui/icon/nav_home.png", false,
                     () => { if (active != BottomTab.Home) router?.OpenHome(); }),

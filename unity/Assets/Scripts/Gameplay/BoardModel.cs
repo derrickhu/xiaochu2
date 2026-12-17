@@ -134,6 +134,38 @@ namespace PetTower.Gameplay
             }
         }
         public bool InBounds(int r, int c) => r >= 0 && r < Rows && c >= 0 && c < Cols;
+
+        /// <summary>
+        /// 1-1 首战确定性教学盘（仅作用于标准 6×5 棋盘，4 色清爽聚焦、零初始消除、零增伤珠干扰）：
+        /// 第 1 步：(r=2,c=1) 金珠右滑 1 格至 (r=2,c=2) 立即凑成中央 3 颗金珠纵消（金克木 1.75× 直观爽感）；
+        /// 后续回合由自由连拖教学引导玩家一笔穿行多格打出多连击。
+        /// </summary>
+        public bool ApplyStage1TutorialLayout()
+        {
+            if (Rows != 5 || Cols != 6) return false;
+            string[,] layout =
+            {
+                { "wood",  "water", "fire",  "wood",  "water", "fire"  },
+                { "fire",  "wood",  "metal", "fire",  "wood",  "water" },
+                { "water", "metal", "fire",  "water", "metal", "wood"  },
+                { "wood",  "fire",  "metal", "wood",  "fire",  "water" },
+                { "water", "wood",  "water", "fire",  "wood",  "metal" },
+            };
+            for (int r = 0; r < Rows; r++)
+            {
+                for (int c = 0; c < Cols; c++)
+                {
+                    _grid[r, c] = layout[r, c];
+                    _locked[r, c] = false;
+                    _enhanced[r, c] = false;
+                    _shrouded[r, c] = false;
+                    _roulette[r, c] = false;
+                    _thorn[r, c] = false;
+                    _cloud[r, c] = false;
+                }
+            }
+            return true;
+        }
         public bool IsLocked(int r, int c) => InBounds(r, c) && _locked[r, c];
         public bool IsEnhanced(int r, int c) => InBounds(r, c) && _enhanced[r, c];
         public bool IsShrouded(int r, int c) => InBounds(r, c) && _shrouded[r, c];

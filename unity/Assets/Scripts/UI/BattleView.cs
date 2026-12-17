@@ -84,6 +84,9 @@ namespace PetTower.UI
         private bool _adBusy;
         private bool _defeatCommitted;
         private bool _firstTouchLogged;
+        private int _noviceFruitlessStreak;
+        private bool _skillHintShownThisBattle;
+        private bool _suppressRouteHintForTutorial;
         private int _maxCombo;
         private int _cupTotalCombos;
         private int _cupMaxTurnDamage;
@@ -177,6 +180,19 @@ namespace PetTower.UI
                 petImprints: battlePetImprints);
             if (isTrial) _ctrl.PrechargeAllSkillsForTrial();
 
+            bool isMainlineMode = !isTower && !isElementTower && !isRealm && !isDescent && !isPractice && !isWeeklyCup && !isTrial;
+            bool isStage1_1 = isMainlineMode && db.Root.Stages.Count > 0 && _ctrl.Stage.Id == db.Root.Stages[0].Id;
+            bool isStage1_1FirstTime = isStage1_1 && !pd.IsTutorialDone("dragHint");
+            bool wasHomeStartDoneBeforeEnter = pd.IsTutorialDone("homeStart");
+            bool isStage1_2SkillTutor = isMainlineMode && _ctrl.Stage.Id == "stage_1_2" && !pd.IsTutorialDone("skillHint");
+            if (isStage1_2SkillTutor)
+            {
+                _ctrl.PrechargeLeaderSkillForTutorial();
+            }
+            _noviceFruitlessStreak = 0;
+            _skillHintShownThisBattle = false;
+            _suppressRouteHintForTutorial = isStage1_1FirstTime;
+
             // 1:1 对齐 BattleScene.ts onEnter：将开战扣体力/记关/引导标/秘境次数合并为单次防抖延迟落盘，
             // 彻底消除点击「开始战斗」当帧 2~4 次同步 JSON 序列化 + 微信同步磁盘双槽 I/O 冻结！
             int stamCost = (isDescent || isPractice || isWeeklyCup || isTrial || isElementTower) ? 0 : StaminaService.StageStaminaCost(_ctrl.Stage, isTower, isRealm, db);
@@ -184,10 +200,10 @@ namespace PetTower.UI
             {
                 if (stamCost > 0) pd.SpendStamina(stamCost);
 
-                if (!isTower && !isElementTower && !isRealm && !isDescent && !isPractice && !isWeeklyCup && !isTrial)
+                if (isMainlineMode)
                 {
                     pd.SetHomeStage(_ctrl.Stage.Id);
-                    if (db.Root.Stages.Count > 0 && _ctrl.Stage.Id == db.Root.Stages[0].Id)
+                    if (isStage1_1)
                     {
                         pd.MarkTutorialDone("homeStart");
                         if (!pd.IsTutorialDone("dragHint"))
@@ -215,7 +231,11 @@ namespace PetTower.UI
             _board = new BoardModel(
                 cols: _ctrl.BoardCols,
                 rows: _ctrl.BoardRows,
-                enhancedSpawnRate: _ctrl.EnhancedOrbSpawnRate);
+                enhancedSpawnRate: isStage1_1FirstTime ? 0.0 : _ctrl.EnhancedOrbSpawnRate);
+            if (isStage1_1FirstTime)
+            {
+                _board.ApplyStage1TutorialLayout();
+            }
             if (_ctrl.SealColumnCount > 0) _board.SealColumns(_ctrl.SealColumnCount);
             if (_ctrl.SealOrbCount > 0) _board.SealRandom(_ctrl.SealOrbCount);
 
@@ -228,20 +248,26 @@ namespace PetTower.UI
             _hud.RefreshHeroHp(snap: true);
             _petBar.RefreshSkills();
 
-            // 1-1 首战视觉拖珠手势示范（T0 实体玉手光轨 + 棋盘上方小灵指引框，玩家开拖即自动避让）
-            if (!isTower && !isRealm && !isDescent && !isPractice && !isTrial && db.Root.Stages.Count > 0 && _ctrl.Stage.Id == db.Root.Stages[0].Id
-                && !pd.IsTutorialDone("dragHint") && _guideLayer != null && _boardView?.BoardAreaRt != null)
+            // 1-1 首战视觉拖珠手势示范（第 1 步固定金克木 1 格首消 → 第 2 步多格自由连拖多连击）
+            if (isStage1_1FirstTime && _guideLayer != null && _boardView?.BoardAreaRt != null)
             {
-                var go = new GameObject("BattleDragHint", typeof(RectTransform));
-                _dragHint = go.AddComponent<BattleDragHintOverlay>();
-                float dragBubbleBottom = Mathf.Max(220f, (_L.LogicH - _L.HeroBarY + 26f) * _L.Scale);
-                _dragHint.Show(
-                    _guideLayer,
-                    _boardView.BoardAreaRt,
-                    _board,
-                    (r, c) => _boardView.CellCenterInBoard(r, c),
-                    orb => orb == "heart" || _ctrl.TeamElementSet.Contains(orb),
-                    bubbleBottomOffset: dragBubbleBottom);
+                SpawnDragHint(
+                    BattleDragHintMode.FirstMatch,
+                    new List<BoardCell> { new BoardCell(2, 1), new BoardCell(2, 2) });
+                if (!wasHomeStartDoneBeforeEnter)
+                {
+                    AudioManager.PlayMascotWelcomeVoice();
+                }
+            }
+            else if (isMainlineMode && (_ctrl.Stage.Id == "stage_1_1" || _ctrl.Stage.Id == "stage_1_2")
+                && pd.IsTutorialDone("dragHint") && !pd.IsTutorialDone("freeDragHint")
+                && _guideLayer != null && _boardView?.BoardAreaRt != null)
+            {
+                SpawnDragHint(BattleDragHintMode.FreeDragCombo);
+            }
+            else if (isStage1_2SkillTutor)
+            {
+                TryShowActiveSkillTutorialHint();
             }
 
             // 首帧落屏后再异步切 BGM / 启动抖音录屏 / 分帧预热拖拽池、连击壳、特效池与 5 宠就绪微粒，让点击「开始战斗」瞬时切屏！
@@ -1063,10 +1089,20 @@ namespace PetTower.UI
                 _dragHint?.NotifyFruitless();
                 if (_ctrl.NoviceMercy)
                 {
+                    _noviceFruitlessStreak++;
                     _ctrl.RefundFruitlessTurn();
                     AnalyticsService.Instance.TrackNoviceFruitlessDrag(_ctrl.Stage.Id, _ctrl.TurnsUsed);
                     _hud.RefreshStageHeader();
-                    UiKit.ShowToast("未形成三连消除（新手保护：不扣回合，再试一次！）");
+                    if (_noviceFruitlessStreak >= 2 && (_dragHint == null || !_dragHint.IsActive))
+                    {
+                        SpawnDragHint(BattleDragHintMode.Rescue);
+                        AnalyticsService.Instance.TrackTutorialStep("rescue_drag_hint_shown", new Dictionary<string, object>
+                        {
+                            ["stage_id"] = _ctrl.Stage.Id,
+                            ["streak"] = _noviceFruitlessStreak,
+                        });
+                    }
+                    UiKit.ShowToast("未形成三连消除（新手保护：不扣回合，按住可多拖几格！）");
                     _busy = false;
                     yield break;
                 }
@@ -1075,10 +1111,41 @@ namespace PetTower.UI
                 yield break;
             }
 
-            if (!PlayerData.Instance.IsTutorialDone("dragHint"))
+            _noviceFruitlessStreak = 0;
+            if (_dragHint != null && _dragHint.IsActive)
+            {
+                var activeMode = _dragHint.Mode;
+                if (activeMode == BattleDragHintMode.FirstMatch)
+                {
+                    PlayerData.Instance.MarkTutorialDone("dragHint");
+                    _dragHint.Dismiss("matched");
+                    _dragHint = null;
+                    AnalyticsService.Instance.TrackTutorialStep("first_match", new Dictionary<string, object>
+                    {
+                        ["level_name"] = _ctrl.Stage.Id,
+                    });
+                }
+                else if (activeMode == BattleDragHintMode.FreeDragCombo)
+                {
+                    PlayerData.Instance.MarkTutorialDone("freeDragHint");
+                    _suppressRouteHintForTutorial = false;
+                    _dragHint.Dismiss("free_drag_matched");
+                    _dragHint = null;
+                    AnalyticsService.Instance.TrackTutorialStep("free_drag_completed", new Dictionary<string, object>
+                    {
+                        ["level_name"] = _ctrl.Stage.Id,
+                        ["combo"] = allGroups.Count,
+                    });
+                }
+                else
+                {
+                    _dragHint.Dismiss("rescue_matched");
+                    _dragHint = null;
+                }
+            }
+            else if (!PlayerData.Instance.IsTutorialDone("dragHint"))
             {
                 PlayerData.Instance.MarkTutorialDone("dragHint");
-                _dragHint?.Dismiss("matched");
                 AnalyticsService.Instance.TrackTutorialStep("first_match", new Dictionary<string, object>
                 {
                     ["level_name"] = _ctrl.Stage.Id,
@@ -1981,7 +2048,77 @@ namespace PetTower.UI
             _petBar.RefreshSkills();
             _boardView?.SyncAllSprites();
             _busy = false;
+            TryTriggerPostTurnNoviceHints();
             SyncRouteHintButtonState();
+        }
+
+        private void SpawnDragHint(BattleDragHintMode mode, List<BoardCell> preferredPath = null, string customTip = null)
+        {
+            if (_guideLayer == null || _boardView?.BoardAreaRt == null || _board == null) return;
+            if (_dragHint != null && _dragHint.IsActive)
+            {
+                _dragHint.Dismiss("replaced");
+                _dragHint = null;
+            }
+            var go = new GameObject("BattleDragHint", typeof(RectTransform));
+            _dragHint = go.AddComponent<BattleDragHintOverlay>();
+            float dragBubbleBottom = Mathf.Max(220f, (_L.LogicH - _L.HeroBarY + 26f) * _L.Scale);
+            _dragHint.Show(
+                _guideLayer,
+                _boardView.BoardAreaRt,
+                _board,
+                (r, c) => _boardView.CellCenterInBoard(r, c),
+                orb => orb == "heart" || _ctrl.TeamElementSet.Contains(orb),
+                bubbleBottomOffset: dragBubbleBottom,
+                mode: mode,
+                preferredPath: preferredPath,
+                customTip: customTip);
+        }
+
+        private void TryTriggerPostTurnNoviceHints()
+        {
+            if (_ctrl == null || _resultOpen || _ctrl.IsFinished || _ctx.Mode != "mainline") return;
+            var pd = PlayerData.Instance;
+            if ((_ctrl.Stage.Id == "stage_1_1" || _ctrl.Stage.Id == "stage_1_2")
+                && pd.IsTutorialDone("dragHint")
+                && !pd.IsTutorialDone("freeDragHint")
+                && (_dragHint == null || !_dragHint.IsActive))
+            {
+                SpawnDragHint(BattleDragHintMode.FreeDragCombo);
+                return;
+            }
+            TryShowActiveSkillTutorialHint();
+        }
+
+        private void TryShowActiveSkillTutorialHint()
+        {
+            if (_ctrl == null || _guideLayer == null || _skillHintShownThisBattle || _ctx.Mode != "mainline") return;
+            if (_ctrl.Stage == null || _ctrl.Stage.Chapter != 1) return;
+            var pd = PlayerData.Instance;
+            if (pd.IsTutorialDone("skillHint")) return;
+            if (_dragHint != null && _dragHint.IsActive) return;
+
+            bool anyReady = false;
+            for (int i = 0; i < _ctrl.Team.Count; i++)
+            {
+                if (_ctrl.CanCastSkill(i)) { anyReady = true; break; }
+            }
+            if (!anyReady) return;
+
+            _skillHintShownThisBattle = true;
+            AnalyticsService.Instance.TrackTutorialStep("skill_hint_shown", new Dictionary<string, object>
+            {
+                ["stage_id"] = _ctrl.Stage.Id,
+            });
+            try
+            {
+                float coachBottom = Mathf.Max(220f, (_L.LogicH - _L.HeroBarY + 26f) * _L.Scale);
+                GuideOverlays.ShowAutoFadeCoachBubble(_guideLayer, GuideOverlays.SkillHintTip, bottomOffset: coachBottom, durationSec: 5.5f);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[BattleView] skillHint bubble skipped: {ex.Message}");
+            }
         }
 
         private IEnumerator PlayEnemyDebuffRoutine(string skillName, string bannerText, List<BoardCell> sealedCells)
@@ -2240,6 +2377,15 @@ namespace PetTower.UI
             string targetElBefore = targetBefore?.Def?.Element ?? "metal";
 
             var res = _ctrl.CastSkill(petIndex);
+            if (!PlayerData.Instance.IsTutorialDone("skillHint"))
+            {
+                PlayerData.Instance.MarkTutorialDone("skillHint");
+                AnalyticsService.Instance.TrackTutorialStep("skill_cast_first", new Dictionary<string, object>
+                {
+                    ["stage_id"] = _ctrl.Stage?.Id ?? "",
+                    ["pet_id"] = pet.Def?.Id ?? "",
+                });
+            }
             bool killedSingleInSquad = _ctrl.IsMultiEnemyWave && !res.EnemyDead
                 && targetBefore != null && targetBefore.Hp <= 0
                 && !ReferenceEquals(_ctrl.Enemy, targetBefore);
@@ -3141,6 +3287,13 @@ namespace PetTower.UI
                 grantedLingyu = pd.RecordClear(_ctrl.Stage.Id, raw.Stars, baseCoins);
                 if (grantedExp > 0) pd.AddExp(grantedExp);
                 if (grantedUniv > 0) pd.AddUniversalShards(grantedUniv);
+                // 前 3 分钟强多巴胺首抽钩子：1-1 首通直赠 1 张免费召唤券（首抽必出强力 SR+ 灵宠！）
+                if (isMainlineFirstClear && _ctrl.Stage.Id == "stage_1_1")
+                {
+                    grantedTickets += 1;
+                    pd.AddTickets(1);
+                    extraLines.Add("★ 首战捷报：获赠免费召唤券 ×1 · 首抽必得强力 SR+ 灵宠！");
+                }
                 int eliteEssence = EndgameImprintService.ComputeEliteStageEssence(_ctrl.Stage, isMainlineFirstClear);
                 if (eliteEssence > 0)
                 {
@@ -3433,7 +3586,7 @@ namespace PetTower.UI
 
             var rewardItems = new List<(string icon, string label, int amount, bool doublable, string tag, bool rare)>();
             if (grantedTickets > 0)
-                rewardItems.Add(("images/ui/icon/currency_ticket.png", "召唤券", grantedTickets, false, "试玩礼", true));
+                rewardItems.Add(("images/ui/icon/currency_ticket.png", "召唤券", grantedTickets, false, _ctx.Mode == "trial" ? "试玩礼" : "首战礼", true));
             if (descentFirstClearShards > 0 && !string.IsNullOrEmpty(descentShardPetId))
                 rewardItems.Add((AssetLoader.PetAvatarPath(descentShardPetId), "限定碎片", descentFirstClearShards, false, "首通", true));
             if (grantedTowerMarks > 0) rewardItems.Add(("subpackages/pkg-scene/images/ui/tower/tower_currency_seal.png", "登塔印记", grantedTowerMarks, true, "", true));
@@ -3769,6 +3922,29 @@ namespace PetTower.UI
         private void BuildMainlineContinuation(RectTransform parent, StageDef next)
         {
             AssetLoader.PrewarmBattleStageAssets(next);
+            var pd = PlayerData.Instance;
+            bool offerFirstSummon = _ctrl?.Stage?.Id == "stage_1_1"
+                && pd != null && pd.Tickets > 0 && !pd.IsTutorialDone("firstSummonGuarantee");
+            if (offerFirstSummon)
+            {
+                var gachaCta = UiKit.CreateActionButton("FirstSummonBtn", parent, "免费抽宠 ›", "首抽必得 SR+",
+                    276f, 108f, "success", () =>
+                    {
+                        if (_adBusy || !isActiveAndEnabled) return;
+                        AudioManager.StopSettlementSting();
+                        AnalyticsService.Instance.TrackTutorialStep("post_1_1_goto_gacha");
+                        _router.OpenGacha();
+                    }, fontSize: 34);
+                UiKit.AnchorBottom((RectTransform)gachaCta.transform, 148f, 276f, 108f, -222f);
+
+                string cost1 = MainlineEntry.CostLabel(StaminaService.StageStaminaCost(next));
+                var start1 = UiKit.CreateActionButton("NextBtn", parent, "继续下一关",
+                    $"{next.Chapter}-{next.Index} · {cost1}", 420f, 108f, "gold",
+                    () => ContinueMainline(next, editTeam: false), fontSize: 36);
+                UiKit.AnchorBottom((RectTransform)start1.transform, 148f, 420f, 108f, 150f);
+                return;
+            }
+
             var edit = CreateSettlementSecondaryButton("NextTeamBtn", parent, "调整编队",
                 () => ContinueMainline(next, editTeam: true), width: 248f, height: 108f);
             UiKit.AnchorBottom((RectTransform)edit.transform, 148f, 248f, 108f, -236f);
@@ -4012,9 +4188,25 @@ namespace PetTower.UI
                 UiKit.AnchorCenter((RectTransform)gTitle.transform, 0f, 0f, 360f, 38f);
 
                 var shortcuts = new List<(string label, string icon, bool primary, Action onTap)>();
+                // 战败后精准诊断：若队内主力平均等级落后于当前章建议等级且手头有经验，直接高亮「升级灵宠」直达最弱上阵宠详情页！
+                string weakestPetId = null;
+                int lowestLv = int.MaxValue;
+                int sumLv = 0;
+                int teamCnt = pd.Team != null ? pd.Team.Count : 0;
+                for (int ti = 0; ti < teamCnt; ti++)
+                {
+                    string pid = pd.Team[ti];
+                    int lv = pd.PetLevel(pid);
+                    sumLv += lv;
+                    if (lv < lowestLv) { lowestLv = lv; weakestPetId = pid; }
+                }
+                int avgLv = teamCnt > 0 ? sumLv / teamCnt : 1;
+                int targetLv = Math.Max(4, (_ctrl?.Stage?.Chapter ?? 1) * 4);
+                bool needLevelUpNudge = !string.IsNullOrEmpty(weakestPetId) && avgLv < targetLv && pd.Exp >= 45;
+
                 if (offerTeam)
                 {
-                    shortcuts.Add(("编队换宠", "images/ui/icon/nav_team.png", true, () =>
+                    shortcuts.Add(("编队换宠", "images/ui/icon/nav_team.png", !needLevelUpNudge, () =>
                     {
                         AnalyticsService.Instance.TrackTutorialStep("coach_team_pick", new Dictionary<string, object>
                         {
@@ -4025,7 +4217,23 @@ namespace PetTower.UI
                     }));
                 }
                 shortcuts.Add(("去召唤", "images/ui/icon/nav_gacha.png", false, () => CommitDefeat(() => _router.OpenGacha())));
-                shortcuts.Add(("灵宠养成", "images/ui/icon/nav_pet.png", false, () => CommitDefeat(() => _router.OpenCodex())));
+                shortcuts.Add((needLevelUpNudge ? "升级灵宠" : "灵宠养成", "images/ui/icon/nav_pet.png", needLevelUpNudge, () =>
+                {
+                    if (needLevelUpNudge)
+                    {
+                        AnalyticsService.Instance.TrackTutorialStep("defeat_goto_upgrade", new Dictionary<string, object>
+                        {
+                            ["stage_id"] = _ctrl.Stage.Id,
+                            ["pet_id"] = weakestPetId,
+                            ["avg_lv"] = avgLv,
+                        });
+                        CommitDefeat(() => _router.OpenPetDetail(weakestPetId, () => _router.OpenHome()));
+                    }
+                    else
+                    {
+                        CommitDefeat(() => _router.OpenCodex());
+                    }
+                }));
                 shortcuts.Add(("去商店", "images/ui/icon/nav_shop.png", false, () => CommitDefeat(() => _router.OpenShop("shard"))));
 
                 int cnt = shortcuts.Count;
@@ -4330,7 +4538,9 @@ namespace PetTower.UI
         private void SyncRouteHintButtonState()
         {
             if (_routeHintBtnRt == null) return;
-            bool show = !_busy && !_resultOpen
+            bool suppressDuring1_1Tutor = _suppressRouteHintForTutorial || (_dragHint != null && _dragHint.IsActive);
+            bool show = !suppressDuring1_1Tutor
+                && !_busy && !_resultOpen
                 && _ctrl != null && _ctrl.State == BattleState.PlayerTurn && !_ctrl.IsFinished
                 && (_boardView == null || !_boardView.Dragging);
             _routeHintBtnRt.gameObject.SetActive(show);

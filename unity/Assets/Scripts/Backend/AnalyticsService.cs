@@ -33,6 +33,7 @@ namespace PetTower.Backend
             {
                 GameKey = CloudConfig.BaseGameKey,
                 AppVersion = string.IsNullOrEmpty(appVersion) ? AppVersionInfo.RawVersion : appVersion,
+                Env = PlatformService.AnalyticsEnvName,
                 Endpoint = endpoint ?? "",
                 HttpClient = BackendService.Instance.HttpClient,
                 Storage = BackendService.SharedStorage,
@@ -74,6 +75,12 @@ namespace PetTower.Backend
         {
             EnsureInit();
             _client.Track(eventName, eventParams);
+        }
+
+        public void TrackBootMilestone(string stage, long elapsedMs = -1L, Dictionary<string, object> extra = null)
+        {
+            EnsureInit();
+            _client.TrackBootMilestone(stage, elapsedMs, extra);
         }
 
         public void TrackSessionStart(string entry = "main_boot", string cloudSyncStatus = "unknown")

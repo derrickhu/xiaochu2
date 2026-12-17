@@ -25,7 +25,10 @@ namespace PetTower.UI
         public const string XiaolingPath = "images/ui/guide/xiaoling.png";
         public const string HomeWelcomeTip = "欢迎来到灵兽世界～\n我是小灵，先带你来一局实战热身！";
         public const string HomeStartTip = "点击下方「开始挑战」，立即开启首战！";
-        public const string DragHintTip = "按住发光灵珠沿光轨拖动，\n凑齐 3 颗同色即可出击！";
+        public const string DragHintTip = "按住发光金珠沿光轨滑动，\n凑齐 3 颗同色即可克制出击！";
+        public const string FreeDragHintTip = "按住不放可自由穿行多格！\n一笔连续拖动，打出多连击爆发！";
+        public const string RescueDragHintTip = "小灵帮你找到一处三连！\n按住发光灵珠沿光轨拖动～";
+        public const string SkillHintTip = "队长灵技已蓄满！\n点按或上滑发光头像，释放破甲绝技！";
 
         private static readonly Vector3[] s_WorldCorners = new Vector3[4];
 
@@ -618,6 +621,112 @@ namespace PetTower.UI
             }
             return fallback;
         }
+
+        /// <summary>
+        /// 搜索 2~3 步折线自由拖珠路径（用于 1-1 第 2 步教玩家「按住不放连续穿行多格打多连击」）：
+        /// 优先返回能形成 ≥2 连击的真实 2~3 步路径，其次返回任意 2~3 步可消路径，最后兜底回退单步 FindPath。
+        /// </summary>
+        public static List<BoardCell> FindMultiStepPath(BoardModel board, Func<string, bool> isUseful = null, int maxSteps = 3)
+        {
+            if (board == null) return null;
+            if (board.FindMatches().Count > 0) return null;
+            int depthLimit = Math.Max(2, Math.Min(3, maxSteps));
+
+            List<BoardCell> bestPath = null;
+            int bestScore = -1;
+            int[] drs = { 0, 0, 1, -1 };
+            int[] dcs = { 1, -1, 0, 0 };
+            var curPath = new List<BoardCell>(depthLimit + 1);
+            var visited = new bool[board.Rows, board.Cols];
+
+            void Search(int r, int c, int depth)
+            {
+                if (depth >= 2)
+                {
+                    var groups = board.FindMatches();
+                    if (groups.Count > 0)
+                    {
+                        bool hasUseful = isUseful == null;
+                        if (!hasUseful)
+                        {
+                            for (int g = 0; g < groups.Count; g++)
+                            {
+                                if (isUseful(groups[g].Orb)) { hasUseful = true; break; }
+                            }
+                        }
+                        int score = groups.Count * 100 + (hasUseful ? 40 : 0) + (depth == 2 ? 12 : 8);
+                        if (score > bestScore)
+                        {
+                            bestScore = score;
+                            bestPath = new List<BoardCell>(curPath);
+                        }
+                        if (groups.Count >= 2 && hasUseful) return;
+                    }
+                }
+                if (depth >= depthLimit) return;
+                if (bestScore >= 240) return;
+
+                for (int d = 0; d < 4; d++)
+                {
+                    int nr = r + drs[d];
+                    int nc = c + dcs[d];
+                    if (!board.InBounds(nr, nc) || visited[nr, nc] || board.IsLocked(nr, nc)) continue;
+                    string nextOrb = board.Get(nr, nc);
+                    if (string.IsNullOrEmpty(nextOrb)) continue;
+
+                    board.Swap(r, c, nr, nc);
+                    visited[nr, nc] = true;
+                    curPath.Add(new BoardCell(nr, nc));
+                    try
+                    {
+                        Search(nr, nc, depth + 1);
+                    }
+                    finally
+                    {
+                        curPath.RemoveAt(curPath.Count - 1);
+                        visited[nr, nc] = false;
+                        board.Swap(r, c, nr, nc);
+                    }
+                }
+            }
+
+            // 从棋盘中央区域优先搜索，手势落点更顺手
+            for (int r = 1; r < board.Rows && bestScore < 240; r++)
+            {
+                for (int c = 1; c < board.Cols - 1 && bestScore < 240; c++)
+                {
+                    if (board.IsLocked(r, c) || string.IsNullOrEmpty(board.Get(r, c))) continue;
+                    visited[r, c] = true;
+                    curPath.Clear();
+                    curPath.Add(new BoardCell(r, c));
+                    try
+                    {
+                        Search(r, c, 0);
+                    }
+                    finally
+                    {
+                        visited[r, c] = false;
+                    }
+                }
+            }
+
+            if (bestPath != null && bestPath.Count >= 2) return bestPath;
+
+            var single = FindPath(board, isUseful);
+            if (!single.HasValue) return null;
+            return new List<BoardCell>
+            {
+                new BoardCell(single.Value.FromR, single.Value.FromC),
+                new BoardCell(single.Value.ToR, single.Value.ToC),
+            };
+        }
+    }
+
+    public enum BattleDragHintMode
+    {
+        FirstMatch,
+        FreeDragCombo,
+        Rescue,
     }
 
     public sealed class BattleDragHintOverlay : MonoBehaviour
@@ -628,10 +737,11 @@ namespace PetTower.UI
         private RectTransform _boardArea;
         private RectTransform _bubble;
         private RectTransform _fingerRt;
-        private RectTransform _trailRt;
-        private RectTransform _trailCoreRt;
+        private readonly List<RectTransform> _trailSegments = new List<RectTransform>();
         private RectTransform _startRing;
         private RectTransform _endRing;
+        private BattleDragHintMode _mode = BattleDragHintMode.FirstMatch;
+        private List<BoardCell> _preferredPath;
         private int _rounds;
         private int _shownTimes;
         private bool _active;
@@ -639,6 +749,7 @@ namespace PetTower.UI
         private Coroutine _animCo;
 
         public bool IsActive => _active;
+        public BattleDragHintMode Mode => _mode;
 
         public void Show(
             RectTransform overlayParent,
@@ -646,12 +757,17 @@ namespace PetTower.UI
             BoardModel board,
             Func<int, int, Vector2> cellCenterInBoard,
             Func<string, bool> isUseful,
-            float bubbleBottomOffset = 0f)
+            float bubbleBottomOffset = 0f,
+            BattleDragHintMode mode = BattleDragHintMode.FirstMatch,
+            List<BoardCell> preferredPath = null,
+            string customTip = null)
         {
             _boardArea = boardArea;
             _board = board;
             _cellCenterInBoard = cellCenterInBoard;
             _isUseful = isUseful;
+            _mode = mode;
+            _preferredPath = preferredPath;
             _active = true;
             _pausedByDrag = false;
 
@@ -659,8 +775,14 @@ namespace PetTower.UI
             rt.SetParent(overlayParent, false);
             UiKit.Stretch(rt);
 
+            string tipText = !string.IsNullOrEmpty(customTip)
+                ? customTip
+                : (mode == BattleDragHintMode.FreeDragCombo
+                    ? GuideOverlays.FreeDragHintTip
+                    : (mode == BattleDragHintMode.Rescue ? GuideOverlays.RescueDragHintTip : GuideOverlays.DragHintTip));
+
             // T0 小灵宣白青玉卷框置我方血条上方（>= 30px 清晰大字 + 100% 触控穿透，零遮挡棋盘与宠栏！）
-            _bubble = GuideOverlays.CreateLingGuideBubble(rt, GuideOverlays.DragHintTip, maxWidth: 620f, portraitSize: 124f, textSize: 32);
+            _bubble = GuideOverlays.CreateLingGuideBubble(rt, tipText, maxWidth: 620f, portraitSize: 124f, textSize: 32);
             var cg = _bubble.GetComponent<CanvasGroup>() ?? _bubble.gameObject.AddComponent<CanvasGroup>();
             cg.blocksRaycasts = false;
             cg.interactable = false;
@@ -676,17 +798,6 @@ namespace PetTower.UI
                     ? boardArea.rect.height + 160f
                     : (Battle.BattleLayoutMetrics.BoardRows * Battle.BattleLayoutMetrics.BoardCellSize + Battle.BattleLayoutMetrics.BoardBottomOffset) * 1.44f + 86f);
             UiKit.AnchorBottom(_bubble, targetBottom, _bubble.sizeDelta.x, _bubble.sizeDelta.y);
-
-            // 棋盘双层鎏金流光拖珠轨（外层暖金柔晕 + 内层炽金亮核，零生硬纯色条）
-            var trailGlow = UiKit.CreateImage("DragTrail", boardArea, new Color(1.00f, 0.82f, 0.30f, 0.56f), raycast: false);
-            trailGlow.sprite = UiSprites.SoftRadialAura();
-            _trailRt = trailGlow.rectTransform;
-            _trailRt.gameObject.SetActive(false);
-
-            var trailCore = UiKit.CreateImage("DragTrailCore", boardArea, new Color(1.00f, 0.96f, 0.72f, 0.88f), raycast: false);
-            trailCore.sprite = UiSprites.SoftGoldHalo();
-            _trailCoreRt = trailCore.rectTransform;
-            _trailCoreRt.gameObject.SetActive(false);
 
             // 起点 T0 雕金翠玉中空灵环 + 终点柔和金光环（零程序圆环）
             var startImg = UiKit.CreateSpriteImage("StartRing", boardArea, UiKit.T0GuideSpotlightRingPath, preserveAspect: true, raycast: false, fadeInSec: 0f, priority: AssetLoadPriority.Immediate);
@@ -735,14 +846,58 @@ namespace PetTower.UI
             AnalyticsService.Instance.TrackTutorialStep("drag_hint_dismissed", new Dictionary<string, object>
             {
                 ["reason"] = reason ?? "matched",
+                ["mode"] = _mode.ToString(),
                 ["rounds"] = _rounds,
             });
-            if (_trailRt != null) Destroy(_trailRt.gameObject);
-            if (_trailCoreRt != null) Destroy(_trailCoreRt.gameObject);
+            ClearTrailSegments();
             if (_startRing != null) Destroy(_startRing.gameObject);
             if (_endRing != null) Destroy(_endRing.gameObject);
             if (_fingerRt != null) Destroy(_fingerRt.gameObject);
             Destroy(gameObject);
+        }
+
+        private void ClearTrailSegments()
+        {
+            for (int i = 0; i < _trailSegments.Count; i++)
+            {
+                if (_trailSegments[i] != null) Destroy(_trailSegments[i].gameObject);
+            }
+            _trailSegments.Clear();
+        }
+
+        private List<BoardCell> ResolveCurrentPath()
+        {
+            if (_preferredPath != null && _preferredPath.Count >= 2 && _board != null)
+            {
+                bool valid = true;
+                for (int i = 0; i < _preferredPath.Count; i++)
+                {
+                    var cell = _preferredPath[i];
+                    if (!_board.InBounds(cell.R, cell.C) || _board.IsLocked(cell.R, cell.C)) { valid = false; break; }
+                }
+                if (valid)
+                {
+                    // 验证预设路径在当前盘面仍能产生真实消除
+                    for (int i = 0; i < _preferredPath.Count - 1; i++)
+                        _board.Swap(_preferredPath[i].R, _preferredPath[i].C, _preferredPath[i + 1].R, _preferredPath[i + 1].C);
+                    bool producesMatch = _board.FindMatches().Count > 0;
+                    for (int i = _preferredPath.Count - 2; i >= 0; i--)
+                        _board.Swap(_preferredPath[i].R, _preferredPath[i].C, _preferredPath[i + 1].R, _preferredPath[i + 1].C);
+                    if (producesMatch) return _preferredPath;
+                }
+                _preferredPath = null;
+            }
+            if (_mode == BattleDragHintMode.FreeDragCombo)
+            {
+                return DragHintPathFinder.FindMultiStepPath(_board, _isUseful, maxSteps: 3);
+            }
+            var single = DragHintPathFinder.FindPath(_board, _isUseful);
+            if (!single.HasValue) return null;
+            return new List<BoardCell>
+            {
+                new BoardCell(single.Value.FromR, single.Value.FromC),
+                new BoardCell(single.Value.ToR, single.Value.ToC),
+            };
         }
 
         private void RestartLoop(float initialDelay)
@@ -756,8 +911,8 @@ namespace PetTower.UI
             yield return new WaitForSeconds(initialDelay);
             while (_active && !_pausedByDrag && _board != null)
             {
-                var path = DragHintPathFinder.FindPath(_board, _isUseful);
-                if (!path.HasValue)
+                var waypoints = ResolveCurrentPath();
+                if (waypoints == null || waypoints.Count < 2)
                 {
                     HideGesture();
                     yield return new WaitForSeconds(0.6f);
@@ -768,73 +923,96 @@ namespace PetTower.UI
                 if (_rounds < 8) _rounds++;
                 if (_shownTimes == 1)
                 {
-                    AnalyticsService.Instance.TrackTutorialStep("drag_hint_shown", new Dictionary<string, object> { ["times"] = _shownTimes });
+                    AnalyticsService.Instance.TrackTutorialStep("drag_hint_shown", new Dictionary<string, object>
+                    {
+                        ["times"] = _shownTimes,
+                        ["mode"] = _mode.ToString(),
+                        ["steps"] = waypoints.Count - 1,
+                    });
                 }
 
-                var p = path.Value;
-                Vector2 fromPos = _cellCenterInBoard(p.FromR, p.FromC);
-                Vector2 toPos = _cellCenterInBoard(p.ToR, p.ToC);
-                Vector2 diff = toPos - fromPos;
-                float dist = diff.magnitude;
-                float angle = Mathf.Atan2(diff.y, diff.x) * Mathf.Rad2Deg;
+                var pts = new Vector2[waypoints.Count];
+                for (int i = 0; i < waypoints.Count; i++)
+                    pts[i] = _cellCenterInBoard(waypoints[i].R, waypoints[i].C);
 
-                if (_trailRt != null)
+                // 构建多段鎏金流光拖珠轨（支持 1 格直滑与 2~3 格折线自由穿行！）
+                ClearTrailSegments();
+                if (_boardArea != null)
                 {
-                    _trailRt.gameObject.SetActive(true);
-                    _trailRt.anchorMin = _trailRt.anchorMax = new Vector2(0f, 1f);
-                    _trailRt.pivot = new Vector2(0f, 0.5f);
-                    _trailRt.anchoredPosition = fromPos;
-                    _trailRt.sizeDelta = new Vector2(dist + 28f, 44f);
-                    _trailRt.localRotation = Quaternion.Euler(0f, 0f, angle);
+                    for (int s = 0; s < pts.Length - 1; s++)
+                    {
+                        Vector2 diff = pts[s + 1] - pts[s];
+                        float dist = diff.magnitude;
+                        float angle = Mathf.Atan2(diff.y, diff.x) * Mathf.Rad2Deg;
+
+                        var glow = UiKit.CreateImage($"DragTrail_{s}", _boardArea, new Color(1.00f, 0.82f, 0.30f, 0.56f), raycast: false);
+                        glow.sprite = UiSprites.SoftRadialAura();
+                        var grt = glow.rectTransform;
+                        grt.anchorMin = grt.anchorMax = new Vector2(0f, 1f);
+                        grt.pivot = new Vector2(0f, 0.5f);
+                        grt.anchoredPosition = pts[s];
+                        grt.sizeDelta = new Vector2(dist + 28f, 44f);
+                        grt.localRotation = Quaternion.Euler(0f, 0f, angle);
+                        _trailSegments.Add(grt);
+
+                        var core = UiKit.CreateImage($"DragTrailCore_{s}", _boardArea, new Color(1.00f, 0.96f, 0.72f, 0.88f), raycast: false);
+                        core.sprite = UiSprites.SoftGoldHalo();
+                        var crt = core.rectTransform;
+                        crt.anchorMin = crt.anchorMax = new Vector2(0f, 1f);
+                        crt.pivot = new Vector2(0f, 0.5f);
+                        crt.anchoredPosition = pts[s];
+                        crt.sizeDelta = new Vector2(dist + 12f, 16f);
+                        crt.localRotation = Quaternion.Euler(0f, 0f, angle);
+                        _trailSegments.Add(crt);
+                    }
                 }
-                if (_trailCoreRt != null)
-                {
-                    _trailCoreRt.gameObject.SetActive(true);
-                    _trailCoreRt.anchorMin = _trailCoreRt.anchorMax = new Vector2(0f, 1f);
-                    _trailCoreRt.pivot = new Vector2(0f, 0.5f);
-                    _trailCoreRt.anchoredPosition = fromPos;
-                    _trailCoreRt.sizeDelta = new Vector2(dist + 12f, 16f);
-                    _trailCoreRt.localRotation = Quaternion.Euler(0f, 0f, angle);
-                }
+
                 if (_startRing != null)
                 {
                     _startRing.gameObject.SetActive(true);
                     _startRing.anchorMin = _startRing.anchorMax = new Vector2(0f, 1f);
                     _startRing.pivot = new Vector2(0.5f, 0.5f);
-                    _startRing.anchoredPosition = fromPos;
+                    _startRing.anchoredPosition = pts[0];
+                    _startRing.SetAsLastSibling();
                 }
                 if (_endRing != null)
                 {
                     _endRing.gameObject.SetActive(true);
                     _endRing.anchorMin = _endRing.anchorMax = new Vector2(0f, 1f);
                     _endRing.pivot = new Vector2(0.5f, 0.5f);
-                    _endRing.anchoredPosition = toPos;
+                    _endRing.anchoredPosition = pts[pts.Length - 1];
+                    _endRing.SetAsLastSibling();
                 }
                 if (_fingerRt != null)
                 {
                     _fingerRt.gameObject.SetActive(true);
                     _fingerRt.anchorMin = _fingerRt.anchorMax = new Vector2(0f, 1f);
                     _fingerRt.pivot = new Vector2(0.062f, 0.980f);
+                    _fingerRt.SetAsLastSibling();
                 }
 
+                int segCount = pts.Length - 1;
+                float totalDur = segCount <= 1 ? 1.25f : (0.72f * segCount);
                 for (int sweep = 0; sweep < 3 && _active && !_pausedByDrag; sweep++)
                 {
                     float t = 0f;
-                    const float dur = 1.35f;
-                    while (t < dur && _active && !_pausedByDrag)
+                    while (t < totalDur && _active && !_pausedByDrag)
                     {
                         t += Time.deltaTime;
-                        float u = Mathf.Clamp01(t / dur);
-                        float ease = u < 0.5f ? 2f * u * u : 1f - Mathf.Pow(-2f * u + 2f, 2f) * 0.5f;
+                        float u = Mathf.Clamp01(t / totalDur);
+                        float segF = u * segCount;
+                        int segIdx = Mathf.Clamp(Mathf.FloorToInt(segF), 0, segCount - 1);
+                        float localU = Mathf.Clamp01(segF - segIdx);
+                        float ease = localU < 0.5f ? 2f * localU * localU : 1f - Mathf.Pow(-2f * localU + 2f, 2f) * 0.5f;
                         if (_fingerRt != null)
                         {
-                            _fingerRt.anchoredPosition = Vector2.Lerp(fromPos, toPos, ease);
+                            _fingerRt.anchoredPosition = Vector2.Lerp(pts[segIdx], pts[segIdx + 1], ease);
                             float press = 1f - 0.08f * Mathf.Sin(u * Mathf.PI);
                             _fingerRt.localScale = new Vector3(press, press, 1f);
                         }
                         yield return null;
                     }
-                    yield return new WaitForSeconds(0.38f);
+                    yield return new WaitForSeconds(0.40f);
                 }
                 HideGesture();
                 yield return new WaitForSeconds(0.65f);
@@ -843,8 +1021,10 @@ namespace PetTower.UI
 
         private void HideGesture()
         {
-            if (_trailRt != null) _trailRt.gameObject.SetActive(false);
-            if (_trailCoreRt != null) _trailCoreRt.gameObject.SetActive(false);
+            for (int i = 0; i < _trailSegments.Count; i++)
+            {
+                if (_trailSegments[i] != null) _trailSegments[i].gameObject.SetActive(false);
+            }
             if (_startRing != null) _startRing.gameObject.SetActive(false);
             if (_endRing != null) _endRing.gameObject.SetActive(false);
             if (_fingerRt != null) _fingerRt.gameObject.SetActive(false);
@@ -852,8 +1032,7 @@ namespace PetTower.UI
 
         private void OnDestroy()
         {
-            if (_trailRt != null) Destroy(_trailRt.gameObject);
-            if (_trailCoreRt != null) Destroy(_trailCoreRt.gameObject);
+            ClearTrailSegments();
             if (_startRing != null) Destroy(_startRing.gameObject);
             if (_endRing != null) Destroy(_endRing.gameObject);
             if (_fingerRt != null) Destroy(_fingerRt.gameObject);
