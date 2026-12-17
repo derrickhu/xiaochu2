@@ -131,6 +131,9 @@ namespace PetTower.Editor
             if (path.EndsWith("/images/ui/t0/t0_stat_bar_hp.png")
                 || path.EndsWith("/images/ui/t0/t0_stat_bar_atk.png")
                 || path.EndsWith("/images/ui/t0/t0_stat_bar_rcv.png")) return new Vector4(40, 0, 40, 0);
+            // T0 新手指引宣白青玉对话卷框与 24K 鎏金中空聚光框 9-Slice 切边
+            if (path.EndsWith("/images/ui/t0/t0_guide_dialogue_9s.png")) return new Vector4(66, 60, 66, 60);
+            if (path.EndsWith("/images/ui/t0/t0_guide_spotlight_frame.png")) return new Vector4(68, 62, 68, 62);
             // 2026 T0 无厚框流光琉璃编队玻璃托盘 / 胶囊 / 翡翠玻璃主按钮 9-Slice 切边
             if (path.EndsWith("/images/ui/t0/team_roster_glass_dock.png")) return new Vector4(48, 48, 48, 48);
             if (path.EndsWith("/images/ui/t0/team_cta_jade_glass.png")) return new Vector4(36, 26, 36, 26);

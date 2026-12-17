@@ -2763,6 +2763,10 @@ namespace PetTower.UI
         public const string T0RoleIconTankPath = "images/ui/t0/t0_role_icon_tank.png";
         public const string T0RoleIconHealerPath = "images/ui/t0/t0_role_icon_healer.png";
         public const string T0RoleIconSupportPath = "images/ui/t0/t0_role_icon_support.png";
+        public const string T0GuideDialoguePath = "images/ui/t0/t0_guide_dialogue_9s.png";
+        public const string T0GuideSpotlightFramePath = "images/ui/t0/t0_guide_spotlight_frame.png";
+        public const string T0GuideHandPath = "images/ui/t0/t0_guide_hand.png";
+        public const string T0GuideSpotlightRingPath = "images/ui/t0/t0_guide_spotlight_ring.png";
 
         // 2026 T0 无厚框流光琉璃卡与暗玉玻璃容器套件（与抽卡页无厚框琉璃美学全游统一）
         public const string TeamRosterGlassDockPath = "images/ui/t0/team_roster_glass_dock.png";

@@ -229,5 +229,32 @@ namespace PetTower.Tests
             Assert.AreEqual(2, diff5, "5 连应触发 UR 极连速充额外 +2 充能");
             Assert.AreEqual(4, diff8, "8 连应触发 UR 极连速充额外 +4 充能");
         }
+
+        [Test]
+        public void T0_TutorialAlignment_SculptedArt_AndFullVoiceDucking_Guards()
+        {
+            Assert.IsNotNull(_scriptsRoot, "应能定位 Assets/Scripts 源码目录");
+            string guideSrc = File.ReadAllText(Path.Combine(_scriptsRoot, "UI", "GuideOverlays.cs"));
+            string audioSrc = File.ReadAllText(Path.Combine(_scriptsRoot, "Core", "AudioManager.cs"));
+
+            // 1. 严禁再使用导致左下角偏移的 TransformPoint(Vector3.zero)，必须经 GetWorldCorners 计算真实几何中心与宽高
+            Assert.IsFalse(guideSrc.Contains("_targetNode.TransformPoint(Vector3.zero)"),
+                "HomeStartGuideHandle 严禁使用 TransformPoint(Vector3.zero)，pivot=(0,0) 会导致聚光框偏到左下角");
+            Assert.IsTrue(guideSrc.Contains("GetWorldCorners(") && guideSrc.Contains("ComputeTargetRectIn("),
+                "GuideOverlays 必须通过 GetWorldCorners 计算任意锚点目标的精确边界矩形");
+
+            // 2. 新手指引全部使用 T0 实体美术件，禁止程序箭头 ↓、廉价白圆点 FingerDot 或旧文案「点这一关」
+            Assert.IsTrue(guideSrc.Contains("T0GuideDialoguePath") && guideSrc.Contains("T0GuideSpotlightFramePath")
+                && guideSrc.Contains("T0GuideHandPath") && guideSrc.Contains("T0GuideSpotlightRingPath"),
+                "GuideOverlays 必须全部接入 4 枚 T0 实体新手指引贴图");
+            Assert.IsFalse(guideSrc.Contains("\"↓\""), "新手指引严禁使用廉价字符箭头 ↓，必须使用实体 T0 翠袖玉手");
+            Assert.IsFalse(guideSrc.Contains("FingerDot"), "1-1 拖珠引导严禁使用程序白圆点 FingerDot");
+            Assert.IsFalse(guideSrc.Contains("点这一关"), "首页指引文案必须对齐「开始挑战」，不得残留旧地图节点文案");
+            Assert.IsTrue(guideSrc.Contains("PauseDuringDrag()"), "1-1 拖珠引导必须支持玩家开拖瞬间自动避让");
+
+            // 3. 语音播放必须按真实 clip.length 全程闪避 BGM，严禁截断长欢迎语音
+            Assert.IsTrue(audioSrc.Contains("Mathf.Max(duckDuration, clip.length + 0.25f)"),
+                "PlayVoiceClip 必须按 clip.length + 0.25f 全程托底闪避 BGM，防止长语音中途被 BGM 盖过");
+        }
     }
 }

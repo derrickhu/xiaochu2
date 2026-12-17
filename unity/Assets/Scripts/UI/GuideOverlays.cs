@@ -23,84 +23,211 @@ namespace PetTower.UI
     public static class GuideOverlays
     {
         public const string XiaolingPath = "images/ui/guide/xiaoling.png";
-        public const string HomeWelcomeTip = "欢迎来到灵兽森林～\n我是小灵，往后由我陪你闯关。";
-        public const string HomeStartTip = "点这一关，我们去冒险～";
-        public const string DragHintTip = "按住珠子，顺着路一直拖过去～";
+        public const string HomeWelcomeTip = "欢迎来到灵兽世界～\n我是小灵，先带你来一局实战热身！";
+        public const string HomeStartTip = "点击下方「开始挑战」，立即开启首战！";
+        public const string DragHintTip = "按住发光灵珠沿光轨拖动，\n凑齐 3 颗同色即可出击！";
 
-        // ═══════════ 1. 小灵说话气泡（1:1 LingGuideBubble.ts） ═══════════
+        private static readonly Vector3[] s_WorldCorners = new Vector3[4];
+
+        /// <summary>精确换算任意 pivot/anchor 的目标 RectTransform 在容器局部坐标系中的完整边界矩形（杜绝 pivot=(0,0) 时光圈偏到左下角）。</summary>
+        public static Rect ComputeTargetRectIn(RectTransform target, RectTransform container)
+        {
+            if (target == null || container == null) return new Rect(-90f, -60f, 180f, 120f);
+            target.GetWorldCorners(s_WorldCorners);
+            float minX = float.MaxValue, minY = float.MaxValue;
+            float maxX = float.MinValue, maxY = float.MinValue;
+            for (int i = 0; i < 4; i++)
+            {
+                Vector3 lp = container.InverseTransformPoint(s_WorldCorners[i]);
+                if (lp.x < minX) minX = lp.x;
+                if (lp.y < minY) minY = lp.y;
+                if (lp.x > maxX) maxX = lp.x;
+                if (lp.y > maxY) maxY = lp.y;
+            }
+            return Rect.MinMaxRect(minX, minY, maxX, maxY);
+        }
+
+        /// <summary>创建四边非阻塞聚光暗幕（精确挖空目标区域让按钮透亮高亮，且 100% 穿透触控绝不卡死任何操作）。</summary>
+        public static void CreateSpotlightCutoutCurtain(RectTransform parent, Rect holeRect, float pad = 10f, float dimAlpha = 0.42f)
+        {
+            if (parent == null) return;
+            Rect cr = parent.rect;
+            if (cr.width < 10f || cr.height < 10f)
+            {
+                float w = PortraitViewport.DesignW;
+                float h = PortraitViewport.DesignH;
+                cr = new Rect(-w * 0.5f, -h * 0.5f, w, h);
+            }
+            float hMinX = Mathf.Clamp(holeRect.xMin - pad, cr.xMin, cr.xMax);
+            float hMaxX = Mathf.Clamp(holeRect.xMax + pad, cr.xMin, cr.xMax);
+            float hMinY = Mathf.Clamp(holeRect.yMin - pad, cr.yMin, cr.yMax);
+            float hMaxY = Mathf.Clamp(holeRect.yMax + pad, cr.yMin, cr.yMax);
+            Color dimCol = new Color(0.02f, 0.06f, 0.08f, dimAlpha);
+
+            void AddStrip(string name, float x0, float y0, float x1, float y1)
+            {
+                float sw = x1 - x0;
+                float sh = y1 - y0;
+                if (sw < 1f || sh < 1f) return;
+                var img = UiKit.CreateImage(name, parent, dimCol, raycast: false);
+                UiKit.AnchorCenter((RectTransform)img.transform, (x0 + x1) * 0.5f, (y0 + y1) * 0.5f, sw, sh);
+            }
+
+            AddStrip("SpotCurtainTop", cr.xMin, hMaxY, cr.xMax, cr.yMax);
+            AddStrip("SpotCurtainBottom", cr.xMin, cr.yMin, cr.xMax, hMinY);
+            AddStrip("SpotCurtainLeft", cr.xMin, hMinY, hMinX, hMaxY);
+            AddStrip("SpotCurtainRight", hMaxX, hMinY, cr.xMax, hMaxY);
+        }
+
+        /// <summary>挂载 T0 24K 鎏金中空 9-Slice 聚光框（紧贴矩形按钮外沿呼吸发光，零程序手画圆环）。</summary>
+        public static RectTransform CreateSculptedSpotlightRect(RectTransform parent, Rect targetRect, float padX = 16f, float padY = 14f)
+        {
+            float fw = Mathf.Max(140f, targetRect.width + padX * 2f);
+            float fh = Mathf.Max(92f, targetRect.height + padY * 2f);
+            Vector2 c = targetRect.center;
+
+            var aura = UiKit.CreateImage("SpotlightAura", parent, new Color(1.00f, 0.86f, 0.36f, 0.34f), raycast: false);
+            aura.sprite = UiSprites.SoftRadialAura();
+            var art = UiKit.AnchorCenter((RectTransform)aura.transform, c.x, c.y, fw + 76f, fh + 64f);
+            art.gameObject.AddComponent<GuidePulseTicker>().Amplitude = 0.045f;
+
+            var frame = UiKit.CreateT0Panel("SpotlightFrame", parent, UiKit.T0GuideSpotlightFramePath, raycast: false, targetW: fw, targetH: fh);
+            UiKit.AddShadow(frame, new Color(0.18f, 0.10f, 0.01f, 0.44f), 0f, -4f);
+            var frt = UiKit.AnchorCenter((RectTransform)frame.transform, c.x, c.y, fw, fh);
+            frt.gameObject.AddComponent<GuidePulseTicker>().Amplitude = 0.028f;
+            return frt;
+        }
+
+        /// <summary>挂载 T0 雕金翠玉中空圆形聚光环（用于底栏圆标、棋盘起手灵珠高亮，零程序圆环）。</summary>
+        public static RectTransform CreateSculptedSpotlightRing(RectTransform parent, Vector2 center, float size, bool anchorBottom = false)
+        {
+            var host = UiKit.CreateRect("SpotlightRingHost", parent);
+            RectTransform hrt = anchorBottom
+                ? UiKit.AnchorBottom(host, center.y - size * 0.5f, size, size, center.x)
+                : UiKit.AnchorCenter(host, center.x, center.y, size, size);
+
+            var aura = UiKit.CreateImage("RingAura", hrt, new Color(1.00f, 0.88f, 0.40f, 0.38f), raycast: false);
+            aura.sprite = UiSprites.SoftRadialAura();
+            UiKit.AnchorCenter((RectTransform)aura.transform, 0f, 0f, size + 56f, size + 56f);
+
+            var ring = UiKit.CreateSpriteImage("SpotlightRing", hrt, UiKit.T0GuideSpotlightRingPath, preserveAspect: true, raycast: false, fadeInSec: 0f, priority: AssetLoadPriority.Immediate);
+            UiKit.Stretch((RectTransform)ring.transform);
+            ring.gameObject.AddComponent<GuideSpinTicker>().SpeedDeg = 14f;
+            hrt.gameObject.AddComponent<GuidePulseTicker>().Amplitude = 0.06f;
+            return hrt;
+        }
+
+        /// <summary>挂载 T0 仙侠翠袖玉手指针（按实测食指尖像素锚定 pivot=(0.062,0.980)，指尖零偏差精准点按目标）。</summary>
+        public static RectTransform CreateSculptedPointerHand(RectTransform parent, Vector2 tipPos, float size = 126f, bool anchorBottom = false, bool animateTap = true)
+        {
+            var ripple = UiKit.CreateImage("HandTapRipple", parent, new Color(1.00f, 0.90f, 0.46f, 0.62f), raycast: false);
+            ripple.sprite = UiSprites.SoftRadialAura();
+            RectTransform rrt = anchorBottom
+                ? UiKit.AnchorBottom((RectTransform)ripple.transform, tipPos.y - 38f, 76f, 76f, tipPos.x)
+                : UiKit.AnchorCenter((RectTransform)ripple.transform, tipPos.x, tipPos.y, 76f, 76f);
+            rrt.gameObject.AddComponent<GuidePulseTicker>().Amplitude = 0.22f;
+
+            var hand = UiKit.CreateSpriteImage("GuideHand", parent, UiKit.T0GuideHandPath, preserveAspect: true, raycast: false, fadeInSec: 0f, priority: AssetLoadPriority.Immediate);
+            UiKit.AddShadow(hand, new Color(0.06f, 0.08f, 0.09f, 0.50f), 4f, -6f);
+            var hrt = (RectTransform)hand.transform;
+            if (anchorBottom)
+            {
+                hrt.anchorMin = hrt.anchorMax = new Vector2(0.5f, 0f);
+            }
+            else
+            {
+                hrt.anchorMin = hrt.anchorMax = new Vector2(0.5f, 0.5f);
+            }
+            hrt.pivot = new Vector2(0.062f, 0.980f);
+            hrt.anchoredPosition = tipPos;
+            hrt.sizeDelta = new Vector2(size, size);
+            if (animateTap)
+            {
+                hrt.gameObject.AddComponent<GuideHandTapTicker>();
+            }
+            return hrt;
+        }
+
+        // ═══════════ 1. T0 小灵宣白青玉对话卷框（零程序手画胶囊/圆环） ═══════════
 
         public static RectTransform CreateLingGuideBubble(
             Transform parent,
             string text,
             float maxWidth = 640f,
-            float portraitSize = 144f,
+            float portraitSize = 148f,
             int textSize = 32,
             string footer = null)
         {
-            const float padX = 34f;
+            int safeFont = Mathf.Max(30, textSize);
+            const float padX = 36f;
             const float padY = 28f;
-            const float gap = 24f;
-            const float speakerH = 42f;
+            const float gap = 22f;
+            const float speakerH = 44f;
 
-            // 先基于 4× 宣白玉瓷鎏金母版构造书卷级小灵对话浮窗，再以真实字体精准测高杜绝拥挤裁切
-            var plate = UiTooltipKit.CreateFrame(
-                "LingGuideBubble",
-                parent,
-                TooltipTheme.Ivory,
-                raycast: false,
-                headerGlowTint: new Color(0.55f, 0.88f, 0.78f, 0.16f),
-                headerGlowH: 96f,
-                animateEntrance: true);
-            var rt = (RectTransform)plate.transform;
-
-            float boxW = Mathf.Clamp(padX * 2f + portraitSize + gap + maxWidth, 610f, 990f);
+            float boxW = Mathf.Clamp(padX * 2f + portraitSize + gap + maxWidth, 640f, 996f);
             float textX = padX + portraitSize + gap;
             float textW = boxW - textX - padX;
 
-            var body = UiKit.CreateText("Body", rt, text, textSize, UiTheme.Hex(0x3D2E1E), TextAnchor.UpperLeft, false, true);
+            // 先用 9-Slice 宣白青玉雕花卷框构底，随后精准测高，彻底告别廉价程序方框
+            var plate = UiKit.CreateT0Panel("LingGuideBubble", parent, UiKit.T0GuideDialoguePath, raycast: false, targetW: boxW, targetH: 210f);
+            UiKit.AddShadow(plate, new Color(0.04f, 0.08f, 0.09f, 0.48f), 0f, -10f);
+            var rt = (RectTransform)plate.transform;
+
+            var body = UiKit.CreateText("Body", rt, text, safeFont, UiTheme.Hex(0x2D1E10), TextAnchor.UpperLeft, false, true);
             body.horizontalOverflow = HorizontalWrapMode.Wrap;
             body.verticalOverflow = VerticalWrapMode.Overflow;
-            body.lineSpacing = 1.24f;
+            body.lineSpacing = 1.26f;
 
-            float textH = UiTooltipKit.MeasureWrappedHeight(body, textW, minHeight: textSize * 1.4f, padY: 10f);
-            float footerH = string.IsNullOrEmpty(footer) ? 0f : 46f;
-            float totalTextH = speakerH + 12f + textH + (footerH > 0f ? footerH + 6f : 0f);
-            float boxH = Mathf.Max(portraitSize + padY * 2f + 8f, totalTextH + padY * 2f + 6f);
+            float textH = UiTooltipKit.MeasureWrappedHeight(body, textW, minHeight: safeFont * 1.45f, padY: 10f);
+            float footerH = string.IsNullOrEmpty(footer) ? 0f : 48f;
+            float totalTextH = speakerH + 12f + textH + (footerH > 0f ? footerH + 8f : 0f);
+            float boxH = Mathf.Max(portraitSize + padY * 2f + 10f, totalTextH + padY * 2f + 12f);
 
             rt.sizeDelta = new Vector2(boxW, boxH);
             UiKit.ApplySmartNineSlice(plate, boxH, boxW);
 
-            // 左侧青玉鎏金圆环头像徽（衬托小灵萌系立绘，精致立体不生硬）
-            var portraitHalo = UiKit.CreateImage("PortraitRing", rt, Color.white);
-            portraitHalo.sprite = UiSprites.Circle(UiTheme.Hex(0xE6F2EC, 0.92f), UiTheme.ChampagneGold, 3.0f, 96);
-            var prt = UiKit.AnchorTopLeft((RectTransform)portraitHalo.transform, padX, (boxH - portraitSize) * 0.5f, portraitSize, portraitSize);
-            var portrait = UiKit.CreateSpriteImage("Xiaoling", prt, XiaolingPath, preserveAspect: true);
-            UiKit.Stretch((RectTransform)portrait.transform, 4f, 4f, 4f, 4f);
+            // 左侧小灵雕金翠玉圆徽头像（使用实绘雕金莲环 T0SkinRingActivePath，零程序圆环！）
+            float portraitTop = (boxH - portraitSize) * 0.5f - 2f;
+            var portraitGlow = UiKit.CreateImage("PortraitGlow", rt, new Color(1.00f, 0.88f, 0.44f, 0.36f), raycast: false);
+            portraitGlow.sprite = UiSprites.SoftRadialAura();
+            UiKit.AnchorTopLeft((RectTransform)portraitGlow.transform, padX - 14f, portraitTop - 14f, portraitSize + 28f, portraitSize + 28f);
+
+            var portraitHost = UiKit.CreateRect("PortraitHost", rt);
+            var prt = UiKit.AnchorTopLeft(portraitHost, padX, portraitTop, portraitSize, portraitSize);
+            var portrait = UiKit.CreateSpriteImage("Xiaoling", prt, XiaolingPath, preserveAspect: true, raycast: false, fadeInSec: 0f, priority: AssetLoadPriority.Immediate);
+            UiKit.Stretch((RectTransform)portrait.transform, 10f, 10f, 10f, 10f);
+            var ringArt = UiKit.CreateSpriteImage("PortraitRing", prt, UiKit.T0SkinRingActivePath, preserveAspect: true, raycast: false, fadeInSec: 0f, priority: AssetLoadPriority.Immediate);
+            UiKit.Stretch((RectTransform)ringArt.transform, -4f, -4f, -4f, -4f);
 
             float topY = (boxH - totalTextH) * 0.5f;
 
-            // 顶部墨玉鎏金名签胶囊「小灵」
-            var spkPill = UiKit.CreatePill("SpeakerPill", rt, UiTheme.Hex(0x132B36, 0.96f), UiTheme.ChampagneGold, 1.8f);
-            var spkRt = UiKit.AnchorTopLeft((RectTransform)spkPill.transform, textX, topY, 134f, speakerH);
-            var speaker = UiKit.CreateText("Speaker", spkRt, "◆ 小灵", 30, UiTheme.PlaqueGoldText, TextAnchor.MiddleCenter, false, true);
+            // 顶部实体雕花翠玉名签「小灵」（零程序 CreatePill！）
+            var spkBg = UiKit.CreateT0Panel("SpeakerPlaque", rt, UiKit.T0MiniBtnJadePath, raycast: false, targetW: 146f, targetH: speakerH);
+            var spkRt = UiKit.AnchorTopLeft((RectTransform)spkBg.transform, textX, topY, 146f, speakerH);
+            var speaker = UiKit.CreateText("Speaker", spkRt, "小灵", 30, UiTheme.Hex(0xFFF6D4), TextAnchor.MiddleCenter, useTitleFont: true, bold: false);
             UiKit.Stretch((RectTransform)speaker.transform, 8f, 0f, 8f, 0f);
+            UiKit.AddOutline(speaker, UiTheme.Hex(0x06201A, 0.96f), 1.8f);
 
             // 细金饰线点缀在名签右侧
-            var topLine = UiKit.CreateImage("HeaderRule", rt, new Color(0.78f, 0.64f, 0.36f, 0.38f));
-            UiKit.AnchorTopLeft((RectTransform)topLine.transform, textX + 148f, topY + speakerH * 0.5f - 1f, Mathf.Max(40f, textW - 152f), 2f);
+            var topLine = UiKit.CreateImage("HeaderRule", rt, new Color(0.76f, 0.60f, 0.28f, 0.42f), raycast: false);
+            UiKit.AnchorTopLeft((RectTransform)topLine.transform, textX + 158f, topY + speakerH * 0.5f - 1f, Mathf.Max(40f, textW - 162f), 2f);
 
             UiKit.AnchorTopLeft((RectTransform)body.transform, textX, topY + speakerH + 12f, textW, textH + 8f);
 
             if (!string.IsNullOrEmpty(footer))
             {
-                var footPill = UiKit.CreatePill("FooterPill", rt, UiTheme.Hex(0xEFE3C8, 0.95f), new Color(0.78f, 0.63f, 0.36f, 0.72f), 1.5f);
-                var foot = UiKit.CreateText("Footer", footPill.transform, footer, 30, UiTheme.Hex(0x8C5E20), TextAnchor.MiddleCenter, false, true);
+                var footBg = UiKit.CreateT0Panel("FooterPlaque", rt, UiKit.T0MiniBtnGoldPath, raycast: false, targetW: 196f, targetH: 44f);
+                var foot = UiKit.CreateText("Footer", footBg.transform, footer, 30, UiTheme.Hex(0xFFFDF2), TextAnchor.MiddleCenter, false, true);
                 foot.horizontalOverflow = HorizontalWrapMode.Overflow;
-                float fw = Mathf.Max(164f, foot.preferredWidth + 32f);
-                UiKit.AnchorBottomRight((RectTransform)footPill.transform, padX, padY - 4f, fw, 40f);
+                float fw = Mathf.Max(184f, foot.preferredWidth + 44f);
+                UiKit.AnchorBottomRight((RectTransform)footBg.transform, padX, padY - 2f, fw, 44f);
+                UiKit.ApplySmartNineSlice(footBg, 44f, fw);
                 UiKit.Stretch((RectTransform)foot.transform, 10f, 0f, 10f, 0f);
+                UiKit.AddOutline(foot, UiTheme.Hex(0x4A2204, 0.96f), 1.8f);
             }
 
+            // 温和入场弹动（TooltipPopEntrance 内安全复用 CanvasGroup）
+            rt.gameObject.AddComponent<TooltipPopEntrance>();
             return rt;
         }
 
@@ -184,40 +311,33 @@ namespace PetTower.UI
             var scrim = UiKit.CreateButton("Scrim", ort, "", new Color(0.05f, 0.04f, 0.03f, 0.56f), Color.white, 30, dismiss);
             UiKit.Stretch((RectTransform)scrim.transform);
 
-            // 动态定位底部真实 Tab 中心位置，自动适配动态解锁时的栏位数量
+            // 动态定位底部真实 Tab 中心位置，使用 T0 实体中空玉环 + 翠袖玉手精准指示（零程序圆环/文字箭头）
             var (targetX, targetBottomY) = ChromeWidgets.ResolveBottomNavTarget(gate.Id);
-            var ring = UiKit.CreateImage("SpotlightRing", ort, Color.white);
-            ring.sprite = UiSprites.Circle(new Color(1f, 0.88f, 0.35f, 0.16f), UiTheme.Gold, 6f, 128);
-            var ringRt = UiKit.AnchorBottom((RectTransform)ring.transform, targetBottomY - 96f, 192f, 192f, targetX);
-            ring.gameObject.AddComponent<GuidePulseTicker>();
-
-            var arrow = UiKit.CreateText("Arrow", ort, "↓", 66, UiTheme.Gold, TextAnchor.MiddleCenter, false, true);
-            UiKit.AddOutline(arrow, UiTheme.TextMain, 3f);
-            var art = UiKit.AnchorBottom((RectTransform)arrow.transform, targetBottomY + 104f, 90f, 84f, targetX);
-            art.gameObject.AddComponent<GuideBounceTicker>();
+            CreateSculptedSpotlightRing(ort, new Vector2(targetX, targetBottomY), size: 196f, anchorBottom: true);
+            CreateSculptedPointerHand(ort, new Vector2(targetX + 24f, targetBottomY + 24f), size: 124f, anchorBottom: true, animateTap: true);
 
             // 小灵气泡卡片（使用 balance.json 中真实的 gate.Notice 文案）
             string noticeCopy = !string.IsNullOrEmpty(gate.Notice)
                 ? gate.Notice
                 : $"【{gate.Name}】现已开启，快去体验吧～";
-            var bubble = CreateLingGuideBubble(ort, $"【{gate.Name}已解锁】\n{noticeCopy}", maxWidth: 660f, portraitSize: 132f, textSize: 30);
-            float bubbleBotY = targetBottomY + 220f;
+            var bubble = CreateLingGuideBubble(ort, $"【{gate.Name}已解锁】\n{noticeCopy}", maxWidth: 660f, portraitSize: 136f, textSize: 32);
+            float bubbleBotY = targetBottomY + 230f;
             UiKit.AnchorBottom(bubble, bubbleBotY, bubble.sizeDelta.x, bubble.sizeDelta.y);
 
-            // 前往体验 / 稍后再看按钮
+            // T0 立体雕花前往 / 稍后再看按钮
             string goLabel = gate.Id == "tower" ? "前往通天塔" : "前往秘境";
-            var goBtn = UiKit.CreateActionButton("GoFeature", ort, goLabel, null, 340f, 92f, "success", () =>
+            var goBtn = UiKit.CreateT0SculptedButton("GoFeature", ort, goLabel, null, isGold: true, () =>
             {
                 pd.MarkTutorialDone(gate.NoticeFlag);
                 AnalyticsService.Instance.TrackFeatureUnlockNoticeTapped(gate.Id);
                 if (overlay != null) UnityEngine.Object.Destroy(overlay);
                 if (gate.Id == "tower") router?.OpenTower();
                 else router?.OpenSecretRealm();
-            }, fontSize: 36);
-            UiKit.AnchorBottom((RectTransform)goBtn.transform, bubbleBotY + bubble.sizeDelta.y + 24f, 340f, 92f, 178f);
+            }, targetW: 340f, targetH: 96f, withSheen: true);
+            UiKit.AnchorBottom((RectTransform)goBtn.transform, bubbleBotY + bubble.sizeDelta.y + 24f, 340f, 96f, 178f);
 
-            var okBtn = UiKit.CreateActionButton("OkFeature", ort, "稍后再看", null, 280f, 92f, "cream", dismiss, fontSize: 34);
-            UiKit.AnchorBottom((RectTransform)okBtn.transform, bubbleBotY + bubble.sizeDelta.y + 24f, 280f, 92f, -158f);
+            var okBtn = UiKit.CreateT0SculptedButton("OkFeature", ort, "稍后再看", null, isGold: false, dismiss, targetW: 280f, targetH: 96f, withSheen: false);
+            UiKit.AnchorBottom((RectTransform)okBtn.transform, bubbleBotY + bubble.sizeDelta.y + 24f, 280f, 96f, -158f);
         }
 
         // ═══════════ 4. 编队页珠色教学（1:1 battleCoach.teamOrbLine） ═══════════
@@ -286,6 +406,7 @@ namespace PetTower.UI
             if (parent == null || pet == null) { onDone?.Invoke(); return; }
             AudioManager.PlaySfx("boss", 0.72f);
             AudioManager.PlaySfx("gacha_reveal_rare", 0.9f);
+            AudioManager.PlayPetVoice(pet.Id, pet.Name, pet.Element, PetVoiceContext.GachaReveal);
             PlatformService.VibrateLong();
 
             var go = new GameObject("BossPetReveal", typeof(RectTransform));
@@ -296,7 +417,7 @@ namespace PetTower.UI
             var scrim = UiKit.CreateImage("Scrim", rt, new Color(0.05f, 0.04f, 0.08f, 0.88f), raycast: true);
             UiKit.Stretch((RectTransform)scrim.transform);
 
-            // 背景旋转灵阵光环 + 五行专属手绘光阵 + 柔和金光晕
+            // 背景旋转灵阵光环 + 五行专属手绘光阵 + T0 雕金翠玉中空灵环（零程序圆环）
             var elBackSp = AssetLoader.LoadSpriteSync(ElementalVfxCatalog.ShowcaseBackdropSpritePath(pet.Element));
             if (elBackSp != null)
             {
@@ -306,14 +427,10 @@ namespace PetTower.UI
                 var ebrt = UiKit.AnchorCenter((RectTransform)elBack.transform, 0f, 80f, 740f, 740f);
                 ebrt.gameObject.AddComponent<GuideSpinTicker>().SpeedDeg = -14f;
             }
-            var circle = UiKit.CreateImage("Circle", rt, new Color(1f, 0.90f, 0.56f, 0.78f));
-            circle.sprite = UiSprites.Circle(new Color(1f, 0.88f, 0.45f, 0.08f), UiTheme.Gold, 6f, 160);
+            var circle = UiKit.CreateSpriteImage("Circle", rt, UiKit.T0GuideSpotlightRingPath, preserveAspect: true, raycast: false, fadeInSec: 0f, priority: AssetLoadPriority.Immediate);
+            circle.color = new Color(1f, 0.94f, 0.74f, 0.86f);
             var crt = UiKit.AnchorCenter((RectTransform)circle.transform, 0f, 80f, 760f, 760f);
-            crt.gameObject.AddComponent<GuideSpinTicker>().SpeedDeg = 22f;
-
-            var innerRing = UiKit.CreateImage("InnerCircle", crt, new Color(1f, 0.94f, 0.72f, 0.72f));
-            innerRing.sprite = UiSprites.Circle(Color.clear, UiTheme.Hex(0xFFE39E), 3.5f, 160);
-            UiKit.AnchorCenter((RectTransform)innerRing.transform, 0f, 0f, 620f, 620f);
+            crt.gameObject.AddComponent<GuideSpinTicker>().SpeedDeg = 18f;
 
             var halo = UiKit.CreateImage("Halo", rt, new Color(1f, 0.88f, 0.45f, 0.85f));
             halo.sprite = UiSprites.SoftGoldHalo();
@@ -348,13 +465,13 @@ namespace PetTower.UI
             SceneFx.SpawnSparkBurst(rt, new Vector2(0f, 80f), UiTheme.Gold, 16);
             SceneFx.SpawnElementalBurst(rt, new Vector2(0f, 80f), pet.Element, 16);
 
-            var okBtn = UiKit.CreateActionButton("AcceptPet", rt, "收入囊中", null, 420f, 108f, "gold", () =>
+            var okBtn = UiKit.CreateT0SculptedButton("AcceptPet", rt, "收入囊中", null, isGold: true, () =>
             {
                 AudioManager.PlayRewardGet();
                 if (go != null) UnityEngine.Object.Destroy(go);
                 onDone?.Invoke();
-            }, fontSize: 42);
-            UiKit.AnchorBottom((RectTransform)okBtn.transform, 148f, 420f, 108f);
+            }, targetW: 440f, targetH: 108f, withSheen: true);
+            UiKit.AnchorBottom((RectTransform)okBtn.transform, 148f, 440f, 108f);
         }
     }
 
@@ -373,26 +490,28 @@ namespace PetTower.UI
             _active = true;
             var root = (RectTransform)transform;
 
-            // Phase 1: 小灵欢迎卡（轻遮罩 + 点任意处翻页）
+            // Phase 1: 小灵宣白青玉卷框欢迎卡（轻柔暗幕 + 点任意处翻页 + 广播级统一音量欢迎配音）
             _welcomeRoot = UiKit.CreateRect("WelcomePhase", root);
             UiKit.Stretch(_welcomeRoot);
 
-            var scrim = UiKit.CreateButton("WelcomeHit", _welcomeRoot, "", new Color(0.05f, 0.04f, 0.03f, 0.44f), Color.white, 30, AdvanceToPoint);
+            var scrim = UiKit.CreateButton("WelcomeHit", _welcomeRoot, "", new Color(0.03f, 0.06f, 0.08f, 0.48f), Color.white, 30, AdvanceToPoint);
             UiKit.Stretch((RectTransform)scrim.transform);
 
             var card = GuideOverlays.CreateLingGuideBubble(
                 _welcomeRoot, GuideOverlays.HomeWelcomeTip,
-                maxWidth: 600f, portraitSize: 160f, textSize: 34, footer: "点击继续 ›");
-            UiKit.AnchorCenter(card, 0f, 120f, card.sizeDelta.x, card.sizeDelta.y);
+                maxWidth: 610f, portraitSize: 156f, textSize: 34, footer: "点击继续 ›");
+            UiKit.AnchorCenter(card, 0f, 330f, card.sizeDelta.x, card.sizeDelta.y);
             AudioManager.PlayMascotWelcomeVoice();
 
-            // Phase 2: 非阻塞 1-1 光圈 + 箭头 + 气泡
+            // Phase 2: 非阻塞四边聚光挖空 + 24K 雕金聚光框精确包覆「开始挑战」 + 翠袖玉手点按指示
             _pointRoot = UiKit.CreateRect("PointPhase", root);
             UiKit.Stretch(_pointRoot);
             _pointRoot.gameObject.SetActive(false);
 
             AnalyticsService.Instance.TrackTutorialStep("home_start_shown");
         }
+
+        public void ForceAdvanceToPointForAudit() => AdvanceToPoint();
 
         private void AdvanceToPoint()
         {
@@ -405,26 +524,23 @@ namespace PetTower.UI
             _pointRoot.gameObject.SetActive(true);
             UiKit.ClearChildren(_pointRoot);
 
-            Vector2 localPos = Vector2.zero;
-            if (_targetNode != null)
-            {
-                Vector3 world = _targetNode.TransformPoint(Vector3.zero);
-                localPos = _pointRoot.InverseTransformPoint(world);
-            }
+            // 强制刷新 Canvas 布局后按目标四角世界坐标精确求取真实几何中心与宽高（彻底根治 pivot=(0,0) 偏移）
+            Canvas.ForceUpdateCanvases();
+            Rect targetRect = GuideOverlays.ComputeTargetRectIn(_targetNode, _pointRoot);
 
-            var ring = UiKit.CreateImage("NodeRing", _pointRoot, Color.white);
-            ring.sprite = UiSprites.Circle(new Color(1f, 0.88f, 0.35f, 0.14f), UiTheme.Gold, 6f, 128);
-            var rrt = UiKit.AnchorCenter((RectTransform)ring.transform, localPos.x, localPos.y, 174f, 174f);
-            rrt.gameObject.AddComponent<GuidePulseTicker>();
+            // 1. 四边非阻塞聚光暗幕（精确挖空「开始挑战」按钮透亮聚焦，且不锁死任何触控）
+            GuideOverlays.CreateSpotlightCutoutCurtain(_pointRoot, targetRect, pad: 10f, dimAlpha: 0.40f);
 
-            var arrow = UiKit.CreateText("NodeArrow", _pointRoot, "↓", 64, UiTheme.Gold, TextAnchor.MiddleCenter, false, true);
-            UiKit.AddOutline(arrow, UiTheme.TextMain, 3f);
-            var art = UiKit.AnchorCenter((RectTransform)arrow.transform, localPos.x, localPos.y + 122f, 84f, 80f);
-            art.gameObject.AddComponent<GuideBounceTicker>();
+            // 2. T0 24K 鎏金中空 9-Slice 聚光框（紧贴「开始挑战」全宽全高呼吸发光）
+            GuideOverlays.CreateSculptedSpotlightRect(_pointRoot, targetRect, padX: 14f, padY: 12f);
 
-            var tip = GuideOverlays.CreateLingGuideBubble(_pointRoot, GuideOverlays.HomeStartTip, maxWidth: 460f, portraitSize: 112f, textSize: 30);
-            float bubbleY = localPos.y > 160f ? localPos.y - 230f : localPos.y + 260f;
-            UiKit.AnchorCenter(tip, Mathf.Clamp(localPos.x, -140f, 140f), Mathf.Clamp(bubbleY, -420f, 440f), tip.sizeDelta.x, tip.sizeDelta.y);
+            // 3. T0 仙侠翠袖玉手（食指尖精准落于「开始挑战」右中段，绝不遮挡标题文字）
+            Vector2 handTip = targetRect.center + new Vector2(Mathf.Min(118f, targetRect.width * 0.22f), -8f);
+            GuideOverlays.CreateSculptedPointerHand(_pointRoot, handTip, size: 128f, anchorBottom: false, animateTap: true);
+
+            // 4. 小灵宣白青玉卷框气泡（置庭院远桥静谧区 y=+330，让五宠正脸、关卡头饰与底部「开始挑战」全部 100% 完整露脸！）
+            var tip = GuideOverlays.CreateLingGuideBubble(_pointRoot, GuideOverlays.HomeStartTip, maxWidth: 580f, portraitSize: 132f, textSize: 32);
+            UiKit.AnchorCenter(tip, 0f, 330f, tip.sizeDelta.x, tip.sizeDelta.y);
         }
 
         public void Complete()
@@ -513,10 +629,13 @@ namespace PetTower.UI
         private RectTransform _bubble;
         private RectTransform _fingerRt;
         private RectTransform _trailRt;
+        private RectTransform _trailCoreRt;
         private RectTransform _startRing;
+        private RectTransform _endRing;
         private int _rounds;
         private int _shownTimes;
         private bool _active;
+        private bool _pausedByDrag;
         private Coroutine _animCo;
 
         public bool IsActive => _active;
@@ -526,48 +645,86 @@ namespace PetTower.UI
             RectTransform boardArea,
             BoardModel board,
             Func<int, int, Vector2> cellCenterInBoard,
-            Func<string, bool> isUseful)
+            Func<string, bool> isUseful,
+            float bubbleBottomOffset = 0f)
         {
             _boardArea = boardArea;
             _board = board;
             _cellCenterInBoard = cellCenterInBoard;
             _isUseful = isUseful;
             _active = true;
+            _pausedByDrag = false;
 
             var rt = (RectTransform)transform;
             rt.SetParent(overlayParent, false);
             UiKit.Stretch(rt);
 
-            // 小灵气泡置棋盘上方（不遮挡棋盘操作）
-            _bubble = GuideOverlays.CreateLingGuideBubble(rt, GuideOverlays.DragHintTip, maxWidth: 560f, portraitSize: 108f, textSize: 28);
-            float boardBottomPlusH = boardArea != null && boardArea.rect.height > 10f
-                ? boardArea.rect.height + 110f
-                : (Battle.BattleLayoutMetrics.BoardRows * Battle.BattleLayoutMetrics.BoardCellSize + Battle.BattleLayoutMetrics.BoardBottomOffset) * 1.44f + 46f;
-            UiKit.AnchorBottom(_bubble, boardBottomPlusH, _bubble.sizeDelta.x, _bubble.sizeDelta.y);
+            // T0 小灵宣白青玉卷框置我方血条上方（>= 30px 清晰大字 + 100% 触控穿透，零遮挡棋盘与宠栏！）
+            _bubble = GuideOverlays.CreateLingGuideBubble(rt, GuideOverlays.DragHintTip, maxWidth: 620f, portraitSize: 124f, textSize: 32);
+            var cg = _bubble.GetComponent<CanvasGroup>() ?? _bubble.gameObject.AddComponent<CanvasGroup>();
+            cg.blocksRaycasts = false;
+            cg.interactable = false;
+            var graphics = _bubble.GetComponentsInChildren<Graphic>(true);
+            for (int i = 0; i < graphics.Length; i++)
+            {
+                if (graphics[i] != null) graphics[i].raycastTarget = false;
+            }
 
-            // 棋盘局部手势轨
-            _trailRt = UiKit.CreateImage("DragTrail", boardArea, new Color(1f, 0.90f, 0.45f, 0.65f)).rectTransform;
+            float targetBottom = bubbleBottomOffset > 10f
+                ? bubbleBottomOffset
+                : (boardArea != null && boardArea.rect.height > 10f
+                    ? boardArea.rect.height + 160f
+                    : (Battle.BattleLayoutMetrics.BoardRows * Battle.BattleLayoutMetrics.BoardCellSize + Battle.BattleLayoutMetrics.BoardBottomOffset) * 1.44f + 86f);
+            UiKit.AnchorBottom(_bubble, targetBottom, _bubble.sizeDelta.x, _bubble.sizeDelta.y);
+
+            // 棋盘双层鎏金流光拖珠轨（外层暖金柔晕 + 内层炽金亮核，零生硬纯色条）
+            var trailGlow = UiKit.CreateImage("DragTrail", boardArea, new Color(1.00f, 0.82f, 0.30f, 0.56f), raycast: false);
+            trailGlow.sprite = UiSprites.SoftRadialAura();
+            _trailRt = trailGlow.rectTransform;
             _trailRt.gameObject.SetActive(false);
 
-            var ringImg = UiKit.CreateImage("StartRing", boardArea, Color.white);
-            ringImg.sprite = UiSprites.Circle(new Color(1f, 0.9f, 0.4f, 0.25f), UiTheme.Gold, 5f, 96);
-            _startRing = ringImg.rectTransform;
-            _startRing.sizeDelta = new Vector2(120f, 120f);
+            var trailCore = UiKit.CreateImage("DragTrailCore", boardArea, new Color(1.00f, 0.96f, 0.72f, 0.88f), raycast: false);
+            trailCore.sprite = UiSprites.SoftGoldHalo();
+            _trailCoreRt = trailCore.rectTransform;
+            _trailCoreRt.gameObject.SetActive(false);
+
+            // 起点 T0 雕金翠玉中空灵环 + 终点柔和金光环（零程序圆环）
+            var startImg = UiKit.CreateSpriteImage("StartRing", boardArea, UiKit.T0GuideSpotlightRingPath, preserveAspect: true, raycast: false, fadeInSec: 0f, priority: AssetLoadPriority.Immediate);
+            _startRing = startImg.rectTransform;
+            _startRing.sizeDelta = new Vector2(132f, 132f);
+            _startRing.gameObject.AddComponent<GuideSpinTicker>().SpeedDeg = 18f;
             _startRing.gameObject.SetActive(false);
 
-            var fingerImg = UiKit.CreateImage("FingerDot", boardArea, Color.white);
-            fingerImg.sprite = UiSprites.Circle(new Color(1f, 0.98f, 0.88f, 0.95f), UiTheme.Gold, 6f, 96);
-            _fingerRt = fingerImg.rectTransform;
-            _fingerRt.sizeDelta = new Vector2(68f, 68f);
+            var endImg = UiKit.CreateImage("EndRing", boardArea, new Color(1.00f, 0.90f, 0.48f, 0.65f), raycast: false);
+            endImg.sprite = UiSprites.SoftRadialAura();
+            _endRing = endImg.rectTransform;
+            _endRing.sizeDelta = new Vector2(118f, 118f);
+            _endRing.gameObject.SetActive(false);
+
+            // T0 仙侠翠袖玉手（实测指尖锚定 pivot=(0.062,0.980)，取代廉价白圆点！）
+            var handImg = UiKit.CreateSpriteImage("GuideHand", boardArea, UiKit.T0GuideHandPath, preserveAspect: true, raycast: false, fadeInSec: 0f, priority: AssetLoadPriority.Immediate);
+            UiKit.AddShadow(handImg, new Color(0.05f, 0.08f, 0.09f, 0.52f), 4f, -6f);
+            _fingerRt = handImg.rectTransform;
+            _fingerRt.sizeDelta = new Vector2(124f, 124f);
             _fingerRt.gameObject.SetActive(false);
 
-            RestartLoop(0.35f);
+            RestartLoop(0.28f);
+        }
+
+        /// <summary>玩家手指刚触碰珠子开拖时立即隐去示范玉手与光轨，绝不与玩家手指打架。</summary>
+        public void PauseDuringDrag()
+        {
+            if (!_active) return;
+            _pausedByDrag = true;
+            if (_animCo != null) { StopCoroutine(_animCo); _animCo = null; }
+            HideGesture();
         }
 
         public void NotifyFruitless()
         {
             if (!_active) return;
-            RestartLoop(0.2f);
+            _pausedByDrag = false;
+            RestartLoop(0.32f);
         }
 
         public void Dismiss(string reason)
@@ -581,7 +738,9 @@ namespace PetTower.UI
                 ["rounds"] = _rounds,
             });
             if (_trailRt != null) Destroy(_trailRt.gameObject);
+            if (_trailCoreRt != null) Destroy(_trailCoreRt.gameObject);
             if (_startRing != null) Destroy(_startRing.gameObject);
+            if (_endRing != null) Destroy(_endRing.gameObject);
             if (_fingerRt != null) Destroy(_fingerRt.gameObject);
             Destroy(gameObject);
         }
@@ -595,7 +754,7 @@ namespace PetTower.UI
         private IEnumerator HintLoopRoutine(float initialDelay)
         {
             yield return new WaitForSeconds(initialDelay);
-            while (_active && _board != null)
+            while (_active && !_pausedByDrag && _board != null)
             {
                 var path = DragHintPathFinder.FindPath(_board, _isUseful);
                 if (!path.HasValue)
@@ -625,8 +784,17 @@ namespace PetTower.UI
                     _trailRt.anchorMin = _trailRt.anchorMax = new Vector2(0f, 1f);
                     _trailRt.pivot = new Vector2(0f, 0.5f);
                     _trailRt.anchoredPosition = fromPos;
-                    _trailRt.sizeDelta = new Vector2(dist, 24f);
+                    _trailRt.sizeDelta = new Vector2(dist + 28f, 44f);
                     _trailRt.localRotation = Quaternion.Euler(0f, 0f, angle);
+                }
+                if (_trailCoreRt != null)
+                {
+                    _trailCoreRt.gameObject.SetActive(true);
+                    _trailCoreRt.anchorMin = _trailCoreRt.anchorMax = new Vector2(0f, 1f);
+                    _trailCoreRt.pivot = new Vector2(0f, 0.5f);
+                    _trailCoreRt.anchoredPosition = fromPos;
+                    _trailCoreRt.sizeDelta = new Vector2(dist + 12f, 16f);
+                    _trailCoreRt.localRotation = Quaternion.Euler(0f, 0f, angle);
                 }
                 if (_startRing != null)
                 {
@@ -635,18 +803,25 @@ namespace PetTower.UI
                     _startRing.pivot = new Vector2(0.5f, 0.5f);
                     _startRing.anchoredPosition = fromPos;
                 }
+                if (_endRing != null)
+                {
+                    _endRing.gameObject.SetActive(true);
+                    _endRing.anchorMin = _endRing.anchorMax = new Vector2(0f, 1f);
+                    _endRing.pivot = new Vector2(0.5f, 0.5f);
+                    _endRing.anchoredPosition = toPos;
+                }
                 if (_fingerRt != null)
                 {
                     _fingerRt.gameObject.SetActive(true);
                     _fingerRt.anchorMin = _fingerRt.anchorMax = new Vector2(0f, 1f);
-                    _fingerRt.pivot = new Vector2(0.5f, 0.5f);
+                    _fingerRt.pivot = new Vector2(0.062f, 0.980f);
                 }
 
-                for (int sweep = 0; sweep < 3 && _active; sweep++)
+                for (int sweep = 0; sweep < 3 && _active && !_pausedByDrag; sweep++)
                 {
                     float t = 0f;
-                    const float dur = 1.45f;
-                    while (t < dur && _active)
+                    const float dur = 1.35f;
+                    while (t < dur && _active && !_pausedByDrag)
                     {
                         t += Time.deltaTime;
                         float u = Mathf.Clamp01(t / dur);
@@ -654,29 +829,33 @@ namespace PetTower.UI
                         if (_fingerRt != null)
                         {
                             _fingerRt.anchoredPosition = Vector2.Lerp(fromPos, toPos, ease);
-                            float s = 1f + 0.14f * Mathf.Sin(u * Mathf.PI);
-                            _fingerRt.localScale = new Vector3(s, s, 1f);
+                            float press = 1f - 0.08f * Mathf.Sin(u * Mathf.PI);
+                            _fingerRt.localScale = new Vector3(press, press, 1f);
                         }
                         yield return null;
                     }
-                    yield return new WaitForSeconds(0.4f);
+                    yield return new WaitForSeconds(0.38f);
                 }
                 HideGesture();
-                yield return new WaitForSeconds(0.7f);
+                yield return new WaitForSeconds(0.65f);
             }
         }
 
         private void HideGesture()
         {
             if (_trailRt != null) _trailRt.gameObject.SetActive(false);
+            if (_trailCoreRt != null) _trailCoreRt.gameObject.SetActive(false);
             if (_startRing != null) _startRing.gameObject.SetActive(false);
+            if (_endRing != null) _endRing.gameObject.SetActive(false);
             if (_fingerRt != null) _fingerRt.gameObject.SetActive(false);
         }
 
         private void OnDestroy()
         {
             if (_trailRt != null) Destroy(_trailRt.gameObject);
+            if (_trailCoreRt != null) Destroy(_trailCoreRt.gameObject);
             if (_startRing != null) Destroy(_startRing.gameObject);
+            if (_endRing != null) Destroy(_endRing.gameObject);
             if (_fingerRt != null) Destroy(_fingerRt.gameObject);
         }
     }
@@ -822,12 +1001,31 @@ namespace PetTower.UI
 
     internal sealed class GuidePulseTicker : MonoBehaviour
     {
+        public float Amplitude = 0.09f;
         private float _t;
         private void Update()
         {
             _t += Time.unscaledDeltaTime * 3.2f;
-            float s = 1f + 0.09f * Mathf.Sin(_t);
+            float s = 1f + Amplitude * Mathf.Sin(_t);
             transform.localScale = new Vector3(s, s, 1f);
+        }
+    }
+
+    internal sealed class GuideHandTapTicker : MonoBehaviour
+    {
+        private Vector2 _basePos;
+        private bool _inited;
+        private float _t;
+        private void Update()
+        {
+            var rt = (RectTransform)transform;
+            if (!_inited) { _basePos = rt.anchoredPosition; _inited = true; }
+            _t += Time.unscaledDeltaTime * 3.8f;
+            // 柔和斜向点按韵律：抬起（右下 +12,-14）→ 轻落指尖回原位并微压缩放
+            float wave = 0.5f - 0.5f * Mathf.Cos(_t);
+            rt.anchoredPosition = _basePos + new Vector2(12f * wave, -14f * wave);
+            float scale = Mathf.Lerp(0.93f, 1.03f, wave);
+            rt.localScale = new Vector3(scale, scale, 1f);
         }
     }
 

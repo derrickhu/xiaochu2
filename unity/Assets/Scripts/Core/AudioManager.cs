@@ -908,24 +908,25 @@ namespace PetTower.Core
             PlaySfxEx("orb_pickup", 0.56f, BoardStepPentatonic[idx]);
         }
 
-        /// <summary>小灵新手欢迎与引导语音（附带平滑 BGM 闪避）。</summary>
+        /// <summary>小灵新手欢迎与引导语音（附带全程平滑 BGM 深度闪避，绝不在播音中途回弹背景音）。</summary>
         public static void PlayMascotWelcomeVoice()
         {
-            PlayVoiceClip(PetVoiceCatalog.MascotWelcomeClip, 0.96f, 1.0f, duckDuration: 3.2f, minInterval: 2.0f);
+            PlayVoiceClip(PetVoiceCatalog.MascotWelcomeClip, 1.0f, 1.0f, duckDuration: 5.5f, minInterval: 1.5f, duckFactor: 0.16f);
         }
 
-        /// <summary>播放指定灵宠的分级配音（化形 UR 双层声优演艺 / 全百宠 12 族有机灵兽原声鸣叫），自动执行 BGM 闪避与防叠加限流。</summary>
-        public static void PlayPetVoice(string petId, string petName, string element, PetVoiceContext context, float volScale = 0.92f)
+        /// <summary>播放指定灵宠的分级配音（化形 UR 双层声优演艺 / 全百宠 12 族有机灵兽原声鸣叫），自动执行全程 BGM 闪避与防叠加限流。</summary>
+        public static void PlayPetVoice(string petId, string petName, string element, PetVoiceContext context, float volScale = 1.0f)
         {
             if (!SfxEnabled || _adMuted) return;
             string clipName = PetVoiceCatalog.ResolveClip(petId, petName, element, context, out float pitch, out bool isVoiceLine);
-            float duckSec = isVoiceLine ? 2.4f : (context == PetVoiceContext.BattleUltimate ? 1.5f : 0.95f);
+            float duckSec = isVoiceLine ? 2.8f : (context == PetVoiceContext.BattleUltimate ? 1.5f : 0.95f);
+            float duckFactor = isVoiceLine ? 0.18f : 0.30f;
             float minGap = context == PetVoiceContext.BattleUltimate || context == PetVoiceContext.GachaReveal ? 0.15f : 0.45f;
-            float vol = isVoiceLine ? volScale : Mathf.Min(volScale, context == PetVoiceContext.TeamEquip ? 0.66f : 0.84f);
-            PlayVoiceClip(clipName, vol, pitch, duckSec, minGap);
+            float vol = isVoiceLine ? volScale : Mathf.Min(volScale, context == PetVoiceContext.TeamEquip ? 0.78f : 0.90f);
+            PlayVoiceClip(clipName, vol, pitch, duckSec, minGap, duckFactor);
         }
 
-        private static void PlayVoiceClip(string clipName, float volScale, float pitch, float duckDuration, float minInterval)
+        private static void PlayVoiceClip(string clipName, float volScale, float pitch, float duckDuration, float minInterval, float duckFactor = 0.20f)
         {
             if (!SfxEnabled || _adMuted || string.IsNullOrEmpty(clipName)) return;
             float now = Time.realtimeSinceStartup;
@@ -940,7 +941,9 @@ namespace PetTower.Core
 
             if (duckDuration > 0.2f)
             {
-                DuckBgm(0.32f, Mathf.Min(duckDuration, clip.length + 0.15f));
+                // 按真实语音时长全程托底闪避（至少覆盖 clip.length + 0.25s），避免 5s 欢迎语音说到一半被 BGM 盖过
+                float holdSec = Mathf.Max(duckDuration, clip.length + 0.25f);
+                DuckBgm(duckFactor, holdSec);
             }
             if (_voiceSource != null)
             {

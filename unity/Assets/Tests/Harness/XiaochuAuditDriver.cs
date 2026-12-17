@@ -188,15 +188,35 @@ namespace PetTower.TestHarness
         {
             var list = new List<AuditScenario>
             {
-                // 1. 新手首入态（含新手引导气泡）
+                // 1. 新手首入态（含 T0 小灵欢迎卷框）
                 new AuditScenario
                 {
                     Id = "home_fresh",
-                    Label = "首页（新手首入态）",
+                    Label = "首页（新手首入态·小灵欢迎）",
                     EnterRoutine = () =>
                     {
                         SeedFreshState();
                         _boot.OpenHome(1);
+                        return Empty();
+                    },
+                    SettleFrames = 14,
+                    ExtraWaitSec = 0.35f,
+                },
+                // 1b. 新手首页第 2 阶段（聚光挖空 + 24K 雕金聚光框精确包覆「开始挑战」+ 翠袖玉手）
+                new AuditScenario
+                {
+                    Id = "home_guide_point",
+                    Label = "首页（新手聚光指路·精确框住开始挑战）",
+                    EnterRoutine = () =>
+                    {
+                        var guide = UnityEngine.Object.FindObjectOfType<HomeStartGuideHandle>();
+                        if (guide == null)
+                        {
+                            SeedFreshState();
+                            _boot.OpenHome(1);
+                            guide = UnityEngine.Object.FindObjectOfType<HomeStartGuideHandle>();
+                        }
+                        guide?.ForceAdvanceToPointForAudit();
                         return Empty();
                     },
                     SettleFrames = 14,
@@ -364,6 +384,26 @@ namespace PetTower.TestHarness
                     },
                     SettleFrames = 14,
                     ExtraWaitSec = 0.40f,
+                },
+                // 5a2. 局内 1-1 新手拖珠引导态（验证 T0 小灵卷框 + 鎏金流光轨 + 中空玉环 + 翠袖玉手零遮挡）
+                new AuditScenario
+                {
+                    Id = "battle_drag_hint",
+                    Label = "战斗界面（1-1 新手拖珠引导态）",
+                    EnterRoutine = () =>
+                    {
+                        SeedFreshState();
+                        PlayerData.Instance.MarkTutorialDone("homeStart");
+                        _boot.OpenBattle(new BattleLaunchContext { Mode = "mainline", StageId = "stage_1_1" });
+                        return Empty();
+                    },
+                    ExitRoutine = () =>
+                    {
+                        SeedMidgameState();
+                        return Empty();
+                    },
+                    SettleFrames = 16,
+                    ExtraWaitSec = 0.65f,
                 },
                 // 5b. 局内转珠战斗（2-8 高挑精英/Boss 关 + 0.40s 双帧实机动画活力核验）
                 new AuditScenario

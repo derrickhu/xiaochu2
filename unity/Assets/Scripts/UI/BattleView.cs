@@ -228,18 +228,20 @@ namespace PetTower.UI
             _hud.RefreshHeroHp(snap: true);
             _petBar.RefreshSkills();
 
-            // 1-1 首战视觉拖珠手势示范（1:1 BattleDragHint.ts）
+            // 1-1 首战视觉拖珠手势示范（T0 实体玉手光轨 + 棋盘上方小灵指引框，玩家开拖即自动避让）
             if (!isTower && !isRealm && !isDescent && !isPractice && !isTrial && db.Root.Stages.Count > 0 && _ctrl.Stage.Id == db.Root.Stages[0].Id
                 && !pd.IsTutorialDone("dragHint") && _guideLayer != null && _boardView?.BoardAreaRt != null)
             {
                 var go = new GameObject("BattleDragHint", typeof(RectTransform));
                 _dragHint = go.AddComponent<BattleDragHintOverlay>();
+                float dragBubbleBottom = Mathf.Max(220f, (_L.LogicH - _L.HeroBarY + 26f) * _L.Scale);
                 _dragHint.Show(
                     _guideLayer,
                     _boardView.BoardAreaRt,
                     _board,
                     (r, c) => _boardView.CellCenterInBoard(r, c),
-                    orb => orb == "heart" || _ctrl.TeamElementSet.Contains(orb));
+                    orb => orb == "heart" || _ctrl.TeamElementSet.Contains(orb),
+                    bubbleBottomOffset: dragBubbleBottom);
             }
 
             // 首帧落屏后再异步切 BGM / 启动抖音录屏 / 分帧预热拖拽池、连击壳、特效池与 5 宠就绪微粒，让点击「开始战斗」瞬时切屏！
@@ -662,6 +664,7 @@ namespace PetTower.UI
                 {
                     _petBar.DismissPreviewBubble();
                     _hud?.HideRouteGuideBanner();
+                    _dragHint?.PauseDuringDrag();
                     SyncRouteHintButtonState();
                     if (!_firstTouchLogged && !PlayerData.Instance.IsTutorialDone("dragHint"))
                     {

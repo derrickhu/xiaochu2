@@ -170,6 +170,8 @@ namespace PetTower.Tests
                 "images/ui/t0/t0_stat_bar_hp.png",
                 "images/ui/t0/t0_stat_bar_atk.png",
                 "images/ui/t0/t0_stat_bar_rcv.png",
+                "images/ui/t0/t0_guide_dialogue_9s.png",
+                "images/ui/t0/t0_guide_spotlight_frame.png",
             };
             string[] fxSprites =
             {
@@ -185,6 +187,8 @@ namespace PetTower.Tests
                 "images/ui/t0/t0_role_icon_tank.png",
                 "images/ui/t0/t0_role_icon_healer.png",
                 "images/ui/t0/t0_role_icon_support.png",
+                "images/ui/t0/t0_guide_hand.png",
+                "images/ui/t0/t0_guide_spotlight_ring.png",
                 "images/ui/t0/t0_skin_ring_active.png",
                 "images/ui/t0/t0_skin_ring_idle.png",
                 "images/ui/t0/t0_skin_slot_2d_future.png",
