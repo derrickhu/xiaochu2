@@ -216,6 +216,21 @@ namespace PetTower.UI
         }
         private readonly List<UpgradePopItem> _upgradePops = new List<UpgradePopItem>(12);
 
+        // 1-2 首通战后黄金第 4 拍：一次性「升级新宠 → 直入 1-3」快捷体验状态
+        private static string _pendingQuickBattleStageId;
+        private static string _pendingQuickBattleLabel;
+        private string _quickBattleStageId;
+        private string _quickBattleLabel;
+        private bool _upgradedInQuickFlow;
+        private GameObject _upgradeGuideHandGo;
+        private GameObject _quickBattleCtaGo;
+
+        public static void ArmPostUpgradeQuickBattle(string stageId, string stageLabel)
+        {
+            _pendingQuickBattleStageId = stageId;
+            _pendingQuickBattleLabel = stageLabel;
+        }
+
         private void OnDisable() => PlayerData.Instance.FlushDeferredSave();
         private void OnDestroy() => PlayerData.Instance.FlushDeferredSave();
 
@@ -289,6 +304,11 @@ namespace PetTower.UI
             _petId = petId;
             _onBack = onBack;
             _preview = preview;
+            _quickBattleStageId = _pendingQuickBattleStageId;
+            _quickBattleLabel = _pendingQuickBattleLabel;
+            _pendingQuickBattleStageId = null;
+            _pendingQuickBattleLabel = null;
+            _upgradedInQuickFlow = false;
             BuildScene(preserveScroll: false);
             var pet = BalanceDatabase.Instance.GetPet(_petId);
             if (pet != null) AudioManager.PlayPetVoice(pet.Id, pet.Name, pet.Element, PetVoiceContext.DetailInspect, volScale: 0.72f);
@@ -1974,6 +1994,34 @@ namespace PetTower.UI
             var hold = lvBtn.gameObject.AddComponent<PressScaleHoldUpgrade>();
             hold.OnUpgradeStep = isHoldTick => TryPerformLevelUp(isHoldTick);
             hold.OnHoldEnded = () => { _saveDebounceTimer = Mathf.Min(_saveDebounceTimer > 0f ? _saveDebounceTimer : 0.25f, 0.25f); };
+
+            // 1-2 首通后极速养成引导：翠袖玉手直指「升级」按钮；连升后弹出暖金「挑战 1-3 ›」一气呵成！
+            _upgradeGuideHandGo = null;
+            _quickBattleCtaGo = null;
+            if (!string.IsNullOrEmpty(_quickBattleStageId))
+            {
+                if (canLv && !_upgradedInQuickFlow)
+                {
+                    var lvRt = (RectTransform)lvBtn.transform;
+                    var handRt = GuideOverlays.CreateSculptedPointerHand(lvRt, new Vector2(118f, -8f), size: 108f, anchorBottom: false, animateTap: true);
+                    _upgradeGuideHandGo = handRt != null ? handRt.gameObject : null;
+                }
+
+                string qbLabel = string.IsNullOrEmpty(_quickBattleLabel) ? "战力暴涨 · 挑战下一关 ›" : $"战力暴涨 · 挑战 {_quickBattleLabel} ›";
+                var qbBtn = UiKit.CreateActionButton("QuickNextBattleCta", scrollRt, qbLabel, "已强化灵宠 · 立即实战检验！", 540f, 108f, "gold", () =>
+                {
+                    PlayerData.Instance.FlushDeferredSave();
+                    AudioManager.PlayUiClick(0.9f);
+                    string targetStage = _quickBattleStageId;
+                    _quickBattleStageId = null;
+                    _router?.OpenBattle(new BattleLaunchContext { Mode = "mainline", StageId = targetStage });
+                }, fontSize: 34, playDefaultClick: false);
+                var qbRt = UiKit.AnchorTop((RectTransform)qbBtn.transform, -124f, 540f, 108f);
+                UiKit.AttachSheenSweep(qbRt, new Color(1.00f, 0.96f, 0.72f, 0.36f), periodSec: 2.6f, sweepSec: 0.72f);
+                GuideOverlays.CreateSculptedPointerHand(qbRt, new Vector2(178f, -10f), size: 104f, anchorBottom: false, animateTap: true);
+                _quickBattleCtaGo = qbBtn.gameObject;
+                _quickBattleCtaGo.SetActive(_upgradedInQuickFlow);
+            }
         }
 
         private bool TryPerformLevelUp(bool isHoldTick)
@@ -2032,6 +2080,32 @@ namespace PetTower.UI
             {
                 SceneFx.SpawnElementalBurst(_fxOverlayRt, new Vector2(0f, 340f), pet.Element, isHoldTick ? 7 : 12);
                 SpawnUpgradeStatPop(newHp - prevHp, newAtk - prevAtk, newRcv - prevRcv, newLv);
+            }
+
+            if (!pd.IsTutorialDone("firstPetUpgrade"))
+            {
+                pd.MarkTutorialDone("firstPetUpgrade");
+                Backend.AnalyticsService.Instance.TrackTutorialStep("first_pet_upgraded", new Dictionary<string, object>
+                {
+                    ["pet_id"] = pet.Id,
+                    ["new_level"] = newLv,
+                });
+            }
+
+            if (!string.IsNullOrEmpty(_quickBattleStageId))
+            {
+                bool readyToContinue = newLv >= 4 || !pd.CanLevelUp(pet.Id);
+                if (!_upgradedInQuickFlow && readyToContinue)
+                {
+                    _upgradedInQuickFlow = true;
+                    if (_upgradeGuideHandGo != null) _upgradeGuideHandGo.SetActive(false);
+                    if (_quickBattleCtaGo != null) _quickBattleCtaGo.SetActive(true);
+                    UiKit.ShowToast($"战力暴涨！带 {pet.Name} 去横扫 {_quickBattleLabel ?? "下一关"} 吧！");
+                }
+                else if (_upgradedInQuickFlow && _quickBattleCtaGo != null && !_quickBattleCtaGo.activeSelf)
+                {
+                    _quickBattleCtaGo.SetActive(true);
+                }
             }
 
             // 原位零销毁刷新所有数值/进度条/按钮态（< 0.3ms，彻底根治卡顿！）

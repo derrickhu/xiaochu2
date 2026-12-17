@@ -285,6 +285,16 @@ namespace PetTower.UI
             {
                 TryShowActiveSkillTutorialHint();
             }
+            else if (isMainlineMode && _ctrl.Stage.Id == "stage_1_3" && !pd.IsTutorialDone("stage1_3CounterTip") && _guideLayer != null)
+            {
+                pd.MarkTutorialDone("stage1_3CounterTip");
+                float coachBottom = Mathf.Max(220f, (_L.LogicH - _L.HeroBarY + 26f) * _L.Scale);
+                GuideOverlays.ShowAutoFadeCoachBubble(
+                    _guideLayer,
+                    "火怪怕水！多消蓝水珠，\n触发五行克制伤害 ×1.75！",
+                    bottomOffset: coachBottom,
+                    durationSec: 4.5f);
+            }
 
             // 首帧落屏后再异步切 BGM / 启动抖音录屏 / 分帧预热拖拽池、连击壳、特效池与 5 宠就绪微粒，让点击「开始战斗」瞬时切屏！
             StartCoroutine(PostFirstFrameWarmupRoutine());
@@ -1296,8 +1306,9 @@ namespace PetTower.UI
                 _hud.FadeOutMasterMultiplier(0.18f / AnimSpeed);
             }
 
-            // 1-1~1-3 连击/克制即时小灵教学（1:1 battleCoach.ts）
-            if (_coach != null && _guideLayer != null)
+            // 1-1~1-3 连击/克制即时小灵教学（1:1 battleCoach.ts；1-1 两步转珠教学未完成前暂缓，严防双气泡重叠！）
+            bool suppressCoachFor1_1Tutor = _ctrl.Stage != null && _ctrl.Stage.Id == "stage_1_1" && !PlayerData.Instance.IsTutorialDone("freeDragHint");
+            if (_coach != null && _guideLayer != null && !suppressCoachFor1_1Tutor)
             {
                 var matchedOrbs = new HashSet<string>();
                 for (int i = 0; i < allGroups.Count; i++) matchedOrbs.Add(allGroups[i].Orb);
@@ -2156,6 +2167,11 @@ namespace PetTower.UI
             {
                 _tutorialScriptedPhase = 1;
                 _tutorialBoardSnapshot = _board.CaptureGridSnapshot();
+                if (_ctrl != null && _ctrl.Enemy != null)
+                {
+                    // 1-1 第 1 笔锁定残血底线（约 35% HP），防止随机天降 1 回合秒杀软泥跳过第 2 笔 4 连核爆！
+                    _ctrl.TutorialEnemyHpFloor = Math.Max(80, Mathf.RoundToInt(_ctrl.Enemy.MaxHp * 0.35f));
+                }
                 _boardView.DisableDragTimeout = true;
                 _boardView.SetTutorialSpotlight(BoardModel.Stage1Step1SpotlightCells, BoardModel.Stage1Step1Waypoints[0]);
                 SpawnDragHint(
@@ -2169,6 +2185,7 @@ namespace PetTower.UI
             }
             else if (phase == 2)
             {
+                if (_ctrl != null) _ctrl.TutorialEnemyHpFloor = 0;
                 _board.ApplyStage1TutorialStep2Layout();
                 _boardView.SyncAllSprites();
                 _tutorialScriptedPhase = 2;
@@ -2176,6 +2193,8 @@ namespace PetTower.UI
                 _tutorialBoardSnapshot = _board.CaptureGridSnapshot();
                 _boardView.DisableDragTimeout = true;
                 _boardView.SetTutorialSpotlight(BoardModel.Stage1Step2SpotlightCells, BoardModel.Stage1Step2Waypoints[0]);
+                AudioManager.PlaySfx("phase_shift", 0.68f);
+                _fx?.SpawnStatusAnnounceFloat("灵阵聚势 · 一笔 4 连绝杀！", _L.StatusAnnounceX, _L.StatusAnnounceY, UiTheme.Hex(0xFFE466));
                 SpawnDragHint(
                     BattleDragHintMode.FreeDragCombo,
                     new List<BoardCell>(BoardModel.Stage1Step2Waypoints),
@@ -3460,12 +3479,12 @@ namespace PetTower.UI
                 grantedLingyu = pd.RecordClear(_ctrl.Stage.Id, raw.Stars, baseCoins);
                 if (grantedExp > 0) pd.AddExp(grantedExp);
                 if (grantedUniv > 0) pd.AddUniversalShards(grantedUniv);
-                // 前 3 分钟强多巴胺首抽钩子：1-1 首通直赠 1 张免费召唤券（首抽必出强力 SR+ 灵宠！）
+                // 前 3 分钟强多巴胺首抽钩子：1-1 首通直赠 1 张免费召唤券（首抽必出精选强力直伤 SSR 灵宠！）
                 if (isMainlineFirstClear && _ctrl.Stage.Id == "stage_1_1")
                 {
                     grantedTickets += 1;
                     pd.AddTickets(1);
-                    extraLines.Add("★ 首战捷报：获赠免费召唤券 ×1 · 首抽必得强力 SR+ 灵宠！");
+                    extraLines.Add("★ 首战捷报：获赠免费召唤券 ×1 · 首抽必得强力 SSR 灵宠！");
                 }
                 int eliteEssence = EndgameImprintService.ComputeEliteStageEssence(_ctrl.Stage, isMainlineFirstClear);
                 if (eliteEssence > 0)
@@ -3503,7 +3522,11 @@ namespace PetTower.UI
 
             AnalyticsService.Instance.TrackLevelClear(_ctrl.Stage.Id, _ctrl.Stage.Name, durationMs, raw.TurnsUsed, raw.Stars);
             _ = CloudSyncManager.Instance.FlushNowAsync("battle-victory");
-            _ = PlatformService.TryRequestSubscribeAsync("victory");
+            // 新手前 2 关严禁弹出系统订阅弹窗（避免抖音 1-1 刚赢就被原生弹窗截断首抽动线）
+            if (pd.NormalStagesClearedCount() >= 3)
+            {
+                _ = PlatformService.TryRequestSubscribeAsync("victory");
+            }
 
             // 若本战首次收服章节 Boss 灵宠，先播全屏 BossPetReveal 庆典再展结算卡
             void OpenCard()
@@ -3839,10 +3862,14 @@ namespace PetTower.UI
             var noteTxt = UiKit.CreateText("Notes", ncrt, finalNotes, 30, UiTheme.TextTitle, TextAnchor.MiddleCenter, bold: true);
             UiKit.Stretch((RectTransform)noteTxt.transform, 20f, 8f, 20f, 8f);
 
-            // 6. 主线把高亮留给原队续关，视频奖励保留在原位。
+            // 6. 主线把高亮留给原队续关，视频奖励保留在原位；1-1 首通结算零广告干扰，全屏焦点留给「免费召唤强力 SSR」！
+            bool isStage1_1FirstSummonVictory = _ctx.Mode == "mainline"
+                && _ctrl.Stage.Id == "stage_1_1"
+                && pd.Tickets > 0
+                && !pd.IsTutorialDone("firstSummonGuarantee");
             int extraMult = Math.Max(1, db.Root.AdRewardMult - 1);
             bool hasDoubleVal = (grantedCoins + grantedExp + grantedLingyu + grantedUniv + grantedTowerMarks) > 0;
-            if (!_adDoubled && hasDoubleVal && pd.AdRemainingToday("victory_double") > 0)
+            if (!isStage1_1FirstSummonVictory && !_adDoubled && hasDoubleVal && pd.AdRemainingToday("victory_double") > 0)
             {
                 Button adBtn = null;
                 adBtn = UiKit.CreateActionButton(
@@ -4042,9 +4069,16 @@ namespace PetTower.UI
                     UiKit.AnchorBottom((RectTransform)nextBtn.transform, 152f, 720f, 98f);
                 }
 
-                string retryLabel = mainline ? $"再战 · {MainlineEntry.CostLabel(StaminaService.StageStaminaCost(_ctrl.Stage))}" : "再打一次";
+                string retryLabel = isStage1_1FirstSummonVictory && nextStage != null
+                    ? $"直接下一关 ({nextStage.Chapter}-{nextStage.Index})"
+                    : (mainline ? $"再战 · {MainlineEntry.CostLabel(StaminaService.StageStaminaCost(_ctrl.Stage))}" : "再打一次");
                 var retryBtn = CreateSettlementSecondaryButton("RetryBtn", crt, retryLabel, () =>
                 {
+                    if (isStage1_1FirstSummonVictory && nextStage != null)
+                    {
+                        ContinueMainline(nextStage, editTeam: false);
+                        return;
+                    }
                     if (mainline)
                     {
                         ContinueMainline(_ctrl.Stage, editTeam: false);
@@ -4100,22 +4134,58 @@ namespace PetTower.UI
                 && pd != null && pd.Tickets > 0 && !pd.IsTutorialDone("firstSummonGuarantee");
             if (offerFirstSummon)
             {
-                var gachaCta = UiKit.CreateActionButton("FirstSummonBtn", parent, "免费抽宠 ›", "首抽必得 SR+",
-                    276f, 108f, "success", () =>
+                // 1-1 首通结算全屏唯一金色主焦钮：0 干扰直奔免费 SSR 首抽！
+                var gachaCta = UiKit.CreateActionButton("FirstSummonBtn", parent, "免费召唤强力 SSR ›", "首战赠券 · 首抽必得高爆发 SSR",
+                    720f, 118f, "gold", () =>
                     {
                         if (_adBusy || !isActiveAndEnabled) return;
                         AudioManager.StopSettlementSting();
                         AnalyticsService.Instance.TrackTutorialStep("post_1_1_goto_gacha");
                         _router.OpenGacha();
-                    }, fontSize: 34);
-                UiKit.AnchorBottom((RectTransform)gachaCta.transform, 148f, 276f, 108f, -222f);
-
-                string cost1 = MainlineEntry.CostLabel(StaminaService.StageStaminaCost(next));
-                var start1 = UiKit.CreateActionButton("NextBtn", parent, "继续下一关",
-                    $"{next.Chapter}-{next.Index} · {cost1}", 420f, 108f, "gold",
-                    () => ContinueMainline(next, editTeam: false), fontSize: 36);
-                UiKit.AnchorBottom((RectTransform)start1.transform, 148f, 420f, 108f, 150f);
+                    }, fontSize: 40);
+                var gachaRt = UiKit.AnchorBottom((RectTransform)gachaCta.transform, 152f, 720f, 118f);
+                UiKit.AttachSheenSweep(gachaRt, new Color(1.00f, 0.96f, 0.72f, 0.36f), periodSec: 2.6f, sweepSec: 0.72f);
+                GuideOverlays.CreateSculptedPointerHand(gachaRt, new Vector2(210f, -10f), size: 112f, anchorBottom: false, animateTap: true);
                 return;
+            }
+
+            // 1-2 首通后黄金第 4 拍：体验「灵宠升级战力暴涨」防 1-4/1-5 刮痧流失
+            bool offerFirstUpgrade = _ctrl?.Stage?.Id == "stage_1_2"
+                && pd != null
+                && !pd.IsTutorialDone("firstPetUpgrade")
+                && pd.Exp >= 20;
+            if (offerFirstUpgrade)
+            {
+                string upgradePetId = !string.IsNullOrEmpty(pd.FirstSummonPetId) && pd.IsOwned(pd.FirstSummonPetId)
+                    ? pd.FirstSummonPetId
+                    : (pd.Team.Count > 0 ? pd.Team[0] : null);
+                if (!string.IsNullOrEmpty(upgradePetId) && pd.CanLevelUp(upgradePetId))
+                {
+                    var nextDirect = CreateSettlementSecondaryButton("NextBtn", parent, $"直接 {next.Chapter}-{next.Index}",
+                        () => ContinueMainline(next, editTeam: false), width: 248f, height: 108f);
+                    UiKit.AnchorBottom((RectTransform)nextDirect.transform, 148f, 248f, 108f, -236f);
+
+                    var upCta = UiKit.CreateActionButton("FirstUpgradeBtn", parent, "升级灵宠 · 战力暴涨 ›", "经验充足 · 升至 Lv.5 横扫 1-3",
+                        448f, 108f, "gold", () =>
+                        {
+                            if (_adBusy || !isActiveAndEnabled) return;
+                            AudioManager.StopSettlementSting();
+                            AnalyticsService.Instance.TrackTutorialStep("post_1_2_goto_upgrade", new Dictionary<string, object>
+                            {
+                                ["pet_id"] = upgradePetId,
+                            });
+                            PetDetailView.ArmPostUpgradeQuickBattle(next.Id, $"{next.Chapter}-{next.Index}");
+                            _router.OpenPetDetail(upgradePetId, () => _router.OpenBattle(new BattleLaunchContext
+                            {
+                                Mode = "mainline",
+                                StageId = next.Id,
+                            }));
+                        }, fontSize: 34);
+                    var upRt = UiKit.AnchorBottom((RectTransform)upCta.transform, 148f, 448f, 108f, 136f);
+                    UiKit.AttachSheenSweep(upRt, new Color(1.00f, 0.96f, 0.72f, 0.34f), periodSec: 2.8f, sweepSec: 0.72f);
+                    GuideOverlays.CreateSculptedPointerHand(upRt, new Vector2(140f, -8f), size: 104f, anchorBottom: false, animateTap: true);
+                    return;
+                }
             }
 
             var edit = CreateSettlementSecondaryButton("NextTeamBtn", parent, "调整编队",

@@ -75,6 +75,27 @@ namespace PetTower.Gameplay
             return new GachaPullCostBreakdown(safeLingyu >= sCost, 0, sCost);
         }
 
+        /// <summary>
+        /// 账号首抽（1-1 首通赠券）精选高爆发直伤 SSR 池：
+        /// 100% 触发九霄天雷逆袭劈落 + 全身特写 + 专属语音，且进 1-2 开大立即可见高额直伤（杜绝抽到纯治疗或第 1 章免费宠 pet_017）。
+        /// </summary>
+        public static readonly string[] FirstSummonCuratedSsrPool = { "pet_043", "pet_011", "pet_055", "pet_070" };
+
+        private static PetDef PickCuratedFirstSummonPet(System.Random rng, List<PetDef> pool, BalanceDatabase db, PlayerData pd)
+        {
+            var cands = new List<PetDef>(FirstSummonCuratedSsrPool.Length);
+            for (int i = 0; i < FirstSummonCuratedSsrPool.Length; i++)
+            {
+                var p = db.GetPet(FirstSummonCuratedSsrPool[i]);
+                if (p == null) continue;
+                bool inPool = false;
+                for (int j = 0; j < pool.Count; j++) { if (pool[j].Id == p.Id) { inPool = true; break; } }
+                if (inPool && !pd.IsOwned(p.Id)) cands.Add(p);
+            }
+            if (cands.Count > 0) return cands[rng.Next(cands.Count)];
+            return null;
+        }
+
         public static List<GachaPullOutcome> Pull(int count, bool free = false, System.Random rng = null, string elementFilter = null)
         {
             var pd = PlayerData.Instance;
@@ -117,18 +138,20 @@ namespace PetTower.Gameplay
                     if (outcomes[k].Rarity >= g.TenPullFloorRarity) { hasFloor = true; break; }
                 }
                 int minRarity = isFirstAccountPull
-                    ? (rng.NextDouble() < 0.25 ? 3 : 2)
+                    ? 3
                     : (isLastOfTen && !hasFloor ? g.TenPullFloorRarity : 1);
 
                 bool urPity = raw.GachaSinceUr + 1 >= g.PityUr;
                 bool ssrPity = raw.GachaSinceHigh + 1 >= g.PitySsr;
                 int floor = urPity ? 4 : (ssrPity ? 3 : minRarity);
 
-                int rarity = RollRarity(rng, floor, db);
+                int rarity = isFirstAccountPull && !urPity ? 3 : RollRarity(rng, floor, db);
                 if (rarity >= 3) raw.GachaSinceHigh = 0; else raw.GachaSinceHigh++;
                 if (rarity >= 4) raw.GachaSinceUr = 0; else raw.GachaSinceUr++;
 
-                var pet = PickPetOfRarity(rng, rarity, pool, banner);
+                PetDef pet = (isFirstAccountPull && rarity == 3)
+                    ? (PickCuratedFirstSummonPet(rng, pool, db, pd) ?? PickPetOfRarity(rng, rarity, pool, banner))
+                    : PickPetOfRarity(rng, rarity, pool, banner);
                 if (isFirstAccountPull)
                 {
                     pd.MarkTutorialDone("firstSummonGuarantee");

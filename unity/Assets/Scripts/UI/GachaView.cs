@@ -302,15 +302,24 @@ namespace PetTower.UI
             eggBtn.onClick.AddListener(() => DoPull(1, free: false));
 
             bool firstSummonHook = pd.Tickets > 0 && !pd.IsTutorialDone("firstSummonGuarantee");
-            string eggHintStr = firstSummonHook ? "首抽必得 SR+ · 点击灵蛋免费召唤！" : "轻触灵蛋 · 启阵唤仙";
+            string eggHintStr = firstSummonHook ? "首抽必得强力 SSR · 轻触灵蛋免费召唤！" : "轻触灵蛋 · 启阵唤仙";
             var eggHint = UiKit.CreateText("EggHint", root, eggHintStr, firstSummonHook ? 40 : 44, UiTheme.Hex(0xFFE68A), TextAnchor.MiddleCenter, useTitleFont: true, bold: false);
-            UiKit.AnchorBottom((RectTransform)eggHint.transform, 392f + botSafe, 760f, 60f);
+            UiKit.AnchorBottom((RectTransform)eggHint.transform, 392f + botSafe, 820f, 60f);
             UiKit.AddOutline(eggHint, UiTheme.Hex(0x2A1806), 2.8f);
             UiKit.AddShadow(eggHint, UiTheme.Hex(0x120A02, 0.78f), 0f, -4f);
 
-            // 6. 底部三钮（免费单抽广告按钮统一使用宝蓝底板 + 立体播放图标防误触设计）
+            if (firstSummonHook)
+            {
+                // 首抽专属聚光玉环 + 翠袖玉手直指金蛋，零迷路一触即发！
+                var eggRing = UiKit.CreateSpriteImage("FirstSummonEggRing", root, UiKit.T0GuideSpotlightRingPath, preserveAspect: true, raycast: false, fadeInSec: 0f, priority: AssetLoadPriority.Immediate);
+                UiKit.AnchorCenter(eggRing.rectTransform, 0f, -10f, 340f, 340f);
+                eggRing.gameObject.AddComponent<GuideSpinTicker>().SpeedDeg = 16f;
+                GuideOverlays.CreateSculptedPointerHand(root, new Vector2(88f, -42f), size: 132f, anchorBottom: false, animateTap: true);
+            }
+
+            // 6. 底部三钮（免费单抽广告按钮统一使用宝蓝底板 + 立体播放图标防误触设计；首抽赠券期间屏蔽广告单抽防误点）
             int freeAdLeft = pd.AdRemainingToday("free_gacha_pull");
-            if (freeAdLeft > 0)
+            if (!firstSummonHook && freeAdLeft > 0)
             {
                 var adBtn = UiKit.CreateShopPillButton(
                     "FreeAdPull", root, $"看视频免费单抽 · 今日剩 {freeAdLeft} 次", "ad",
@@ -328,9 +337,13 @@ namespace PetTower.UI
             var singleCost = GachaService.ResolvePullCost(1, pd.Tickets, pd.Lingyu, gCfg.SingleCost, gCfg.TenCost);
             string singleSub = FormatPullCostSub(1, singleCost, pd.Tickets, gCfg.SingleCost, gCfg.TenCost);
             var singleBtn = UiKit.CreateActionButton(
-                "SinglePull", root, "单抽", singleSub,
-                460f, 174f, "success", () => DoPull(1, free: false), enabled: singleCost.CanAfford, fontSize: 44, playDefaultClick: false);
-            UiKit.AnchorBottom((RectTransform)singleBtn.transform, 48f + botSafe, 460f, 174f, -244f);
+                "SinglePull", root, firstSummonHook ? "免费首抽" : "单抽", singleSub,
+                460f, 174f, firstSummonHook ? "gold" : "success", () => DoPull(1, free: false), enabled: singleCost.CanAfford, fontSize: 44, playDefaultClick: false);
+            var singleBtnRt = UiKit.AnchorBottom((RectTransform)singleBtn.transform, 48f + botSafe, 460f, 174f, -244f);
+            if (firstSummonHook && singleCost.CanAfford)
+            {
+                UiKit.AttachSheenSweep(singleBtnRt, new Color(1.00f, 0.96f, 0.72f, 0.36f), periodSec: 2.6f, sweepSec: 0.72f);
+            }
 
             var tenCost = GachaService.ResolvePullCost(10, pd.Tickets, pd.Lingyu, gCfg.SingleCost, gCfg.TenCost);
             string tenSub = FormatPullCostSub(10, tenCost, pd.Tickets, gCfg.SingleCost, gCfg.TenCost);
@@ -2377,7 +2390,12 @@ namespace PetTower.UI
                     if (panel != null) panel.gameObject.SetActive(false);
                     onQuickEquipped?.Invoke();
                 }, fontSize: 34, playDefaultClick: false);
-                UiKit.AnchorBottom((RectTransform)eqBtn.transform, 18f, 440f, 76f);
+                var eqRt = UiKit.AnchorBottom((RectTransform)eqBtn.transform, 18f, 440f, 76f);
+                if (onQuickEquipped != null)
+                {
+                    // 首抽结算页直接用翠袖玉手指引「一键替换上阵」，把 8 秒思考时间压缩到 1 秒！
+                    GuideOverlays.CreateSculptedPointerHand(eqRt, new Vector2(148f, -10f), size: 98f, anchorBottom: false, animateTap: true);
+                }
             }
         }
 
@@ -2404,8 +2422,8 @@ namespace PetTower.UI
         {
             const float btnH = 122f;
             float botY = 64f + botSafe;
-            string ctaLabel = equippedNewPet ? "带新灵宠挑战 1-2 ›" : "前往挑战 1-2 ›";
-            string ctaSub = equippedNewPet ? "新宠绝技开局满能 · 立即放大招！" : "点击上方「一键替换」即可带新宠出战";
+            string ctaLabel = equippedNewPet ? "带新 SSR 挑战 1-2 ›" : "前往挑战 1-2 ›";
+            string ctaSub = equippedNewPet ? "新宠绝技开局满能 · 立即轰爆 1-2！" : "点击上方「一键替换」即可带新宠出战";
             var goBtn = UiKit.CreateActionButton(
                 "GoStage1_2",
                 host,
@@ -2426,7 +2444,12 @@ namespace PetTower.UI
                 },
                 fontSize: 40,
                 playDefaultClick: false);
-            UiKit.AnchorBottom((RectTransform)goBtn.transform, botY, 620f, btnH);
+            var goRt = UiKit.AnchorBottom((RectTransform)goBtn.transform, botY, 620f, btnH);
+            if (equippedNewPet)
+            {
+                UiKit.AttachSheenSweep(goRt, new Color(1.00f, 0.96f, 0.72f, 0.36f), periodSec: 2.6f, sweepSec: 0.72f);
+                GuideOverlays.CreateSculptedPointerHand(goRt, new Vector2(204f, -10f), size: 112f, anchorBottom: false, animateTap: true);
+            }
         }
 
         private void BuildResultFooter(bool isTen, bool wasFree, float botSafe)

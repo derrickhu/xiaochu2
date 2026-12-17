@@ -249,17 +249,21 @@ namespace PetTower.Tests
             }
             Assert.IsTrue(hasMetal1 && hasFire1, "第 1 笔必须同时打出金（克木 1.75x）与火 2 连击");
 
-            // 1-1 真实战斗数值校验：第 1 笔 2 连击后木域软泥必须保留可观残血，确保第 2 笔 4 连核爆一定上演！
+            // 1-1 真实战斗数值与防天降秒杀锁血校验：即使第 1 笔运气爆棚天降打出 99999 伤害，软泥也稳留 35% 残血，确保第 2 笔 4 连核爆 100% 上演！
             var pd = PlayerData.Instance;
             var ctrl = new BattleController("stage_1_1", pd.Team, rng: () => 0.99);
+            int hpFloor = Math.Max(80, (int)Math.Round(ctrl.Enemy.MaxHp * 0.35));
+            ctrl.TutorialEnemyHpFloor = hpFloor;
             ctrl.BeginResolve();
             var tr1 = ctrl.ResolveTurn(step1Groups);
             for (int a = 0; a < tr1.Attacks.Count; a++) ctrl.DamageEnemy(tr1.Attacks[a].Damage);
-            Assert.Greater(ctrl.Enemy.Hp, 0, "1-1 第 1 笔 2 连击后软泥必须存活，保证第 2 笔 4 连核爆必然触发");
-            Assert.IsTrue(ctrl.Enemy.Hp < ctrl.Enemy.MaxHp, "第 1 笔 2 连击必须打出清晰掉血");
+            // 额外模拟天降超高爆发（99999 伤害）也绝对不可 1 回合秒杀跳过第 2 笔 4 连核爆
+            Assert.IsFalse(ctrl.DamageEnemy(99999), "1-1 第 1 笔开启 TutorialEnemyHpFloor 时不得被天降意外秒杀");
+            Assert.AreEqual(hpFloor, ctrl.Enemy.Hp, "1-1 第 1 笔锁血后应稳定保留教学底线血量");
             ctrl.BeginPlayerTurn();
 
-            // 第 2 笔 4 格阶梯大师盘：每跨 1 格实时亮起 1 组三连（1连->2连->3连->4连），松手一刀斩杀 1-1！
+            // 第 2 笔 4 格阶梯大师盘：解除锁血后，每跨 1 格实时亮起 1 组三连（1连->2连->3连->4连），松手一刀斩杀 1-1！
+            ctrl.TutorialEnemyHpFloor = 0;
             Assert.IsTrue(board.ApplyStage1TutorialStep2Layout(), "1-1 第 2 笔 4 连大师盘应加载成功");
             Assert.AreEqual(0, board.FindMatches().Count, "1-1 第 2 笔开局盘面不得存在初始三连");
             var w2 = BoardModel.Stage1Step2Waypoints;
@@ -306,13 +310,34 @@ namespace PetTower.Tests
 
             string battleCs = File.ReadAllText(Path.Combine(_unityAssetsRoot, "Scripts/UI/BattleView.cs"));
             Assert.IsTrue(battleCs.Contains("PrechargePetSkillForTutorial"), "BattleView 1-2 必须优先预充能首抽新宠绝技");
+            Assert.IsTrue(battleCs.Contains("TutorialEnemyHpFloor"), "1-1 第 1 笔必须接入锁血防天降秒杀");
+            Assert.IsTrue(battleCs.Contains("suppressCoachFor1_1Tutor"), "1-1 教学未完前必须抑制 Coach 双气泡叠弹");
+            Assert.IsTrue(battleCs.Contains("isStage1_1FirstSummonVictory"), "1-1 首通结算必须屏蔽看视频双倍，聚焦唯一金色首抽主钮");
+            Assert.IsTrue(battleCs.Contains("NormalStagesClearedCount() >= 3"), "前 2 关严禁弹出系统订阅弹窗");
             Assert.IsTrue(battleCs.Contains("step1_early_lift_rewind"), "BattleView 必须具备早松手回弹护栏");
             Assert.IsTrue(battleCs.Contains("不要点按"), "BattleView 必须具备轻点不拖瞬时纠偏提示");
-            Assert.IsTrue(battleCs.Contains("免费抽宠"), "1-1 胜利结算必须直达首抽钩子 CTA");
+            Assert.IsTrue(battleCs.Contains("免费召唤强力 SSR"), "1-1 胜利结算必须直达唯一金色 SSR 首抽主钮");
+            Assert.IsTrue(battleCs.Contains("post_1_2_goto_upgrade"), "1-2 胜利结算必须引导体验首次灵宠升级");
+            Assert.IsTrue(battleCs.Contains("stage1_3CounterTip"), "1-3 开局必须提供无阻塞火怪怕水克制提示");
             Assert.IsTrue(battleCs.Contains("升级灵宠"), "战败结算必须提供直达养成界面的快捷入口");
 
             string gachaCs = File.ReadAllText(Path.Combine(_unityAssetsRoot, "Scripts/UI/GachaView.cs"));
-            Assert.IsTrue(gachaCs.Contains("带新灵宠挑战 1-2"), "首抽一键上阵后必须直通 1-2 战斗闭环");
+            Assert.IsTrue(gachaCs.Contains("FirstSummonEggRing"), "首抽进入抽卡台必须有聚光环+玉手指引金蛋");
+            Assert.IsTrue(gachaCs.Contains("带新 SSR 挑战 1-2"), "首抽一键上阵后必须直通 1-2 战斗闭环");
+
+            string petDetailCs = File.ReadAllText(Path.Combine(_unityAssetsRoot, "Scripts/UI/PetDetailView.cs"));
+            Assert.IsTrue(petDetailCs.Contains("ArmPostUpgradeQuickBattle"), "灵宠详情页必须支持 1-2 战后极速升级直通 1-3");
+            Assert.IsTrue(petDetailCs.Contains("QuickNextBattleCta"), "连升后必须亮起暖金快捷开战按钮");
+
+            string crossPromoCs = File.ReadAllText(Path.Combine(_unityAssetsRoot, "Scripts/UI/HomeCrossPromo.cs"));
+            Assert.IsTrue(crossPromoCs.Contains("CrossPromoMinClearedStages = 5"), "买量新客前 5 关严禁展示跳去其他游戏的互导浮窗");
+#if UNITY_EDITOR
+            Assert.IsFalse(TitleView.ShouldShowCrossPromoForProgress(0));
+            Assert.IsFalse(TitleView.ShouldShowCrossPromoForProgress(4));
+            Assert.IsTrue(TitleView.ShouldShowCrossPromoForProgress(5));
+#endif
+            string titleCs = File.ReadAllText(Path.Combine(_unityAssetsRoot, "Scripts/UI/TitleView.cs"));
+            Assert.IsTrue(titleCs.Contains("homeCheckinAnchor"), "首次回主页必须优先锚定次日 2 抽签到留存钩子");
         }
 
         [Test]
@@ -344,9 +369,11 @@ namespace PetTower.Tests
         }
 
         [Test]
-        public void FirstAccountSummonGuarantee_GrantsAtLeastSRAndMarksDone()
+        public void FirstAccountSummonGuarantee_GrantsCuratedBurstSSRAndMarksDone()
         {
-            int[] seeds = { 1, 7, 42, 99, 1234 };
+            var curatedSet = new HashSet<string>(GachaService.FirstSummonCuratedSsrPool);
+            var db = BalanceDatabase.Instance;
+            int[] seeds = { 1, 7, 13, 42, 99, 256, 1234, 9999 };
             foreach (int seed in seeds)
             {
                 PlatformService.Host = new DummyHost();
@@ -354,9 +381,23 @@ namespace PetTower.Tests
                 PlayerData.Instance.Load();
                 var res = GachaService.Pull(1, free: true, rng: new Random(seed));
                 Assert.AreEqual(1, res.Count);
-                Assert.GreaterOrEqual(res[0].Rarity, 2,
-                    $"账号首抽无论随机种子({seed})都必须保底 SR(rarity>=2) 及以上，打造首3分钟核心爽点");
+                Assert.AreEqual(3, res[0].Rarity,
+                    $"账号首抽无论随机种子({seed})都必须必出精选 SSR(rarity=3) 触发天雷仪式，打造首分钟最高爽点");
+                Assert.IsTrue(curatedSet.Contains(res[0].PetId),
+                    $"首抽必须落在高爆发精选 SSR 池内，不得抽到纯辅助/第1章免费宠 pet_017（实际={res[0].PetId}）");
+                Assert.IsFalse(res[0].PetId == "pet_017", "首抽不得抽到第 1 章通关免费宠 pet_017");
                 Assert.IsTrue(PlayerData.Instance.IsTutorialDone("firstSummonGuarantee"));
+
+                // 校验该精选 SSR 进 1-2 释放大招必定打出真实直伤（绝不是 0 伤害纯转珠/满血纯治疗！）
+                var pet = db.GetPet(res[0].PetId);
+                Assert.IsNotNull(pet);
+                var team = new List<string>(PlayerData.Instance.Team);
+                team[0] = pet.Id;
+                var ctrl = new BattleController("stage_1_2", team, rng: () => 0.5);
+                ctrl.PrechargePetSkillForTutorial(0);
+                var cast = ctrl.CastSkill(0);
+                Assert.IsNotNull(cast);
+                Assert.Greater(cast.TotalDamage, 0, $"精选首抽 SSR({pet.Name}) 在 1-2 释放大招必须立刻打出高额直伤");
             }
         }
 

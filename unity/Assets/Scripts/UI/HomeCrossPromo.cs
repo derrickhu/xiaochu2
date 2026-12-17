@@ -24,6 +24,10 @@ namespace PetTower.UI
         private Text _crossPromoTitleTxt;
         private bool _crossPromoSubscribed;
 
+        /// <summary>买量新手防漏水护栏：前 5 关未通关前禁止曝光矩阵互导入口。</summary>
+        public const int CrossPromoMinClearedStages = 5;
+        public static bool ShouldShowCrossPromoForProgress(int normalStagesCleared) => normalStagesCleared >= CrossPromoMinClearedStages;
+
         private void RefreshCrossPromo()
         {
             if (!MatrixCrossPromoService.IsSupportedRuntime)
@@ -42,9 +46,9 @@ namespace PetTower.UI
 
             if (_chromeRoot == null) return;
 
-            // 首关教学引导期间不打扰新手体验
+            // 买量防漏水护栏：主线通关 < 5 关的新手黄金留存期内，严禁展示跳去其他游戏的互导浮窗！
             var pd = PlayerData.Instance;
-            if (!pd.IsTutorialDone("homeStart") && pd.NormalStagesClearedCount() <= 0)
+            if (!ShouldShowCrossPromoForProgress(pd.NormalStagesClearedCount()))
             {
                 HideCrossPromoCard();
                 return;

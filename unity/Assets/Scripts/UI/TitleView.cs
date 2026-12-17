@@ -107,15 +107,35 @@ namespace PetTower.UI
                 if (!showedNotice && !SuppressAutoLiveOffers)
                 {
                     var pd = PlayerData.Instance;
-                    long nowMs = ShopLiveOpsService.NowMs();
-                    var pendingOffer = ShopLiveOpsService.EvaluatePendingHomeTrigger(pd, nowMs);
-                    if (pendingOffer != LiveOfferKind.None)
+                    // 第 5 拍次留锚点：新手首次返回主页且今日未签到时，优先非阻塞点拨「签到（次日送 2 抽）」，暂缓商业化礼包强弹！
+                    if (!pd.IsTutorialDone("homeCheckinAnchor")
+                        && pd.NormalStagesClearedCount() >= 1
+                        && pd.NormalStagesClearedCount() <= 5
+                        && pd.CanCheckinToday)
                     {
-                        ShopLiveOpsService.MarkOfferAutoShown(pd, pendingOffer, nowMs);
-                        Backend.AnalyticsService.Instance.TrackOfferTrigger(ShopLiveOpsService.OfferKey(pendingOffer), "home_auto", pd.Raw.HomeStageId);
-                        string arg = pendingOffer == LiveOfferKind.StuckCounter ? "stuck"
-                            : (pendingOffer == LiveOfferKind.MilestoneVault ? "vault" : "newbie");
-                        _router.OpenOverlay(OverlayKind.LiveOffer, arg);
+                        pd.MarkTutorialDone("homeCheckinAnchor");
+                        AnalyticsService.Instance.TrackTutorialStep("home_checkin_anchor_shown", new Dictionary<string, object>
+                        {
+                            ["cleared"] = pd.NormalStagesClearedCount(),
+                        });
+                        GuideOverlays.ShowAutoFadeCoachBubble(
+                            root,
+                            "欢迎回到仙庭！点左侧「签到」领灵玉，\n明天登录再白领 2 张召唤券哦～",
+                            bottomOffset: 430f,
+                            durationSec: 5.5f);
+                    }
+                    else
+                    {
+                        long nowMs = ShopLiveOpsService.NowMs();
+                        var pendingOffer = ShopLiveOpsService.EvaluatePendingHomeTrigger(pd, nowMs);
+                        if (pendingOffer != LiveOfferKind.None)
+                        {
+                            ShopLiveOpsService.MarkOfferAutoShown(pd, pendingOffer, nowMs);
+                            Backend.AnalyticsService.Instance.TrackOfferTrigger(ShopLiveOpsService.OfferKey(pendingOffer), "home_auto", pd.Raw.HomeStageId);
+                            string arg = pendingOffer == LiveOfferKind.StuckCounter ? "stuck"
+                                : (pendingOffer == LiveOfferKind.MilestoneVault ? "vault" : "newbie");
+                            _router.OpenOverlay(OverlayKind.LiveOffer, arg);
+                        }
                     }
                 }
             }

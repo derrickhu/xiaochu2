@@ -1419,12 +1419,21 @@ namespace PetTower.Gameplay
             return hits;
         }
 
+        /// <summary>1-1 第 1 笔教学防天降意外秒杀锁血底线（>0 时单回合最多打至此血量，保证第 2 笔 4 连核爆必然上演）。</summary>
+        public int TutorialEnemyHpFloor { get; set; }
+
         public bool DamageEnemyAt(int enemyIndex, int amount)
         {
             if (enemyIndex < 0 || enemyIndex >= Enemies.Count) return false;
             var target = Enemies[enemyIndex];
             if (target.Hp <= 0) return true;
             int next = target.Hp - amount;
+
+            if (TutorialEnemyHpFloor > 0 && ReferenceEquals(target, Enemy) && next < TutorialEnemyHpFloor)
+            {
+                target.Hp = Math.Min(target.Hp, TutorialEnemyHpFloor);
+                return false;
+            }
 
             // Milestone 8: 首领 50% 超根性锁血二阶段（首次压至 50% 血线时锁血破盾并展开 2 层晶盾）
             if (BossSuperResolveArmed && ReferenceEquals(target, Enemy) && target.MaxHp >= 20)
