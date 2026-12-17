@@ -376,6 +376,8 @@ namespace PetTower.UI.Battle
             public CanvasGroup Cg;
             public float Age;
             public float BaseAlpha = 1f;
+            public float SettleScale = 1f;
+            public float PulseT;
         }
         private readonly List<BoardComboStampItem> _boardComboStamps = new List<BoardComboStampItem>(16);
 
@@ -1370,16 +1372,23 @@ namespace PetTower.UI.Battle
                 var st = _boardComboStamps[i];
                 if (st.Rt == null) continue;
                 st.Age += dt;
-                if (st.Age <= 0.18f)
+                float sc;
+                if (st.Age <= 0.20f)
                 {
-                    float u = Mathf.Clamp01(st.Age / 0.18f);
-                    float sc = Mathf.LerpUnclamped(0.42f, 1.0f, BattleEasings.OutBack(u));
-                    st.Rt.localScale = Vector3.one * sc;
+                    float u = Mathf.Clamp01(st.Age / 0.20f);
+                    sc = Mathf.LerpUnclamped(0.45f, st.SettleScale, BattleEasings.OutBack(u));
+                }
+                else if (st.PulseT > 0f)
+                {
+                    st.PulseT = Mathf.Max(0f, st.PulseT - dt);
+                    float pu = Mathf.Sin(Mathf.Clamp01(st.PulseT / 0.14f) * Mathf.PI);
+                    sc = st.SettleScale * (1f + 0.11f * pu);
                 }
                 else
                 {
-                    st.Rt.localScale = Vector3.one;
+                    sc = st.SettleScale;
                 }
+                st.Rt.localScale = Vector3.one * sc;
                 if (st.Cg != null) st.Cg.alpha = st.BaseAlpha;
             }
 
@@ -2033,20 +2042,30 @@ namespace PetTower.UI.Battle
 
         private static string BoardComboBitmapStyleFor(int comboNum)
         {
-            if (comboNum >= 10) return "mythic";
-            if (comboNum >= 7) return "violet";
+            if (comboNum >= 12) return "mythic";
+            if (comboNum >= 9) return "violet";
+            if (comboNum >= 7) return "blood";
             if (comboNum >= 5) return "amber";
             if (comboNum >= 3) return "ice";
             return "gold";
         }
 
         /// <summary>
-        /// 1:1 智龙迷城核心多巴胺机制：每消一组珠，在消除格中心原地弹印 3D 立体烘焙位图「N连」+ 元素辉光 + 局部倍率（「×1.25 / ×1.65」），
-        /// 整波天降连续在棋盘上点亮「1连 → 2连 → 3连 → 6连」，让空间连击节奏肉眼爽到极致！
+        /// 1:1 智龙迷城方案 A 核心多巴胺机制：每消一组珠，在消除格中心原地弹印硬核铁黑棱角位图「N连」+ 同款大整数紧凑尾数立体倍率（「×1.25 / ×1.65」），
+        /// 整波天降连续在棋盘上点亮「1连 → 2连 → 4连 → 6连 → 12+虹光」并触发全盘印章同步跃动！
         /// </summary>
         public void SpawnBoardComboStamp(IReadOnlyList<BoardCell> cells, int comboNum, string orbElement, double localMult = 1.0)
         {
             if (_comboStampLayerRt == null || cells == null || cells.Count == 0 || comboNum <= 0) return;
+
+            // 先触发盘面已有连击印章同步轻跳并收束体量，突出最新一组爆发的压场张力！
+            for (int i = 0; i < _boardComboStamps.Count; i++)
+            {
+                var prev = _boardComboStamps[i];
+                if (prev.Rt == null) continue;
+                prev.SettleScale = 1.0f;
+                prev.PulseT = 0.14f;
+            }
 
             Vector2 localSum = Vector2.zero;
             for (int i = 0; i < cells.Count; i++)
@@ -2055,41 +2074,44 @@ namespace PetTower.UI.Battle
             }
             Vector2 centerLocal = localSum / cells.Count;
 
-            float padPx = _L.Px(68f);
+            float padPx = _L.Px(82f);
             float maxX = _L.Px(_gridW750) - padPx;
-            float minY = -(_L.Px(_gridH750) - _L.Px(50f));
+            float minY = -(_L.Px(_gridH750) - _L.Px(58f));
             centerLocal.x = Mathf.Clamp(centerLocal.x, padPx, Mathf.Max(padPx, maxX));
-            centerLocal.y = Mathf.Clamp(centerLocal.y, Mathf.Min(-_L.Px(46f), minY), -_L.Px(46f));
+            centerLocal.y = Mathf.Clamp(centerLocal.y, Mathf.Min(-_L.Px(54f), minY), -_L.Px(54f));
 
             var rootRt = UiKit.CreateRect($"BoardCombo_{comboNum}", _comboStampLayerRt);
             rootRt.anchorMin = rootRt.anchorMax = new Vector2(0f, 1f);
             rootRt.pivot = new Vector2(0.5f, 0.5f);
             rootRt.anchoredPosition = centerLocal;
             bool showSub = localMult > 1.04;
-            rootRt.sizeDelta = new Vector2(_L.Px(176f), _L.Px(showSub ? 84f : 56f));
-            rootRt.localScale = Vector3.one * 0.42f;
-            rootRt.localEulerAngles = new Vector3(0f, 0f, (comboNum % 2 == 0 ? 1f : -1f) * 4.5f);
+            rootRt.sizeDelta = new Vector2(_L.Px(220f), _L.Px(showSub ? 108f : 72f));
+            rootRt.localScale = Vector3.one * 0.45f;
+            rootRt.localEulerAngles = new Vector3(0f, 0f, (comboNum % 2 == 0 ? -1f : 1f) * 4.0f);
             var cg = rootRt.gameObject.AddComponent<CanvasGroup>();
             cg.alpha = 1f;
 
             Color elBright = string.IsNullOrEmpty(orbElement)
                 ? UiTheme.Hex(0xFFF6D6)
-                : Color.Lerp(BattleLayoutMetrics.FxElementColor(orbElement), Color.white, 0.24f);
+                : Color.Lerp(BattleLayoutMetrics.FxElementColor(orbElement), Color.white, 0.26f);
             Color mainCol = comboNum >= 10 ? Color.Lerp(elBright, UiTheme.Hex(0xF8CCFF), 0.45f)
                 : (comboNum >= 7 ? Color.Lerp(elBright, UiTheme.Hex(0xFFE678), 0.35f) : elBright);
-            Color strokeCol = comboNum >= 10 ? UiTheme.Hex(0x220836) : UiTheme.Hex(0x0E0A06);
+            Color strokeCol = comboNum >= 10 ? UiTheme.Hex(0x220836) : UiTheme.Hex(0x0A0806);
 
-            // 柔和属性柔晕托底（无方框，让 3D 立体连击数字在暗蓝棋盘格上光彩照人）
-            var auraImg = UiKit.CreateImage("ComboGlow", rootRt, new Color(elBright.r, elBright.g, elBright.b, 0.34f));
+            // 柔和属性柔晕托底（无方框，让硬核铁黑棱角连击字在暗棋盘上光彩照人）
+            var auraImg = UiKit.CreateImage("ComboGlow", rootRt, new Color(elBright.r, elBright.g, elBright.b, comboNum >= 5 ? 0.44f : 0.34f));
             auraImg.sprite = UiSprites.SoftGoldHalo();
             if (BattleMaterials.Additive != null) auraImg.material = BattleMaterials.Additive;
-            UiKit.AnchorCenter((RectTransform)auraImg.transform, 0f, showSub ? _L.Px(6f) : 0f, _L.Px(168f), _L.Px(88f));
+            UiKit.AnchorCenter((RectTransform)auraImg.transform, 0f, showSub ? _L.Px(6f) : 0f, _L.Px(216f), _L.Px(116f));
 
-            // 3D 立体烘焙位图数字 + 醒目「连」字（真正对标智龙迷城棋盘跳连击质感！）
+            // 铁黑棱角烘焙位图数字 + 同源烘焙位图「连」字（整体放大 ~1.45×，紧致融合厚黑描边！）
             string numStr = comboNum.ToString();
             string bmpStyle = BoardComboBitmapStyleFor(comboNum);
-            float digitH750 = comboNum >= 7 ? 46f : (comboNum >= 4 ? 42f : 38f);
-            float overlap750 = digitH750 * 0.08f;
+            float digitH750 = comboNum >= 9 ? 66f : (comboNum >= 5 ? 62f : (comboNum >= 3 ? 56f : 52f));
+            float unitH750 = digitH750 * 0.76f;
+            float digitOv750 = digitH750 * 0.22f;
+            float unitOv750 = unitH750 * 0.22f;
+
             var digitSps = new List<Sprite>(numStr.Length);
             var digitWs = new List<float>(numStr.Length);
             float numW750 = 0f;
@@ -2098,19 +2120,21 @@ namespace PetTower.UI.Battle
             {
                 var sp = AssetLoader.LoadSpriteSync($"subpackages/pkg-battle/images/ui/battle/combo/combo_digit_{bmpStyle}_{numStr[i]}.png");
                 if (sp == null) { allBmpLoaded = false; break; }
-                float asp = sp.rect.height > 1f ? sp.rect.width / sp.rect.height : 0.72f;
+                float asp = sp.rect.height > 1f ? sp.rect.width / sp.rect.height : 0.68f;
                 float gw = digitH750 * asp;
                 digitSps.Add(sp);
                 digitWs.Add(gw);
-                numW750 += (i == 0) ? gw : (gw - overlap750);
+                numW750 += (i == 0) ? gw : (gw - digitOv750);
             }
+            var unitSp = AssetLoader.LoadSpriteSync($"subpackages/pkg-battle/images/ui/battle/combo/combo_unit_{bmpStyle}.png");
 
-            float mainRowY750 = showSub ? 17f : 0f;
+            float mainRowY750 = showSub ? 20f : 0f;
             if (allBmpLoaded && digitSps.Count > 0)
             {
-                const float suffixW750 = 32f;
-                const float suffixGap750 = -4f;
-                float totalRowW = numW750 + suffixGap750 + suffixW750;
+                float unitW750 = unitSp != null
+                    ? unitH750 * (unitSp.rect.height > 1f ? unitSp.rect.width / unitSp.rect.height : 0.96f)
+                    : 34f;
+                float totalRowW = numW750 + (unitW750 - unitOv750);
                 float cursorX = -totalRowW * 0.5f;
                 for (int i = 0; i < digitSps.Count; i++)
                 {
@@ -2119,15 +2143,25 @@ namespace PetTower.UI.Battle
                     dImg.sprite = digitSps[i];
                     dImg.preserveAspect = true;
                     UiKit.AnchorCenter((RectTransform)dImg.transform, _L.Px(cursorX + gw * 0.5f), _L.Px(mainRowY750), _L.Px(gw), _L.Px(digitH750));
-                    cursorX += gw - overlap750;
+                    cursorX += gw - digitOv750;
                 }
-                cursorX += overlap750 + suffixGap750;
-                var suffixTxt = UiKit.CreateText("ComboUnit", rootRt, "连", _L.FontPx(28f),
-                    mainCol, TextAnchor.MiddleCenter, useTitleFont: true, bold: true);
-                suffixTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
-                UiKit.AddOutline(suffixTxt, strokeCol, 2.8f);
-                UiKit.AddShadow(suffixTxt, new Color(0f, 0f, 0f, 0.82f), 0f, -2.4f);
-                UiKit.AnchorCenter((RectTransform)suffixTxt.transform, _L.Px(cursorX + suffixW750 * 0.5f), _L.Px(mainRowY750 - 2f), _L.Px(suffixW750 + 8f), _L.Px(36f));
+                cursorX += digitOv750 - unitOv750;
+                if (unitSp != null)
+                {
+                    var uImg = UiKit.CreateImage("ComboUnitBmp", rootRt, Color.white);
+                    uImg.sprite = unitSp;
+                    uImg.preserveAspect = true;
+                    UiKit.AnchorCenter((RectTransform)uImg.transform, _L.Px(cursorX + unitW750 * 0.5f), _L.Px(mainRowY750 - digitH750 * 0.05f), _L.Px(unitW750), _L.Px(unitH750));
+                }
+                else
+                {
+                    var suffixTxt = UiKit.CreateText("ComboUnit", rootRt, "连", _L.FontPx(30f),
+                        mainCol, TextAnchor.MiddleCenter, useTitleFont: true, bold: true);
+                    suffixTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
+                    UiKit.AddOutline(suffixTxt, strokeCol, 2.8f);
+                    UiKit.AddShadow(suffixTxt, new Color(0f, 0f, 0f, 0.82f), 0f, -2.4f);
+                    UiKit.AnchorCenter((RectTransform)suffixTxt.transform, _L.Px(cursorX + unitW750 * 0.5f), _L.Px(mainRowY750 - 2f), _L.Px(unitW750 + 8f), _L.Px(38f));
+                }
             }
             else
             {
@@ -2141,16 +2175,88 @@ namespace PetTower.UI.Battle
 
             if (showSub)
             {
-                string mulStr = localMult >= 10.0 ? $"×{localMult:0.#}" : $"×{localMult:0.##}";
-                var subTxt = UiKit.CreateText("SubMul", rootRt, mulStr, _L.FontPx(22f),
-                    UiTheme.Hex(0xFFE870), TextAnchor.MiddleCenter, useTitleFont: true, bold: true);
-                subTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
-                UiKit.AddOutline(subTxt, UiTheme.Hex(0x160A02), 2.5f);
-                UiKit.AddShadow(subTxt, new Color(0f, 0f, 0f, 0.76f), 0f, -1.8f);
-                UiKit.AnchorCenter((RectTransform)subTxt.transform, 0f, -_L.Px(22f), _L.Px(136f), _L.Px(30f));
+                string mulStr = localMult >= 10.0 ? $"{localMult:0.#}" : $"{localMult:0.00}";
+                if (!TryBuildBoardMultBitmapRow(rootRt, mulStr, bmpStyle, comboNum >= 5 ? 44f : 38f, -22f))
+                {
+                    var subTxt = UiKit.CreateText("SubMul", rootRt, $"×{mulStr}", _L.FontPx(22f),
+                        UiTheme.Hex(0xFFE870), TextAnchor.MiddleCenter, useTitleFont: true, bold: true);
+                    subTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
+                    UiKit.AddOutline(subTxt, UiTheme.Hex(0x160A02), 2.5f);
+                    UiKit.AddShadow(subTxt, new Color(0f, 0f, 0f, 0.76f), 0f, -1.8f);
+                    UiKit.AnchorCenter((RectTransform)subTxt.transform, 0f, -_L.Px(22f), _L.Px(136f), _L.Px(30f));
+                }
             }
 
-            _boardComboStamps.Add(new BoardComboStampItem { Rt = rootRt, Cg = cg, Age = 0f, BaseAlpha = 1f });
+            float settleSc = comboNum >= 5 ? 1.12f : 1.04f;
+            _boardComboStamps.Add(new BoardComboStampItem { Rt = rootRt, Cg = cg, Age = 0f, BaseAlpha = 1f, SettleScale = settleSc, PulseT = 0f });
+        }
+
+        private bool TryBuildBoardMultBitmapRow(RectTransform parent, string numText, string style, float intH750, float y750)
+        {
+            if (parent == null || string.IsNullOrEmpty(numText)) return false;
+            var xSp = AssetLoader.LoadSpriteSync($"subpackages/pkg-battle/images/ui/battle/combo/combo_sym_{style}_x.png");
+            if (xSp == null) return false;
+            int dotIdx = numText.IndexOf('.');
+            string intPart = dotIdx >= 0 ? numText.Substring(0, dotIdx) : numText;
+            string decPart = dotIdx >= 0 ? numText.Substring(dotIdx + 1) : string.Empty;
+            Sprite dotSp = !string.IsNullOrEmpty(decPart)
+                ? AssetLoader.LoadSpriteSync($"subpackages/pkg-battle/images/ui/battle/combo/combo_sym_{style}_dot.png")
+                : null;
+            if (!string.IsNullOrEmpty(decPart) && dotSp == null) return false;
+
+            float xH = intH750 * 0.72f;
+            float dotH = intH750 * 0.40f;
+            float decH = intH750 * 0.70f;
+
+            var glyphs = new List<(Sprite sp, float h, float dy, float ovFrac)>(numText.Length + 2);
+            glyphs.Add((xSp, xH, intH750 * 0.04f, 0f));
+            for (int i = 0; i < intPart.Length; i++)
+            {
+                char ch = intPart[i];
+                if (ch < '0' || ch > '9') return false;
+                var sp = AssetLoader.LoadSpriteSync($"subpackages/pkg-battle/images/ui/battle/combo/combo_digit_{style}_{ch}.png");
+                if (sp == null) return false;
+                glyphs.Add((sp, intH750, 0f, i == 0 ? 0.25f : 0.22f));
+            }
+            if (!string.IsNullOrEmpty(decPart))
+            {
+                glyphs.Add((dotSp, dotH, -intH750 * 0.24f, 0.28f));
+                for (int i = 0; i < decPart.Length; i++)
+                {
+                    char ch = decPart[i];
+                    if (ch < '0' || ch > '9') return false;
+                    var sp = AssetLoader.LoadSpriteSync($"subpackages/pkg-battle/images/ui/battle/combo/combo_digit_{style}_{ch}.png");
+                    if (sp == null) return false;
+                    glyphs.Add((sp, decH, -intH750 * 0.13f, i == 0 ? 0.26f : 0.22f));
+                }
+            }
+
+            var rowRt = UiKit.CreateRect("SubMulBmpRow", parent);
+            UiKit.AnchorCenter(rowRt, 0f, _L.Px(y750), _L.Px(210f), _L.Px(intH750 + 8f));
+            float totalW = 0f;
+            var widths = new float[glyphs.Count];
+            var overlaps = new float[glyphs.Count];
+            for (int i = 0; i < glyphs.Count; i++)
+            {
+                var g = glyphs[i];
+                float asp = g.sp.rect.height > 1f ? g.sp.rect.width / g.sp.rect.height : 0.70f;
+                widths[i] = g.h * asp;
+                overlaps[i] = i > 0 ? Mathf.Min(glyphs[i - 1].h, g.h) * g.ovFrac : 0f;
+                totalW += widths[i] - overlaps[i];
+            }
+
+            float cursorX = -totalW * 0.5f;
+            for (int i = 0; i < glyphs.Count; i++)
+            {
+                var g = glyphs[i];
+                cursorX -= overlaps[i];
+                var img = UiKit.CreateImage($"BM_{i}", rowRt, Color.white);
+                img.sprite = g.sp;
+                img.preserveAspect = true;
+                UiKit.AnchorCenter((RectTransform)img.transform, _L.Px(cursorX + widths[i] * 0.5f), _L.Px(g.dy), _L.Px(widths[i]), _L.Px(g.h));
+                cursorX += widths[i];
+            }
+            return true;
         }
 
         /// <summary>供双分辨率审美巡检展示真实 PAD 风格原位属性色消珠连击印章（模拟消珠瞬间空出 3 组消除槽位并原位落印，零遮珠！）。</summary>
@@ -2178,7 +2284,8 @@ namespace PetTower.UI.Battle
             for (int i = 0; i < _boardComboStamps.Count; i++)
             {
                 _boardComboStamps[i].Age = 0.25f;
-                if (_boardComboStamps[i].Rt != null) _boardComboStamps[i].Rt.localScale = Vector3.one;
+                _boardComboStamps[i].PulseT = 0f;
+                if (_boardComboStamps[i].Rt != null) _boardComboStamps[i].Rt.localScale = Vector3.one * _boardComboStamps[i].SettleScale;
             }
         }
 
