@@ -305,6 +305,8 @@ namespace PetTower.Tests
             Assert.IsTrue(guideCs.Contains("EndBadge"), "光轨终点必须标清「终」字信标");
             Assert.IsTrue(guideCs.Contains("GuideSwipeUpTicker"), "技能释放教学必须配备循环上滑手势动画");
             Assert.IsTrue(guideCs.Contains("CreateCompactTaskBanner") && guideCs.Contains("ShowPersistentTaskBanner"), "新手教学必须使用极简明确单行行动指引框，禁止大篇幅多行话痨气泡");
+            Assert.IsTrue(guideCs.Contains("ShowBattleConceptCard") && guideCs.Contains("connectHighlightsSequentially"), "新手教学必须具备珠→宠→怪视觉因果连线与原理简卡，真正教会玩法原理");
+            Assert.IsTrue(guideCs.Contains("已凑 <color=#A82814>{liveMatches} 组连击</color>"), "1-1 第 2 步多连拖珠途中必须实时播报已凑组数印证连击原理");
             Assert.IsTrue(guideCs.Contains("向上滑动"), "SkillHintTip 文案必须明确提示向上滑动释放大招");
             Assert.IsTrue(guideCs.Contains("一键配队") && guideCs.Contains("皇冠位"), "编队首次教学必须同时点明一键配队与皇冠队长位");
 
@@ -314,7 +316,11 @@ namespace PetTower.Tests
 
             string battleCs = File.ReadAllText(Path.Combine(_unityAssetsRoot, "Scripts/UI/BattleView.cs"));
             Assert.IsTrue(battleCs.Contains("PrechargePetSkillForTutorial"), "BattleView 1-2 必须优先预充能首抽新宠绝技");
-            Assert.IsTrue(battleCs.Contains("SetEnemyTacticalStripSuppressed(true)"), "1-1 教学全程必须隐藏顶部弱/抗/回攻杂字条降噪");
+            Assert.IsTrue(battleCs.Contains("玩法教学 1/3 · 消珠出击与克制")
+                && battleCs.Contains("玩法教学 2/3 · 自由拐弯打连击")
+                && battleCs.Contains("玩法教学 3/3 · 充能与大招"),
+                "1-1 至 1-2 必须依次讲透珠宠联动克制、自由拐弯连击、消珠充能上滑大招三大核心玩法原理");
+            Assert.IsTrue(battleCs.Contains("ShowTutorPetSlotRing"), "1-1 金宠克木与 1-3 水宠克火必须点亮对应灵宠槽位建立视觉因果连接");
             Assert.IsTrue(battleCs.Contains("GuideSwipeUpTicker") && battleCs.Contains("向上滑动"), "1-2 技能教学必须教玩家按住头像向上滑动释放大招");
             Assert.IsTrue(battleCs.Contains("CreateCompactTaskBanner(prt, skillTip"), "1-2 技能上滑指引框必须随手指常驻显示直到施法完成，绝不中途自动淡出");
             Assert.IsTrue(battleCs.Contains("heartHealHint"), "残血首次且棋盘≥3心珠必须提供非阻塞心珠回血随遇教学");

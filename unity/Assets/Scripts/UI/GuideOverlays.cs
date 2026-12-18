@@ -25,10 +25,10 @@ namespace PetTower.UI
         public const string XiaolingPath = "images/ui/guide/xiaoling.png";
         public const string HomeWelcomeTip = "欢迎来到灵兽世界～\n我是小灵，先带你来一局实战热身！";
         public const string HomeStartTip = "点击下方<color=#A82814>「开始挑战」</color>！";
-        public const string DragHintTip = "按住发光金珠，拖到<color=#A82814>「终」</color>松手";
-        public const string FreeDragHintTip = "按住不放穿 4 格，打<color=#A82814> 4 连爆发</color>！";
+        public const string DragHintTip = "按住金珠滑到<color=#A82814>「终」</color>，金宠克木 ×1.75！";
+        public const string FreeDragHintTip = "按住不放穿 4 格，一次排<color=#A82814> 4 组连击</color>！";
         public const string RescueDragHintTip = "按住起点珠，沿光轨滑到<color=#A82814>「终」</color>";
-        public const string SkillHintTip = "按住发光头像<color=#A82814>【向上滑动】</color>放大招！";
+        public const string SkillHintTip = "按住发光头像<color=#A82814>【向上滑动】</color>释放大招！";
 
         private static readonly Vector3[] s_WorldCorners = new Vector3[4];
 
@@ -360,6 +360,219 @@ namespace PetTower.UI
                     UnityEngine.Object.Destroy(child.gameObject);
                 }
             }
+        }
+
+        // ═══════════ 1B. T0 玩法因果原理简卡（珠→宠→怪视觉连线 + 2短行图文公式 + 点按钮再动手，绝不闪没） ═══════════
+
+        public sealed class BattleConceptHighlight
+        {
+            public Vector2 PosTopLeft;
+            public float RingSizePx = 128f;
+            public string TagText;
+            public float TagOffsetY = -80f;
+            public Color AccentColor = new Color(1f, 0.86f, 0.36f, 1f);
+        }
+
+        public sealed class BattleConceptRow
+        {
+            public string IconPath;
+            public string Text;
+        }
+
+        /// <summary>
+        /// 展示极简清晰的玩法因果教学简卡：
+        /// - 轻透暗幕不遮死画面，高亮底部灵珠 ↔ 中部灵宠 ↔ 顶部弱点，并用金色流光箭头直接串成因果线；
+        /// - 卡片内仅含 1 枚步骤翡翠标 + 2 行图文原理公式（32px 大字）+ 1 枚鎏金「知道了」确认钮，玩家看懂再动手，彻底杜绝无脑点手指与来不及看字！
+        /// </summary>
+        public static GameObject ShowBattleConceptCard(
+            RectTransform parent,
+            string stepBadge,
+            IList<BattleConceptRow> rows,
+            string ctaLabel,
+            float cardTopOffset,
+            Action onConfirm,
+            IList<BattleConceptHighlight> highlights = null,
+            bool connectHighlightsSequentially = false)
+        {
+            if (parent == null) { onConfirm?.Invoke(); return null; }
+
+            var rootGo = new GameObject("BattleConceptOverlay", typeof(RectTransform));
+            rootGo.transform.SetParent(parent, false);
+            var rootRt = (RectTransform)rootGo.transform;
+            UiKit.Stretch(rootRt);
+
+            // 1. 轻透柔幕（保留战场/宠栏/棋盘清晰可见，拦截误触让玩家安心看懂再动手）
+            var scrim = UiKit.CreateImage("ConceptScrim", rootRt, new Color(0.03f, 0.08f, 0.11f, 0.34f), raycast: true);
+            UiKit.Stretch((RectTransform)scrim.transform);
+
+            // 2. 因果聚光连线与发光环（先画连线再叠光环与标签，视觉因果一线贯通！）
+            if (highlights != null && highlights.Count > 0)
+            {
+                var arrowSp = AssetLoader.TryGetCachedSprite("subpackages/pkg-battle/images/ui/battle/battle_skill_ready_arrow.png");
+                if (connectHighlightsSequentially && highlights.Count >= 2)
+                {
+                    for (int i = 0; i < highlights.Count - 1; i++)
+                    {
+                        Vector2 p1 = highlights[i].PosTopLeft;
+                        Vector2 p2 = highlights[i + 1].PosTopLeft;
+                        Vector2 diff = p2 - p1;
+                        float dist = diff.magnitude;
+                        if (dist < 24f) continue;
+                        float angle = Mathf.Atan2(diff.y, diff.x) * Mathf.Rad2Deg;
+
+                        var glow = UiKit.CreateImage($"ConceptBeamGlow_{i}", rootRt, new Color(1.00f, 0.84f, 0.32f, 0.62f), raycast: false);
+                        glow.sprite = UiSprites.SoftRadialAura();
+                        var grt = glow.rectTransform;
+                        grt.anchorMin = grt.anchorMax = new Vector2(0f, 1f);
+                        grt.pivot = new Vector2(0f, 0.5f);
+                        grt.anchoredPosition = p1;
+                        grt.sizeDelta = new Vector2(dist, 44f);
+                        grt.localRotation = Quaternion.Euler(0f, 0f, angle);
+
+                        var core = UiKit.CreateImage($"ConceptBeamCore_{i}", rootRt, new Color(1.00f, 0.96f, 0.74f, 0.94f), raycast: false);
+                        core.sprite = UiSprites.SoftGoldHalo();
+                        var crtBeam = core.rectTransform;
+                        crtBeam.anchorMin = crtBeam.anchorMax = new Vector2(0f, 1f);
+                        crtBeam.pivot = new Vector2(0f, 0.5f);
+                        crtBeam.anchoredPosition = p1;
+                        crtBeam.sizeDelta = new Vector2(dist, 16f);
+                        crtBeam.localRotation = Quaternion.Euler(0f, 0f, angle);
+
+                        if (arrowSp != null)
+                        {
+                            var arr = UiKit.CreateImage($"ConceptBeamArrow_{i}", rootRt, UiTheme.Hex(0xFFEB8A), raycast: false);
+                            arr.sprite = arrowSp;
+                            arr.preserveAspect = true;
+                            var art = arr.rectTransform;
+                            art.anchorMin = art.anchorMax = new Vector2(0f, 1f);
+                            art.pivot = new Vector2(0.5f, 0.5f);
+                            art.anchoredPosition = (p1 + p2) * 0.5f;
+                            art.sizeDelta = new Vector2(46f, 46f);
+                            art.localRotation = Quaternion.Euler(0f, 0f, angle - 90f);
+                        }
+                    }
+                }
+
+                for (int i = 0; i < highlights.Count; i++)
+                {
+                    var h = highlights[i];
+                    if (h == null) continue;
+                    float sz = Mathf.Max(64f, h.RingSizePx);
+
+                    var aura = UiKit.CreateImage($"ConceptAura_{i}", rootRt, new Color(h.AccentColor.r, h.AccentColor.g, h.AccentColor.b, 0.44f), raycast: false);
+                    aura.sprite = UiSprites.SoftRadialAura();
+                    var artA = aura.rectTransform;
+                    artA.anchorMin = artA.anchorMax = new Vector2(0f, 1f);
+                    artA.pivot = new Vector2(0.5f, 0.5f);
+                    artA.anchoredPosition = h.PosTopLeft;
+                    artA.sizeDelta = new Vector2(sz + 52f, sz + 52f);
+
+                    var ring = UiKit.CreateSpriteImage($"ConceptRing_{i}", rootRt, UiKit.T0GuideSpotlightRingPath, preserveAspect: true, raycast: false, fadeInSec: 0f, priority: AssetLoadPriority.Immediate);
+                    var rrt = ring.rectTransform;
+                    rrt.anchorMin = rrt.anchorMax = new Vector2(0f, 1f);
+                    rrt.pivot = new Vector2(0.5f, 0.5f);
+                    rrt.anchoredPosition = h.PosTopLeft;
+                    rrt.sizeDelta = new Vector2(sz, sz);
+                    ring.gameObject.AddComponent<GuideSpinTicker>().SpeedDeg = 18f;
+
+                    if (!string.IsNullOrEmpty(h.TagText))
+                    {
+                        var pill = UiKit.CreatePill($"ConceptTag_{i}", rootRt, UiTheme.Hex(0x0D1E27, 0.94f), UiTheme.Hex(0xFFD978, 0.92f), 2.0f);
+                        var prt = (RectTransform)pill.transform;
+                        prt.anchorMin = prt.anchorMax = new Vector2(0f, 1f);
+                        prt.pivot = new Vector2(0.5f, 0.5f);
+                        var tagTxt = UiKit.CreateText("T", prt, h.TagText, 30, UiTheme.Hex(0xFFF6D4), TextAnchor.MiddleCenter, false, true);
+                        tagTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
+                        float pillW = Mathf.Clamp(tagTxt.preferredWidth + 36f, 152f, 340f);
+                        float clampedX = Mathf.Clamp(h.PosTopLeft.x, pillW * 0.5f + 16f, PortraitViewport.DesignW - pillW * 0.5f - 16f);
+                        prt.anchoredPosition = new Vector2(clampedX, h.PosTopLeft.y + h.TagOffsetY);
+                        prt.sizeDelta = new Vector2(pillW, 46f);
+                        UiKit.Stretch((RectTransform)tagTxt.transform, 10f, 0f, 10f, 0f);
+                        UiKit.AddOutline(tagTxt, UiTheme.Hex(0x061016, 0.96f), 1.8f);
+                    }
+                }
+            }
+
+            // 3. 中央 T0 宣白青玉因果原理卡（32px 清晰大字 + 真实灵珠图标 + 鎏金确认钮）
+            const float cardW = 900f;
+            const float padX = 34f;
+            const float padTop = 24f;
+            const float padBot = 24f;
+            const float badgeH = 48f;
+            const float rowGap = 14f;
+            const float ctaH = 88f;
+
+            var plate = UiKit.CreateT0Panel("ConceptCard", rootRt, UiKit.T0GuideDialoguePath, raycast: true, targetW: cardW, targetH: 356f);
+            UiKit.AddShadow(plate, new Color(0.03f, 0.07f, 0.09f, 0.56f), 0f, -12f);
+            var cardRt = (RectTransform)plate.transform;
+
+            // 顶部小灵圆徽 + 翡翠步骤名签
+            float curY = padTop;
+            var badgeBg = UiKit.CreateT0Panel("StepBadge", cardRt, UiKit.T0MiniBtnJadePath, raycast: false, targetW: 540f, targetH: badgeH);
+            var stepTxt = UiKit.CreateText("StepTxt", badgeBg.transform, stepBadge ?? "玩法教学", 30, UiTheme.Hex(0xFFF7D8), TextAnchor.MiddleCenter, useTitleFont: true, bold: false);
+            stepTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
+            float badgeW = Mathf.Clamp(stepTxt.preferredWidth + 64f, 340f, cardW - padX * 2f);
+            UiKit.AnchorTop((RectTransform)badgeBg.transform, curY, badgeW, badgeH);
+            UiKit.ApplySmartNineSlice(badgeBg, badgeH, badgeW);
+            UiKit.Stretch((RectTransform)stepTxt.transform, 16f, 0f, 16f, 0f);
+            UiKit.AddOutline(stepTxt, UiTheme.Hex(0x06201A, 0.96f), 1.8f);
+            curY += badgeH + 18f;
+
+            // 2 行简洁图文公式
+            if (rows != null)
+            {
+                for (int i = 0; i < rows.Count; i++)
+                {
+                    var row = rows[i];
+                    if (row == null || string.IsNullOrEmpty(row.Text)) continue;
+                    bool hasIcon = !string.IsNullOrEmpty(row.IconPath);
+                    const float iconSz = 50f;
+                    float textLeft = padX + (hasIcon ? (iconSz + 14f) : 8f);
+                    float textW = cardW - textLeft - padX;
+
+                    var rowTxt = UiKit.CreateText($"RowTxt_{i}", cardRt, row.Text, 32, UiTheme.Hex(0x23170B), TextAnchor.MiddleLeft, false, true);
+                    rowTxt.supportRichText = true;
+                    rowTxt.horizontalOverflow = HorizontalWrapMode.Wrap;
+                    rowTxt.verticalOverflow = VerticalWrapMode.Overflow;
+                    rowTxt.lineSpacing = 1.18f;
+                    float rowTextH = UiTooltipKit.MeasureWrappedHeight(rowTxt, textW, minHeight: 46f, padY: 4f);
+                    float rowH = Mathf.Max(hasIcon ? iconSz : 46f, rowTextH);
+
+                    if (hasIcon)
+                    {
+                        var ic = UiKit.CreateSpriteImage($"RowIcon_{i}", cardRt, row.IconPath, preserveAspect: true, raycast: false, fadeInSec: 0f, priority: AssetLoadPriority.Immediate);
+                        UiKit.AnchorTopLeft((RectTransform)ic.transform, padX, curY + (rowH - iconSz) * 0.5f, iconSz, iconSz);
+                    }
+                    UiKit.AnchorTopLeft((RectTransform)rowTxt.transform, textLeft, curY + (rowH - rowTextH) * 0.5f, textW, rowTextH);
+                    curY += rowH + rowGap;
+                }
+            }
+
+            curY += 6f;
+            var confirmBtn = UiKit.CreateT0SculptedButton(
+                "ConceptConfirmBtn",
+                cardRt,
+                string.IsNullOrEmpty(ctaLabel) ? "知道了，动手试试 ›" : ctaLabel,
+                null,
+                isGold: true,
+                () =>
+                {
+                    AudioManager.PlayUiClick(0.9f);
+                    if (rootGo != null) UnityEngine.Object.Destroy(rootGo);
+                    onConfirm?.Invoke();
+                },
+                targetW: 432f,
+                targetH: ctaH,
+                withSheen: true);
+            UiKit.AnchorTop((RectTransform)confirmBtn.transform, curY, 432f, ctaH);
+            curY += ctaH + padBot;
+
+            float totalH = Mathf.Max(280f, curY);
+            UiKit.AnchorTop(cardRt, cardTopOffset, cardW, totalH);
+            UiKit.ApplySmartNineSlice(plate, totalH, cardW);
+            cardRt.gameObject.AddComponent<TooltipPopEntrance>();
+
+            return rootGo;
         }
 
         // ═══════════ 2. 首页开场引导（1:1 HomeStartGuide.ts） ═══════════
@@ -1013,16 +1226,23 @@ namespace PetTower.UI
             _reachedWaypointIdx = matchedIdx;
             RefreshRailProgressColors();
 
+            int liveMatches = _board != null ? _board.FindMatches().Count : 0;
             if (_reachedWaypointIdx >= _activeWaypoints.Count - 1)
             {
                 if (_endBadgeRt != null) _endBadgeRt.localScale = new Vector3(1.24f, 1.24f, 1f);
                 if (_endRing != null) _endRing.localScale = new Vector3(1.28f, 1.28f, 1f);
                 PlatformService.VibrateShort("medium");
-                SetTipText("到达「终」字，<color=#A82814>松手出击</color>！");
+                string doneTip = liveMatches >= 2
+                    ? $"<color=#A82814>{liveMatches} 组全亮</color>！松手让灵宠爆发攻击！"
+                    : "到达「终」字，<color=#A82814>松手出击</color>！";
+                SetTipText(doneTip);
             }
             else
             {
-                SetTipText("别松手，拐弯滑向<color=#A82814>「终」</color>！");
+                string stepTip = liveMatches >= 1
+                    ? $"已凑 <color=#A82814>{liveMatches} 组连击</color>！别松手滑向「终」"
+                    : "别松手，拐弯滑向<color=#A82814>「终」</color>！";
+                SetTipText(stepTip);
             }
         }
 

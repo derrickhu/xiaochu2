@@ -92,6 +92,8 @@ namespace PetTower.UI
         private string[,] _tutorialBoardSnapshot;
         private int _tutorialSkillPetSlot = -1;
         private GameObject _skillHintPointerGo;
+        private GameObject _conceptCardGo;
+        private GameObject _tutorPetRingGo;
         private int _maxCombo;
         private int _cupTotalCombos;
         private int _cupMaxTurnDamage;
@@ -266,10 +268,9 @@ namespace PetTower.UI
             _hud.RefreshHeroHp(snap: true);
             _petBar.RefreshSkills();
 
-            // 1-1 首战两步体感教学（第 1 笔 L 型拐 2 格直出 2 连击破除消消乐惯性 → 第 2 笔 4 格阶梯直出 4 连核爆！）
+            // 1-1 首战两步因果教学（第 1 拍：珠宠联动+金克木×1.75 原理卡+三点光束 → L 弯 2 连印证；第 2 拍：自由拐弯打多连原理卡 → 4 连核爆印证！）
             if (isStage1_1FirstTime && _guideLayer != null && _boardView?.BoardAreaRt != null)
             {
-                _hud?.SetEnemyTacticalStripSuppressed(true);
                 ActivateStage1TutorialPhase(1);
                 if (!wasHomeStartDoneBeforeEnter)
                 {
@@ -290,11 +291,13 @@ namespace PetTower.UI
             {
                 pd.MarkTutorialDone("stage1_3CounterTip");
                 float coachBottom = Mathf.Max(220f, (_L.LogicH - _L.HeroBarY + 26f) * _L.Scale);
-                GuideOverlays.ShowAutoFadeCoachBubble(
+                GuideOverlays.ShowPersistentTaskBanner(
                     _guideLayer,
-                    "水克火 ×1.75！多消<color=#A82814>【蓝水珠】</color>",
+                    "火怪弱水！多消<color=#A82814>【蓝水珠】</color>让水宠打 ×1.75",
                     bottomOffset: coachBottom,
-                    durationSec: 8.0f);
+                    maxWidth: 720f);
+                int waterSlot = FindTeamSlotByElement("water");
+                if (waterSlot >= 0) ShowTutorPetSlotRing(waterSlot, UiTheme.Hex(0x62C8FF));
             }
 
             // 首帧落屏后再异步切 BGM / 启动抖音录屏 / 分帧预热拖拽池、连击壳、特效池与 5 宠就绪微粒，让点击「开始战斗」瞬时切屏！
@@ -722,6 +725,11 @@ namespace PetTower.UI
                     _petBar.DismissPreviewBubble();
                     _hud?.HideRouteGuideBanner();
                     DismissSkillHintPointer();
+                    if (_tutorialScriptedPhase == 0)
+                    {
+                        DismissTutorPetRing();
+                        if (_guideLayer != null) GuideOverlays.ClearCompactTaskBanners(_guideLayer);
+                    }
                     _dragHint?.PauseDuringDrag();
                     SyncRouteHintButtonState();
                     if (!_firstTouchLogged && !PlayerData.Instance.IsTutorialDone("dragHint"))
@@ -890,12 +898,11 @@ namespace PetTower.UI
                 }
 
                 // 教学步圆满达成：解除聚光暗幕与无限时长锁，让连击演出满亮度炸裂呈现！
-                bool wasPhase2 = _tutorialScriptedPhase == 2;
                 _boardView.ClearTutorialSpotlight();
                 _boardView.DisableDragTimeout = false;
                 _tutorialScriptedPhase = 0;
                 _tutorialBoardSnapshot = null;
-                if (wasPhase2) _hud?.SetEnemyTacticalStripSuppressed(false);
+                DismissTutorPetRing();
             }
 
             _hud?.HideRouteGuideBanner();
@@ -2167,9 +2174,73 @@ namespace PetTower.UI
                 customTip: customTip);
         }
 
+        private int FindTeamSlotByElement(string element)
+        {
+            if (_ctrl?.Team == null || string.IsNullOrEmpty(element)) return -1;
+            for (int i = 0; i < _ctrl.Team.Count; i++)
+            {
+                if (_ctrl.Team[i]?.Def?.Element == element) return i;
+            }
+            for (int i = 0; i < _ctrl.Team.Count; i++)
+            {
+                if (_ctrl.Team[i]?.SubElement == element) return i;
+            }
+            return -1;
+        }
+
+        private float ComputeConceptCardTopOffset()
+        {
+            float rawTop = (_L.EnemyHpBarY + _L.EnemyHpBarHeightVal + 48f) * _L.Scale;
+            float maxTop = Mathf.Max(220f, _L.HeroBarY * _L.Scale - 376f);
+            return Mathf.Min(rawTop, maxTop);
+        }
+
+        private void DismissConceptCard()
+        {
+            if (_conceptCardGo != null)
+            {
+                Destroy(_conceptCardGo);
+                _conceptCardGo = null;
+            }
+        }
+
+        private void DismissTutorPetRing()
+        {
+            if (_tutorPetRingGo != null)
+            {
+                Destroy(_tutorPetRingGo);
+                _tutorPetRingGo = null;
+            }
+        }
+
+        private void ShowTutorPetSlotRing(int slotIdx, Color accentColor)
+        {
+            DismissTutorPetRing();
+            if (_guideLayer == null || _petBar == null || slotIdx < 0) return;
+            var go = new GameObject("TutorPetSlotRing", typeof(RectTransform));
+            go.transform.SetParent(_guideLayer, false);
+            var rt = (RectTransform)go.transform;
+            UiKit.Stretch(rt);
+            var cg = go.GetComponent<CanvasGroup>() ?? go.AddComponent<CanvasGroup>();
+            cg.blocksRaycasts = false;
+            cg.interactable = false;
+
+            Vector2 slot750 = _petBar.SlotPos750(slotIdx);
+            var aura = UiKit.CreateImage("Aura", rt, new Color(accentColor.r, accentColor.g, accentColor.b, 0.36f), raycast: false);
+            aura.sprite = UiSprites.SoftRadialAura();
+            _L.SetCenter(aura.rectTransform, slot750.x, slot750.y, 148f, 148f);
+
+            var ring = UiKit.CreateSpriteImage("Ring", rt, UiKit.T0GuideSpotlightRingPath, preserveAspect: true, raycast: false, fadeInSec: 0f, priority: AssetLoadPriority.Immediate);
+            _L.SetCenter(ring.rectTransform, slot750.x, slot750.y, 130f, 130f);
+            ring.gameObject.AddComponent<GuideSpinTicker>().SpeedDeg = 18f;
+            _tutorPetRingGo = go;
+        }
+
         private void ActivateStage1TutorialPhase(int phase)
         {
             if (_board == null || _boardView == null) return;
+            DismissConceptCard();
+            DismissTutorPetRing();
             if (phase == 1)
             {
                 _tutorialScriptedPhase = 1;
@@ -2181,14 +2252,75 @@ namespace PetTower.UI
                 }
                 _boardView.DisableDragTimeout = true;
                 _boardView.SetTutorialSpotlight(BoardModel.Stage1Step1SpotlightCells, BoardModel.Stage1Step1Waypoints[0]);
-                SpawnDragHint(
-                    BattleDragHintMode.FirstMatch,
-                    new List<BoardCell>(BoardModel.Stage1Step1Waypoints),
-                    GuideOverlays.DragHintTip);
-                AnalyticsService.Instance.TrackTutorialStep("step1_l_drag_shown", new Dictionary<string, object>
+
+                int metalSlot = FindTeamSlotByElement("metal");
+                Action beginStep1Drag = () =>
                 {
-                    ["level_name"] = _ctrl?.Stage?.Id ?? "stage_1_1",
-                });
+                    if (this == null || _board == null || _resultOpen) return;
+                    if (metalSlot >= 0) ShowTutorPetSlotRing(metalSlot, UiTheme.Hex(0xFFD864));
+                    SpawnDragHint(
+                        BattleDragHintMode.FirstMatch,
+                        new List<BoardCell>(BoardModel.Stage1Step1Waypoints),
+                        GuideOverlays.DragHintTip);
+                    AnalyticsService.Instance.TrackTutorialStep("step1_l_drag_shown", new Dictionary<string, object>
+                    {
+                        ["level_name"] = _ctrl?.Stage?.Id ?? "stage_1_1",
+                    });
+                };
+
+                // 玩法教学 1/3：先用「① 消金珠 → ② 金宠出击」流光连线 + 2 行图文原理卡讲透珠宠联动与金克木 ×1.75，玩家点确认再动手！
+                if (_guideLayer != null && _petBar != null)
+                {
+                    var highlights = new List<GuideOverlays.BattleConceptHighlight>();
+                    Vector2 orb750 = _boardView.WorldPos750Of(BoardModel.Stage1Step1Waypoints[0]);
+                    highlights.Add(new GuideOverlays.BattleConceptHighlight
+                    {
+                        PosTopLeft = _L.Pos(orb750.x, orb750.y),
+                        RingSizePx = _L.Px(112f),
+                        TagText = "① 消金珠",
+                        TagOffsetY = -_L.Px(76f),
+                        AccentColor = UiTheme.Hex(0xFFD864),
+                    });
+                    if (metalSlot >= 0)
+                    {
+                        Vector2 pet750 = _petBar.SlotPos750(metalSlot);
+                        highlights.Add(new GuideOverlays.BattleConceptHighlight
+                        {
+                            PosTopLeft = _L.Pos(pet750.x, pet750.y),
+                            RingSizePx = _L.Px(124f),
+                            TagText = "② 金宠出击",
+                            TagOffsetY = _L.Px(86f),
+                            AccentColor = UiTheme.Hex(0xFFD864),
+                        });
+                    }
+                    var rows = new List<GuideOverlays.BattleConceptRow>
+                    {
+                        new GuideOverlays.BattleConceptRow
+                        {
+                            IconPath = AssetLoader.OrbImagePath("metal"),
+                            Text = "消同色珠 → <color=#A82814>对应灵宠攻击</color>（心珠 = 回血）",
+                        },
+                        new GuideOverlays.BattleConceptRow
+                        {
+                            IconPath = AssetLoader.OrbImagePath("wood"),
+                            Text = "木怪弱金：<color=#A82814>金克木 ×1.75</color>，优先消金珠！",
+                        },
+                    };
+                    _conceptCardGo = GuideOverlays.ShowBattleConceptCard(
+                        _guideLayer,
+                        "玩法教学 1/3 · 消珠出击与克制",
+                        rows,
+                        "知道了，动手试试 ›",
+                        ComputeConceptCardTopOffset(),
+                        beginStep1Drag,
+                        highlights,
+                        connectHighlightsSequentially: true);
+                    AnalyticsService.Instance.TrackTutorialStep("concept_1_orb_pet_counter_shown");
+                }
+                else
+                {
+                    beginStep1Drag();
+                }
             }
             else if (phase == 2)
             {
@@ -2201,14 +2333,49 @@ namespace PetTower.UI
                 _boardView.DisableDragTimeout = true;
                 _boardView.SetTutorialSpotlight(BoardModel.Stage1Step2SpotlightCells, BoardModel.Stage1Step2Waypoints[0]);
                 AudioManager.PlaySfx("phase_shift", 0.68f);
-                SpawnDragHint(
-                    BattleDragHintMode.FreeDragCombo,
-                    new List<BoardCell>(BoardModel.Stage1Step2Waypoints),
-                    GuideOverlays.FreeDragHintTip);
-                AnalyticsService.Instance.TrackTutorialStep("step2_u_combo4_shown", new Dictionary<string, object>
+
+                Action beginStep2Drag = () =>
                 {
-                    ["level_name"] = _ctrl?.Stage?.Id ?? "stage_1_1",
-                });
+                    if (this == null || _board == null || _resultOpen) return;
+                    SpawnDragHint(
+                        BattleDragHintMode.FreeDragCombo,
+                        new List<BoardCell>(BoardModel.Stage1Step2Waypoints),
+                        GuideOverlays.FreeDragHintTip);
+                    AnalyticsService.Instance.TrackTutorialStep("step2_u_combo4_shown", new Dictionary<string, object>
+                    {
+                        ["level_name"] = _ctrl?.Stage?.Id ?? "stage_1_1",
+                    });
+                };
+
+                // 玩法教学 2/3：讲透「按住 1 颗珠一路拐弯可一次排多组，连击越高全队伤害翻倍」，彻底破除消消乐惯性！
+                if (_guideLayer != null)
+                {
+                    var rows = new List<GuideOverlays.BattleConceptRow>
+                    {
+                        new GuideOverlays.BattleConceptRow
+                        {
+                            IconPath = AssetLoader.OrbImagePath("fire"),
+                            Text = "<color=#A82814>按住 1 颗珠不放</color>，可一路拐弯连续换位",
+                        },
+                        new GuideOverlays.BattleConceptRow
+                        {
+                            IconPath = AssetLoader.OrbImagePath("metal"),
+                            Text = "一次凑出多组三连 → <color=#A82814>连击越高伤害翻倍</color>！",
+                        },
+                    };
+                    _conceptCardGo = GuideOverlays.ShowBattleConceptCard(
+                        _guideLayer,
+                        "玩法教学 2/3 · 自由拐弯打连击",
+                        rows,
+                        "试试一笔 4 连 ›",
+                        ComputeConceptCardTopOffset(),
+                        beginStep2Drag);
+                    AnalyticsService.Instance.TrackTutorialStep("concept_2_free_combo_shown");
+                }
+                else
+                {
+                    beginStep2Drag();
+                }
             }
             SyncRouteHintButtonState();
         }
@@ -2284,18 +2451,21 @@ namespace PetTower.UI
             });
             try
             {
-                float coachBottom = Mathf.Max(220f, (_L.LogicH - _L.HeroBarY + 44f) * _L.Scale);
-
-                // 在目标灵宠头像上叠放常驻简明指引框 + 雕金聚光环 + 竖向金光上滑光轨 + 向上双箭头 + 循环上滑玉手（绝不自动消失，施法/操作后收起）
-                DismissSkillHintPointer();
-                GuideOverlays.ClearCompactTaskBanners(_guideLayer);
-                if (_petBar != null)
+                Action spawnSwipePointer = () =>
                 {
+                    if (this == null || _guideLayer == null || _petBar == null || _resultOpen) return;
+                    if (PlayerData.Instance.IsTutorialDone("skillHint")) return;
+                    float coachBottom = Mathf.Max(220f, (_L.LogicH - _L.HeroBarY + 44f) * _L.Scale);
+
+                    // 在目标灵宠头像上叠放常驻简明指引框 + 雕金聚光环 + 竖向金光上滑光轨 + 向上双箭头 + 循环上滑玉手（绝不自动消失，施法/操作后收起）
+                    DismissSkillHintPointer();
+                    GuideOverlays.ClearCompactTaskBanners(_guideLayer);
+
                     var ptr = new GameObject("SkillHintPointer", typeof(RectTransform));
                     ptr.transform.SetParent(_guideLayer, false);
                     var prt = (RectTransform)ptr.transform;
                     UiKit.Stretch(prt);
-                    var cg = ptr.AddComponent<CanvasGroup>();
+                    var cg = ptr.GetComponent<CanvasGroup>() ?? ptr.AddComponent<CanvasGroup>();
                     cg.blocksRaycasts = false;
                     cg.interactable = false;
 
@@ -2335,6 +2505,50 @@ namespace PetTower.UI
                     handImg.rectTransform.sizeDelta = new Vector2(_L.Px(92f), _L.Px(92f));
                     handImg.gameObject.AddComponent<GuideSwipeUpTicker>().TravelY = _L.Px(88f);
                     _skillHintPointerGo = ptr;
+                };
+
+                // 玩法教学 3/3：先讲透「消同色珠攒能量 → 头像满能发光 → 按住上滑释放大招」，再展开常驻上滑指引手势！
+                DismissConceptCard();
+                if (_petBar != null)
+                {
+                    Vector2 slot750 = _petBar.SlotPos750(readySlot);
+                    var highlights = new List<GuideOverlays.BattleConceptHighlight>
+                    {
+                        new GuideOverlays.BattleConceptHighlight
+                        {
+                            PosTopLeft = _L.Pos(slot750.x, slot750.y),
+                            RingSizePx = _L.Px(134f),
+                            TagText = "满能发光 · 向上滑",
+                            TagOffsetY = -_L.Px(84f),
+                            AccentColor = UiTheme.Hex(0xFFD864),
+                        },
+                    };
+                    var rows = new List<GuideOverlays.BattleConceptRow>
+                    {
+                        new GuideOverlays.BattleConceptRow
+                        {
+                            IconPath = AssetLoader.OrbImagePath(readyPet?.Def?.Element ?? "fire"),
+                            Text = "消同色珠给灵宠<color=#A82814>攒能量</color>（本局已帮你蓄满）",
+                        },
+                        new GuideOverlays.BattleConceptRow
+                        {
+                            IconPath = "subpackages/pkg-battle/images/ui/battle/battle_skill_ready_arrow.png",
+                            Text = "头像发光后，<color=#A82814>按住向上滑动</color>即可释放大招！",
+                        },
+                    };
+                    _conceptCardGo = GuideOverlays.ShowBattleConceptCard(
+                        _guideLayer,
+                        "玩法教学 3/3 · 充能与大招",
+                        rows,
+                        "知道了，去放大招 ›",
+                        ComputeConceptCardTopOffset(),
+                        spawnSwipePointer,
+                        highlights);
+                    AnalyticsService.Instance.TrackTutorialStep("concept_3_skill_charge_shown");
+                }
+                else
+                {
+                    spawnSwipePointer();
                 }
                 return true;
             }
@@ -2375,9 +2589,9 @@ namespace PetTower.UI
                 float coachBottom = Mathf.Max(220f, (_L.LogicH - _L.HeroBarY + 26f) * _L.Scale);
                 GuideOverlays.ShowAutoFadeCoachBubble(
                     _guideLayer,
-                    "血量下降！消 3 颗<color=#A82814>【粉色心珠】</color>回血",
+                    "血量下降！消 3 颗<color=#A82814>【粉色心珠】</color>为全队回血",
                     bottomOffset: coachBottom,
-                    durationSec: 8.0f);
+                    durationSec: 10.0f);
             }
             catch (Exception ex)
             {
@@ -2403,9 +2617,9 @@ namespace PetTower.UI
                 float coachBottom = Mathf.Max(220f, (_L.LogicH - _L.HeroBarY + 26f) * _L.Scale);
                 GuideOverlays.ShowAutoFadeCoachBubble(
                     _guideLayer,
-                    "在<color=#A82814>【锁珠】</color>旁消除，即可击碎锁链！",
+                    "灵珠被锁！在<color=#A82814>【锁珠】</color>旁消除即可击碎锁链",
                     bottomOffset: coachBottom,
-                    durationSec: 8.0f);
+                    durationSec: 10.0f);
             }
             catch (Exception ex)
             {
@@ -2429,9 +2643,9 @@ namespace PetTower.UI
                 float coachBottom = Mathf.Max(220f, (_L.LogicH - _L.HeroBarY + 26f) * _L.Scale);
                 GuideOverlays.ShowAutoFadeCoachBubble(
                     _guideLayer,
-                    "敌军蓄力！多消<color=#A82814>【心珠】</color>或开大招",
+                    "敌军蓄力重击！消<color=#A82814>【心珠】</color>回血或开大招",
                     bottomOffset: coachBottom,
-                    durationSec: 8.0f);
+                    durationSec: 10.0f);
             }
             catch (Exception ex)
             {
