@@ -304,6 +304,7 @@ namespace PetTower.Tests
             Assert.IsTrue(guideCs.Contains("NotifyRewind"), "早松手/点按误触必须支持温柔复位与纠偏提示");
             Assert.IsTrue(guideCs.Contains("EndBadge"), "光轨终点必须标清「终」字信标");
             Assert.IsTrue(guideCs.Contains("GuideSwipeUpTicker"), "技能释放教学必须配备循环上滑手势动画");
+            Assert.IsTrue(guideCs.Contains("CreateCompactTaskBanner") && guideCs.Contains("ShowPersistentTaskBanner"), "新手教学必须使用极简明确单行行动指引框，禁止大篇幅多行话痨气泡");
             Assert.IsTrue(guideCs.Contains("向上滑动"), "SkillHintTip 文案必须明确提示向上滑动释放大招");
             Assert.IsTrue(guideCs.Contains("一键配队") && guideCs.Contains("皇冠位"), "编队首次教学必须同时点明一键配队与皇冠队长位");
 
@@ -313,7 +314,9 @@ namespace PetTower.Tests
 
             string battleCs = File.ReadAllText(Path.Combine(_unityAssetsRoot, "Scripts/UI/BattleView.cs"));
             Assert.IsTrue(battleCs.Contains("PrechargePetSkillForTutorial"), "BattleView 1-2 必须优先预充能首抽新宠绝技");
+            Assert.IsTrue(battleCs.Contains("SetEnemyTacticalStripSuppressed(true)"), "1-1 教学全程必须隐藏顶部弱/抗/回攻杂字条降噪");
             Assert.IsTrue(battleCs.Contains("GuideSwipeUpTicker") && battleCs.Contains("向上滑动"), "1-2 技能教学必须教玩家按住头像向上滑动释放大招");
+            Assert.IsTrue(battleCs.Contains("CreateCompactTaskBanner(prt, skillTip"), "1-2 技能上滑指引框必须随手指常驻显示直到施法完成，绝不中途自动淡出");
             Assert.IsTrue(battleCs.Contains("heartHealHint"), "残血首次且棋盘≥3心珠必须提供非阻塞心珠回血随遇教学");
             Assert.IsTrue(battleCs.Contains("midBattleSealHint"), "敌方首次封珠必须提供非阻塞相邻消除解封随遇教学");
             Assert.IsTrue(battleCs.Contains("bossChargeHint"), "强敌首次蓄力重击必须提供非阻塞心珠保血/护盾压制教学");

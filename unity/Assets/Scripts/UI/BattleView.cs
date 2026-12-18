@@ -269,6 +269,7 @@ namespace PetTower.UI
             // 1-1 首战两步体感教学（第 1 笔 L 型拐 2 格直出 2 连击破除消消乐惯性 → 第 2 笔 4 格阶梯直出 4 连核爆！）
             if (isStage1_1FirstTime && _guideLayer != null && _boardView?.BoardAreaRt != null)
             {
+                _hud?.SetEnemyTacticalStripSuppressed(true);
                 ActivateStage1TutorialPhase(1);
                 if (!wasHomeStartDoneBeforeEnter)
                 {
@@ -291,9 +292,9 @@ namespace PetTower.UI
                 float coachBottom = Mathf.Max(220f, (_L.LogicH - _L.HeroBarY + 26f) * _L.Scale);
                 GuideOverlays.ShowAutoFadeCoachBubble(
                     _guideLayer,
-                    "火怪怕水！多消蓝水珠，\n触发五行克制伤害 ×1.75！",
+                    "水克火 ×1.75！多消<color=#A82814>【蓝水珠】</color>",
                     bottomOffset: coachBottom,
-                    durationSec: 4.5f);
+                    durationSec: 8.0f);
             }
 
             // 首帧落屏后再异步切 BGM / 启动抖音录屏 / 分帧预热拖拽池、连击壳、特效池与 5 宠就绪微粒，让点击「开始战斗」瞬时切屏！
@@ -419,12 +420,12 @@ namespace PetTower.UI
                 if (spec.ShroudCount > 0 && !pd.IsTutorialDone("preemptive_shroud"))
                 {
                     coachFlag = "preemptive_shroud";
-                    coachMsg = "首领释放【幽暗结界】！任意同色凑出 5 珠十字消即可一键驱散全盘暗黑，手指触碰盖布也能先看色！";
+                    coachMsg = "凑 <color=#A82814>5 珠十字消</color> 驱散暗黑，触碰可看色";
                 }
                 else if (spec.SealCount > 0 && !pd.IsTutorialDone("preemptive_seal"))
                 {
                     coachFlag = "preemptive_seal";
-                    coachMsg = "首领释放【炎锁封阵】！任意同色凑出 5 珠 L 字消即可额外击碎 2 颗封印锁链！";
+                    coachMsg = "凑 <color=#A82814>5 珠 L 字消</color> 可额外击碎锁链！";
                 }
                 if (!string.IsNullOrEmpty(coachFlag))
                 {
@@ -432,7 +433,7 @@ namespace PetTower.UI
                     try
                     {
                         float coachBottom = Mathf.Max(220f, (_L.LogicH - _L.HeroBarY + 26f) * _L.Scale);
-                        GuideOverlays.ShowAutoFadeCoachBubble(_guideLayer, coachMsg, bottomOffset: coachBottom, durationSec: 4.0f);
+                        GuideOverlays.ShowAutoFadeCoachBubble(_guideLayer, coachMsg, bottomOffset: coachBottom, durationSec: 8.0f);
                     }
                     catch (Exception ex)
                     {
@@ -736,7 +737,7 @@ namespace PetTower.UI
             _boardView.OnDragStepCell = (tr, tc) => _dragHint?.NotifyDragReachedCell(tr, tc);
             _boardView.OnTutorialWrongCellTapped = (_, __) =>
             {
-                _dragHint?.NotifyRewind("先按住发光的起点金珠不放，\n沿光轨拐弯滑到「终」哦～");
+                _dragHint?.NotifyRewind("先按住<color=#A82814>发光金珠</color>，滑到「终」再松手");
             };
             _boardView.AnimSpeedGetter = () => AnimSpeed;
             _boardView.OnLivePreviewChanged = previewGroups =>
@@ -842,11 +843,11 @@ namespace PetTower.UI
                 if (_tutorialScriptedPhase > 0 || (_dragHint != null && _dragHint.IsActive))
                 {
                     PlatformService.VibrateShort("light");
-                    _dragHint?.NotifyRewind("不要点按哦！按住发光金珠不放，\n沿光轨拐弯滑到「终」再松手！");
+                    _dragHint?.NotifyRewind("不要点按！<color=#A82814>按住金珠</color>滑到「终」再松手");
                 }
                 else if (_ctx.Mode == "mainline" && _ctrl?.Stage != null && _ctrl.Stage.Chapter == 1 && _ctrl.Stage.Index <= 3)
                 {
-                    UiKit.ShowToast("不要点按哦！按住珠子不放，拖着走就能连消~");
+                    UiKit.ShowToast("不要点按！按住珠子拖着走就能连消");
                 }
                 SyncRouteHintButtonState();
                 return;
@@ -874,8 +875,8 @@ namespace PetTower.UI
                     _hud?.HideMasterMultiplier();
                     if (_tutorialScriptedPhase == 2) _phase2RewindCount++;
                     string nudge = _tutorialScriptedPhase == 1
-                        ? "别急着松手！按住拐弯滑到「终」字，\n一笔就能打出 2 连击！"
-                        : "继续按住不放！沿光轨拐弯滑到「终」字，\n亲手打出 4 连大爆发！";
+                        ? "别急松手！<color=#A82814>拐弯滑到「终」</color>打 2 连"
+                        : "别松手！<color=#A82814>穿 4 格滑到「终」</color>打 4 连";
                     _dragHint?.NotifyRewind(nudge);
                     AnalyticsService.Instance.TrackTutorialStep(
                         _tutorialScriptedPhase == 1 ? "step1_early_lift_rewind" : "step2_early_lift_rewind",
@@ -889,10 +890,12 @@ namespace PetTower.UI
                 }
 
                 // 教学步圆满达成：解除聚光暗幕与无限时长锁，让连击演出满亮度炸裂呈现！
+                bool wasPhase2 = _tutorialScriptedPhase == 2;
                 _boardView.ClearTutorialSpotlight();
                 _boardView.DisableDragTimeout = false;
                 _tutorialScriptedPhase = 0;
                 _tutorialBoardSnapshot = null;
+                if (wasPhase2) _hud?.SetEnemyTacticalStripSuppressed(false);
             }
 
             _hud?.HideRouteGuideBanner();
@@ -1108,11 +1111,8 @@ namespace PetTower.UI
                             try
                             {
                                 float coachBottom = Mathf.Max(220f, (_L.LogicH - _L.HeroBarY + 26f) * _L.Scale);
-                                GuideOverlays.ShowAutoFadeCoachBubble(
-                                    _guideLayer,
-                                    $"环绕对应元素灵环的【灵耀珠】消除后每颗额外 +{(int)Math.Round(LeaderArchetypeEngine.EnhancedOrbBonusPerOrb * 100.0)}% 伤害并加速充能！",
-                                    bottomOffset: coachBottom,
-                                    durationSec: 3.6f);
+                                int bonusPct = (int)Math.Round(LeaderArchetypeEngine.EnhancedOrbBonusPerOrb * 100.0);
+                                GuideOverlays.ShowAutoFadeCoachBubble(_guideLayer, $"消除带环<color=#A82814>【灵耀珠】</color>，伤害 +{bonusPct}%！", bottomOffset: coachBottom, durationSec: 8.0f);
                             }
                             catch (Exception ex)
                             {
@@ -1329,7 +1329,7 @@ namespace PetTower.UI
                     try
                     {
                         float coachBottom = Mathf.Max(220f, (_L.LogicH - _L.HeroBarY + 26f) * _L.Scale);
-                        GuideOverlays.ShowAutoFadeCoachBubble(_guideLayer, cl.text, bottomOffset: coachBottom, durationSec: 3.6f);
+                        GuideOverlays.ShowAutoFadeCoachBubble(_guideLayer, cl.text, bottomOffset: coachBottom, durationSec: 8.0f);
                     }
                     catch (Exception ex)
                     {
@@ -2201,7 +2201,6 @@ namespace PetTower.UI
                 _boardView.DisableDragTimeout = true;
                 _boardView.SetTutorialSpotlight(BoardModel.Stage1Step2SpotlightCells, BoardModel.Stage1Step2Waypoints[0]);
                 AudioManager.PlaySfx("phase_shift", 0.68f);
-                _fx?.SpawnStatusAnnounceFloat("灵阵聚势 · 一笔 4 连绝杀！", _L.StatusAnnounceX, _L.StatusAnnounceY, UiTheme.Hex(0xFFE466));
                 SpawnDragHint(
                     BattleDragHintMode.FreeDragCombo,
                     new List<BoardCell>(BoardModel.Stage1Step2Waypoints),
@@ -2274,11 +2273,8 @@ namespace PetTower.UI
 
             _skillHintShownThisBattle = true;
             var readyPet = _ctrl.Team[readySlot];
-            string petName = readyPet?.Def?.Name ?? "灵宠";
             bool isFirstSummonPet = !string.IsNullOrEmpty(pd.FirstSummonPetId) && readyPet?.Def?.Id == pd.FirstSummonPetId;
-            string skillTip = isFirstSummonPet
-                ? $"新伙伴「{petName}」绝技蓄满啦！\n按住发光头像【向上滑动】释放大招！"
-                : $"「{petName}」绝技蓄满啦！\n按住发光头像【向上滑动】释放破甲大招！";
+            string skillTip = "按住发光头像<color=#A82814>【向上滑动】</color>放大招！";
 
             AnalyticsService.Instance.TrackTutorialStep("skill_hint_shown", new Dictionary<string, object>
             {
@@ -2289,10 +2285,10 @@ namespace PetTower.UI
             try
             {
                 float coachBottom = Mathf.Max(220f, (_L.LogicH - _L.HeroBarY + 44f) * _L.Scale);
-                GuideOverlays.ShowAutoFadeCoachBubble(_guideLayer, skillTip, bottomOffset: coachBottom, durationSec: 6.5f);
 
-                // 在目标灵宠头像上叠放雕金聚光环 + 竖向金光上滑光轨 + 向上双箭头 + 循环上滑翠袖玉手（100% 触控穿透，上滑或点按即收起）
+                // 在目标灵宠头像上叠放常驻简明指引框 + 雕金聚光环 + 竖向金光上滑光轨 + 向上双箭头 + 循环上滑玉手（绝不自动消失，施法/操作后收起）
                 DismissSkillHintPointer();
+                GuideOverlays.ClearCompactTaskBanners(_guideLayer);
                 if (_petBar != null)
                 {
                     var ptr = new GameObject("SkillHintPointer", typeof(RectTransform));
@@ -2302,6 +2298,9 @@ namespace PetTower.UI
                     var cg = ptr.AddComponent<CanvasGroup>();
                     cg.blocksRaycasts = false;
                     cg.interactable = false;
+
+                    var (skillBanner, _) = GuideOverlays.CreateCompactTaskBanner(prt, skillTip, maxWidth: 700f, textSize: 34);
+                    UiKit.AnchorBottom(skillBanner, coachBottom, skillBanner.sizeDelta.x, skillBanner.sizeDelta.y);
 
                     Vector2 slot750 = _petBar.SlotPos750(readySlot);
                     var ringImg = UiKit.CreateSpriteImage("SkillHaloRing", prt, UiKit.T0GuideSpotlightRingPath, preserveAspect: true, raycast: false, fadeInSec: 0f, priority: AssetLoadPriority.Immediate);
@@ -2376,9 +2375,9 @@ namespace PetTower.UI
                 float coachBottom = Mathf.Max(220f, (_L.LogicH - _L.HeroBarY + 26f) * _L.Scale);
                 GuideOverlays.ShowAutoFadeCoachBubble(
                     _guideLayer,
-                    "血量下降啦！凑齐 3 颗粉色【心珠】，\n就能为全队回复生命值哦～",
+                    "血量下降！消 3 颗<color=#A82814>【粉色心珠】</color>回血",
                     bottomOffset: coachBottom,
-                    durationSec: 4.8f);
+                    durationSec: 8.0f);
             }
             catch (Exception ex)
             {
@@ -2404,9 +2403,9 @@ namespace PetTower.UI
                 float coachBottom = Mathf.Max(220f, (_L.LogicH - _L.HeroBarY + 26f) * _L.Scale);
                 GuideOverlays.ShowAutoFadeCoachBubble(
                     _guideLayer,
-                    "灵珠被锁住了！在锁珠旁边凑出消除，\n就能击碎锁链恢复自由拖动！",
+                    "在<color=#A82814>【锁珠】</color>旁消除，即可击碎锁链！",
                     bottomOffset: coachBottom,
-                    durationSec: 4.8f);
+                    durationSec: 8.0f);
             }
             catch (Exception ex)
             {
@@ -2430,9 +2429,9 @@ namespace PetTower.UI
                 float coachBottom = Mathf.Max(220f, (_L.LogicH - _L.HeroBarY + 26f) * _L.Scale);
                 GuideOverlays.ShowAutoFadeCoachBubble(
                     _guideLayer,
-                    "强敌正在蓄力重击！记得多消【心珠】保血，\n或开护盾 / 绝技抢先压制！",
+                    "敌军蓄力！多消<color=#A82814>【心珠】</color>或开大招",
                     bottomOffset: coachBottom,
-                    durationSec: 4.8f);
+                    durationSec: 8.0f);
             }
             catch (Exception ex)
             {
@@ -3612,7 +3611,7 @@ namespace PetTower.UI
                 {
                     grantedTickets += 1;
                     pd.AddTickets(1);
-                    extraLines.Add("★ 首战捷报：获赠免费召唤券 ×1 · 首抽必得强力 SSR 灵宠！");
+                    extraLines.Add("首战大胜！点下方免费领强力 SSR");
                 }
                 int eliteEssence = EndgameImprintService.ComputeEliteStageEssence(_ctrl.Stage, isMainlineFirstClear);
                 if (eliteEssence > 0)

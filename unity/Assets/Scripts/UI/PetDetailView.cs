@@ -225,6 +225,8 @@ namespace PetTower.UI
         private GameObject _upgradeGuideHandGo;
         private GameObject _starBtnGo;
         private GameObject _quickBattleCtaGo;
+        private RectTransform _quickUpgradeBannerRt;
+        private Text _quickUpgradeBannerLbl;
 
         public static void ArmPostUpgradeQuickBattle(string stageId, string stageLabel)
         {
@@ -363,6 +365,8 @@ namespace PetTower.UI
             _lvBtnImg = null;
             _lvBtnTitle = null;
             _lvBtnSub = null;
+            _quickUpgradeBannerRt = null;
+            _quickUpgradeBannerLbl = null;
             for (int i = 0; i < 3; i++) { _statValTxts[i] = null; _statDeltaTxts[i] = null; _statFillRts[i] = null; _statCardRts[i] = null; }
 
             var db = BalanceDatabase.Instance;
@@ -452,6 +456,19 @@ namespace PetTower.UI
 
             // 下半 T0 青玉鎏金雕花卷轴（完全 1:1 复刻概念图三行精工排版：暖玉三列属性 + 双并排玄翠技能方卡 + 卷内升星/升级双钮）
             BuildJadeScrollCard(root, pet, lv, star, maxLv, readOnly, scrollTop, scrollBot, scrollH, db, pd);
+
+            // 1-2 首通后极速升级单行常驻指引框（置顶栏下方晴空区，零遮挡立绘与按钮）
+            if (!string.IsNullOrEmpty(_quickBattleStageId) && owned && !readOnly)
+            {
+                string nextLbl = string.IsNullOrEmpty(_quickBattleLabel) ? "下一关" : _quickBattleLabel;
+                string guideTxt = _upgradedInQuickFlow
+                    ? $"战力大涨！点左下<color=#A82814>「挑战 {nextLbl}」</color>"
+                    : "连点右下<color=#A82814>「升级」</color>，提升灵宠战力！";
+                var (bRt, bLbl) = GuideOverlays.ShowPersistentTaskBanner(
+                    root, guideTxt, anchorTop: true, topOffset: headerY + 76f, maxWidth: 660f);
+                _quickUpgradeBannerRt = bRt;
+                _quickUpgradeBannerLbl = bLbl;
+            }
 
             // 独立升级光效/属性飘字浮层（升级刷新不销毁，确保爆星与 +属性 丝滑完整播完）
             _fxOverlayRt = UiKit.CreateRect("UpgradeFxOverlay", root);
@@ -2112,7 +2129,12 @@ namespace PetTower.UI
                     if (_upgradeGuideHandGo != null) _upgradeGuideHandGo.SetActive(false);
                     if (_starBtnGo != null) _starBtnGo.SetActive(false);
                     if (_quickBattleCtaGo != null) _quickBattleCtaGo.SetActive(true);
-                    UiKit.ShowToast($"战力暴涨！带 {pet.Name} 去横扫 {_quickBattleLabel ?? "下一关"} 吧！");
+                    if (_quickUpgradeBannerRt != null && _quickUpgradeBannerLbl != null)
+                    {
+                        GuideOverlays.UpdateCompactTaskBannerText(
+                            _quickUpgradeBannerRt, _quickUpgradeBannerLbl,
+                            $"战力大涨！点左下<color=#A82814>「挑战 {_quickBattleLabel ?? "下一关"}」</color>", maxWidth: 660f);
+                    }
                 }
                 else if (_upgradedInQuickFlow && _quickBattleCtaGo != null && !_quickBattleCtaGo.activeSelf)
                 {

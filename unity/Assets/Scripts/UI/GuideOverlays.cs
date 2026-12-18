@@ -24,11 +24,11 @@ namespace PetTower.UI
     {
         public const string XiaolingPath = "images/ui/guide/xiaoling.png";
         public const string HomeWelcomeTip = "欢迎来到灵兽世界～\n我是小灵，先带你来一局实战热身！";
-        public const string HomeStartTip = "点击下方「开始挑战」，立即开启首战！";
-        public const string DragHintTip = "按住发光金珠不放，\n沿光轨拐弯滑到「终」松手出击！";
-        public const string FreeDragHintTip = "按住不放一路拐弯穿过 4 格，\n亲手打出 4 连大爆发！";
-        public const string RescueDragHintTip = "小灵帮你找到一条连消路！\n按住起点珠不放，沿光轨拖到底～";
-        public const string SkillHintTip = "绝技已蓄满！\n按住发光头像【向上滑动】释放大招！";
+        public const string HomeStartTip = "点击下方<color=#A82814>「开始挑战」</color>！";
+        public const string DragHintTip = "按住发光金珠，拖到<color=#A82814>「终」</color>松手";
+        public const string FreeDragHintTip = "按住不放穿 4 格，打<color=#A82814> 4 连爆发</color>！";
+        public const string RescueDragHintTip = "按住起点珠，沿光轨滑到<color=#A82814>「终」</color>";
+        public const string SkillHintTip = "按住发光头像<color=#A82814>【向上滑动】</color>放大招！";
 
         private static readonly Vector3[] s_WorldCorners = new Vector3[4];
 
@@ -177,6 +177,7 @@ namespace PetTower.UI
             var rt = (RectTransform)plate.transform;
 
             var body = UiKit.CreateText("Body", rt, text, safeFont, UiTheme.Hex(0x2D1E10), TextAnchor.UpperLeft, false, true);
+            body.supportRichText = true;
             body.horizontalOverflow = HorizontalWrapMode.Wrap;
             body.verticalOverflow = VerticalWrapMode.Overflow;
             body.lineSpacing = 1.26f;
@@ -232,6 +233,133 @@ namespace PetTower.UI
             // 温和入场弹动（TooltipPopEntrance 内安全复用 CanvasGroup）
             rt.gameObject.AddComponent<TooltipPopEntrance>();
             return rt;
+        }
+
+        /// <summary>
+        /// T0 极简明确新手行动指引框（~118px 单行精炼高度，零冗余名签/装饰线，高对比宣白卷框 + 迷你小灵圆徽 + 朱砂高亮动作词，100% 触控穿透）：
+        /// 让新手 0.5 秒一眼看懂此刻唯一要做的动作，彻底告别大篇幅话痨气泡！
+        /// </summary>
+        public static (RectTransform root, Text label) CreateCompactTaskBanner(
+            Transform parent,
+            string text,
+            float maxWidth = 700f,
+            int textSize = 34)
+        {
+            int safeFont = Mathf.Max(30, textSize);
+            const float padX = 28f;
+            const float padY = 18f;
+            const float badgeSize = 82f;
+            const float gap = 18f;
+
+            float maxTextW = Mathf.Clamp(maxWidth, 360f, 760f);
+            float initBoxW = padX * 2f + badgeSize + gap + maxTextW;
+
+            var plate = UiKit.CreateT0Panel("CompactTaskBanner", parent, UiKit.T0GuideDialoguePath, raycast: false, targetW: initBoxW, targetH: 118f);
+            UiKit.AddShadow(plate, new Color(0.04f, 0.08f, 0.09f, 0.44f), 0f, -8f);
+            var rt = (RectTransform)plate.transform;
+
+            var body = UiKit.CreateText("Body", rt, text ?? "", safeFont, UiTheme.Hex(0x23170B), TextAnchor.MiddleLeft, false, true);
+            body.supportRichText = true;
+            body.horizontalOverflow = HorizontalWrapMode.Wrap;
+            body.verticalOverflow = VerticalWrapMode.Overflow;
+            body.lineSpacing = 1.18f;
+
+            float prefSingleW = Mathf.Ceil(body.preferredWidth) + 20f;
+            float textW = Mathf.Clamp(prefSingleW, 280f, maxTextW);
+            float textH = UiTooltipKit.MeasureWrappedHeight(body, textW, minHeight: safeFont * 1.40f, padY: 6f);
+            float boxW = Mathf.Clamp(padX * 2f + badgeSize + gap + textW + 8f, 480f, 920f);
+            float boxH = Mathf.Max(badgeSize + padY * 2f, textH + padY * 2f + 6f);
+            float textX = padX + badgeSize + gap;
+
+            rt.sizeDelta = new Vector2(boxW, boxH);
+            UiKit.ApplySmartNineSlice(plate, boxH, boxW);
+
+            float badgeTop = (boxH - badgeSize) * 0.5f;
+            var glow = UiKit.CreateImage("BadgeGlow", rt, new Color(1.00f, 0.88f, 0.44f, 0.34f), raycast: false);
+            glow.sprite = UiSprites.SoftRadialAura();
+            UiKit.AnchorTopLeft((RectTransform)glow.transform, padX - 10f, badgeTop - 10f, badgeSize + 20f, badgeSize + 20f);
+
+            var badgeHost = UiKit.CreateRect("BadgeHost", rt);
+            var brt = UiKit.AnchorTopLeft(badgeHost, padX, badgeTop, badgeSize, badgeSize);
+            var portrait = UiKit.CreateSpriteImage("Xiaoling", brt, XiaolingPath, preserveAspect: true, raycast: false, fadeInSec: 0f, priority: AssetLoadPriority.Immediate);
+            UiKit.Stretch((RectTransform)portrait.transform, 6f, 6f, 6f, 6f);
+            var ringArt = UiKit.CreateSpriteImage("BadgeRing", brt, UiKit.T0SkinRingActivePath, preserveAspect: true, raycast: false, fadeInSec: 0f, priority: AssetLoadPriority.Immediate);
+            UiKit.Stretch((RectTransform)ringArt.transform, -3f, -3f, -3f, -3f);
+
+            UiKit.AnchorTopLeft((RectTransform)body.transform, textX, (boxH - textH) * 0.5f, textW, textH);
+
+            rt.gameObject.AddComponent<TooltipPopEntrance>();
+            var cg = rt.GetComponent<CanvasGroup>() ?? rt.gameObject.AddComponent<CanvasGroup>();
+            cg.blocksRaycasts = false;
+            cg.interactable = false;
+            var graphics = rt.GetComponentsInChildren<Graphic>(true);
+            for (int i = 0; i < graphics.Length; i++)
+            {
+                if (graphics[i] != null) graphics[i].raycastTarget = false;
+            }
+            return (rt, body);
+        }
+
+        /// <summary>动态更新极简行动指引框文案并自适应收紧外框宽度，杜绝短文案右侧大片空白或长文案折行溢出。</summary>
+        public static void UpdateCompactTaskBannerText(RectTransform bannerRt, Text label, string newText, float maxWidth = 700f)
+        {
+            if (bannerRt == null || label == null || string.IsNullOrEmpty(newText)) return;
+            const float padX = 28f;
+            const float padY = 18f;
+            const float badgeSize = 82f;
+            const float gap = 18f;
+            float maxTextW = Mathf.Clamp(maxWidth, 360f, 760f);
+
+            label.text = newText;
+            float prefSingleW = Mathf.Ceil(label.preferredWidth) + 20f;
+            float textW = Mathf.Clamp(prefSingleW, 280f, maxTextW);
+            float textH = UiTooltipKit.MeasureWrappedHeight(label, textW, minHeight: label.fontSize * 1.40f, padY: 6f);
+            float boxW = Mathf.Clamp(padX * 2f + badgeSize + gap + textW + 8f, 480f, 920f);
+            float boxH = Mathf.Max(badgeSize + padY * 2f, textH + padY * 2f + 6f);
+            float textX = padX + badgeSize + gap;
+
+            bannerRt.sizeDelta = new Vector2(boxW, boxH);
+            UiKit.AnchorTopLeft((RectTransform)label.transform, textX, (boxH - textH) * 0.5f, textW, textH);
+            var plate = bannerRt.GetComponent<Image>();
+            if (plate != null) UiKit.ApplySmartNineSlice(plate, boxH, boxW);
+        }
+
+        /// <summary>挂载常驻极简行动指引框（不自动消失，直到玩家完成对应操作后手动移除；单槽防叠）。</summary>
+        public static (RectTransform root, Text label) ShowPersistentTaskBanner(
+            RectTransform parent,
+            string text,
+            float bottomOffset = 220f,
+            bool anchorTop = false,
+            float topOffset = 0f,
+            float maxWidth = 700f)
+        {
+            if (parent == null || string.IsNullOrEmpty(text)) return (null, null);
+            ClearCompactTaskBanners(parent);
+
+            var (rt, lbl) = CreateCompactTaskBanner(parent, text, maxWidth: maxWidth, textSize: 34);
+            if (anchorTop)
+            {
+                UiKit.AnchorTop(rt, topOffset, rt.sizeDelta.x, rt.sizeDelta.y);
+            }
+            else
+            {
+                UiKit.AnchorBottom(rt, bottomOffset, rt.sizeDelta.x, rt.sizeDelta.y);
+            }
+            rt.gameObject.AddComponent<GuideCompactTaskMarker>();
+            return (rt, lbl);
+        }
+
+        public static void ClearCompactTaskBanners(RectTransform parent)
+        {
+            if (parent == null) return;
+            for (int i = parent.childCount - 1; i >= 0; i--)
+            {
+                var child = parent.GetChild(i);
+                if (child != null && (child.GetComponent<GuideAutoFade>() != null || child.GetComponent<GuideCompactTaskMarker>() != null))
+                {
+                    UnityEngine.Object.Destroy(child.gameObject);
+                }
+            }
         }
 
         // ═══════════ 2. 首页开场引导（1:1 HomeStartGuide.ts） ═══════════
@@ -356,8 +484,8 @@ namespace PetTower.UI
             bool hasCounter = teamElements != null && teamElements.Contains(counterEl);
             string kind = hasCounter ? "praise" : "nudge";
             string text = hasCounter
-                ? "点右上「一键配队」可自动克制本关！\n最前排皇冠位决定队长技哦～"
-                : $"这关敌军属{BalanceDatabase.ElementName(stage.Element)}，点右上「一键配队」\n自动换上{BalanceDatabase.ElementName(counterEl)}宠克制！皇冠位是队长哦～";
+                ? "点右上<color=#A82814>「一键配队」</color>，皇冠位是队长"
+                : $"点右上<color=#A82814>「一键配队」</color>，自动克制{BalanceDatabase.ElementName(stage.Element)}怪！";
 
             pd.MarkTutorialDone("teamOrb");
             AnalyticsService.Instance.TrackTutorialStep("coach_hint", new Dictionary<string, object>
@@ -365,10 +493,10 @@ namespace PetTower.UI
                 ["topic"] = "team",
                 ["kind"] = kind,
             });
-            ShowAutoFadeCoachBubble(parent, text, bottomOffset: 248f, durationSec: 5.0f);
+            ShowAutoFadeCoachBubble(parent, text, bottomOffset: 248f, durationSec: 8.0f);
         }
 
-        public static void ShowAutoFadeCoachBubble(RectTransform parent, string text, float bottomOffset = 220f, float durationSec = 4.2f)
+        public static void ShowAutoFadeCoachBubble(RectTransform parent, string text, float bottomOffset = 220f, float durationSec = 8.0f)
         {
             if (parent == null || string.IsNullOrEmpty(text)) return;
 
@@ -382,16 +510,13 @@ namespace PetTower.UI
                 }
             }
 
-            var bubble = CreateLingGuideBubble(parent, text, maxWidth: 640f, portraitSize: 124f, textSize: 30);
+            var (bubble, _) = CreateCompactTaskBanner(parent, text, maxWidth: 700f, textSize: 33);
             UiKit.AnchorBottom(bubble, bottomOffset, bubble.sizeDelta.x, bubble.sizeDelta.y);
 
-            // 根因防线：CreateLingGuideBubble 内部 TooltipPopEntrance.Awake() 已挂载 CanvasGroup（[DisallowMultipleComponent]），
-            // 必须复用已有 CanvasGroup 而绝不可再次裸调 AddComponent<CanvasGroup>()（返回 null 会导致 NRE 截断战斗协程卡死棋盘！）
+            // 根因防线：复用已有 CanvasGroup 并显式关闭射线拦截及子 Graphic raycastTarget，确保纯提示框 100% 穿透触控
             var cg = bubble.GetComponent<CanvasGroup>() ?? bubble.gameObject.AddComponent<CanvasGroup>();
             cg.blocksRaycasts = false;
             cg.interactable = false;
-
-            // 纵深防御：关闭所有子 Graphic 的 raycastTarget，确保纯提示气泡在任何情况下 100% 穿透触控、绝不拦截转珠手势
             var graphics = bubble.GetComponentsInChildren<Graphic>(true);
             for (int i = 0; i < graphics.Length; i++)
             {
@@ -399,7 +524,7 @@ namespace PetTower.UI
             }
 
             var fader = bubble.GetComponent<GuideAutoFade>() ?? bubble.gameObject.AddComponent<GuideAutoFade>();
-            fader.Duration = durationSec;
+            fader.Duration = Mathf.Max(5.5f, durationSec);
         }
 
         // ═══════════ 5. 章节 Boss 收服全屏庆典（1:1 BossPetReveal.ts） ═══════════
@@ -541,8 +666,8 @@ namespace PetTower.UI
             Vector2 handTip = targetRect.center + new Vector2(Mathf.Min(118f, targetRect.width * 0.22f), -8f);
             GuideOverlays.CreateSculptedPointerHand(_pointRoot, handTip, size: 128f, anchorBottom: false, animateTap: true);
 
-            // 4. 小灵宣白青玉卷框气泡（置庭院远桥静谧区 y=+330，让五宠正脸、关卡头饰与底部「开始挑战」全部 100% 完整露脸！）
-            var tip = GuideOverlays.CreateLingGuideBubble(_pointRoot, GuideOverlays.HomeStartTip, maxWidth: 580f, portraitSize: 132f, textSize: 32);
+            // 4. T0 极简明确指引框（置庭院远桥静谧区 y=+330，让五宠正脸、关卡头饰与底部「开始挑战」全部 100% 完整露脸！）
+            var (tip, _) = GuideOverlays.CreateCompactTaskBanner(_pointRoot, GuideOverlays.HomeStartTip, maxWidth: 640f, textSize: 34);
             UiKit.AnchorCenter(tip, 0f, 330f, tip.sizeDelta.x, tip.sizeDelta.y);
         }
 
@@ -794,18 +919,10 @@ namespace PetTower.UI
                     : (mode == BattleDragHintMode.Rescue ? GuideOverlays.RescueDragHintTip : GuideOverlays.DragHintTip));
             _baseTipText = tipText;
 
-            // T0 小灵宣白青玉卷框置我方血条上方（>= 30px 清晰大字 + 100% 触控穿透，零遮挡棋盘与宠栏！）
-            _bubble = GuideOverlays.CreateLingGuideBubble(rt, tipText, maxWidth: 620f, portraitSize: 124f, textSize: 32);
-            var bodyTr = _bubble.Find("Body");
-            _bubbleText = bodyTr != null ? bodyTr.GetComponent<Text>() : null;
-            var cg = _bubble.GetComponent<CanvasGroup>() ?? _bubble.gameObject.AddComponent<CanvasGroup>();
-            cg.blocksRaycasts = false;
-            cg.interactable = false;
-            var graphics = _bubble.GetComponentsInChildren<Graphic>(true);
-            for (int i = 0; i < graphics.Length; i++)
-            {
-                if (graphics[i] != null) graphics[i].raycastTarget = false;
-            }
+            // T0 极简明确单行行动指引条置我方血条上方（~118px 紧致高度 + 34px 高对比大字 + 100% 触控穿透，绝不遮挡战场灵宠与棋盘！）
+            var (compactRt, compactTxt) = GuideOverlays.CreateCompactTaskBanner(rt, tipText, maxWidth: 700f, textSize: 34);
+            _bubble = compactRt;
+            _bubbleText = compactTxt;
 
             float targetBottom = bubbleBottomOffset > 10f
                 ? bubbleBottomOffset
@@ -853,7 +970,7 @@ namespace PetTower.UI
         {
             if (_bubbleText != null && !string.IsNullOrEmpty(tip))
             {
-                _bubbleText.text = tip;
+                GuideOverlays.UpdateCompactTaskBannerText(_bubble, _bubbleText, tip, maxWidth: 700f);
             }
         }
 
@@ -901,11 +1018,11 @@ namespace PetTower.UI
                 if (_endBadgeRt != null) _endBadgeRt.localScale = new Vector3(1.24f, 1.24f, 1f);
                 if (_endRing != null) _endRing.localScale = new Vector3(1.28f, 1.28f, 1f);
                 PlatformService.VibrateShort("medium");
-                SetTipText("太棒了！到达「终」字，\n现在松开手指释放强力连击！");
+                SetTipText("到达「终」字，<color=#A82814>松手出击</color>！");
             }
             else
             {
-                SetTipText("很好！别松手，继续沿光轨\n拐弯滑向「终」字！");
+                SetTipText("别松手，拐弯滑向<color=#A82814>「终」</color>！");
             }
         }
 
@@ -1250,14 +1367,11 @@ namespace PetTower.UI
             _singleStreak = totalCombo <= 1 ? _singleStreak + 1 : 0;
             _resistStreak = hitCounter ? 0 : (hitResist ? _resistStreak + 1 : 0);
 
-            if (!comboDone && totalCombo >= 2)
-                return ("combo", "praise", "comboHint", "连击了！一次多消几组，伤害更高～");
-            if (!counterDone && hitCounter)
-                return ("counter", "praise", "counterHint", $"{BalanceDatabase.ElementName(counterEl)}克{BalanceDatabase.ElementName(enemyElement)}，这一下更疼！");
+            // 仅在玩家确实遇到卡点时给 1 句超短纠偏（去掉冗余夸奖气泡，杜绝新手战斗中文字刷屏！）
             if (!comboDone && _singleStreak >= 3)
-                return ("combo", "nudge", "comboHint", "一次多消几组，连击会更疼～");
+                return ("combo", "nudge", "comboHint", "按住珠子多走几格，一次消多组！");
             if (!counterDone && _resistStreak >= 2)
-                return ("counter", "nudge", "counterHint", $"这怪是{BalanceDatabase.ElementName(enemyElement)}，消{BalanceDatabase.ElementName(counterEl)}珠才克它～");
+                return ("counter", "nudge", "counterHint", $"敌军怕{BalanceDatabase.ElementName(counterEl)}！多消<color=#A82814>【{BalanceDatabase.ElementName(counterEl)}珠】</color>");
 
             return null;
         }
@@ -1445,6 +1559,10 @@ namespace PetTower.UI
                 if (_cg != null) _cg.alpha = 0f;
             }
         }
+    }
+
+    internal sealed class GuideCompactTaskMarker : MonoBehaviour
+    {
     }
 
     internal sealed class GuideAutoFade : MonoBehaviour

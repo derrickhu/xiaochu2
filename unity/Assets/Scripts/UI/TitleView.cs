@@ -120,9 +120,9 @@ namespace PetTower.UI
                         });
                         GuideOverlays.ShowAutoFadeCoachBubble(
                             root,
-                            "欢迎回到仙庭！点左侧「签到」领灵玉，\n明天登录再白领 2 张召唤券哦～",
+                            "点左侧<color=#A82814>「签到」</color>，明天再送 2 抽！",
                             bottomOffset: 430f,
-                            durationSec: 5.5f);
+                            durationSec: 8.0f);
                     }
                     else
                     {

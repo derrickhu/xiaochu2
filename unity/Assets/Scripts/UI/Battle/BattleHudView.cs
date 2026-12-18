@@ -52,6 +52,7 @@ namespace PetTower.UI.Battle
         private Material _enemyFlashMat;
         private RectTransform _enemyElementRowRt;
         private RectTransform _enemyTacticalStripRt;
+        private bool _suppressTacticalStrip;
         private Image _enemyTacticalMistImg;
         private Text _enemyWeakLbl;
         private Image _enemyWeakOrbImg;
@@ -1912,11 +1913,18 @@ namespace PetTower.UI.Battle
             OnEnemyTargetChanged?.Invoke();
         }
 
+        public void SetEnemyTacticalStripSuppressed(bool suppressed)
+        {
+            if (_suppressTacticalStrip == suppressed) return;
+            _suppressTacticalStrip = suppressed;
+            LayoutEnemyTacticalStrip();
+        }
+
         private void LayoutEnemyTacticalStrip()
         {
             if (_enemyTacticalStripRt == null) return;
             var enemy = _ctrl?.Enemy;
-            bool alive = enemy != null && enemy.Hp > 0;
+            bool alive = !_suppressTacticalStrip && enemy != null && enemy.Hp > 0;
             _enemyTacticalStripRt.gameObject.SetActive(alive);
             if (!alive) return;
 

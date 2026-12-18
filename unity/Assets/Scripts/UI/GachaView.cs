@@ -237,59 +237,75 @@ namespace PetTower.UI
                 UiKit.AnchorTop(lyChip, chipTop, 262f, 64f);
             }
 
-            // 4. 统一深墨青玉保底 & UP 情报舱
-            int ssrLeft = Math.Max(1, gCfg.PitySsr - pd.Raw.GachaSinceHigh);
-            int urLeft = Math.Max(1, gCfg.PityUr - pd.Raw.GachaSinceUr);
-            float pityRatio = Mathf.Clamp01((float)pd.Raw.GachaSinceHigh / Math.Max(1, gCfg.PitySsr));
+            bool firstSummonHook = pd.Tickets > 0
+                && !pd.IsTutorialDone("firstSummonGuarantee")
+                && pd.NormalStagesClearedCount() <= 2;
 
-            var banner = db.Root.GachaBanner;
-            bool hasBanner = banner != null && !string.IsNullOrEmpty(banner.FeaturedUr);
-            float pityCardH = hasBanner ? 240f : 168f;
-            var pityCard = UiKit.CreateRoundedPanel(
-                "PityDeck",
-                root,
-                new Color(UiTheme.ObsidianBg.r, UiTheme.ObsidianBg.g, UiTheme.ObsidianBg.b, 0.86f),
-                UiTheme.ChampagneGold,
-                24,
-                2.2f);
-            var pcrt = UiKit.AnchorTop((RectTransform)pityCard.transform, chipTop + 76f, 976f, pityCardH);
-
-            var pityTxt = UiKit.CreateText("PityTxt", pcrt,
-                $"距离 <color=#DFA8FF>SSR</color> 灵宠必出还差 <color=#FFD66B>{ssrLeft}</color> 抽",
-                36, UiTheme.Hex(0xFFF9EA), TextAnchor.MiddleCenter, false, true);
-            pityTxt.supportRichText = true;
-            UiKit.AnchorTop((RectTransform)pityTxt.transform, 14f, 900f, 44f);
-
-            var pityBar = UiKit.CreateFramedProgressBar("PityBar", pcrt, 820f, 48f, pityRatio, UiTheme.ChampagneGold, out _);
-            UiKit.AnchorTop(pityBar, 64f, 820f, 48f);
-
-            var urSub = UiKit.CreateText("UrSub", pcrt, $"十连必出 SR 或以上 · UR 天井还差 {urLeft} 抽", 30, UiTheme.Hex(0xC6E0DC), TextAnchor.MiddleCenter, false, true);
-            UiKit.AnchorTop((RectTransform)urSub.transform, 118f, 900f, 38f);
-
-            if (hasBanner)
+            // 4. 统一深墨青玉保底 & UP 情报舱（首抽新手期隐藏 4 行复杂保底/天井/UP 规则，替换为单行极简行动指引框！）
+            if (firstSummonHook)
             {
-                var upPet = db.GetPet(banner.FeaturedUr);
-                int pct = Mathf.RoundToInt((float)(banner.FeaturedTierShare * 100.0));
-                int ssrCnt = banner.FeaturedSsr != null ? banner.FeaturedSsr.Count : 0;
-                string upLine = ssrCnt > 0
-                    ? $"◆ 本期 UP：{upPet?.Name ?? banner.FeaturedUr} {pct}% · {ssrCnt} SSR 同步提升"
-                    : $"◆ 本期 UP：{upPet?.Name ?? banner.FeaturedUr} {pct}%";
-                var upPill = UiKit.CreatePill("UpRateBg", pcrt, UiTheme.Hex(0x163E38, 0.94f), new Color(UiTheme.ChampagneGold.r, UiTheme.ChampagneGold.g, UiTheme.ChampagneGold.b, 0.72f), 1.6f);
-                var uprt = UiKit.AnchorBottom((RectTransform)upPill.transform, 10f, 924f, 64f);
-                var upTxt = UiKit.CreateText("UpRate", uprt, upLine, 30, UiTheme.PlaqueGoldText, TextAnchor.MiddleLeft, false, true);
-                UiKit.AnchorTopLeft((RectTransform)upTxt.transform, 18f, 9f, 650f, 46f);
+                GuideOverlays.ShowPersistentTaskBanner(
+                    root,
+                    "点击金蛋，<color=#A82814>免费领首只 SSR</color>！",
+                    anchorTop: true,
+                    topOffset: chipTop + 88f,
+                    maxWidth: 660f);
+            }
+            else
+            {
+                int ssrLeft = Math.Max(1, gCfg.PitySsr - pd.Raw.GachaSinceHigh);
+                int urLeft = Math.Max(1, gCfg.PityUr - pd.Raw.GachaSinceUr);
+                float pityRatio = Mathf.Clamp01((float)pd.Raw.GachaSinceHigh / Math.Max(1, gCfg.PitySsr));
 
-                // 当期 UP 满配 UR 0 体力免费试玩关（首通送 1 召唤券 + 50 灵玉，开局满充能爽放绝技！）
-                string bannerId = GachaTrialService.ResolveActiveBannerId(db);
-                bool trialClaimed = pd.IsGachaTrialClaimed(bannerId);
-                string trialLabel = trialClaimed ? "满配试玩" : "试玩+1券";
-                var trialBtn = UiKit.CreateWarmGoldCtaButton("UpTrialBtn", uprt, trialLabel, 224f, 56f, () =>
+                var banner = db.Root.GachaBanner;
+                bool hasBanner = banner != null && !string.IsNullOrEmpty(banner.FeaturedUr);
+                float pityCardH = hasBanner ? 240f : 168f;
+                var pityCard = UiKit.CreateRoundedPanel(
+                    "PityDeck",
+                    root,
+                    new Color(UiTheme.ObsidianBg.r, UiTheme.ObsidianBg.g, UiTheme.ObsidianBg.b, 0.86f),
+                    UiTheme.ChampagneGold,
+                    24,
+                    2.2f);
+                var pcrt = UiKit.AnchorTop((RectTransform)pityCard.transform, chipTop + 76f, 976f, pityCardH);
+
+                var pityTxt = UiKit.CreateText("PityTxt", pcrt,
+                    $"距离 <color=#DFA8FF>SSR</color> 灵宠必出还差 <color=#FFD66B>{ssrLeft}</color> 抽",
+                    36, UiTheme.Hex(0xFFF9EA), TextAnchor.MiddleCenter, false, true);
+                pityTxt.supportRichText = true;
+                UiKit.AnchorTop((RectTransform)pityTxt.transform, 14f, 900f, 44f);
+
+                var pityBar = UiKit.CreateFramedProgressBar("PityBar", pcrt, 820f, 48f, pityRatio, UiTheme.ChampagneGold, out _);
+                UiKit.AnchorTop(pityBar, 64f, 820f, 48f);
+
+                var urSub = UiKit.CreateText("UrSub", pcrt, $"十连必出 SR 或以上 · UR 天井还差 {urLeft} 抽", 30, UiTheme.Hex(0xC6E0DC), TextAnchor.MiddleCenter, false, true);
+                UiKit.AnchorTop((RectTransform)urSub.transform, 118f, 900f, 38f);
+
+                if (hasBanner)
                 {
-                    AudioManager.PlayUiClick();
-                    var st = GachaTrialService.BuildAndRegisterTrialStage(db);
-                    _router.OpenBattle(new BattleLaunchContext { Mode = "trial", StageId = st.Id });
-                }, fontSize: 30);
-                UiKit.AnchorTopRight((RectTransform)trialBtn.transform, 6f, 4f, 224f, 56f);
+                    var upPet = db.GetPet(banner.FeaturedUr);
+                    int pct = Mathf.RoundToInt((float)(banner.FeaturedTierShare * 100.0));
+                    int ssrCnt = banner.FeaturedSsr != null ? banner.FeaturedSsr.Count : 0;
+                    string upLine = ssrCnt > 0
+                        ? $"◆ 本期 UP：{upPet?.Name ?? banner.FeaturedUr} {pct}% · {ssrCnt} SSR 同步提升"
+                        : $"◆ 本期 UP：{upPet?.Name ?? banner.FeaturedUr} {pct}%";
+                    var upPill = UiKit.CreatePill("UpRateBg", pcrt, UiTheme.Hex(0x163E38, 0.94f), new Color(UiTheme.ChampagneGold.r, UiTheme.ChampagneGold.g, UiTheme.ChampagneGold.b, 0.72f), 1.6f);
+                    var uprt = UiKit.AnchorBottom((RectTransform)upPill.transform, 10f, 924f, 64f);
+                    var upTxt = UiKit.CreateText("UpRate", uprt, upLine, 30, UiTheme.PlaqueGoldText, TextAnchor.MiddleLeft, false, true);
+                    UiKit.AnchorTopLeft((RectTransform)upTxt.transform, 18f, 9f, 650f, 46f);
+
+                    // 当期 UP 满配 UR 0 体力免费试玩关（首通送 1 召唤券 + 50 灵玉，开局满充能爽放绝技！）
+                    string bannerId = GachaTrialService.ResolveActiveBannerId(db);
+                    bool trialClaimed = pd.IsGachaTrialClaimed(bannerId);
+                    string trialLabel = trialClaimed ? "满配试玩" : "试玩+1券";
+                    var trialBtn = UiKit.CreateWarmGoldCtaButton("UpTrialBtn", uprt, trialLabel, 224f, 56f, () =>
+                    {
+                        AudioManager.PlayUiClick();
+                        var st = GachaTrialService.BuildAndRegisterTrialStage(db);
+                        _router.OpenBattle(new BattleLaunchContext { Mode = "trial", StageId = st.Id });
+                    }, fontSize: 30);
+                    UiKit.AnchorTopRight((RectTransform)trialBtn.transform, 6f, 4f, 224f, 56f);
+                }
             }
 
             // 5. 中央敞开金蛋点按热区 + 暖金引导字
@@ -301,12 +317,13 @@ namespace PetTower.UI
             eggHit.gameObject.AddComponent<PressScaleFeedback>();
             eggBtn.onClick.AddListener(() => DoPull(1, free: false));
 
-            bool firstSummonHook = pd.Tickets > 0 && !pd.IsTutorialDone("firstSummonGuarantee");
-            string eggHintStr = firstSummonHook ? "首抽必得强力 SSR · 轻触灵蛋免费召唤！" : "轻触灵蛋 · 启阵唤仙";
-            var eggHint = UiKit.CreateText("EggHint", root, eggHintStr, firstSummonHook ? 40 : 44, UiTheme.Hex(0xFFE68A), TextAnchor.MiddleCenter, useTitleFont: true, bold: false);
-            UiKit.AnchorBottom((RectTransform)eggHint.transform, 392f + botSafe, 820f, 60f);
-            UiKit.AddOutline(eggHint, UiTheme.Hex(0x2A1806), 2.8f);
-            UiKit.AddShadow(eggHint, UiTheme.Hex(0x120A02, 0.78f), 0f, -4f);
+            if (!firstSummonHook)
+            {
+                var eggHint = UiKit.CreateText("EggHint", root, "轻触灵蛋 · 启阵唤仙", 44, UiTheme.Hex(0xFFE68A), TextAnchor.MiddleCenter, useTitleFont: true, bold: false);
+                UiKit.AnchorBottom((RectTransform)eggHint.transform, 392f + botSafe, 820f, 60f);
+                UiKit.AddOutline(eggHint, UiTheme.Hex(0x2A1806), 2.8f);
+                UiKit.AddShadow(eggHint, UiTheme.Hex(0x120A02, 0.78f), 0f, -4f);
+            }
 
             if (firstSummonHook)
             {
@@ -317,7 +334,7 @@ namespace PetTower.UI
                 GuideOverlays.CreateSculptedPointerHand(root, new Vector2(88f, -42f), size: 132f, anchorBottom: false, animateTap: true);
             }
 
-            // 6. 底部三钮（免费单抽广告按钮统一使用宝蓝底板 + 立体播放图标防误触设计；首抽赠券期间屏蔽广告单抽防误点）
+            // 6. 底部按钮（首抽期仅留居中唯一「免费首抽」大金钮，彻底消除十连/广告干扰！）
             int freeAdLeft = pd.AdRemainingToday("free_gacha_pull");
             if (!firstSummonHook && freeAdLeft > 0)
             {
@@ -337,25 +354,30 @@ namespace PetTower.UI
             }
 
             var singleCost = GachaService.ResolvePullCost(1, pd.Tickets, pd.Lingyu, gCfg.SingleCost, gCfg.TenCost);
-            string singleSub = FormatPullCostSub(1, singleCost, pd.Tickets, gCfg.SingleCost, gCfg.TenCost);
+            string singleSub = firstSummonHook ? "首抽必出强力 SSR" : FormatPullCostSub(1, singleCost, pd.Tickets, gCfg.SingleCost, gCfg.TenCost);
+            float singleW = firstSummonHook ? 560f : 460f;
+            float singleOffX = firstSummonHook ? 0f : -244f;
             var singleBtn = UiKit.CreateActionButton(
                 "SinglePull", root, firstSummonHook ? "免费首抽" : "单抽", singleSub,
-                460f, 174f, firstSummonHook ? "gold" : "success", () => DoPull(1, free: false), enabled: singleCost.CanAfford, fontSize: 44, playDefaultClick: false);
-            var singleBtnRt = UiKit.AnchorBottom((RectTransform)singleBtn.transform, 48f + botSafe, 460f, 174f, -244f);
+                singleW, 174f, firstSummonHook ? "gold" : "success", () => DoPull(1, free: false), enabled: singleCost.CanAfford, fontSize: 44, playDefaultClick: false);
+            var singleBtnRt = UiKit.AnchorBottom((RectTransform)singleBtn.transform, 48f + botSafe, singleW, 174f, singleOffX);
             if (firstSummonHook && singleCost.CanAfford)
             {
                 UiKit.AttachSheenSweep(singleBtnRt, new Color(1.00f, 0.96f, 0.72f, 0.36f), periodSec: 2.6f, sweepSec: 0.72f);
             }
 
-            var tenCost = GachaService.ResolvePullCost(10, pd.Tickets, pd.Lingyu, gCfg.SingleCost, gCfg.TenCost);
-            string tenSub = FormatPullCostSub(10, tenCost, pd.Tickets, gCfg.SingleCost, gCfg.TenCost);
-            var tenBtn = UiKit.CreateActionButton(
-                "TenPull", root, "十连", tenSub,
-                460f, 174f, "gold", () => DoPull(10, free: false), enabled: tenCost.CanAfford, fontSize: 44, playDefaultClick: false);
-            var tenBtnRt = UiKit.AnchorBottom((RectTransform)tenBtn.transform, 48f + botSafe, 460f, 174f, 244f);
-            if (tenCost.CanAfford)
+            if (!firstSummonHook)
             {
-                UiKit.AttachSheenSweep(tenBtnRt, new Color(1.00f, 0.96f, 0.72f, 0.34f), periodSec: 3.2f, sweepSec: 0.75f);
+                var tenCost = GachaService.ResolvePullCost(10, pd.Tickets, pd.Lingyu, gCfg.SingleCost, gCfg.TenCost);
+                string tenSub = FormatPullCostSub(10, tenCost, pd.Tickets, gCfg.SingleCost, gCfg.TenCost);
+                var tenBtn = UiKit.CreateActionButton(
+                    "TenPull", root, "十连", tenSub,
+                    460f, 174f, "gold", () => DoPull(10, free: false), enabled: tenCost.CanAfford, fontSize: 44, playDefaultClick: false);
+                var tenBtnRt = UiKit.AnchorBottom((RectTransform)tenBtn.transform, 48f + botSafe, 460f, 174f, 244f);
+                if (tenCost.CanAfford)
+                {
+                    UiKit.AttachSheenSweep(tenBtnRt, new Color(1.00f, 0.96f, 0.72f, 0.34f), periodSec: 3.2f, sweepSec: 0.75f);
+                }
             }
 
             // 7. 结算与五幕仪式浮层
@@ -1804,36 +1826,54 @@ namespace PetTower.UI
             var pet = db.GetPet(o.PetId);
             if (pet == null) { BuildScene(); return; }
 
-            // 单抽（无论新宠还是重复转化碎片）100% 统一呈现大尺寸品质色卡片（R青玉/SR银蓝/SSR紫微/UR御龙鎏金），一眼辨品质，与十连完全一致！
-            string subtitle = o.Duplicate
-                ? (o.Universal > 0
-                    ? $"◆  已结缘灵宠 · 转化为 +{o.Shards} 专属碎片 · 附赠 +{o.Universal} 通用碎片  ◆"
-                    : $"◆  已结缘灵宠 · 自动凝炼为 +{o.Shards} 专属碎片  ◆")
-                : $"◆  {TierBannerTitle(o.Rarity)} · 新灵宠已加入图鉴  ◆";
+            bool isFirstSummonFlow = PlayerData.Instance.NormalStagesClearedCount() == 1
+                && !PlayerData.Instance.IsTutorialDone("skillHint");
+
+            // 单抽（无论新宠还是重复转化碎片）100% 统一呈现大尺寸品质色卡片；首抽流程隐藏顶部冗长副标题，替换为单行极简行动指引框！
+            string subtitle = isFirstSummonFlow
+                ? ""
+                : (o.Duplicate
+                    ? (o.Universal > 0
+                        ? $"◆  已结缘灵宠 · 转化为 +{o.Shards} 专属碎片 · 附赠 +{o.Universal} 通用碎片  ◆"
+                        : $"◆  已结缘灵宠 · 自动凝炼为 +{o.Shards} 专属碎片  ◆")
+                    : $"◆  {TierBannerTitle(o.Rarity)} · 新灵宠已加入图鉴  ◆");
             SetupResultBackdrop(o.Duplicate, o.Rarity, o.Duplicate ? "召唤结果 · 碎片转化" : "召唤结果", subtitle);
             float topSafe = PortraitViewport.TopSafeInsetDesign;
             float botSafe = PortraitViewport.BottomSafeInsetDesign;
 
+            RectTransform firstSummonGuideRt = null;
+            Text firstSummonGuideLbl = null;
+            if (isFirstSummonFlow)
+            {
+                bool alreadyEquipped = PlayerData.Instance.IsInTeam(o.PetId);
+                string initGuide = alreadyEquipped
+                    ? "已上阵！点下方<color=#A82814>「挑战 1-2」</color>试大招"
+                    : "点「一键替换」，让<color=#A82814>新 SSR 出战</color>！";
+                var (rtG, lbl) = GuideOverlays.ShowPersistentTaskBanner(
+                    _resultLayer, initGuide, anchorTop: true, topOffset: topSafe + 178f, maxWidth: 680f);
+                firstSummonGuideRt = rtG;
+                firstSummonGuideLbl = lbl;
+            }
+
             const float cardW = 420f;
-            const float cardH = 660f;
+            float cardH = isFirstSummonFlow ? 604f : 660f;
+            float cardTop = isFirstSummonFlow ? topSafe + 302f : topSafe + 236f;
             Color tc = TierPrimaryColor(o.Rarity);
             var fx = _resultLayer.gameObject.GetComponent<GachaFxTicker>();
 
             var cardHalo = CreateAdditiveAuraImage("SingleHalo", _resultLayer,
                 new Color(tc.r, tc.g, tc.b, o.Rarity >= 4 ? 0.90f : (o.Rarity == 3 ? 0.76f : (o.Rarity == 2 ? 0.52f : 0.34f))));
-            UiKit.AnchorTop((RectTransform)cardHalo.transform, topSafe + 186f, cardW + 230f, cardH + 190f);
+            UiKit.AnchorTop((RectTransform)cardHalo.transform, cardTop - 50f, cardW + 230f, cardH + 190f);
 
             var cardRoot = UiKit.CreateRect("ResultCardRoot", _resultLayer);
-            UiKit.AnchorTop(cardRoot, topSafe + 236f, cardW, cardH);
+            UiKit.AnchorTop(cardRoot, cardTop, cardW, cardH);
             BuildSingleRarityCardVisual(cardRoot, o, cardW, cardH, sheenTicker: fx, allowTapPreview: true);
 
-            // 精选对比卡置于单抽品质卡片与底部双钮之间
-            bool isFirstSummonFlow = PlayerData.Instance.NormalStagesClearedCount() == 1
-                && !PlayerData.Instance.IsTutorialDone("skillHint");
+            // 精选对比卡置于单抽品质卡片与底部主钮之间（保留首抽兴奋期纯自愿看视频再抽 IAA 钩子）
             bool showFirstSummonAdPull = isFirstSummonFlow
                 && !wasFree
                 && PlayerData.Instance.AdRemainingToday("free_gacha_pull") > 0;
-            float cardBottom = topSafe + 236f + cardH;
+            float cardBottom = cardTop + cardH;
             float footerTop = PortraitViewport.DesignH - (64f + botSafe + 122f + (showFirstSummonAdPull ? 108f : 0f));
             float availH = footerTop - cardBottom;
             float panelH = o.Duplicate ? 228f : 304f;
@@ -1847,6 +1887,11 @@ namespace PetTower.UI
 
             BuildCompareCard(_resultLayer, o, compareY, onQuickEquipped: () =>
             {
+                if (firstSummonGuideRt != null && firstSummonGuideLbl != null)
+                {
+                    GuideOverlays.UpdateCompactTaskBannerText(
+                        firstSummonGuideRt, firstSummonGuideLbl, "已上阵！点下方<color=#A82814>「挑战 1-2」</color>试大招", maxWidth: 680f);
+                }
                 if (isFirstSummonFlow && footerHost != null)
                 {
                     UiKit.ClearChildren(footerHost);
