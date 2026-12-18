@@ -137,7 +137,8 @@ namespace PetTower.Gameplay
         public bool KillSwitch = false;
         public int MaxAutoPopupsPerDay = 1;
         public int TriggerCooldownHours = 24;
-        public int NewbieTriggerStages = 3;
+        // 通关 1-2 即开启初遇仙礼（72h 窗口），覆盖首局 15 分钟真实黄金留存窗
+        public int NewbieTriggerStages = 2;
         public int NewbieDurationHours = 72;
         public int NewbieSkinPriceLingyu = 180;
         public int NewbieSkinOrigLingyu = 500;
@@ -833,10 +834,33 @@ namespace PetTower.Gameplay
             return LiveOfferKind.None;
         }
 
+        /// <summary>真实已首通首领的最高章节数（0 表示尚未通关第 1 章 Boss，区别于用于体力上限保底的 ClearedChapterCount）。</summary>
+        public static int ActualClearedBossChapterCount(PlayerData pd)
+        {
+            if (pd == null) return 0;
+            var db = BalanceDatabase.Instance;
+            if (db == null) return 0;
+            int maxCleared = 0;
+            foreach (int ch in db.Chapters)
+            {
+                if (ch < 1) continue;
+                var stages = db.GetStagesOfChapter(ch);
+                for (int i = 0; i < stages.Count; i++)
+                {
+                    if (stages[i].IsBoss && pd.IsCleared(stages[i].Id))
+                    {
+                        if (ch > maxCleared) maxCleared = ch;
+                        break;
+                    }
+                }
+            }
+            return maxCleared;
+        }
+
         public static string CurrentPendingVaultOfferId(PlayerData pd)
         {
             var ops = EnsureShopOps(pd.Raw);
-            int ch = pd.ClearedChapterCount;
+            int ch = ActualClearedBossChapterCount(pd);
             if (ch < 1) return null;
             // 从高到低匹配已通关的最近关键里程碑章节（1 / 3 / 6 / 10 / 14 章），老玩家若已领当前章则不重复推送低章
             int targetCh = 0;

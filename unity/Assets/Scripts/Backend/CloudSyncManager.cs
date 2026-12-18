@@ -128,6 +128,17 @@ namespace PetTower.Backend
             }
         }
 
+        /// <summary>
+        /// 按本地是否已有存档计算首屏等待云同步预算：
+        /// - 全新设备/买量首启（无本地档）：最多等 1.8s 即直入 1-1，彻底消除 4~7s 首屏黑等折损；后台 _startupTask 继续静默拿 OpenID 与云档，
+        ///   _initDone 在回包前保持 false 严防覆盖老号，老号换机滞后回包自动触发 startup-late 无缝导入。
+        /// - 已有本地档设备：上限 2.6s（本地档已可直接启动，迟到云档仍无缝合并）。
+        /// </summary>
+        public static int ResolveStartupSyncBudgetMs(bool hasLocalSave)
+        {
+            return hasLocalSave ? 2600 : 1800;
+        }
+
         public async Task<CloudStartupSyncResult> AwaitStartupSyncAsync(int timeoutMs = CloudConfig.StartupTimeoutMs)
         {
             if (!Enabled)

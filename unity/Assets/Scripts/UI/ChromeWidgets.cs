@@ -733,6 +733,7 @@ namespace PetTower.UI
                 return (new List<(string, string, string, bool, Action)>(), new List<(string, string, string, bool, Action)>());
             }
 
+            bool cleared1_2 = totalStars >= 4 || pd.StarsOf("stage_1_2") > 0;
             bool cleared1_3 = totalStars >= 6 || pd.StarsOf("stage_1_3") > 0;
             bool cleared1_5 = totalStars >= 12 || pd.StarsOf("stage_1_5") > 0;
             bool rankBadge = !IsRankSeen() || pd.CountAllClaimableRankMilestones() > 0;
@@ -762,8 +763,8 @@ namespace PetTower.UI
             {
                 right.Add(("descent", "降临", "images/ui/icon/icon_home_battle.png", pd.HasAnyDescentBadge, () => router?.OpenOverlay(OverlayKind.DemonDescent)));
             }
-            var activeOffer = cleared1_3 ? Gameplay.ShopLiveOpsService.ResolveHomeActiveOffer(pd, Gameplay.ShopLiveOpsService.NowMs()) : default;
-            if (cleared1_3 && activeOffer.kind != Gameplay.LiveOfferKind.None)
+            var activeOffer = cleared1_2 ? Gameplay.ShopLiveOpsService.ResolveHomeActiveOffer(pd, Gameplay.ShopLiveOpsService.NowMs()) : default;
+            if (cleared1_2 && activeOffer.kind != Gameplay.LiveOfferKind.None)
             {
                 string capArg = activeOffer.modalArg;
                 right.Add(("live_offer", activeOffer.railLabel, "images/ui/icon/rail_offer.png", true,

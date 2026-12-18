@@ -3999,15 +3999,24 @@ namespace PetTower.UI
             bool hasDoubleVal = (grantedCoins + grantedExp + grantedLingyu + grantedUniv + grantedTowerMarks) > 0;
             if (!isStage1_1FirstSummonVictory && !_adDoubled && hasDoubleVal && pd.AdRemainingToday("victory_double") > 0)
             {
+                AnalyticsService.Instance.TrackAdEntryShow("victory_double", "rewarded",
+                    new Dictionary<string, object> { ["stage_id"] = _ctrl.Stage.Id, ["mode"] = _ctx.Mode });
+                int extraLingyu = grantedLingyu * extraMult;
+                int extraExp = grantedExp * extraMult;
+                string doubleBtnLabel = extraLingyu > 0
+                    ? $"看视频翻倍 · 额外领 +{extraLingyu} 灵玉"
+                    : (extraExp > 0
+                        ? $"看视频翻倍 · 额外领 +{extraExp} 经验"
+                        : $"看视频 · 奖励 ×{db.Root.AdRewardMult}（今日余 {pd.AdRemainingToday("victory_double")}）");
                 Button adBtn = null;
                 adBtn = UiKit.CreateActionButton(
                     "DoubleAdBtn",
                     crt,
-                    $"看视频 · 奖励 ×{db.Root.AdRewardMult}（今日余 {pd.AdRemainingToday("victory_double")}）",
+                    doubleBtnLabel,
                     null,
                     720f,
                     96f,
-                    _ctx.Mode == "mainline" ? "obsidian" : "success",
+                    "success",
                     async () =>
                 {
                     if (_adDoubled || _adBusy) return;
@@ -4050,7 +4059,11 @@ namespace PetTower.UI
                     enabled: true,
                     fontSize: 31,
                     iconPath: "images/ui/shop/shop_icon_play.png");
-                UiKit.AnchorBottom((RectTransform)adBtn.transform, 276f, 720f, 96f);
+                var adBtnRt = UiKit.AnchorBottom((RectTransform)adBtn.transform, 276f, 720f, 96f);
+                if (_ctx.Mode == "mainline" && pd.NormalStagesClearedCount() <= 4)
+                {
+                    UiKit.AttachSheenSweep(adBtnRt, new Color(0.86f, 1.00f, 0.90f, 0.30f), periodSec: 2.8f, sweepSec: 0.72f);
+                }
             }
 
             async void GoHomeWithOptionalInterstitial()

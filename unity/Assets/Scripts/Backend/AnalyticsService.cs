@@ -17,14 +17,34 @@ namespace PetTower.Backend
         public static readonly AnalyticsService Instance = new AnalyticsService();
 
         private readonly PublishAnalyticsClient _client = new PublishAnalyticsClient();
+        private PublishLaunchOptions _deferredPaidLaunchOptions;
+        private bool _deferredPaidLaunchEmitted;
 
         public PublishAnalyticsClient Client => _client;
         public string UserId => _client.UserId;
         public int PendingCount => _client.PendingCount;
+        public bool HasDeferredPaidLaunchAttribution => _deferredPaidLaunchOptions != null && !_deferredPaidLaunchEmitted;
 
         public void ResetForTest()
         {
+            _deferredPaidLaunchOptions = null;
+            _deferredPaidLaunchEmitted = false;
             _client.ResetForTest();
+        }
+
+        /// <summary>检测启动参数是否包含腾讯广告/巨量引擎等付费买量点击参数（gdt_vid / click_id / weixinadinfo / ad_params）。</summary>
+        public static bool HasPaidAttributionParams(PublishLaunchOptions opts)
+        {
+            if (opts?.Query == null || opts.Query.Count == 0) return false;
+            string[] keys = { "gdt_vid", "qz_gdt", "click_id", "clickid", "weixinadinfo", "ad_params" };
+            for (int i = 0; i < keys.Length; i++)
+            {
+                if (opts.Query.TryGetValue(keys[i], out string v) && !string.IsNullOrWhiteSpace(v))
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         public void Init(string appVersion = "", string endpoint = null)
@@ -61,13 +81,57 @@ namespace PetTower.Backend
         {
             if (PlatformService.TryGetHostLaunchOptions(out var hostLaunch))
             {
-                _client.CaptureLaunchAttribution(hostLaunch, isReengagement);
+                CaptureLaunchAttributionWithOpenIdGuard(hostLaunch, isReengagement);
             }
+        }
+
+        /// <summary>
+        /// 防竞态归因采集：冷启命中付费买量点击（gdt_vid / click_id / weixinadinfo）但 OpenID 尚未就绪时，
+        /// 先缓存启动参数等待 SetUserId(openid) 到位后单次合拢上报（杜绝先发无 OpenID 触点导致覆盖率跌破 90%）；
+        /// 若玩家在登录完成前退出（TrackSessionEnd）或离线模式，自动兜底冲刷绝不丢点击。
+        /// </summary>
+        public void CaptureLaunchAttributionWithOpenIdGuard(PublishLaunchOptions hostLaunch, bool isReengagement = false)
+        {
+            if (hostLaunch == null) return;
+            EnsureInit();
+            if (!isReengagement && string.IsNullOrEmpty(_client.UserId) && HasPaidAttributionParams(hostLaunch))
+            {
+                if (!_deferredPaidLaunchEmitted)
+                {
+                    _deferredPaidLaunchOptions = hostLaunch;
+                }
+                return;
+            }
+            if (!isReengagement)
+            {
+                _deferredPaidLaunchOptions = null;
+                _deferredPaidLaunchEmitted = true;
+            }
+            _client.CaptureLaunchAttribution(hostLaunch, isReengagement);
+        }
+
+        public void FlushDeferredLaunchAttributionIfNeeded()
+        {
+            if (_deferredPaidLaunchOptions == null || _deferredPaidLaunchEmitted) return;
+            var opts = _deferredPaidLaunchOptions;
+            _deferredPaidLaunchOptions = null;
+            _deferredPaidLaunchEmitted = true;
+            _client.CaptureLaunchAttribution(opts, isReengagement: false);
         }
 
         public void SetUserId(string userId, bool trackLogin = true, bool flushImmediately = true)
         {
             EnsureInit();
+            if (!string.IsNullOrEmpty(userId) && _deferredPaidLaunchOptions != null && !_deferredPaidLaunchEmitted)
+            {
+                _client.SetUserId(userId, trackLogin, flushImmediately: false);
+                FlushDeferredLaunchAttributionIfNeeded();
+                if (flushImmediately)
+                {
+                    _ = _client.FlushAsync("login-attribution");
+                }
+                return;
+            }
             _client.SetUserId(userId, trackLogin, flushImmediately);
         }
 
@@ -86,9 +150,13 @@ namespace PetTower.Backend
         public void TrackSessionStart(string entry = "main_boot", string cloudSyncStatus = "unknown")
         {
             EnsureInit();
-            if (string.IsNullOrEmpty(_client.LatestLaunchScene))
+            if (string.IsNullOrEmpty(_client.LatestLaunchScene) && !HasDeferredPaidLaunchAttribution)
             {
                 CaptureHostLaunchAttributionIfNeeded(isReengagement: false);
+            }
+            if (!string.IsNullOrEmpty(_client.UserId) || string.Equals(cloudSyncStatus, "disabled", StringComparison.OrdinalIgnoreCase))
+            {
+                FlushDeferredLaunchAttributionIfNeeded();
             }
             _client.TrackSessionStart(entry, cloudSyncStatus);
         }
@@ -96,6 +164,8 @@ namespace PetTower.Backend
         public void TrackSessionEnd(string reason = "app-hide")
         {
             EnsureInit();
+            // 玩家在云端登录拿 OpenID 前切出/退游时，兜底冲刷已缓存的买量触点，确保零丢单
+            FlushDeferredLaunchAttributionIfNeeded();
             _client.TrackSessionEnd(reason);
         }
 
@@ -191,6 +261,18 @@ namespace PetTower.Backend
             });
         }
 
+        public void TrackAdEntryShow(string scene, string adType = "rewarded", Dictionary<string, object> extra = null)
+        {
+            EnsureInit();
+            _client.TrackAdEntryShow(scene, adType, extra);
+        }
+
+        public void TrackAdRequest(string scene, string adType = "rewarded", string adUnitId = "", Dictionary<string, object> extra = null)
+        {
+            EnsureInit();
+            _client.TrackAdRequest(scene, adType, adUnitId, extra);
+        }
+
         public void TrackAdShow(string scene, string adType = "rewarded", string adUnitId = "", Dictionary<string, object> extra = null)
         {
             EnsureInit();
@@ -201,6 +283,12 @@ namespace PetTower.Backend
         {
             EnsureInit();
             _client.TrackAdClose(scene, completed, adType, adUnitId, extra);
+        }
+
+        public void TrackAdError(string scene, int errCode, string errMsg, string adType = "rewarded", string adUnitId = "", Dictionary<string, object> extra = null)
+        {
+            EnsureInit();
+            _client.TrackAdError(scene, errCode, errMsg, adType, adUnitId, extra);
         }
 
         public void TrackSubscribeResult(string scene, bool accepted) => TrackSubscribeResult(scene, accepted ? 1 : 0);

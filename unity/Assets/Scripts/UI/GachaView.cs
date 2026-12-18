@@ -321,6 +321,8 @@ namespace PetTower.UI
             int freeAdLeft = pd.AdRemainingToday("free_gacha_pull");
             if (!firstSummonHook && freeAdLeft > 0)
             {
+                Backend.AnalyticsService.Instance.TrackAdEntryShow("free_gacha_pull", "rewarded",
+                    new Dictionary<string, object> { ["entry"] = "gacha_altar" });
                 var adBtn = UiKit.CreateShopPillButton(
                     "FreeAdPull", root, $"看视频免费单抽 · 今日剩 {freeAdLeft} 次", "ad",
                     616f, 96f, async () =>
@@ -1826,13 +1828,16 @@ namespace PetTower.UI
             BuildSingleRarityCardVisual(cardRoot, o, cardW, cardH, sheenTicker: fx, allowTapPreview: true);
 
             // 精选对比卡置于单抽品质卡片与底部双钮之间
+            bool isFirstSummonFlow = PlayerData.Instance.NormalStagesClearedCount() == 1
+                && !PlayerData.Instance.IsTutorialDone("skillHint");
+            bool showFirstSummonAdPull = isFirstSummonFlow
+                && !wasFree
+                && PlayerData.Instance.AdRemainingToday("free_gacha_pull") > 0;
             float cardBottom = topSafe + 236f + cardH;
-            float footerTop = PortraitViewport.DesignH - (64f + botSafe + 122f);
+            float footerTop = PortraitViewport.DesignH - (64f + botSafe + 122f + (showFirstSummonAdPull ? 108f : 0f));
             float availH = footerTop - cardBottom;
             float panelH = o.Duplicate ? 228f : 304f;
             float compareY = availH > panelH + 24f ? cardBottom + (availH - panelH) * 0.48f : cardBottom + 16f;
-            bool isFirstSummonFlow = PlayerData.Instance.NormalStagesClearedCount() == 1
-                && !PlayerData.Instance.IsTutorialDone("skillHint");
             RectTransform footerHost = null;
             if (isFirstSummonFlow)
             {
@@ -1845,13 +1850,13 @@ namespace PetTower.UI
                 if (isFirstSummonFlow && footerHost != null)
                 {
                     UiKit.ClearChildren(footerHost);
-                    BuildFirstSummonToStage1_2Footer(footerHost, botSafe, equippedNewPet: true);
+                    BuildFirstSummonToStage1_2Footer(footerHost, botSafe, equippedNewPet: true, showBonusAdPull: showFirstSummonAdPull);
                 }
             });
 
             if (isFirstSummonFlow && footerHost != null)
             {
-                BuildFirstSummonToStage1_2Footer(footerHost, botSafe, equippedNewPet: PlayerData.Instance.IsInTeam(o.PetId));
+                BuildFirstSummonToStage1_2Footer(footerHost, botSafe, equippedNewPet: PlayerData.Instance.IsInTeam(o.PetId), showBonusAdPull: showFirstSummonAdPull);
             }
             else
             {
@@ -2418,10 +2423,38 @@ namespace PetTower.UI
             return sameRoleWeakest ?? anyWeakest;
         }
 
-        private void BuildFirstSummonToStage1_2Footer(RectTransform host, float botSafe, bool equippedNewPet)
+        private void BuildFirstSummonToStage1_2Footer(RectTransform host, float botSafe, bool equippedNewPet, bool showBonusAdPull = false)
         {
             const float btnH = 122f;
             float botY = 64f + botSafe;
+            var pd = PlayerData.Instance;
+
+            // 首抽 SSR 兴奋高峰期的纯自愿黄金激励钩子（0 强制打扰，不遮主战 CTA，打破买量新客前 15 分钟 0% 广告渗透）
+            if (showBonusAdPull && pd.AdRemainingToday("free_gacha_pull") > 0)
+            {
+                Backend.AnalyticsService.Instance.TrackAdEntryShow("free_gacha_pull", "rewarded",
+                    new Dictionary<string, object> { ["entry"] = "first_summon_result" });
+                var bonusAdBtn = UiKit.CreateShopPillButton(
+                    "FirstSummonBonusAdPull",
+                    host,
+                    "看视频 · 免费再抽 1 次强力灵宠",
+                    "ad",
+                    620f,
+                    86f,
+                    async () =>
+                    {
+                        var extra = new Dictionary<string, object> { ["entry"] = "first_summon_result" };
+                        bool ok = await PlatformService.ShowPlacementRewardedAdAsync("free_gacha_pull", extra);
+                        if (this == null || !gameObject.activeInHierarchy) return;
+                        if (!ok) { AudioManager.PlayErrorDenied(); UiKit.ShowToast("广告未看完，未触发免费召唤"); return; }
+                        if (!pd.ConsumeAdUsage("free_gacha_pull")) { AudioManager.PlayErrorDenied(); UiKit.ShowToast("今日免费召唤次数已用完"); return; }
+                        DoPull(1, free: true);
+                    },
+                    iconPath: "images/ui/shop/shop_icon_play.png",
+                    fontSize: 31);
+                UiKit.AnchorBottom((RectTransform)bonusAdBtn.transform, botY + btnH + 20f, 620f, 86f);
+            }
+
             string ctaLabel = equippedNewPet ? "带新 SSR 挑战 1-2 ›" : "前往挑战 1-2 ›";
             string ctaSub = equippedNewPet ? "开局满能 · 立即放大招！" : "先点上方「一键替换」出战";
             var goBtn = UiKit.CreateActionButton(

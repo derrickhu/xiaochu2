@@ -189,6 +189,15 @@ namespace PetTower.UI
             if (!_initialSaveLoaded || info == null || info.ChangedKeys == null) return;
             if (!info.ChangedKeys.Contains(CloudConfig.SaveKey)) return;
             PlayerData.Instance.ReloadFromStorage($"cloud-import:{info.Reason}");
+            // 若因快速冷启先直入了 1-1 首战、随后老玩家滞后云档到达且已有推图进度，自动平滑切回主页避免重打新手关
+            if (_activeView != null
+                && _activeView.name == "BattleView"
+                && string.Equals(info.Reason, "startup-late", StringComparison.Ordinal)
+                && PlayerData.Instance.NormalStagesClearedCount() > 0)
+            {
+                OpenHome();
+                return;
+            }
             RefreshActiveScene();
         }
 
@@ -225,7 +234,8 @@ namespace PetTower.UI
                 }
             }
             AnalyticsService.Instance.TrackBootMilestone("host_sdk_ready");
-            if (string.IsNullOrEmpty(AnalyticsService.Instance.Client.LatestLaunchScene))
+            if (string.IsNullOrEmpty(AnalyticsService.Instance.Client.LatestLaunchScene)
+                && !AnalyticsService.Instance.HasDeferredPaidLaunchAttribution)
             {
                 AnalyticsService.Instance.CaptureHostLaunchAttributionIfNeeded(isReengagement: false);
             }
@@ -243,10 +253,12 @@ namespace PetTower.UI
             CloudSyncManager.Instance.Prewarm();
 
             SetLoadingProgress(0.24f, "正在连接云端存档...");
+            bool hasLocalSave = PersistService.Instance.ExportCloudSnapshot().PayloadKeys.Count > 0;
+            int syncBudgetMs = CloudSyncManager.ResolveStartupSyncBudgetMs(hasLocalSave);
             System.Threading.Tasks.Task<CloudStartupSyncResult> syncTask = null;
             try
             {
-                syncTask = CloudSyncManager.Instance.AwaitStartupSyncAsync();
+                syncTask = CloudSyncManager.Instance.AwaitStartupSyncAsync(syncBudgetMs);
             }
             catch (Exception ex)
             {
@@ -255,7 +267,7 @@ namespace PetTower.UI
             CloudStartupSyncResult syncResult = new CloudStartupSyncResult { Status = "cache-only", Reason = "watchdog" };
             if (syncTask != null)
             {
-                float syncDeadline = Time.realtimeSinceStartup + (CloudConfig.StartupTimeoutMs / 1000f) + 2f;
+                float syncDeadline = Time.realtimeSinceStartup + (syncBudgetMs / 1000f) + 0.5f;
                 while (!syncTask.IsCompleted && Time.realtimeSinceStartup < syncDeadline)
                 {
                     yield return null;

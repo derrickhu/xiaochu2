@@ -418,7 +418,7 @@ namespace PetTower.Core
             return fallback;
         }
 
-        internal static void RecordLastAdError(int errCode, string errMsg)
+        public static void RecordLastAdError(int errCode, string errMsg)
         {
             LastAdErrorCode = errCode;
             LastAdErrorMessage = errMsg ?? "";
@@ -492,7 +492,7 @@ namespace PetTower.Core
             LastAdErrorMessage = "";
             IsAdShowing = true;
             AudioManager.SetAdMuted(true);
-            Backend.AnalyticsService.Instance.TrackAdShow(placementId, "rewarded", resolvedUnit, extra);
+            Backend.AnalyticsService.Instance.TrackAdRequest(placementId, "rewarded", resolvedUnit, extra);
             bool completed = false;
             try
             {
@@ -501,6 +501,7 @@ namespace PetTower.Core
             }
             finally
             {
+                bool failedBeforeShow = !completed && LastAdErrorCode != 0 && LastAdErrorCode != -2;
                 Dictionary<string, object> closeExtra = extra;
                 if (!completed && (LastAdErrorCode != 0 || !string.IsNullOrEmpty(LastAdErrorMessage)))
                 {
@@ -509,6 +510,15 @@ namespace PetTower.Core
                         : new Dictionary<string, object>();
                     if (LastAdErrorCode != 0) closeExtra["ad_err_code"] = LastAdErrorCode;
                     if (!string.IsNullOrEmpty(LastAdErrorMessage)) closeExtra["ad_err_msg"] = LastAdErrorMessage;
+                }
+                if (failedBeforeShow)
+                {
+                    Backend.AnalyticsService.Instance.TrackAdError(
+                        placementId, LastAdErrorCode, LastAdErrorMessage, "rewarded", resolvedUnit, closeExtra);
+                }
+                else
+                {
+                    Backend.AnalyticsService.Instance.TrackAdShow(placementId, "rewarded", resolvedUnit, extra);
                 }
                 Backend.AnalyticsService.Instance.TrackAdClose(placementId, completed, "rewarded", resolvedUnit, closeExtra);
                 AudioManager.SetAdMuted(false);
@@ -532,7 +542,7 @@ namespace PetTower.Core
 
             _interstitialShowing = true;
             AudioManager.SetAdMuted(true);
-            Backend.AnalyticsService.Instance.TrackAdShow(placementId, "interstitial", unitId, null);
+            Backend.AnalyticsService.Instance.TrackAdRequest(placementId, "interstitial", unitId, null);
             bool ok = false;
             try
             {
@@ -542,6 +552,14 @@ namespace PetTower.Core
             }
             finally
             {
+                if (ok)
+                {
+                    Backend.AnalyticsService.Instance.TrackAdShow(placementId, "interstitial", unitId, null);
+                }
+                else
+                {
+                    Backend.AnalyticsService.Instance.TrackAdError(placementId, -1, "interstitial_not_shown", "interstitial", unitId, null);
+                }
                 Backend.AnalyticsService.Instance.TrackAdClose(placementId, ok, "interstitial", unitId, null);
                 AudioManager.SetAdMuted(false);
                 _interstitialShowing = false;
@@ -827,7 +845,13 @@ namespace PetTower.Core
         private static readonly Dictionary<string, bool> _wxAdLoading = new Dictionary<string, bool>();
         private static readonly Dictionary<string, bool> _wxAdShowWhenLoaded = new Dictionary<string, bool>();
         private static readonly Dictionary<string, bool> _wxAdRetried = new Dictionary<string, bool>();
+        private static readonly Dictionary<string, float> _wxAdCloseAt = new Dictionary<string, float>();
         private static WeChatWASM.WXInterstitialAd _wxInterstitial;
+        private static string _wxInterstitialUnitId = "";
+        private static bool _wxInterstitialLoaded;
+        private static bool _wxInterstitialLoading;
+        private static bool _wxInterstitialShowWhenLoaded;
+        private static TaskCompletionSource<bool> _wxInterstitialPending;
         private static bool _lifecycleHooked;
         private static bool _wxSdkInited;
         private static string _shareTimelineTitle = "";
@@ -1235,7 +1259,9 @@ namespace PetTower.Core
                 ad.OnClose(res =>
                 {
                     _wxAdLoaded[capUnit] = false;
-                    _wxAdLoading[capUnit] = false;
+                    // 微信激励视频关闭后 SDK 底层会自动预载下一条并回调 OnLoad：标记自动拉取中避免紧接点击时手动二次 Load 折损曝光率
+                    _wxAdLoading[capUnit] = true;
+                    _wxAdCloseAt[capUnit] = Time.realtimeSinceStartup;
                     // 微信旧版基础库 res==null 视为完播（对齐 src/core/PlatformService.ts:1005）
                     bool ended = res == null || res.isEnded;
                     if (!ended) PlatformService.RecordLastAdError(-2, "closed_early");
@@ -1296,7 +1322,33 @@ namespace PetTower.Core
             }
             else if (_wxAdLoading.TryGetValue(watchUnit, out bool isLoading) && isLoading)
             {
-                // 已有在途请求，静待 OnLoad 回调直接触发 Show，绝不并发二次 Load
+                // 已有在途请求（含刚关闭后微信底层自动预载）：静待 OnLoad 回调直接 Show；仅若超 3.5s 仍未回调再单次兜底 Load
+                float closeAt = _wxAdCloseAt.TryGetValue(watchUnit, out float cat) ? cat : -99f;
+                float elapsedSinceClose = Time.realtimeSinceStartup - closeAt;
+                if (elapsedSinceClose > 6f)
+                {
+                    _wxAdRetried[watchUnit] = true;
+                    watchAd.Load(
+                        _ => { _wxAdLoading[watchUnit] = false; _wxAdLoaded[watchUnit] = true; TriggerShowNow(watchUnit, watchAd); },
+                        _ => { _wxAdLoading[watchUnit] = false; Settle(watchUnit, false); });
+                }
+                else
+                {
+                    GameCoroutineRunner.Delay(3.5f, () =>
+                    {
+                        if (_wxAdPending.ContainsKey(watchUnit)
+                            && (!_wxAdDidShow.TryGetValue(watchUnit, out bool shown) || !shown)
+                            && (!_wxAdLoaded.TryGetValue(watchUnit, out bool ready) || !ready)
+                            && (!_wxAdRetried.TryGetValue(watchUnit, out bool retried) || !retried))
+                        {
+                            _wxAdRetried[watchUnit] = true;
+                            _wxAdLoading[watchUnit] = true;
+                            watchAd.Load(
+                                _ => { _wxAdLoading[watchUnit] = false; _wxAdLoaded[watchUnit] = true; TriggerShowNow(watchUnit, watchAd); },
+                                _ => { _wxAdLoading[watchUnit] = false; Settle(watchUnit, false); });
+                        }
+                    });
+                }
             }
             else
             {
@@ -1328,18 +1380,102 @@ namespace PetTower.Core
 #if UNITY_WEIXINMINIGAME && WECHAT_WASM_SDK && !UNITY_EDITOR
             if (IsDevtools || string.IsNullOrEmpty(adUnitId)) return Task.FromResult(false);
             var tcs = new TaskCompletionSource<bool>();
+            _wxInterstitialPending = tcs;
+            _wxInterstitialShowWhenLoaded = true;
+
+            void SettleInterstitial(bool ok)
+            {
+                _wxInterstitialShowWhenLoaded = false;
+                var pending = _wxInterstitialPending;
+                if (pending == tcs) _wxInterstitialPending = null;
+                tcs.TrySetResult(ok);
+            }
+
+            void TriggerInterstitialShow()
+            {
+                if (_wxInterstitial == null || _wxInterstitialPending != tcs) return;
+                _wxInterstitialShowWhenLoaded = false;
+                _wxInterstitial.Show(
+                    _ => { _wxInterstitialLoaded = false; _wxInterstitialLoading = false; },
+                    _ =>
+                    {
+                        _wxInterstitialLoaded = false;
+                        // 复用实例 Show 失败时才单次兜底 Load，严禁创建即并发 Load 导致 2x 双拉！
+                        if (!_wxInterstitialLoading)
+                        {
+                            _wxInterstitialLoading = true;
+                            _wxInterstitial.Load(
+                                __ =>
+                                {
+                                    _wxInterstitialLoading = false;
+                                    _wxInterstitialLoaded = true;
+                                    _wxInterstitial?.Show(___ => { _wxInterstitialLoaded = false; }, ___ => SettleInterstitial(false));
+                                },
+                                __ => { _wxInterstitialLoading = false; SettleInterstitial(false); });
+                        }
+                        else
+                        {
+                            SettleInterstitial(false);
+                        }
+                    });
+            }
+
             try
             {
-                if (_wxInterstitial != null) { try { _wxInterstitial.Destroy(); } catch { } _wxInterstitial = null; }
-                _wxInterstitial = WeChatWASM.WX.CreateInterstitialAd(new WeChatWASM.WXCreateInterstitialAdParam { adUnitId = adUnitId });
-                _wxInterstitial.OnClose(() => tcs.TrySetResult(true));
-                _wxInterstitial.OnError(_ => tcs.TrySetResult(false));
-                _wxInterstitial.Load(
-                    _ => _wxInterstitial?.Show(__ => { }, __ => tcs.TrySetResult(false)),
-                    _ => tcs.TrySetResult(false));
-                GameCoroutineRunner.Delay(8f, () => tcs.TrySetResult(false));
+                bool createdFresh = false;
+                if (_wxInterstitial == null || !string.Equals(_wxInterstitialUnitId, adUnitId, StringComparison.Ordinal))
+                {
+                    if (_wxInterstitial != null) { try { _wxInterstitial.Destroy(); } catch { } _wxInterstitial = null; }
+                    createdFresh = true;
+                    _wxInterstitialUnitId = adUnitId;
+                    _wxInterstitialLoaded = false;
+                    _wxInterstitialLoading = true;
+                    // 微信 CreateInterstitialAd 创建即会自动发起 1 次拉取，单例复用 + 等 OnLoad 直显，杜绝每次重建双拉折损曝光率
+                    _wxInterstitial = WeChatWASM.WX.CreateInterstitialAd(new WeChatWASM.WXCreateInterstitialAdParam { adUnitId = adUnitId });
+                    _wxInterstitial.OnLoad(_ =>
+                    {
+                        _wxInterstitialLoading = false;
+                        _wxInterstitialLoaded = true;
+                        if (_wxInterstitialShowWhenLoaded && _wxInterstitialPending != null)
+                        {
+                            TriggerInterstitialShow();
+                        }
+                    });
+                    _wxInterstitial.OnClose(() =>
+                    {
+                        _wxInterstitialLoaded = false;
+                        _wxInterstitialLoading = false;
+                        var p = _wxInterstitialPending;
+                        _wxInterstitialShowWhenLoaded = false;
+                        _wxInterstitialPending = null;
+                        p?.TrySetResult(true);
+                    });
+                    _wxInterstitial.OnError(_ =>
+                    {
+                        _wxInterstitialLoaded = false;
+                        _wxInterstitialLoading = false;
+                        var p = _wxInterstitialPending;
+                        _wxInterstitialShowWhenLoaded = false;
+                        _wxInterstitialPending = null;
+                        p?.TrySetResult(false);
+                    });
+                }
+
+                if (createdFresh)
+                {
+                    // 静待微信创建自带的首拉 OnLoad 直接展示，不并发调用 Load()
+                }
+                else if (_wxInterstitialLoaded)
+                {
+                    TriggerInterstitialShow();
+                }
+                else if (!_wxInterstitialLoading)
+                {
+                    TriggerInterstitialShow();
+                }
+                GameCoroutineRunner.Delay(8f, () => SettleInterstitial(false));
             }
-            catch { tcs.TrySetResult(false); }
+            catch { SettleInterstitial(false); }
             return tcs.Task;
 #elif (DOUYIN_MINIGAME || KUAISHOU_MINIGAME || TAPTAP_MINIGAME || HUAWEI_QUICKGAME) && UNITY_WEBGL && !UNITY_EDITOR
             if (string.IsNullOrEmpty(adUnitId)) return Task.FromResult(false);
