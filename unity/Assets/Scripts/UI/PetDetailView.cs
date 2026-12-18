@@ -223,6 +223,7 @@ namespace PetTower.UI
         private string _quickBattleLabel;
         private bool _upgradedInQuickFlow;
         private GameObject _upgradeGuideHandGo;
+        private GameObject _starBtnGo;
         private GameObject _quickBattleCtaGo;
 
         public static void ArmPostUpgradeQuickBattle(string stageId, string stageLabel)
@@ -1958,6 +1959,7 @@ namespace PetTower.UI
             starBtn.interactable = canStar;
             if (!canStar && starBtn.targetGraphic is Image sImg) sImg.color = new Color(0.76f, 0.74f, 0.70f, 0.74f);
             var starBtnRt = UiKit.AnchorBottom((RectTransform)starBtn.transform, botY, btnW, btnH, -(btnW * 0.5f + gap * 0.5f));
+            _starBtnGo = starBtn.gameObject;
             if (canStar)
             {
                 var readyPill = UiKit.CreateT0Panel("CanStarBadge", starBtnRt, UiKit.T0MiniBtnGoldPath, raycast: false, tint: UiTheme.Hex(0xF05E4E), targetW: 138f, targetH: 46f);
@@ -1995,7 +1997,7 @@ namespace PetTower.UI
             hold.OnUpgradeStep = isHoldTick => TryPerformLevelUp(isHoldTick);
             hold.OnHoldEnded = () => { _saveDebounceTimer = Mathf.Min(_saveDebounceTimer > 0f ? _saveDebounceTimer : 0.25f, 0.25f); };
 
-            // 1-2 首通后极速养成引导：翠袖玉手直指「升级」按钮；连升后弹出暖金「挑战 1-3 ›」一气呵成！
+            // 1-2 首通后极速养成引导：翠袖玉手直指「升级」按钮；连升后在左下原位替换出暖金「挑战 1-3 ›」，零遮挡名牌且大拇指 0 移动！
             _upgradeGuideHandGo = null;
             _quickBattleCtaGo = null;
             if (!string.IsNullOrEmpty(_quickBattleStageId))
@@ -2003,24 +2005,33 @@ namespace PetTower.UI
                 if (canLv && !_upgradedInQuickFlow)
                 {
                     var lvRt = (RectTransform)lvBtn.transform;
-                    var handRt = GuideOverlays.CreateSculptedPointerHand(lvRt, new Vector2(118f, -8f), size: 108f, anchorBottom: false, animateTap: true);
+                    var handRt = GuideOverlays.CreateSculptedPointerHand(lvRt, new Vector2(148f, -14f), size: 102f, anchorBottom: false, animateTap: true);
                     _upgradeGuideHandGo = handRt != null ? handRt.gameObject : null;
                 }
 
-                string qbLabel = string.IsNullOrEmpty(_quickBattleLabel) ? "战力暴涨 · 挑战下一关 ›" : $"战力暴涨 · 挑战 {_quickBattleLabel} ›";
-                var qbBtn = UiKit.CreateActionButton("QuickNextBattleCta", scrollRt, qbLabel, "已强化灵宠 · 立即实战检验！", 540f, 108f, "gold", () =>
-                {
-                    PlayerData.Instance.FlushDeferredSave();
-                    AudioManager.PlayUiClick(0.9f);
-                    string targetStage = _quickBattleStageId;
-                    _quickBattleStageId = null;
-                    _router?.OpenBattle(new BattleLaunchContext { Mode = "mainline", StageId = targetStage });
-                }, fontSize: 34, playDefaultClick: false);
-                var qbRt = UiKit.AnchorTop((RectTransform)qbBtn.transform, -124f, 540f, 108f);
-                UiKit.AttachSheenSweep(qbRt, new Color(1.00f, 0.96f, 0.72f, 0.36f), periodSec: 2.6f, sweepSec: 0.72f);
-                GuideOverlays.CreateSculptedPointerHand(qbRt, new Vector2(178f, -10f), size: 104f, anchorBottom: false, animateTap: true);
+                string qbLabel = string.IsNullOrEmpty(_quickBattleLabel) ? "挑战下一关 ›" : $"挑战 {_quickBattleLabel} ›";
+                var qbBtn = UiKit.CreateT0SculptedButton(
+                    "QuickNextBattleCta",
+                    scrollRt,
+                    qbLabel,
+                    "战力暴涨 · 去开战",
+                    isGold: true,
+                    () =>
+                    {
+                        PlayerData.Instance.FlushDeferredSave();
+                        AudioManager.PlayUiClick(0.9f);
+                        string targetStage = _quickBattleStageId;
+                        _quickBattleStageId = null;
+                        _router?.OpenBattle(new BattleLaunchContext { Mode = "mainline", StageId = targetStage });
+                    },
+                    targetW: btnW,
+                    targetH: btnH,
+                    withSheen: true);
+                var qbRt = UiKit.AnchorBottom((RectTransform)qbBtn.transform, botY, btnW, btnH, -(btnW * 0.5f + gap * 0.5f));
+                GuideOverlays.CreateSculptedPointerHand(qbRt, new Vector2(148f, -14f), size: 102f, anchorBottom: false, animateTap: true);
                 _quickBattleCtaGo = qbBtn.gameObject;
                 _quickBattleCtaGo.SetActive(_upgradedInQuickFlow);
+                if (_upgradedInQuickFlow && _starBtnGo != null) _starBtnGo.SetActive(false);
             }
         }
 
@@ -2099,11 +2110,13 @@ namespace PetTower.UI
                 {
                     _upgradedInQuickFlow = true;
                     if (_upgradeGuideHandGo != null) _upgradeGuideHandGo.SetActive(false);
+                    if (_starBtnGo != null) _starBtnGo.SetActive(false);
                     if (_quickBattleCtaGo != null) _quickBattleCtaGo.SetActive(true);
                     UiKit.ShowToast($"战力暴涨！带 {pet.Name} 去横扫 {_quickBattleLabel ?? "下一关"} 吧！");
                 }
                 else if (_upgradedInQuickFlow && _quickBattleCtaGo != null && !_quickBattleCtaGo.activeSelf)
                 {
+                    if (_starBtnGo != null) _starBtnGo.SetActive(false);
                     _quickBattleCtaGo.SetActive(true);
                 }
             }

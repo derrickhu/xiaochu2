@@ -4135,17 +4135,17 @@ namespace PetTower.UI
             if (offerFirstSummon)
             {
                 // 1-1 首通结算全屏唯一金色主焦钮：0 干扰直奔免费 SSR 首抽！
-                var gachaCta = UiKit.CreateActionButton("FirstSummonBtn", parent, "免费召唤强力 SSR ›", "首战赠券 · 首抽必得高爆发 SSR",
+                var gachaCta = UiKit.CreateActionButton("FirstSummonBtn", parent, "免费召唤强力 SSR ›", "首战赠券 · 必得高爆发 SSR",
                     720f, 118f, "gold", () =>
                     {
                         if (_adBusy || !isActiveAndEnabled) return;
                         AudioManager.StopSettlementSting();
                         AnalyticsService.Instance.TrackTutorialStep("post_1_1_goto_gacha");
                         _router.OpenGacha();
-                    }, fontSize: 40);
+                    }, fontSize: 38);
                 var gachaRt = UiKit.AnchorBottom((RectTransform)gachaCta.transform, 152f, 720f, 118f);
                 UiKit.AttachSheenSweep(gachaRt, new Color(1.00f, 0.96f, 0.72f, 0.36f), periodSec: 2.6f, sweepSec: 0.72f);
-                GuideOverlays.CreateSculptedPointerHand(gachaRt, new Vector2(210f, -10f), size: 112f, anchorBottom: false, animateTap: true);
+                GuideOverlays.CreateSculptedPointerHand(gachaRt, new Vector2(262f, -18f), size: 108f, anchorBottom: false, animateTap: true);
                 return;
             }
 
@@ -4165,7 +4165,7 @@ namespace PetTower.UI
                         () => ContinueMainline(next, editTeam: false), width: 248f, height: 108f);
                     UiKit.AnchorBottom((RectTransform)nextDirect.transform, 148f, 248f, 108f, -236f);
 
-                    var upCta = UiKit.CreateActionButton("FirstUpgradeBtn", parent, "升级灵宠 · 战力暴涨 ›", "经验充足 · 升至 Lv.5 横扫 1-3",
+                    var upCta = UiKit.CreateActionButton("FirstUpgradeBtn", parent, "升级灵宠 ›", $"战力暴涨 · 备战 {next.Chapter}-{next.Index}",
                         448f, 108f, "gold", () =>
                         {
                             if (_adBusy || !isActiveAndEnabled) return;
@@ -4180,10 +4180,10 @@ namespace PetTower.UI
                                 Mode = "mainline",
                                 StageId = next.Id,
                             }));
-                        }, fontSize: 34);
+                        }, fontSize: 36);
                     var upRt = UiKit.AnchorBottom((RectTransform)upCta.transform, 148f, 448f, 108f, 136f);
                     UiKit.AttachSheenSweep(upRt, new Color(1.00f, 0.96f, 0.72f, 0.34f), periodSec: 2.8f, sweepSec: 0.72f);
-                    GuideOverlays.CreateSculptedPointerHand(upRt, new Vector2(140f, -8f), size: 104f, anchorBottom: false, animateTap: true);
+                    GuideOverlays.CreateSculptedPointerHand(upRt, new Vector2(168f, -18f), size: 100f, anchorBottom: false, animateTap: true);
                     return;
                 }
             }

@@ -1327,7 +1327,7 @@ namespace PetTower.UI
             else
             {
                 var t = CreateText("Title", rt, title, tSize, titleCol, TextAnchor.MiddleCenter, useTitleFont: true, bold: false);
-                AnchorCenter((RectTransform)t.transform, 0f, height * 0.15f, width - 40f, height * 0.48f);
+                AnchorCenter((RectTransform)t.transform, 0f, height * 0.17f, width - 40f, height * 0.46f);
                 if (enabled && !isCream)
                 {
                     AddOutline(t, strokeCol, 2.0f);
@@ -1338,7 +1338,7 @@ namespace PetTower.UI
                     ? disabledSub
                     : (isCream ? UiTheme.TextSub : UiTheme.Hex(0xFBEAC0));
                 var s = CreateText("Sub", rt, subtitle, Mathf.Max(UiTheme.FontMin, Mathf.RoundToInt(tSize * 0.66f)), subCol, TextAnchor.MiddleCenter, useTitleFont: false, bold: true);
-                AnchorCenter((RectTransform)s.transform, 0f, -height * 0.23f, width - 44f, height * 0.36f);
+                AnchorCenter((RectTransform)s.transform, 0f, -height * 0.24f, width - 44f, height * 0.36f);
                 if (enabled && !isCream) AddOutline(s, new Color(strokeCol.r, strokeCol.g, strokeCol.b, 0.90f), 1.6f);
             }
 

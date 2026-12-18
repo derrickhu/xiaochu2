@@ -2423,7 +2423,7 @@ namespace PetTower.UI
             const float btnH = 122f;
             float botY = 64f + botSafe;
             string ctaLabel = equippedNewPet ? "带新 SSR 挑战 1-2 ›" : "前往挑战 1-2 ›";
-            string ctaSub = equippedNewPet ? "新宠绝技开局满能 · 立即轰爆 1-2！" : "点击上方「一键替换」即可带新宠出战";
+            string ctaSub = equippedNewPet ? "开局满能 · 立即放大招！" : "先点上方「一键替换」出战";
             var goBtn = UiKit.CreateActionButton(
                 "GoStage1_2",
                 host,
@@ -2442,13 +2442,13 @@ namespace PetTower.UI
                         StageId = "stage_1_2",
                     });
                 },
-                fontSize: 40,
+                fontSize: 38,
                 playDefaultClick: false);
             var goRt = UiKit.AnchorBottom((RectTransform)goBtn.transform, botY, 620f, btnH);
             if (equippedNewPet)
             {
                 UiKit.AttachSheenSweep(goRt, new Color(1.00f, 0.96f, 0.72f, 0.36f), periodSec: 2.6f, sweepSec: 0.72f);
-                GuideOverlays.CreateSculptedPointerHand(goRt, new Vector2(204f, -10f), size: 112f, anchorBottom: false, animateTap: true);
+                GuideOverlays.CreateSculptedPointerHand(goRt, new Vector2(228f, -18f), size: 108f, anchorBottom: false, animateTap: true);
             }
         }
 
