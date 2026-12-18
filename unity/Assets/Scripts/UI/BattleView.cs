@@ -698,7 +698,11 @@ namespace PetTower.UI
 
             // 4. 宠物栏底板 → 英雄血条（连体叠压）→ 状态图标/闸门条/眩晕环 → 抬升宠物槽（让就绪箭头跨出）→ 抬升 HP 数字（防止被箭头遮字）
             _petBar = new BattlePetBarView(_ctrl, _L, this, () => _busy || _resultOpen, idx => StartCoroutine(CastSkillRoutine(idx)));
-            _petBar.OnBubbleVisibilityChanged = open => _hud?.SetEnemyHitZoneInteractive(!open);
+            _petBar.OnBubbleVisibilityChanged = open =>
+            {
+                _hud?.SetEnemyHitZoneInteractive(!open);
+                if (open) DismissSkillHintPointer();
+            };
             _petBar.Build(_shakeRoot);
             _hud.OnEnemyTargetChanged = () => _petBar?.RefreshEnemyCounterIndicators();
             _hud.BuildHeroBar(_shakeRoot);
@@ -1877,6 +1881,7 @@ namespace PetTower.UI
                     yield return _fx.PlayEnemySkillCastRoutine(_L.EnemyCenterX, _L.EnemyCenterY, act.SkillName ?? "蓄力", UiTheme.Hex(0xFF5252));
                     _fx.Burst(_L.EnemyCenterX, _L.EnemyCenterY, UiTheme.Hex(0xFF5252), 14, 200f, 14f, BattleLayoutMetrics.AnimChargeWarn, -350f, true);
                     yield return _hud.PlayEnemyPulseRoutine(1.12f, BattleLayoutMetrics.AnimChargeWarn * 0.5f);
+                    TryShowBossChargeCoachHint();
                     break;
                 }
                 case "heal":
@@ -1932,6 +1937,7 @@ namespace PetTower.UI
                             hitShield: act.Absorbed > 0);
                         if (act.HeroDead) { yield return PresentDefeatAfterHitRoutine(); yield break; }
                     }
+                    TryShowMidBattleSealCoachHint(sealedCells);
                     break;
                 }
                 case "counterSeal":
@@ -1946,6 +1952,7 @@ namespace PetTower.UI
                             hitShield: act.Absorbed > 0);
                         if (act.HeroDead) { yield return PresentDefeatAfterHitRoutine(); yield break; }
                     }
+                    TryShowMidBattleSealCoachHint(sealedCells);
                     break;
                 }
                 case "phaseShift":
@@ -2236,16 +2243,20 @@ namespace PetTower.UI
                 SpawnDragHint(BattleDragHintMode.FreeDragCombo);
                 return;
             }
-            TryShowActiveSkillTutorialHint();
+            bool skillHintJustShown = TryShowActiveSkillTutorialHint();
+            if (!skillHintJustShown)
+            {
+                TryShowHeartHealCoachHint();
+            }
         }
 
-        private void TryShowActiveSkillTutorialHint()
+        private bool TryShowActiveSkillTutorialHint()
         {
-            if (_ctrl == null || _guideLayer == null || _skillHintShownThisBattle || _ctx.Mode != "mainline") return;
-            if (_ctrl.Stage == null || _ctrl.Stage.Chapter != 1) return;
+            if (_ctrl == null || _guideLayer == null || _skillHintShownThisBattle || _ctx.Mode != "mainline") return false;
+            if (_ctrl.Stage == null || _ctrl.Stage.Chapter != 1) return false;
             var pd = PlayerData.Instance;
-            if (pd.IsTutorialDone("skillHint")) return;
-            if (_dragHint != null && _dragHint.IsActive) return;
+            if (pd.IsTutorialDone("skillHint")) return false;
+            if (_dragHint != null && _dragHint.IsActive) return false;
 
             int readySlot = -1;
             if (_tutorialSkillPetSlot >= 0 && _tutorialSkillPetSlot < _ctrl.Team.Count && _ctrl.CanCastSkill(_tutorialSkillPetSlot))
@@ -2259,15 +2270,15 @@ namespace PetTower.UI
                     if (_ctrl.CanCastSkill(i)) { readySlot = i; break; }
                 }
             }
-            if (readySlot < 0) return;
+            if (readySlot < 0) return false;
 
             _skillHintShownThisBattle = true;
             var readyPet = _ctrl.Team[readySlot];
             string petName = readyPet?.Def?.Name ?? "灵宠";
             bool isFirstSummonPet = !string.IsNullOrEmpty(pd.FirstSummonPetId) && readyPet?.Def?.Id == pd.FirstSummonPetId;
             string skillTip = isFirstSummonPet
-                ? $"新伙伴「{petName}」绝技蓄满啦！\n点击下方发光头像释放大招！"
-                : $"「{petName}」绝技蓄满啦！\n点击下方发光头像释放破甲大招！";
+                ? $"新伙伴「{petName}」绝技蓄满啦！\n按住发光头像【向上滑动】释放大招！"
+                : $"「{petName}」绝技蓄满啦！\n按住发光头像【向上滑动】释放破甲大招！";
 
             AnalyticsService.Instance.TrackTutorialStep("skill_hint_shown", new Dictionary<string, object>
             {
@@ -2277,10 +2288,10 @@ namespace PetTower.UI
             });
             try
             {
-                float coachBottom = Mathf.Max(220f, (_L.LogicH - _L.HeroBarY + 26f) * _L.Scale);
+                float coachBottom = Mathf.Max(220f, (_L.LogicH - _L.HeroBarY + 44f) * _L.Scale);
                 GuideOverlays.ShowAutoFadeCoachBubble(_guideLayer, skillTip, bottomOffset: coachBottom, durationSec: 6.5f);
 
-                // 在目标灵宠头像上叠放雕金聚光环 + 翠袖玉手（100% 触控穿透，点按即放绝技并收起）
+                // 在目标灵宠头像上叠放雕金聚光环 + 竖向金光上滑光轨 + 向上双箭头 + 循环上滑翠袖玉手（100% 触控穿透，上滑或点按即收起）
                 DismissSkillHintPointer();
                 if (_petBar != null)
                 {
@@ -2294,21 +2305,138 @@ namespace PetTower.UI
 
                     Vector2 slot750 = _petBar.SlotPos750(readySlot);
                     var ringImg = UiKit.CreateSpriteImage("SkillHaloRing", prt, UiKit.T0GuideSpotlightRingPath, preserveAspect: true, raycast: false, fadeInSec: 0f, priority: AssetLoadPriority.Immediate);
-                    _L.SetCenter(ringImg.rectTransform, slot750.x, slot750.y, 132f, 132f);
+                    _L.SetCenter(ringImg.rectTransform, slot750.x, slot750.y, 134f, 134f);
                     ringImg.gameObject.AddComponent<GuideSpinTicker>().SpeedDeg = 22f;
+
+                    var trailGlow = UiKit.CreateImage("SkillSwipeTrailGlow", prt, new Color(1f, 0.84f, 0.34f, 0.42f), raycast: false);
+                    trailGlow.sprite = UiSprites.WhitePill();
+                    trailGlow.type = Image.Type.Sliced;
+                    _L.SetCenter(trailGlow.rectTransform, slot750.x, slot750.y - 30f, 28f, 92f);
+
+                    var trailCore = UiKit.CreateImage("SkillSwipeTrailCore", prt, new Color(1f, 0.96f, 0.74f, 0.88f), raycast: false);
+                    trailCore.sprite = UiSprites.WhitePill();
+                    trailCore.type = Image.Type.Sliced;
+                    _L.SetCenter(trailCore.rectTransform, slot750.x, slot750.y - 30f, 10f, 82f);
+
+                    var upArrowSp = AssetLoader.TryGetCachedSprite("subpackages/pkg-battle/images/ui/battle/battle_skill_ready_arrow.png");
+                    if (upArrowSp != null)
+                    {
+                        var arrowImg = UiKit.CreateImage("SkillSwipeUpArrow", prt, UiTheme.Hex(0xFFE77A), raycast: false);
+                        arrowImg.sprite = upArrowSp;
+                        arrowImg.preserveAspect = true;
+                        _L.SetCenter(arrowImg.rectTransform, slot750.x, slot750.y - 80f, 44f, 44f);
+                        arrowImg.gameObject.AddComponent<GuideBounceTicker>().Amplitude = _L.Px(6f);
+                    }
 
                     var handImg = UiKit.CreateSpriteImage("SkillHand", prt, UiKit.T0GuideHandPath, preserveAspect: true, raycast: false, fadeInSec: 0f, priority: AssetLoadPriority.Immediate);
                     UiKit.AddShadow(handImg, new Color(0.05f, 0.08f, 0.09f, 0.52f), 4f, -6f);
                     handImg.rectTransform.anchorMin = handImg.rectTransform.anchorMax = new Vector2(0f, 1f);
                     handImg.rectTransform.pivot = new Vector2(0.062f, 0.980f);
-                    handImg.rectTransform.anchoredPosition = _L.Pos(slot750.x + 12f, slot750.y + 18f);
+                    handImg.rectTransform.anchoredPosition = _L.Pos(slot750.x + 12f, slot750.y + 22f);
                     handImg.rectTransform.sizeDelta = new Vector2(_L.Px(92f), _L.Px(92f));
+                    handImg.gameObject.AddComponent<GuideSwipeUpTicker>().TravelY = _L.Px(88f);
                     _skillHintPointerGo = ptr;
                 }
+                return true;
             }
             catch (Exception ex)
             {
                 Debug.LogWarning($"[BattleView] skillHint bubble skipped: {ex.Message}");
+                return false;
+            }
+        }
+
+        private void TryShowHeartHealCoachHint()
+        {
+            if (_ctrl == null || _guideLayer == null || _board == null || _resultOpen || _ctrl.IsFinished) return;
+            if (_ctx.Mode != "mainline" || _ctrl.Stage == null || _ctrl.Stage.Chapter > 2 || _ctrl.Stage.Id == "stage_1_1") return;
+            if (_dragHint != null && _dragHint.IsActive) return;
+            var pd = PlayerData.Instance;
+            if (pd.IsTutorialDone("heartHealHint")) return;
+            if (_ctrl.HeroMaxHp <= 0 || _ctrl.HeroHp <= 0 || _ctrl.HeroHp >= _ctrl.HeroMaxHp * 0.70) return;
+
+            int heartCount = 0;
+            for (int r = 0; r < _board.Rows; r++)
+            {
+                for (int c = 0; c < _board.Cols; c++)
+                {
+                    if (!_board.IsLocked(r, c) && _board.Get(r, c) == "heart") heartCount++;
+                }
+            }
+            if (heartCount < 3) return;
+
+            pd.MarkTutorialDone("heartHealHint");
+            AnalyticsService.Instance.TrackTutorialStep("heart_heal_hint_shown", new Dictionary<string, object>
+            {
+                ["stage_id"] = _ctrl.Stage.Id,
+                ["hp_pct"] = Mathf.RoundToInt((float)_ctrl.HeroHp * 100f / Mathf.Max(1, _ctrl.HeroMaxHp)),
+            });
+            try
+            {
+                float coachBottom = Mathf.Max(220f, (_L.LogicH - _L.HeroBarY + 26f) * _L.Scale);
+                GuideOverlays.ShowAutoFadeCoachBubble(
+                    _guideLayer,
+                    "血量下降啦！凑齐 3 颗粉色【心珠】，\n就能为全队回复生命值哦～",
+                    bottomOffset: coachBottom,
+                    durationSec: 4.8f);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[BattleView] heartHealHint skipped: {ex.Message}");
+            }
+        }
+
+        private void TryShowMidBattleSealCoachHint(List<BoardCell> sealedCells)
+        {
+            if (sealedCells == null || sealedCells.Count <= 0) return;
+            if (_ctrl == null || _guideLayer == null || _resultOpen || _ctrl.IsFinished) return;
+            var pd = PlayerData.Instance;
+            if (pd.IsTutorialDone("midBattleSealHint") || pd.NormalStagesClearedCount() >= 24) return;
+
+            pd.MarkTutorialDone("midBattleSealHint");
+            AnalyticsService.Instance.TrackTutorialStep("mid_battle_seal_hint_shown", new Dictionary<string, object>
+            {
+                ["stage_id"] = _ctrl.Stage?.Id ?? "",
+                ["seal_count"] = sealedCells.Count,
+            });
+            try
+            {
+                float coachBottom = Mathf.Max(220f, (_L.LogicH - _L.HeroBarY + 26f) * _L.Scale);
+                GuideOverlays.ShowAutoFadeCoachBubble(
+                    _guideLayer,
+                    "灵珠被锁住了！在锁珠旁边凑出消除，\n就能击碎锁链恢复自由拖动！",
+                    bottomOffset: coachBottom,
+                    durationSec: 4.8f);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[BattleView] midBattleSealHint skipped: {ex.Message}");
+            }
+        }
+
+        private void TryShowBossChargeCoachHint()
+        {
+            if (_ctrl == null || _guideLayer == null || _resultOpen || _ctrl.IsFinished) return;
+            var pd = PlayerData.Instance;
+            if (pd.IsTutorialDone("bossChargeHint") || pd.NormalStagesClearedCount() >= 24) return;
+
+            pd.MarkTutorialDone("bossChargeHint");
+            AnalyticsService.Instance.TrackTutorialStep("boss_charge_hint_shown", new Dictionary<string, object>
+            {
+                ["stage_id"] = _ctrl.Stage?.Id ?? "",
+            });
+            try
+            {
+                float coachBottom = Mathf.Max(220f, (_L.LogicH - _L.HeroBarY + 26f) * _L.Scale);
+                GuideOverlays.ShowAutoFadeCoachBubble(
+                    _guideLayer,
+                    "强敌正在蓄力重击！记得多消【心珠】保血，\n或开护盾 / 绝技抢先压制！",
+                    bottomOffset: coachBottom,
+                    durationSec: 4.8f);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[BattleView] bossChargeHint skipped: {ex.Message}");
             }
         }
 

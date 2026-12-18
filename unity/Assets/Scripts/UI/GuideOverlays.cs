@@ -28,7 +28,7 @@ namespace PetTower.UI
         public const string DragHintTip = "按住发光金珠不放，\n沿光轨拐弯滑到「终」松手出击！";
         public const string FreeDragHintTip = "按住不放一路拐弯穿过 4 格，\n亲手打出 4 连大爆发！";
         public const string RescueDragHintTip = "小灵帮你找到一条连消路！\n按住起点珠不放，沿光轨拖到底～";
-        public const string SkillHintTip = "绝技已蓄满！\n点击发光灵宠头像，立即释放大招！";
+        public const string SkillHintTip = "绝技已蓄满！\n按住发光头像【向上滑动】释放大招！";
 
         private static readonly Vector3[] s_WorldCorners = new Vector3[4];
 
@@ -350,14 +350,14 @@ namespace PetTower.UI
             if (parent == null || stage == null) return;
             var pd = PlayerData.Instance;
             if (pd.IsTutorialDone("teamOrb")) return;
-            if (stage.Chapter != 1 || stage.Index > 3) return;
+            if (stage.Chapter > 2) return;
 
             string counterEl = BattleCoachEngine.CounterElementOf(stage.Element);
             bool hasCounter = teamElements != null && teamElements.Contains(counterEl);
             string kind = hasCounter ? "praise" : "nudge";
             string text = hasCounter
-                ? "上阵灵宠的属性，决定你能消哪种珠"
-                : $"这关是{BalanceDatabase.ElementName(stage.Element)}属性，带上{BalanceDatabase.ElementName(counterEl)}系灵宠才克得动";
+                ? "点右上「一键配队」可自动克制本关！\n最前排皇冠位决定队长技哦～"
+                : $"这关敌军属{BalanceDatabase.ElementName(stage.Element)}，点右上「一键配队」\n自动换上{BalanceDatabase.ElementName(counterEl)}宠克制！皇冠位是队长哦～";
 
             pd.MarkTutorialDone("teamOrb");
             AnalyticsService.Instance.TrackTutorialStep("coach_hint", new Dictionary<string, object>
@@ -365,7 +365,7 @@ namespace PetTower.UI
                 ["topic"] = "team",
                 ["kind"] = kind,
             });
-            ShowAutoFadeCoachBubble(parent, text, bottomOffset: 248f, durationSec: 4.5f);
+            ShowAutoFadeCoachBubble(parent, text, bottomOffset: 248f, durationSec: 5.0f);
         }
 
         public static void ShowAutoFadeCoachBubble(RectTransform parent, string text, float bottomOffset = 220f, float durationSec = 4.2f)
@@ -1379,6 +1379,72 @@ namespace PetTower.UI
     {
         public float SpeedDeg = 22f;
         private void Update() => transform.Rotate(0f, 0f, -SpeedDeg * Time.unscaledDeltaTime);
+    }
+
+    /// <summary>教学玉手上滑施法循环动画（轻按头像 → 平滑垂直上滑 → 顶端轻抬淡出 → 复位重播，零 GC）。</summary>
+    internal sealed class GuideSwipeUpTicker : MonoBehaviour
+    {
+        public float TravelY = 110f;
+        private Vector2 _basePos;
+        private bool _inited;
+        private float _t;
+        private CanvasGroup _cg;
+
+        private void Awake()
+        {
+            _cg = GetComponent<CanvasGroup>() ?? gameObject.AddComponent<CanvasGroup>();
+            _cg.blocksRaycasts = false;
+            _cg.interactable = false;
+        }
+
+        private void Update()
+        {
+            var rt = (RectTransform)transform;
+            if (!_inited)
+            {
+                _basePos = rt.anchoredPosition;
+                _inited = true;
+            }
+            const float pressDur = 0.18f;
+            const float slideDur = 0.74f;
+            const float fadeDur = 0.24f;
+            const float pauseDur = 0.28f;
+            const float cycle = pressDur + slideDur + fadeDur + pauseDur;
+
+            _t = (_t + Time.unscaledDeltaTime) % cycle;
+
+            if (_t < pressDur)
+            {
+                float p = _t / pressDur;
+                rt.anchoredPosition = _basePos;
+                float s = Mathf.Lerp(1.04f, 0.91f, p);
+                rt.localScale = new Vector3(s, s, 1f);
+                if (_cg != null) _cg.alpha = Mathf.Lerp(0.15f, 1f, p);
+            }
+            else if (_t < pressDur + slideDur)
+            {
+                float p = (_t - pressDur) / slideDur;
+                float ease = 1f - (1f - p) * (1f - p) * (1f - p);
+                rt.anchoredPosition = _basePos + new Vector2(0f, TravelY * ease);
+                float s = Mathf.Lerp(0.91f, 0.96f, ease);
+                rt.localScale = new Vector3(s, s, 1f);
+                if (_cg != null) _cg.alpha = 1f;
+            }
+            else if (_t < pressDur + slideDur + fadeDur)
+            {
+                float p = (_t - pressDur - slideDur) / fadeDur;
+                rt.anchoredPosition = _basePos + new Vector2(0f, TravelY + 8f * p);
+                float s = Mathf.Lerp(0.96f, 1.05f, p);
+                rt.localScale = new Vector3(s, s, 1f);
+                if (_cg != null) _cg.alpha = 1f - p;
+            }
+            else
+            {
+                rt.anchoredPosition = _basePos;
+                rt.localScale = Vector3.one;
+                if (_cg != null) _cg.alpha = 0f;
+            }
+        }
     }
 
     internal sealed class GuideAutoFade : MonoBehaviour

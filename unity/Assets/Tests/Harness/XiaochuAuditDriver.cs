@@ -1612,8 +1612,9 @@ namespace PetTower.TestHarness
             // 标记引导与全部功能解锁通告完成，确保中后期巡检直达纯净常规功能界面
             string[] tuts =
             {
-                "homeStart", "dragHint", "teamIntro", "teamOrb", "teamOrbCoach", "counterCoach",
-                "comboHint", "counterHint", "skillIntro", "starOrbHint", "featureNoticeSeed"
+                "homeStart", "dragHint", "freeDragHint", "skillHint", "teamIntro", "teamOrb", "teamOrbCoach", "counterCoach",
+                "comboHint", "counterHint", "skillIntro", "starOrbHint", "heartHealHint", "midBattleSealHint", "bossChargeHint",
+                "featureNoticeSeed"
             };
             foreach (var t in tuts) raw.Tutorial[t] = true;
             if (db.Root.Defaults?.FeatureGates != null)
