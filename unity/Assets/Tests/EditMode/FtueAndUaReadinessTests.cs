@@ -306,6 +306,7 @@ namespace PetTower.Tests
             Assert.IsTrue(guideCs.Contains("GuideSwipeUpTicker"), "技能释放教学必须配备循环上滑手势动画");
             Assert.IsTrue(guideCs.Contains("CreateCompactTaskBanner") && guideCs.Contains("ShowPersistentTaskBanner"), "新手教学必须使用极简明确单行行动指引框，禁止大篇幅多行话痨气泡");
             Assert.IsTrue(guideCs.Contains("ShowBattleConceptCard") && guideCs.Contains("connectHighlightsSequentially"), "新手教学必须具备珠→宠→怪视觉因果连线与原理简卡，真正教会玩法原理");
+            Assert.IsTrue(guideCs.Contains("CreateElementCycleDiagram") && guideCs.Contains("打它 ×1.75") && guideCs.Contains("当前敌军"), "新手教学必须内置五珠循环克制示意图面板并动态标出当前敌军与克制珠");
             Assert.IsTrue(guideCs.Contains("已凑 <color=#A82814>{liveMatches} 组连击</color>"), "1-1 第 2 步多连拖珠途中必须实时播报已凑组数印证连击原理");
             Assert.IsTrue(guideCs.Contains("向上滑动"), "SkillHintTip 文案必须明确提示向上滑动释放大招");
             Assert.IsTrue(guideCs.Contains("一键配队") && guideCs.Contains("皇冠位"), "编队首次教学必须同时点明一键配队与皇冠队长位");
@@ -316,11 +317,27 @@ namespace PetTower.Tests
 
             string battleCs = File.ReadAllText(Path.Combine(_unityAssetsRoot, "Scripts/UI/BattleView.cs"));
             Assert.IsTrue(battleCs.Contains("PrechargePetSkillForTutorial"), "BattleView 1-2 必须优先预充能首抽新宠绝技");
-            Assert.IsTrue(battleCs.Contains("玩法教学 1/3 · 消珠出击与克制")
+            Assert.IsTrue(battleCs.Contains("玩法教学 1/3 · 消珠出击与五行克制")
                 && battleCs.Contains("玩法教学 2/3 · 自由拐弯打连击")
                 && battleCs.Contains("玩法教学 3/3 · 充能与大招"),
                 "1-1 至 1-2 必须依次讲透珠宠联动克制、自由拐弯连击、消珠充能上滑大招三大核心玩法原理");
+            Assert.IsTrue(battleCs.Contains("TryShowWave2FreePracticeCoach") && battleCs.Contains("wave2FreePractice"),
+                "1-1 第 2 波必须提供自由实战换波教学与五行克制切换示意图，给足新手亲手试验操作空间");
             Assert.IsTrue(battleCs.Contains("ShowTutorPetSlotRing"), "1-1 金宠克木与 1-3 水宠克火必须点亮对应灵宠槽位建立视觉因果连接");
+
+            // 校验 1-1 与 1-2 波次及血量节奏：确保第 1 关教学完后有第 2 波自由试验空间，且 1-2 不会放一个大招就把整关打死！
+            var dbCheck = BalanceDatabase.Instance;
+            var s1_1 = dbCheck.GetStage("stage_1_1");
+            var s1_2 = dbCheck.GetStage("stage_1_2");
+            Assert.AreEqual(2, s1_1.Waves.Count, "1-1 必须包含第 1 波教学 + 第 2 波自由实战波");
+            Assert.AreEqual("fire", s1_1.Waves[1].Def.Element, "1-1 第 2 波应切换为火怪，驱动玩家在五珠循环图上体会从金克木切换到水克火");
+            var s1_1W2 = Formulas.EnemyStatsForStage(s1_1.Waves[1].Def, s1_1, dbCheck);
+            Assert.GreaterOrEqual(s1_1W2.Hp, 500, "1-1 第 2 波自由实战波应有 >=500 血量确保 2~4 回合自由操作空间");
+            Assert.AreEqual(2, s1_2.Waves.Count, "1-2 必须保留 2 波次");
+            var s1_2W1 = Formulas.EnemyStatsForStage(s1_2.Waves[0].Def, s1_2, dbCheck);
+            var s1_2W2 = Formulas.EnemyStatsForStage(s1_2.Waves[1].Def, s1_2, dbCheck);
+            Assert.GreaterOrEqual(s1_2W1.Hp, 750, "1-2 第 1 波血量须 >=750，避免首抽 SSR 放 1 个技能就打穿全场缺乏操作空间");
+            Assert.GreaterOrEqual(s1_2W2.Hp, 650, "1-2 第 2 波血量须 >=650，保证放完技能后仍有 2~3 回合自由转珠与观察充能空间");
             Assert.IsTrue(battleCs.Contains("GuideSwipeUpTicker") && battleCs.Contains("向上滑动"), "1-2 技能教学必须教玩家按住头像向上滑动释放大招");
             Assert.IsTrue(battleCs.Contains("CreateCompactTaskBanner(prt, skillTip"), "1-2 技能上滑指引框必须随手指常驻显示直到施法完成，绝不中途自动淡出");
             Assert.IsTrue(battleCs.Contains("heartHealHint"), "残血首次且棋盘≥3心珠必须提供非阻塞心珠回血随遇教学");

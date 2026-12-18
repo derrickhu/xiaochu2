@@ -623,23 +623,23 @@
       "stageId": "stage_1_1",
       "chapter": 1,
       "type": "normal",
-      "starTurnLimit": 10,
+      "starTurnLimit": 14,
       "thresholds": {
-        "star2": 10,
-        "star3": 5
+        "star2": 14,
+        "star3": 7
       },
       "starsAt3Turns": 3,
       "starsAtLimit": 2,
       "starsOverLimit": 1,
       "wave0Stats": {
         "hp": 315,
-        "atk": 166,
+        "atk": 126,
         "def": 12
       },
       "lastWaveStats": {
-        "hp": 315,
-        "atk": 166,
-        "def": 12
+        "hp": 582,
+        "atk": 110,
+        "def": 8
       },
       "coins3Star": 38,
       "drops3Star": {

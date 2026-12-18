@@ -386,11 +386,11 @@
     "tutorialGrace": {
       "stage_1_1": {
         "hp": 0.18,
-        "atk": 0.85
+        "atk": 0.65
       },
       "stage_1_2": {
-        "hp": 0.13,
-        "atk": 0.62
+        "hp": 0.46,
+        "atk": 0.52
       },
       "stage_1_3": {
         "hp": 0.5,
@@ -10036,12 +10036,12 @@
       "dropTableId": "dt_forest_metal",
       "difficulty": 1,
       "isBoss": false,
-      "starTurnLimit": 10,
+      "starTurnLimit": 14,
       "mechanics": [],
       "hintTags": [
         "新手"
       ],
-      "hintText": "熟悉转珠：按住珠子拖一条路，木怪怕金",
+      "hintText": "第1波学消珠连击，第2波自由实战水克火",
       "displayLabel": "",
       "waves": [
         {
@@ -10057,6 +10057,19 @@
             "image": "subpackages/pkg-enemy/images/enemy/enemy_slime_wood.png"
           },
           "bossDropPetId": null
+        },
+        {
+          "def": {
+            "id": "enemy_bat_fire",
+            "name": "洞窟火蝠",
+            "element": "fire",
+            "displayTier": "mob",
+            "baseHp": 1850,
+            "baseAtk": 135,
+            "baseDef": 8,
+            "attackInterval": 1
+          },
+          "bossDropPetId": null
         }
       ]
     },
@@ -10070,7 +10083,7 @@
       "dropTableId": "dt_forest_wood",
       "difficulty": 1.1,
       "isBoss": false,
-      "starTurnLimit": 10,
+      "starTurnLimit": 14,
       "mechanics": [],
       "hintTags": [
         "两波"

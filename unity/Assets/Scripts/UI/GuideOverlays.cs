@@ -392,7 +392,8 @@ namespace PetTower.UI
             float cardTopOffset,
             Action onConfirm,
             IList<BattleConceptHighlight> highlights = null,
-            bool connectHighlightsSequentially = false)
+            bool connectHighlightsSequentially = false,
+            string elementCycleEnemyElement = null)
         {
             if (parent == null) { onConfirm?.Invoke(); return null; }
 
@@ -408,7 +409,7 @@ namespace PetTower.UI
             // 2. 因果聚光连线与发光环（先画连线再叠光环与标签，视觉因果一线贯通！）
             if (highlights != null && highlights.Count > 0)
             {
-                var arrowSp = AssetLoader.TryGetCachedSprite("subpackages/pkg-battle/images/ui/battle/battle_skill_ready_arrow.png");
+                var arrowSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/battle_skill_ready_arrow.png");
                 if (connectHighlightsSequentially && highlights.Count >= 2)
                 {
                     for (int i = 0; i < highlights.Count - 1; i++)
@@ -493,20 +494,21 @@ namespace PetTower.UI
                 }
             }
 
-            // 3. 中央 T0 宣白青玉因果原理卡（32px 清晰大字 + 真实灵珠图标 + 鎏金确认钮）
+            // 3. 中央 T0 宣白青玉因果原理卡（32px 清晰大字 + 可选五珠循环克制示意图 + 真实灵珠图标 + 鎏金确认钮）
+            bool hasCycleDiagram = !string.IsNullOrEmpty(elementCycleEnemyElement);
             const float cardW = 900f;
             const float padX = 34f;
-            const float padTop = 24f;
-            const float padBot = 24f;
-            const float badgeH = 48f;
-            const float rowGap = 14f;
-            const float ctaH = 88f;
+            float padTop = hasCycleDiagram ? 18f : 24f;
+            float padBot = hasCycleDiagram ? 18f : 24f;
+            const float badgeH = 46f;
+            float rowGap = hasCycleDiagram ? 10f : 14f;
+            float ctaH = hasCycleDiagram ? 82f : 88f;
 
-            var plate = UiKit.CreateT0Panel("ConceptCard", rootRt, UiKit.T0GuideDialoguePath, raycast: true, targetW: cardW, targetH: 356f);
+            var plate = UiKit.CreateT0Panel("ConceptCard", rootRt, UiKit.T0GuideDialoguePath, raycast: true, targetW: cardW, targetH: hasCycleDiagram ? 526f : 356f);
             UiKit.AddShadow(plate, new Color(0.03f, 0.07f, 0.09f, 0.56f), 0f, -12f);
             var cardRt = (RectTransform)plate.transform;
 
-            // 顶部小灵圆徽 + 翡翠步骤名签
+            // 顶部翡翠步骤名签
             float curY = padTop;
             var badgeBg = UiKit.CreateT0Panel("StepBadge", cardRt, UiKit.T0MiniBtnJadePath, raycast: false, targetW: 540f, targetH: badgeH);
             var stepTxt = UiKit.CreateText("StepTxt", badgeBg.transform, stepBadge ?? "玩法教学", 30, UiTheme.Hex(0xFFF7D8), TextAnchor.MiddleCenter, useTitleFont: true, bold: false);
@@ -516,9 +518,18 @@ namespace PetTower.UI
             UiKit.ApplySmartNineSlice(badgeBg, badgeH, badgeW);
             UiKit.Stretch((RectTransform)stepTxt.transform, 16f, 0f, 16f, 0f);
             UiKit.AddOutline(stepTxt, UiTheme.Hex(0x06201A, 0.96f), 1.8f);
-            curY += badgeH + 18f;
+            curY += badgeH + (hasCycleDiagram ? 12f : 18f);
 
-            // 2 行简洁图文公式
+            // 可选内嵌：五行克制循环示意图（金 → 木 → 土 → 水 → 火 → 金，高亮当前敌军与克制珠！）
+            if (hasCycleDiagram)
+            {
+                const float diagH = 228f;
+                var diagRt = CreateElementCycleDiagram(cardRt, elementCycleEnemyElement, cardW - padX * 2f, diagH);
+                UiKit.AnchorTop(diagRt, curY, cardW - padX * 2f, diagH);
+                curY += diagH + 12f;
+            }
+
+            // 1~2 行简洁图文公式
             if (rows != null)
             {
                 for (int i = 0; i < rows.Count; i++)
@@ -526,17 +537,17 @@ namespace PetTower.UI
                     var row = rows[i];
                     if (row == null || string.IsNullOrEmpty(row.Text)) continue;
                     bool hasIcon = !string.IsNullOrEmpty(row.IconPath);
-                    const float iconSz = 50f;
-                    float textLeft = padX + (hasIcon ? (iconSz + 14f) : 8f);
+                    float iconSz = hasCycleDiagram ? 44f : 50f;
+                    float textLeft = padX + (hasIcon ? (iconSz + 12f) : 8f);
                     float textW = cardW - textLeft - padX;
 
-                    var rowTxt = UiKit.CreateText($"RowTxt_{i}", cardRt, row.Text, 32, UiTheme.Hex(0x23170B), TextAnchor.MiddleLeft, false, true);
+                    var rowTxt = UiKit.CreateText($"RowTxt_{i}", cardRt, row.Text, hasCycleDiagram ? 31 : 32, UiTheme.Hex(0x23170B), TextAnchor.MiddleLeft, false, true);
                     rowTxt.supportRichText = true;
                     rowTxt.horizontalOverflow = HorizontalWrapMode.Wrap;
                     rowTxt.verticalOverflow = VerticalWrapMode.Overflow;
-                    rowTxt.lineSpacing = 1.18f;
-                    float rowTextH = UiTooltipKit.MeasureWrappedHeight(rowTxt, textW, minHeight: 46f, padY: 4f);
-                    float rowH = Mathf.Max(hasIcon ? iconSz : 46f, rowTextH);
+                    rowTxt.lineSpacing = 1.16f;
+                    float rowTextH = UiTooltipKit.MeasureWrappedHeight(rowTxt, textW, minHeight: 42f, padY: 3f);
+                    float rowH = Mathf.Max(hasIcon ? iconSz : 42f, rowTextH);
 
                     if (hasIcon)
                     {
@@ -548,7 +559,7 @@ namespace PetTower.UI
                 }
             }
 
-            curY += 6f;
+            curY += hasCycleDiagram ? 2f : 6f;
             var confirmBtn = UiKit.CreateT0SculptedButton(
                 "ConceptConfirmBtn",
                 cardRt,
@@ -573,6 +584,147 @@ namespace PetTower.UI
             cardRt.gameObject.AddComponent<TooltipPopEntrance>();
 
             return rootGo;
+        }
+
+        /// <summary>
+        /// 绘制「五行克制循环示意图」（金 → 木 → 土 → 水 → 火 → 金）：
+        /// 5 颗真实灵珠呈五边形循环排布 + 5 枚顺时针箭头，并动态点亮「当前敌军」与指向它的「打它 ×1.75」克制珠，一眼悟透克制关系！
+        /// </summary>
+        public static RectTransform CreateElementCycleDiagram(
+            RectTransform parent,
+            string enemyElement,
+            float width = 832f,
+            float height = 228f)
+        {
+            var well = UiKit.CreateRoundedPanel("ElementCycleDiagram", parent, UiTheme.Hex(0xE8E1CE, 0.96f), UiTheme.Hex(0xC2A360, 0.78f), 18, 1.8f, raycast: false);
+            var drt = (RectTransform)well.transform;
+            drt.sizeDelta = new Vector2(width, height);
+
+            string enemyEl = string.IsNullOrEmpty(enemyElement) ? "wood" : enemyElement;
+            string counterEl = BattleCoachEngine.CounterElementOf(enemyEl);
+
+            // 严格对齐 balance.json 五行顺时针相克链：金 → 木 → 土 → 水 → 火 → 金
+            string[] elems = { "metal", "wood", "earth", "water", "fire" };
+            string[] names = { "金", "木", "土", "水", "火" };
+            Vector2[] pos =
+            {
+                new Vector2(0f, 66f),       // 金（顶）
+                new Vector2(180f, 8f),      // 木（右上）
+                new Vector2(110f, -64f),    // 土（右下）
+                new Vector2(-110f, -64f),   // 水（左下）
+                new Vector2(-180f, 8f),     // 火（左上）
+            };
+
+            // 1. 中央柔和聚焦提示「克制 ×1.75」
+            var centerAura = UiKit.CreateImage("CenterAura", drt, new Color(1.00f, 0.88f, 0.48f, 0.32f), raycast: false);
+            centerAura.sprite = UiSprites.SoftRadialAura();
+            UiKit.AnchorCenter((RectTransform)centerAura.transform, 0f, -8f, 210f, 96f);
+
+            var centerTxt = UiKit.CreateText("CenterRule", drt, "克制 ×1.75", 30, UiTheme.Hex(0xA82814), TextAnchor.MiddleCenter, false, true);
+            UiKit.AnchorCenter((RectTransform)centerTxt.transform, 0f, -8f, 196f, 40f);
+
+            // 2. 五条顺时针克制箭头（当前克制边用亮金流光加粗放大，其余四边柔和青铜清晰示意完整闭环）
+            var arrowSp = AssetLoader.LoadSpriteSync("subpackages/pkg-battle/images/ui/battle/battle_skill_ready_arrow.png");
+            for (int i = 0; i < 5; i++)
+            {
+                int next = (i + 1) % 5;
+                bool activeEdge = elems[i] == counterEl && elems[next] == enemyEl;
+                Vector2 p1 = pos[i];
+                Vector2 p2 = pos[next];
+                Vector2 dir = (p2 - p1).normalized;
+                Vector2 a = p1 + dir * 40f;
+                Vector2 b = p2 - dir * 40f;
+                Vector2 seg = b - a;
+                float segLen = Mathf.Max(16f, seg.magnitude);
+                float angle = Mathf.Atan2(seg.y, seg.x) * Mathf.Rad2Deg;
+                Vector2 mid = (a + b) * 0.5f;
+
+                if (activeEdge)
+                {
+                    var glow = UiKit.CreateImage($"CycleGlow_{i}", drt, new Color(1.00f, 0.78f, 0.14f, 0.76f), raycast: false);
+                    glow.sprite = UiSprites.SoftRadialAura();
+                    var grt = UiKit.AnchorCenter(glow.rectTransform, mid.x, mid.y, segLen + 26f, 34f);
+                    grt.localRotation = Quaternion.Euler(0f, 0f, angle);
+                }
+
+                var shaft = UiKit.CreateImage($"CycleShaft_{i}", drt, activeEdge ? UiTheme.Hex(0xD9580E) : UiTheme.Hex(0x8D7449, 0.64f), raycast: false);
+                shaft.sprite = UiSprites.WhitePill();
+                shaft.type = Image.Type.Sliced;
+                var srt = UiKit.AnchorCenter(shaft.rectTransform, mid.x, mid.y, segLen, activeEdge ? 11f : 6f);
+                srt.localRotation = Quaternion.Euler(0f, 0f, angle);
+
+                if (arrowSp != null)
+                {
+                    var head = UiKit.CreateImage($"CycleArrow_{i}", drt, activeEdge ? UiTheme.Hex(0xC9380C) : UiTheme.Hex(0x7C6136, 0.84f), raycast: false);
+                    head.sprite = arrowSp;
+                    head.preserveAspect = true;
+                    float hsz = activeEdge ? 38f : 26f;
+                    var hrt = UiKit.AnchorCenter(head.rectTransform, mid.x, mid.y, hsz, hsz);
+                    hrt.localRotation = Quaternion.Euler(0f, 0f, angle - 90f);
+                }
+            }
+
+            // 3. 五颗真实手绘灵珠 + 字标 + 动态「打它 ×1.75」与「当前敌军」角标
+            for (int i = 0; i < 5; i++)
+            {
+                string el = elems[i];
+                bool isCounter = el == counterEl;
+                bool isEnemy = el == enemyEl;
+                Vector2 p = pos[i];
+                float orbSz = (isCounter || isEnemy) ? 66f : 58f;
+
+                if (isCounter)
+                {
+                    var aura = UiKit.CreateImage($"CounterAura_{i}", drt, new Color(1.00f, 0.84f, 0.24f, 0.56f), raycast: false);
+                    aura.sprite = UiSprites.SoftRadialAura();
+                    UiKit.AnchorCenter(aura.rectTransform, p.x, p.y, 106f, 106f);
+
+                    var ring = UiKit.CreateSpriteImage($"CounterRing_{i}", drt, UiKit.T0GuideSpotlightRingPath, preserveAspect: true, raycast: false, fadeInSec: 0f, priority: AssetLoadPriority.Immediate);
+                    UiKit.AnchorCenter(ring.rectTransform, p.x, p.y, 84f, 84f);
+                    ring.gameObject.AddComponent<GuideSpinTicker>().SpeedDeg = 20f;
+                }
+                else if (isEnemy)
+                {
+                    var aura = UiKit.CreateImage($"EnemyAura_{i}", drt, new Color(0.92f, 0.24f, 0.18f, 0.50f), raycast: false);
+                    aura.sprite = UiSprites.SoftRadialAura();
+                    UiKit.AnchorCenter(aura.rectTransform, p.x, p.y, 100f, 100f);
+                }
+
+                var orbImg = UiKit.CreateSpriteImage($"CycleOrb_{el}", drt, AssetLoader.OrbImagePath(el), preserveAspect: true, raycast: false, fadeInSec: 0f, priority: AssetLoadPriority.Immediate);
+                UiKit.AnchorCenter(orbImg.rectTransform, p.x, p.y, orbSz, orbSz);
+
+                var chTxt = UiKit.CreateText($"CycleLbl_{el}", drt, names[i], 30, UiTheme.Hex(0xFFFDF5), TextAnchor.MiddleCenter, false, true);
+                UiKit.AnchorCenter((RectTransform)chTxt.transform, p.x, p.y, 50f, 40f);
+                UiKit.AddOutline(chTxt, UiTheme.Hex(0x140E08, 0.98f), 2.4f);
+
+                if (isCounter || isEnemy)
+                {
+                    string badgeStr = isCounter ? "打它 ×1.75" : "当前敌军";
+                    Color fill = isCounter ? UiTheme.Hex(0xB63114, 0.96f) : UiTheme.Hex(0x2B1419, 0.95f);
+                    Color rim = isCounter ? UiTheme.Hex(0xFFE07D, 0.98f) : UiTheme.Hex(0xFF8370, 0.95f);
+                    float pillW = isCounter ? 188f : 158f;
+                    Vector2 badgePos;
+                    if (i == 0)
+                        badgePos = new Vector2(isCounter ? -152f : 142f, 74f);
+                    else if (i == 1)
+                        badgePos = new Vector2(314f, 8f);
+                    else if (i == 2)
+                        badgePos = new Vector2(252f, -64f);
+                    else if (i == 3)
+                        badgePos = new Vector2(-252f, -64f);
+                    else
+                        badgePos = new Vector2(-314f, 8f);
+
+                    var pill = UiKit.CreatePill($"CycleTag_{el}", drt, fill, rim, 2.0f);
+                    var prt = UiKit.AnchorCenter((RectTransform)pill.transform, badgePos.x, badgePos.y, pillW, 40f);
+                    var pt = UiKit.CreateText("T", prt, badgeStr, 30, UiTheme.Hex(0xFFF8DF), TextAnchor.MiddleCenter, false, true);
+                    pt.horizontalOverflow = HorizontalWrapMode.Overflow;
+                    UiKit.Stretch((RectTransform)pt.transform, 8f, 0f, 8f, 0f);
+                    UiKit.AddOutline(pt, UiTheme.Hex(0x180906, 0.96f), 1.8f);
+                }
+            }
+
+            return drt;
         }
 
         // ═══════════ 2. 首页开场引导（1:1 HomeStartGuide.ts） ═══════════

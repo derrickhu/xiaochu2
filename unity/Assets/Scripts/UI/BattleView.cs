@@ -1858,6 +1858,7 @@ namespace PetTower.UI
                 _petBar.RefreshSkills();
                 _boardView?.SyncAllSprites();
                 _busy = false;
+                TryShowWave2FreePracticeCoach();
                 yield break;
             }
             yield return new WaitForSeconds(BattleLayoutMetrics.AnimEnemyTurnLeadIn / AnimSpeed);
@@ -2188,8 +2189,14 @@ namespace PetTower.UI
             return -1;
         }
 
-        private float ComputeConceptCardTopOffset()
+        private float ComputeConceptCardTopOffset(bool withDiagram = false)
         {
+            if (withDiagram)
+            {
+                float rawDiagTop = (_L.EnemyHpBarY + _L.EnemyHpBarHeightVal + 42f) * _L.Scale;
+                float maxDiagTop = Mathf.Max(190f, _L.HeroBarY * _L.Scale - 536f);
+                return Mathf.Min(rawDiagTop, maxDiagTop);
+            }
             float rawTop = (_L.EnemyHpBarY + _L.EnemyHpBarHeightVal + 48f) * _L.Scale;
             float maxTop = Mathf.Max(220f, _L.HeroBarY * _L.Scale - 376f);
             return Mathf.Min(rawTop, maxTop);
@@ -2298,23 +2305,24 @@ namespace PetTower.UI
                         new GuideOverlays.BattleConceptRow
                         {
                             IconPath = AssetLoader.OrbImagePath("metal"),
-                            Text = "消同色珠 → <color=#A82814>对应灵宠攻击</color>（心珠 = 回血）",
+                            Text = "消同色珠 → <color=#A82814>对应灵宠出击</color>（心珠 = 回血）",
                         },
                         new GuideOverlays.BattleConceptRow
                         {
                             IconPath = AssetLoader.OrbImagePath("wood"),
-                            Text = "木怪弱金：<color=#A82814>金克木 ×1.75</color>，优先消金珠！",
+                            Text = "本关敌军属【木】→ 优先消<color=#A82814>【金珠】</color>打 ×1.75！",
                         },
                     };
                     _conceptCardGo = GuideOverlays.ShowBattleConceptCard(
                         _guideLayer,
-                        "玩法教学 1/3 · 消珠出击与克制",
+                        "玩法教学 1/3 · 消珠出击与五行克制",
                         rows,
                         "知道了，动手试试 ›",
-                        ComputeConceptCardTopOffset(),
+                        ComputeConceptCardTopOffset(withDiagram: true),
                         beginStep1Drag,
                         highlights,
-                        connectHighlightsSequentially: true);
+                        connectHighlightsSequentially: true,
+                        elementCycleEnemyElement: _ctrl?.Enemy?.Def?.Element ?? "wood");
                     AnalyticsService.Instance.TrackTutorialStep("concept_1_orb_pet_counter_shown");
                 }
                 else
@@ -2559,6 +2567,56 @@ namespace PetTower.UI
             }
         }
 
+        private void TryShowWave2FreePracticeCoach()
+        {
+            if (_ctrl == null || _guideLayer == null || _resultOpen || _ctrl.IsFinished) return;
+            if (_ctx.Mode != "mainline" || _ctrl.Stage == null || _ctrl.Stage.Id != "stage_1_1" || _ctrl.WaveIndex != 1) return;
+            var pd = PlayerData.Instance;
+            if (pd.IsTutorialDone("wave2FreePractice")) return;
+
+            pd.MarkTutorialDone("wave2FreePractice");
+            string enemyEl = _ctrl.Enemy?.Def?.Element ?? "fire";
+            string counterEl = BattleCoachEngine.CounterElementOf(enemyEl);
+            string enemyName = BalanceDatabase.ElementName(enemyEl);
+            string counterName = BalanceDatabase.ElementName(counterEl);
+            int counterSlot = FindTeamSlotByElement(counterEl);
+
+            Action startFreePractice = () =>
+            {
+                if (this == null || _guideLayer == null || _resultOpen) return;
+                float coachBottom = Mathf.Max(220f, (_L.LogicH - _L.HeroBarY + 26f) * _L.Scale);
+                GuideOverlays.ShowPersistentTaskBanner(
+                    _guideLayer,
+                    $"轮到你啦！自由拐弯多消<color=#A82814>【{counterName}珠】</color>克制{enemyName}怪",
+                    bottomOffset: coachBottom,
+                    maxWidth: 720f);
+                if (counterSlot >= 0) ShowTutorPetSlotRing(counterSlot, BattleLayoutMetrics.FxElementColor(counterEl));
+            };
+
+            DismissConceptCard();
+            var rows = new List<GuideOverlays.BattleConceptRow>
+            {
+                new GuideOverlays.BattleConceptRow
+                {
+                    IconPath = AssetLoader.OrbImagePath(counterEl),
+                    Text = $"新敌军属【{enemyName}】→ 自由拐弯多消<color=#A82814>【{counterName}珠】</color>打 ×1.75！",
+                },
+            };
+            _conceptCardGo = GuideOverlays.ShowBattleConceptCard(
+                _guideLayer,
+                "自由实战 · 换你亲自操作！",
+                rows,
+                "开始自由战斗 ›",
+                ComputeConceptCardTopOffset(withDiagram: true),
+                startFreePractice,
+                elementCycleEnemyElement: enemyEl);
+            AnalyticsService.Instance.TrackTutorialStep("wave2_free_practice_shown", new Dictionary<string, object>
+            {
+                ["enemy_element"] = enemyEl,
+                ["counter_element"] = counterEl,
+            });
+        }
+
         private void TryShowHeartHealCoachHint()
         {
             if (_ctrl == null || _guideLayer == null || _board == null || _resultOpen || _ctrl.IsFinished) return;
@@ -2742,6 +2800,7 @@ namespace PetTower.UI
                 _petBar.RefreshSkills();
                 _boardView?.SyncAllSprites();
                 _busy = false;
+                TryShowWave2FreePracticeCoach();
                 yield break;
             }
             PlatformService.VibrateShort("medium");
@@ -2781,6 +2840,7 @@ namespace PetTower.UI
                 _petBar.RefreshSkills();
                 _boardView?.SyncAllSprites();
                 _busy = false;
+                TryShowWave2FreePracticeCoach();
                 yield break;
             }
 
